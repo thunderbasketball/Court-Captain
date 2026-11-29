@@ -280,7 +280,7 @@ async function coachLogins(q: Pick<Queryable, "query">, org: string): Promise<Or
 
 // Join requests (people waiting to be let in) and Support chats started in this organization.
 export const COMP_DUE_DAYS = 6; // a COMP schedule is due this many days before its Game Day (REC: shown as the next few)
-async function unpublishedEvents(q: Pick<Queryable, "query">, org: string, now: Date): Promise<OrgMetrics["unpublished"]> {
+export async function unpublishedEvents(q: Pick<Queryable, "query">, org: string, now: Date): Promise<OrgMetrics["unpublished"]> {
   const r = await q.query<OrgMetrics["unpublished"][number]>(
     `select p.id::text as "programId", p.name as program, e.day::text, e.bracket, array_agg(l.level order by l.level desc) as levels
        from scenic_programs p

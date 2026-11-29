@@ -1,5 +1,6 @@
 "use server";
 
+import { programRules } from "@/lib/league-rules";
 import { db } from "@/lib/db";
 import { hasFeature } from "@/lib/features";
 import { isOrgSlug } from "@/lib/orgs";
@@ -20,7 +21,8 @@ export async function loadPublicProgram(org: string, id: string) {
   const p = await publicly(`program:${today}:${org}:${id}`, () => publicLeague(db, now, String(id), org)); // only that organization's programs
   if (!p) return { ok: false as const, message: "That program isn't public right now." };
   const gyms = p.kind === "League" ? await publicly(`league-gyms:${today}:${p.id}`, () => leagueGyms(db, now, p.id)) : null;
-  return { ok: true as const, gyms, groups: p.groups, schedule: p.schedule, soon: p.soon, today };
+  const rules = (await programRules(db, [p.id])).get(p.id) ?? null; // 📖 League rules, when it has them
+  return { ok: true as const, gyms, groups: p.groups, schedule: p.schedule, soon: p.soon, today, rules };
 }
 
 // My Teams on the login page: the teams a device follows (ids kept on the device; nothing stored here). The same public

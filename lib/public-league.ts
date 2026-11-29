@@ -2,6 +2,7 @@
 // (Game Day, or the Brackets) a Director of Programs or Scheduling has published, REC and COMP each on its own. A level not
 // published says it will be soon. No contact information: team names, grades, levels, organizations' abbreviations,
 // game dates, times, gyms and courts only. Simulated (DEV) teams and teams sitting out are left out.
+import { programRules } from "./league-rules";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { clubAbbr } from "./scenic-club-teams";
@@ -230,7 +231,8 @@ export type FollowedGame = {
   details: string | null; // its Game details (see PublicGame)
 };
 // games null: none of its level's schedule is posted. soon: its level has nothing coming published yet.
-export type FollowedProgram = { id: string; name: string; group: string; level: string; games: FollowedGame[] | null; soon: boolean };
+// rules: where its rules open (lib/league-rules.ts), when it has them.
+export type FollowedProgram = { id: string; name: string; group: string; level: string; games: FollowedGame[] | null; soon: boolean; rules?: string };
 export type PublicPlayer = { name: string; jersey: string | null }; // "Ava L."
 // roster null: the team keeps no roster in the app (a Solo team).
 export type FollowedTeam = { id: string; name: string; roster: PublicPlayer[] | null; programs: FollowedProgram[] };
@@ -317,6 +319,7 @@ export async function followedTeams(q: Pick<Queryable, "query">, now: Date, ids:
       teams.get(r.team)!.programs.push({ id: p.id, name: p.name, group: groupLabel(r.grade, r.gender, r.level), level: r.level, games, soon: soonLevels(p, [r.level], on, today).length > 0 });
     }
   }
+  await addRules(q, [...teams.values()]);
   // In the order the device followed them.
   return list.flatMap((id) => teams.get(id) ?? []);
 }
@@ -361,7 +364,14 @@ export async function orgPublicTeams(q: Pick<Queryable, "query">, now: Date, org
       });
     }
   }
+  await addRules(q, [...teams.values()]);
   return [...teams.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+// Each program's rules link on the teams' cards (📖 League rules), when it has rules.
+async function addRules(q: Pick<Queryable, "query">, teams: { programs: FollowedProgram[] }[]) {
+  const rules = await programRules(q, teams.flatMap((t) => t.programs.map((p) => p.id)));
+  for (const t of teams) for (const p of t.programs) if (rules.has(p.id)) p.rules = rules.get(p.id);
 }
 
 // The levels a team (its League copy) has nothing coming published for, in a League it's in that's still going.

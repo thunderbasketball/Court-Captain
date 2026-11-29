@@ -10,6 +10,7 @@ import { addGame, clearMatchups, createDayMatchups, createMatchups, fillTbd, sav
 import { gameDaySchedule, poolFor, setDivisionGender } from "./scenic-programs";
 import { updateScenicTeam, type TeamInput } from "./scenic-teams";
 import { updateTeam } from "./teams";
+import { schedulerStamp } from "./scheduler-stamp";
 import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser =>
@@ -199,7 +200,12 @@ describe("Scheduler: unschedule a gym, clear a division, fill in a TBD", () => {
     expect(await fillTbd(deps(), dee, g.id, t.CompA)).toEqual({ ok: true });
     const after = (await games()).find((x) => x.id === g.id)!;
     expect(after).toMatchObject({ a: owner, b: t.CompA, fill: t.CompA, court, starts: "09:00" }); // even with the lower id: the owner is first
-    expect(await fillTbd(deps(), dee, g.id, t.CompB)).toMatchObject({ ok: false }); // has an opponent now
+    expect(await fillTbd(deps(), dee, g.id, t.CompB)).toMatchObject({ ok: false, message: expect.stringContaining("opponent now") });
+    // Its opponent taken out of that day shows as TBD, so another team may fill it in (then put back as it was).
+    await q("insert into scenic_team_off (program_id, team_id, off, set_by, set_at) values ($1, $2, $3, 't', now())", [prog, t.CompA, D1]);
+    expect(await fillTbd(deps(), dee, g.id, t.CompB)).not.toMatchObject({ message: expect.stringContaining("opponent now") });
+    await q("delete from scenic_team_off where team_id = $1", [t.CompA]);
+    await q("update scenic_matchups set team_b = $2, fill_team = $2, filled_by = 'Dee X' where id = $1", [g.id, t.CompA]);
     const day = async () => (await gameDaySchedule(deps(), dee))!.days[0].programs[0];
     expect((await day()).fills).toEqual({ [t.CompA]: [D1] });
     expect((await scheduledGames(db.pool, [t.CompA]))[t.CompA].map((x) => !!x.extra).sort()).toEqual([false, true]);
@@ -300,6 +306,11 @@ describe("Scheduler: unschedule a gym, clear a division, fill in a TBD", () => {
     expect(await edit("8", "COMP")).toMatchObject({ ok: true }); // the team may change; its division doesn't
     expect(await where()).toEqual(before);
     expect(await todo()).toEqual([]);
+    // Left where it is by the League (none like it to play): recorded with why; it doesn't move.
+    expect(await playIn(deps(), dee, t.Solo, prog, before.id, " ", false)).toMatchObject({ ok: false, message: expect.stringContaining("Say why") });
+    expect(await playIn(deps(), dee, t.Solo, prog, before.id, "No other 8th COMP teams", false)).toEqual({ ok: true });
+    expect(await q("select plays_in_by as by, plays_in_why as why from scenic_registrations where team_id = $1", [t.Solo])).toEqual([{ by: "Dee X", why: "No other 8th COMP teams" }]);
+    expect(await where()).toEqual(before);
     expect(await edit("5-6", "COMP")).toMatchObject({ ok: true });
     await place(solo.id, "09:55");
     await setDayPublished(deps(), dee, prog, D1, "REC", true);
@@ -381,4 +392,18 @@ describe("Scheduler: unschedule a gym, clear a division, fill in a TBD", () => {
     expect(await own("CompB", "REC")).toMatchObject({ ok: true });
     expect(await own("Renamed", "COMP")).toMatchObject({ ok: true });
   }, 90_000);
+
+  it("the Scheduler's fingerprint changes when a game or a team's Game Day changes; only for those who see the Scheduler", async () => {
+    const when = new Date("2026-11-01T12:00:00Z");
+    const before = await schedulerStamp(db.pool, dee, when);
+    expect(before).toMatch(/^[0-9a-f]{32}$/);
+    expect(await schedulerStamp(db.pool, dee, when)).toBe(before); // nothing changed
+    expect(await schedulerStamp(db.pool, bo, when)).toBeNull();
+    const [g] = await games();
+    await q("update scenic_matchups set home_side = case when home_side = 'b' then 'a' else 'b' end where id = $1", [g.id]);
+    const moved = await schedulerStamp(db.pool, dee, when);
+    expect(moved).not.toBe(before);
+    await q("insert into scenic_team_off (program_id, team_id, off, set_by, set_at) values ($1, $2, $3, 't', now())", [prog, t.CompA, D1]);
+    expect(await schedulerStamp(db.pool, dee, when)).not.toBe(moved);
+  });
 });

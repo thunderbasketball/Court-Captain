@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import { currentUser, devBypass } from "@/lib/auth/server";
 import { db } from "@/lib/db";
+import { teamRules } from "@/lib/league-rules";
 import { seesWho } from "@/lib/org-admin";
 import { scheduledGames } from "@/lib/scenic-games";
 import { leagueTeamPage } from "@/lib/scenic-team-page";
@@ -149,6 +150,7 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
             : null
         }
         gamesCount={published.length}
+        rules={(await teamRules(db, "league", [String(t.id)], new Date()))[String(t.id)]}
         games={
           published.length ? (
             <ScheduleList games={published} practices={[]} scrims={[]} today={today} />

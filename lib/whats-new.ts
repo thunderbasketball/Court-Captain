@@ -22,6 +22,90 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.21",
+    kind: "minor",
+    date: "2026-11-29",
+    title: "My Roles with new registrations, banner buttons open in place, the Scheduler updates itself, Extra games say REC or COMP",
+    items: [
+      {
+        key: "my-roles",
+        title: "My Roles: what's waiting for each of your roles, in every organization",
+        purpose: "See in one place what needs you in every role you hold, in every organization (Scenic City's from Thunder's page too), and how many teams or players registered since you last looked.",
+        how: [
+          "Open any organization's page (tap its logo at the top): My Roles is under My teams, with a card for each organization where you hold a role, the one you're on first.",
+          "Each card shows your roles there, then what's waiting, most urgent first. Tap a line to open its details right there (schedules to publish, games to correct, scores missing, Support chats, rosters not complete).",
+          "Owners: the green $ shows new registrations since you last looked; open that line to see them (that clears it).",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "rules-for-teams",
+        title: "League rules for every team",
+        purpose: "Coaches and families find the League's rules where they already look.",
+        how: [
+          "Team page → Games: 📖 League rules at the top.",
+          "My teams and Teams on the organization's page: 📖 League rules under each team.",
+          "Teams & standings: 📖 League rules above the divisions.",
+          "Tap it: the rules open right there with their search (tap again to close).",
+          "The Season Guide email: Read the League rules under each League's dates.",
+        ],
+        who: ["coach", "staff", "parent", "director", "admin", "owner"],
+      },
+      {
+        key: "team-level-badges",
+        title: "Team cards show REC or COMP",
+        purpose: "Tell a team's level at a glance, the same badge as on the schedule's games.",
+        how: ["On an organization's page, Teams and My teams: REC (outlined) or COMP (black) before each team's name."],
+        who: ["everyone"],
+      },
+      {
+        key: "banner-open-in-place",
+        title: "The banner's buttons open right there",
+        purpose: "Register a team, see teams and standings, apply to officiate or find your player's team without leaving the organization's page.",
+        how: [
+          "On an organization's page, tap a button in the banner (Register a new team, Teams & standings, Become an official…).",
+          "It opens right under the buttons; tap it again (or ×) to close. One opens at a time.",
+        ],
+        who: ["everyone"],
+      },
+      {
+        key: "scheduler-live",
+        title: "Matchups and the Grid update on their own",
+        purpose: "See changes made in another tab, by another Director of Scheduling, or on a program page (a team taken out of a day) without reloading.",
+        how: [
+          "Keep the Scheduler open: it checks every 15 seconds, and as soon as you come back to it.",
+          "It waits while you're in the middle of something (dragging, a team picked, typing, a question open) and updates right after.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["sync-scheduler"],
+      },
+      {
+        key: "extra-game-level",
+        title: "Extra games say REC or COMP",
+        purpose: "Know at a glance which level a team's extra game counts for.",
+        how: [
+          "On each division's card: Extra game, then the REC or COMP badge (as on the games), then the team (and \"a COMP team\" when a team of the other level fills in).",
+          "In the matchups, the same badge by the purple Extra game under the team.",
+          "A game's level is the team it was made for, so that level's publishing covers it.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["sync-scheduler"],
+      },
+      {
+        key: "tbd-team-out",
+        title: "Fill in a game whose opponent is out that day",
+        purpose: "When a team is taken out of a Game Day, its games show TBD; now you can give that spot to another team instead of getting \"That game has an opponent now\".",
+        how: [
+          "Scheduler → the Game Day → the division's matchups.",
+          "On the TBD side, use Pick a team… (or drag a team onto it).",
+          "The team that's out keeps its other Game Days; the spot it left now goes to the team you picked.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["sync-scheduler"],
+      },
+    ],
+  },
+  {
     version: "1.20",
     kind: "minor",
     date: "2026-11-28",

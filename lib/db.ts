@@ -61,6 +61,20 @@ function profiled(sql: string, ms: number, began: number) {
     burst.by.clear();
   }, 1500);
 }
+// Each slow query is also counted per day in slow_spots (the start of its SQL, never values) for CourtCaptain's Bottlenecks
+// card: sent with the pool's own query (not this wrapper), after the slow one, and never waited on or allowed to fail a page.
+function noteSlow(query: (...args: unknown[]) => unknown, sql: string, ms: number, queued: boolean) {
+  if (/slow_spots/.test(sql)) return;
+  const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const r = query(
+    `insert into slow_spots (day, sql, n, total_ms, max_ms, waited) values ($1, $2, 1, $3, $3, $4)
+     on conflict (day, sql) do update set n = slow_spots.n + 1, total_ms = slow_spots.total_ms + excluded.total_ms,
+       max_ms = greatest(slow_spots.max_ms, excluded.max_ms), waited = slow_spots.waited + excluded.waited`,
+    [day, sql.replace(/\s+/g, " ").trim().slice(0, 140), ms, queued ? 1 : 0],
+  );
+  if (r instanceof Promise) r.catch(() => {});
+}
+
 const timed = db as Pool & { timed?: boolean };
 if (!timed.timed && (slowMs > 0 || profile)) {
   timed.timed = true;
@@ -76,6 +90,7 @@ if (!timed.timed && (slowMs > 0 || profile)) {
         () => {
           const ms = Math.round(performance.now() - start);
           if (profile) profiled(sql, ms, start);
+          if (slowMs > 0 && ms >= slowMs) noteSlow(query, sql, ms, queued > 0);
           if (slowMs <= 0 || ms < slowMs || profile) return; // with the profile on, its summary replaces these lines
           const why = queued ? ` (waited behind ${queued} other ${queued === 1 ? "query" : "queries"} for a connection)` : "";
           console.warn(`[slow query] ${ms} ms${why}: ${sql.replace(/\s+/g, " ").trim().slice(0, 140)}`);

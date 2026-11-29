@@ -89,7 +89,15 @@ export async function playIn(deps: Deps, viewer: SessionUser, teamId: unknown, p
       if (!choice) throw new Refused("Pick a pool in that League.");
       if (!choice.own && !reason) throw new Refused("Say why it plays there (the teams' organizations see it).");
       if (reg.pool === poolId) {
-        await q.query("update scenic_registrations set plays_in_why = $3 where program_id = $1 and team_id = $2 and plays_in_by is not null", [programId, teamId, reason || null]);
+        // Staying where it is: a team whose own level, grade or gender changed (a COMP team left in REC, none like it to play)
+        // is now placed there by the League, with why; back in its own pool, it's no longer a placement.
+        await q.query(
+          `update scenic_registrations set plays_in_by = case when $4 then null else coalesce(plays_in_by, $5) end,
+                  plays_in_at = case when $4 then null else coalesce(plays_in_at, $6::timestamptz) end,
+                  plays_in_why = case when $4 then null else $3 end
+            where program_id = $1 and team_id = $2`,
+          [programId, teamId, reason || null, choice.own, by, now],
+        );
         return { ok: true as const };
       }
       const games = await q.query<{ day: string; starts: string | null; gym: string | null; a: string; b: string; published: boolean }>(

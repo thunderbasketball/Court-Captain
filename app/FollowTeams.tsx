@@ -8,7 +8,8 @@ import FinalScore from "./FinalScore";
 import GameShare from "./GameShare";
 import GameItem from "./GameDetails";
 import DirectionsLink from "./DirectionsLink";
-import { JerseyNumber, genderOf, genderTint } from "./ui";
+import RulesLinks from "./RulesLinks";
+import { JerseyNumber, LevelTag, genderOf, genderTint } from "./ui";
 
 // Following teams with no login (SPEC.md section 14): the followed team ids live on this device only (browser storage,
 // one list per organization), never on the server. A private window or cleared site data forgets them.
@@ -279,6 +280,9 @@ function TeamCard({
         {/* Tap the team: its season schedule opens (tap again to close). */}
         <button type="button" onClick={() => show("schedule")} aria-expanded={panel === "schedule"} className="min-w-0 flex-1 text-left">
           <span className="block truncate font-semibold">
+            {[...new Set(team.programs.map((p) => p.level))].map((l) => (
+              <LevelTag key={l} level={l} className="mr-1.5 align-[2px]" />
+            ))}
             {team.name}
             {mine && (
               <span className="ml-1.5 rounded-full bg-thunder-blue px-1.5 py-0.5 align-middle text-[10px] font-bold text-white uppercase">Your team</span>
@@ -296,6 +300,8 @@ function TeamCard({
         </button>
         <FollowStar org={org} id={team.id} name={team.name} />
       </div>
+      {/* Its Leagues' rules (📖 League rules). */}
+      <RulesLinks rules={team.programs.flatMap((p) => (p.rules ? [{ id: p.id, name: p.name, href: p.rules }] : []))} className="px-3 pb-1" />
 
       {/* Collapsed: the next 21 days (hidden while the full schedule is open, so no game shows twice). */}
       <div className={`px-3 pb-3 ${panel === "schedule" ? "hidden" : ""}`}>

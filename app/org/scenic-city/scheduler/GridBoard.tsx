@@ -548,7 +548,7 @@ export function GridBoard({
   }, [shown, wide]);
 
   return (
-    <div ref={root} className="space-y-3">
+    <div ref={root} className="space-y-3" data-live-busy={picked || selected.length || dragging ? "" : undefined}>
       {touch.ghost}
       {dialog}
       {/* Shown where it's seen, wherever the game was dropped. */}

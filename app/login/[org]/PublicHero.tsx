@@ -1,9 +1,9 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
-import Link from "next/link";
 import type { Hero } from "@/lib/public-org";
 import OrgLogo from "../../OrgLogo";
 import ShareButton from "../../ShareButton";
+import HeroActions from "./HeroActions";
 
 // The banner on every organization's main page: its logo, name and the most inviting thing true today, over a dark court
 // lit in its color (dark so white text reads on any color), with its buttons, Share and its season numbers.
@@ -13,6 +13,7 @@ export default function PublicHero({
   color,
   logo,
   hero,
+  panels = {},
   children,
 }: {
   org: string;
@@ -20,6 +21,7 @@ export default function PublicHero({
   color: string;
   logo: string | null;
   hero: Hero;
+  panels?: Record<string, ReactNode>; // what each button opens in place (by its key)
   children?: ReactNode; // logged in: Open <name> →
 }) {
   return (
@@ -48,21 +50,7 @@ export default function PublicHero({
           {(hero.actions.length > 0 || children) && (
             <div className="mt-5 flex flex-wrap justify-center gap-2 sm:justify-start">
               {children}
-              {hero.actions.map((a, i) => {
-                const cls =
-                  i === 0 && !children
-                    ? "rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-zinc-900 shadow hover:bg-white/90"
-                    : "rounded-full bg-white/10 px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/40 ring-inset hover:bg-white/20";
-                return a.href.startsWith("#") ? (
-                  <a key={a.href} href={a.href} className={cls}>
-                    {a.label}
-                  </a>
-                ) : (
-                  <Link key={a.href} href={a.href} className={cls}>
-                    {a.label}
-                  </Link>
-                );
-              })}
+              <HeroActions actions={hero.actions} panels={panels} first={!children} />
             </div>
           )}
         </div>

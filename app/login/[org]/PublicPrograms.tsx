@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import type { PublicDay, PublicGroup } from "@/lib/public-league";
 import type { LeagueGym } from "@/lib/league-gyms";
+import RulesLinks from "../../RulesLinks";
 import LeagueGyms from "../../LeagueGyms";
 import SubCard from "../../SubCard";
 import { REC_LIMITED } from "@/lib/program-options";
@@ -23,7 +24,7 @@ export type ProgramCard = {
   openable: boolean; // taps open its Teams (and a League's Schedule); a player program (season) just shows
 };
 
-type Loaded = { gyms: LeagueGym[] | null; groups: PublicGroup[]; schedule: PublicDay[] | null; soon: string[]; today: string };
+type Loaded = { gyms: LeagueGym[] | null; groups: PublicGroup[]; schedule: PublicDay[] | null; soon: string[]; today: string; rules?: string | null };
 
 
 // The organization's programs on its login page, no login needed (SPEC.md section 14): open for registration, under
@@ -119,6 +120,7 @@ function Program({ org, p, initial }: { org: string; p: ProgramCard; initial: Lo
         <div className="mt-3">
           {loading && !data && <p className="p-2 text-sm text-zinc-500">Loading…</p>}
           {error && <p className="p-2 text-sm text-red-600">{error}</p>}
+          {data?.rules && <RulesLinks rules={[{ id: p.id, name: p.name, href: data.rules }]} className="mb-2" />}
           {data && <ProgramDivisions org={p.org ?? org} program={p.id} groups={data.groups} schedule={data.schedule} today={data.today} soon={data.soon} follow={!p.org} />}
           {/* A League's gyms: where its games are. */}
           {data?.gyms && (

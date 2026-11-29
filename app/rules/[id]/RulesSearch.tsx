@@ -24,8 +24,10 @@ function Marked({ text, words }: { text: string; words: string[] }): ReactNode {
 
 // The rules with a search box: typing shows only the sections with every word (opened, words highlighted) and how many;
 // with nothing typed, every section is a card that opens in place (one at a time), and the contents' chips jump to one.
-// Print prints all.
-export default function RulesSearch({ sections }: { sections: RulesSection[] }) {
+// Print prints all. `inline`: opened inside another card (📖 League rules, app/RulesLinks.tsx): not pinned to the top, no
+// Print, and its sections' ids start with `rules-<inline>-` so they never clash with the page's.
+export default function RulesSearch({ sections, inline }: { sections: RulesSection[]; inline?: string }) {
+  const sid = (id: string) => (inline ? `rules-${inline}-${id}` : id);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Set<string>>(() => new Set(sections.filter((s) => !s.title).map((s) => s.id)));
   const words = useMemo(() => wordsOf(q), [q]);
@@ -33,12 +35,13 @@ export default function RulesSearch({ sections }: { sections: RulesSection[] }) 
   const searching = words.length > 0;
   // One card open at a time: opening one closes the others (the untitled opening text stays).
   const keep = (o: Set<string>) => new Set([...o].filter((id) => sections.find((s) => s.id === id && !s.title)));
-  const toggle = (id: string) => setOpen((o) => (o.has(id) ? (o.delete(id), new Set(o)) : keep(o).add(id)));
+  // Tap an open card again to close it. Never changes the old set (React may run this twice).
+  const toggle = (id: string) => setOpen((o) => (o.has(id) ? new Set([...o].filter((x) => x !== id)) : keep(o).add(id)));
   // The contents' chips: the sections themselves (not the groups' labels).
   const headings = sections.filter((s) => s.title && s.blocks.length && s.level <= 2);
   return (
-    <div className="mt-4">
-      <div className="sticky top-0 z-10 -mx-4 bg-zinc-50/95 px-4 py-2 backdrop-blur print:hidden dark:bg-zinc-950/95">
+    <div className={inline ? "" : "mt-4"}>
+      <div className={inline ? "print:hidden" : "sticky top-0 z-10 -mx-4 bg-zinc-50/95 px-4 py-2 backdrop-blur print:hidden dark:bg-zinc-950/95"}>
         <div className="flex items-center gap-2">
           <input
             type="search"
@@ -48,6 +51,7 @@ export default function RulesSearch({ sections }: { sections: RulesSection[] }) 
             aria-label="Search the rules"
             className="min-w-0 flex-1 rounded-xl bg-white px-4 py-2.5 text-base ring-1 ring-zinc-950/10 outline-none focus:ring-2 focus:ring-thunder-blue dark:bg-zinc-900 dark:ring-white/10"
           />
+          {!inline && (
           <button
             type="button"
             onClick={() => {
@@ -59,6 +63,7 @@ export default function RulesSearch({ sections }: { sections: RulesSection[] }) 
           >
             🖨 Print
           </button>
+          )}
         </div>
         {searching && (
           <p className="mt-1.5 text-sm text-zinc-500" aria-live="polite">
@@ -72,7 +77,7 @@ export default function RulesSearch({ sections }: { sections: RulesSection[] }) 
           {headings.map((s) => (
             <a
               key={s.id}
-              href={`#${s.id}`}
+              href={`#${sid(s.id)}`}
               onClick={() => setOpen((o) => keep(o).add(s.id))}
               className="rounded-full bg-white px-3 py-1 text-xs font-medium text-zinc-700 ring-1 ring-zinc-950/10 hover:bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-200 dark:ring-white/10"
             >
@@ -87,7 +92,7 @@ export default function RulesSearch({ sections }: { sections: RulesSection[] }) 
           // A group's heading (Game Format, Conduct): a label over its sections, not a card (hidden while searching).
           if (s.title && !s.blocks.length)
             return searching ? null : (
-              <h2 key={s.id} id={s.id} className="scroll-mt-20 px-1 pt-4 text-xs font-bold tracking-wide text-zinc-500 uppercase">
+              <h2 key={s.id} id={sid(s.id)} className="scroll-mt-20 px-1 pt-4 text-xs font-bold tracking-wide text-zinc-500 uppercase">
                 {s.title}
               </h2>
             );
@@ -95,7 +100,7 @@ export default function RulesSearch({ sections }: { sections: RulesSection[] }) 
           return (
             <section
               key={s.id}
-              id={s.id}
+              id={sid(s.id)}
               className={`scroll-mt-20 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-zinc-950/5 dark:bg-zinc-900 dark:ring-white/10 ${s.level === 3 ? "ml-4" : ""}`}
             >
               {s.title && (

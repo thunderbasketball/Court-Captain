@@ -32,6 +32,9 @@ import DivisionCards from "./DivisionCards";
 
 import { PageFrame } from "../../../ui";
 import { hasFeature } from "@/lib/features";
+import { schedulerStamp } from "@/lib/scheduler-stamp";
+import LiveRefresh from "../../../LiveRefresh";
+import { checkScheduler } from "./actions";
 
 const weekday = (iso: string, long = false) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
@@ -73,6 +76,8 @@ export async function SchedulerContent({
     if (embedded) return null;
     redirect("/");
   }
+  // Read before the schedule, so a change made meanwhile shows on the next check (app/LiveRefresh.tsx).
+  const stamp = await schedulerStamp(db, user, new Date());
   const s = await gameDaySchedule({ pool: db, now: () => new Date() }, user);
   if (!s) {
     if (embedded) return null;
@@ -111,6 +116,7 @@ export async function SchedulerContent({
 
   return (
     <>
+      {stamp && <LiveRefresh stamp={stamp} check={checkScheduler} />}
       {!embedded && <AppHeader user={user} context={scenic.key} tab="scheduler" />}
       <div className="flex flex-1 flex-col">
         <PageFrame embedded={embedded} className="mx-auto w-full max-w-3xl flex-1 space-y-4 px-4 py-6 lg:max-w-6xl">
@@ -289,6 +295,7 @@ export async function SchedulerView({ searchParams }: { searchParams: PageProps<
   const user = await currentUser();
   if (!user) redirect(devBypass ? "/dev-login" : "/login");
   await requireFeature("scenic-city", "programs");
+  const stamp = await schedulerStamp(db, user, new Date()); // before the schedule (app/LiveRefresh.tsx)
   const s = await gameDaySchedule({ pool: db, now: () => new Date() }, user); // null: not a Director of Scheduling (or Admin)
   if (!s) redirect("/org/scenic-city");
   const [who, q, scheduler] = await Promise.all([seesWho(db, user, "scenic-city"), searchParams, isScheduler(db, user)]);
@@ -312,6 +319,7 @@ export async function SchedulerView({ searchParams }: { searchParams: PageProps<
   const done = day ? levels.filter((l) => published.has(`${day.date} ${l}`)) : [];
   return (
     <div className="flex flex-1 flex-col lg:h-dvh lg:flex-none lg:overflow-hidden">
+      {stamp && <LiveRefresh stamp={stamp} check={checkScheduler} />}
       <fieldset disabled={!canEdit} className="contents">
       <header className="space-y-1.5 border-b border-zinc-950/10 bg-white px-3 py-2 dark:border-white/10 dark:bg-zinc-900">
         {!canEdit && !user.actingBy && <ViewOnly />}
@@ -801,13 +809,23 @@ function Matchups({ day, coaches, who, published, wrong, readOnly = false }: { d
                   const fix = games.filter((m) => wrong.has(m.id)).length;
                   const clash = games.filter((m) => m.court && m.starts && clashes(m)).length;
                   const unplaced = games.filter((m) => !m.court).length;
-                  const extra = [...new Set(games.flatMap((m) => (m.fill ? [anywhere.get(m.fill)?.name ?? "A team"] : [])))];
+                  // An extra game's level is the team it was made for (the other side); a team of another level filling in says so.
+                  const extra = [
+                    ...new Set(
+                      games.flatMap((m) => {
+                        if (!m.fill) return [];
+                        const t = anywhere.get(m.fill);
+                        const level = anywhere.get(m.fill === m.a ? (m.b ?? "") : m.a)?.level ?? t?.level ?? "";
+                        return [`Extra ${level} game: ${t?.name ?? "A team"}${t && t.level !== level ? ` (a ${t.level} team)` : ""}`.replace("  ", " ")];
+                      }),
+                    ),
+                  ];
                   const notes = [
                     ...(clash ? [`⚠ ${plural(clash, "game")} at the same time as another of its team's or coach's`] : []),
                     ...(fix ? [`⚠ ${plural(fix, "game")} to correct`] : []),
                     ...(tbd ? [`⚠ ${tbd} TBD`] : []),
                     ...(short.length ? [`⚠ ${short.length} short of their games`] : []),
-                    ...extra.map((n) => `Extra game: ${n}`),
+                    ...extra,
                   ];
                   const done = games.length > 0 && !short.length && !unplaced && !notes.some((n) => n.startsWith("⚠"));
                   return {

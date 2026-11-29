@@ -398,7 +398,8 @@ export function MatchupBoard({
   };
 
   return (
-    <div className="space-y-3">
+    // data-live-busy: a team picked, a change not saved or one saving: the page's live refresh waits (app/LiveRefresh.tsx).
+    <div className="space-y-3" data-live-busy={picked || dirty || busy || dragging ? "" : undefined}>
       {touch.ghost}
       {published.length > 0 && teams.some((t) => locked(t.id)) && (
         <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">🔒 {published.join(" and ")} published: those games stay as they are until you unpublish them.</p>
@@ -497,7 +498,14 @@ export function MatchupBoard({
                         )}
                         {who && g.fill === who && (
                           <span className="mt-0.5 flex items-center justify-between gap-1 px-1 text-[11px] text-violet-700 dark:text-violet-300">
-                            Extra game
+                            {/* Its level: the team it was made for (the other side). */}
+                            <span>
+                              Extra game{" "}
+                              {(() => {
+                                const level = team.get(g.fill === g.a ? (g.b ?? "") : (g.a ?? ""))?.level;
+                                return level ? <LevelTag level={level} className="align-[1px]" /> : null;
+                              })()}
+                            </span>
                             {g.id && !dirty && !gameLocked(g) && (
                               <button
                                 type="button"

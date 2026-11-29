@@ -4,7 +4,8 @@ import { useState } from "react";
 import type { OrgPublicTeam } from "@/lib/public-league";
 import { FollowStar, GameLine, useFollowed, type Game } from "../../FollowTeams";
 import SubCard from "../../SubCard";
-import { genderOf, genderTint } from "../../ui";
+import RulesLinks from "../../RulesLinks";
+import { LevelTag, genderOf, genderTint } from "../../ui";
 
 // An organization's public page: its teams in a current event, each with a ☆ to follow it on this device (kept on the
 // phone, no login; starred teams first, under My teams) and its League games (once the League publishes its schedule),
@@ -85,7 +86,13 @@ function TeamRow({ org, team, today }: { org: string; team: OrgPublicTeam; today
     <li className={`rounded-xl px-3 py-2.5 ring-1 ${genderTint(genderOf(team.programs[0]?.group)) ?? "ring-zinc-950/10 dark:ring-white/10"}`}>
       <div className="flex items-start gap-1.5">
         <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="min-w-0 flex-1 text-left">
-          <span className="block truncate font-semibold">{team.name}</span>
+          {/* Its level as the badge the games carry (REC outlined, COMP black). */}
+          <span className="block truncate font-semibold">
+            {[...new Set(team.programs.map((p) => p.level))].map((l) => (
+              <LevelTag key={l} level={l} className="mr-1.5 align-[2px]" />
+            ))}
+            {team.name}
+          </span>
           <span className="block truncate text-xs text-zinc-500">{team.programs.map((p) => `${p.name} · ${p.group}`).join(" / ")}</span>
           <span className="block text-xs text-zinc-500">
             {soon.length > 0 && !next ? `${soon.join(" and ")} Schedule will be published soon` : !posted ? "Schedule not posted yet" : next ? "Next game below" : "No more games"}
@@ -94,6 +101,7 @@ function TeamRow({ org, team, today }: { org: string; team: OrgPublicTeam; today
         </button>
         <FollowStar org={org} id={team.id} name={team.name} />
       </div>
+      <RulesLinks rules={team.programs.flatMap((p) => (p.rules ? [{ id: p.id, name: p.name, href: p.rules }] : []))} className="mt-1.5" />
       {posted && (open ? games.length > 0 : !!next || !!last) && (
         <ul className="mt-2 space-y-1.5 text-sm">
           {open ? (

@@ -12,6 +12,7 @@ import { notFound, redirect } from "next/navigation";
 import { currentUser, devBypass } from "@/lib/auth/server";
 import { seesWho } from "@/lib/org-admin";
 import { db } from "@/lib/db";
+import { teamRules } from "@/lib/league-rules";
 import { teamPrograms } from "@/lib/org-leagues";
 import { scheduledGames } from "@/lib/scenic-games";
 import { currentContexts } from "@/lib/contexts-server";
@@ -420,6 +421,7 @@ async function TeamBody({
             : null
         }
         gamesCount={published.length + scrims.length}
+        rules={(await teamRules(db, "org", [String(t.id)], new Date()))[String(t.id)]}
         games={
           <>
             {published.length + scrims.length ? (

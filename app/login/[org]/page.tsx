@@ -26,6 +26,13 @@ import { loadPublicProgram } from "../../league/actions";
 import PublicHero from "./PublicHero";
 import LoginPanel from "./LoginPanel";
 import OurGyms from "./OurGyms";
+import { TeamSignupForm } from "../../register-team/[org]/TeamSignupForm";
+import { openPrograms } from "@/lib/team-signup";
+import { GRADE_CHOICES } from "@/lib/scenic-teams";
+import type { ReactNode } from "react";
+import MyRoles from "./MyRoles";
+import { myRoles } from "@/lib/my-roles";
+import type { SessionUser } from "@/lib/auth/service";
 
 // The organization's logo as the tab icon (and on a phone's home screen) and its name in the tab title.
 export async function generateMetadata({ params }: PageProps<"/login/[org]">): Promise<Metadata> {
@@ -144,10 +151,41 @@ async function OrgLogin({ params }: { params: PageProps<"/login/[org]">["params"
   const first = openables.length === 1 ? openables[0] : onlyLeague;
   const loaded = first ? await loadPublicProgram(first.org ?? org, first.id) : null;
   const opened = first && loaded?.ok ? { id: first.id, data: loaded } : undefined;
+  // What each banner button opens right there (app/login/[org]/HeroActions.tsx): the same things as further down the page,
+  // and Register a new team's form itself (no other page).
+  const reg = hero.actions.find((a) => a.key === "register");
+  const regPrograms = reg ? await openPrograms(db, new Date()) : [];
+  const panels: Record<string, ReactNode> = {
+    ...(reg && regPrograms.length ? { register: <TeamSignupForm org={org} grades={GRADE_CHOICES} programs={regPrograms} today={today} preset={reg.program} /> } : {}),
+    ...(players ? { parents: <FindMyPlayer today={today} /> } : {}),
+    ...(programs.length || leagues.length
+      ? {
+          programs: (
+            <div className="space-y-6">
+              <PublicPrograms org={org} programs={programs} opened={opened} />
+              <PublicPrograms org={org} programs={leagues} title="League" opened={opened} />
+            </div>
+          ),
+        }
+      : {}),
+    ...(teams.length ? { teams: <OrgTeams org={org} teams={teams} today={today} /> } : {}),
+    ...(recruiting.length
+      ? {
+          officials: (
+            <div className="space-y-2">
+              {recruiting.map((r) => (
+                <ApplyToOfficiate key={r.org} org={r.org} name={r.name} />
+              ))}
+            </div>
+          ),
+        }
+      : {}),
+    ...(gyms.length ? { gyms: <OurGyms gyms={gyms} day={f.gymDay} /> } : {}),
+  };
   const right = programs.length > 0 || leagues.length > 0 || teams.length > 0 || gyms.length > 0 || players || recruiting.length > 0 || gallery.length > 0 || help.length > 0;
   return (
     <>
-      <PublicHero org={org} name={o.name} color={o.color} logo={o.bigLogo} hero={hero}>
+      <PublicHero org={org} name={o.name} color={o.color} logo={o.bigLogo} hero={hero} panels={panels}>
         {user && (
           <Link href={into} className="rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-zinc-900 shadow hover:bg-white/90">
             Open {o.short || o.name} →
@@ -181,6 +219,12 @@ async function OrgLogin({ params }: { params: PageProps<"/login/[org]">["params"
               {/* The coming Game Day's best REC and COMP matchups (its Leagues, once a schedule is published). */}
               {week && <GamesOfTheWeek week={week} />}
             </>
+          )}
+          {/* What's waiting for each role the person holds here (loads on its own, so the page doesn't wait). */}
+          {user && !user.actingBy && (
+            <Suspense fallback={null}>
+              <RolesSection user={user} org={org} />
+            </Suspense>
           )}
         </div>
         {/* Right on a wide screen: Programs (Divisions, Standings, schedules), its teams, gyms, Parents, Officials. */}
@@ -221,4 +265,9 @@ async function OrgLogin({ params }: { params: PageProps<"/login/[org]">["params"
       </div>
     </>
   );
+}
+
+async function RolesSection({ user, org }: { user: SessionUser; org: string }) {
+  const cards = await myRoles({ pool: db, now: () => new Date() }, user, org);
+  return cards.length ? <MyRoles cards={cards} /> : null;
 }

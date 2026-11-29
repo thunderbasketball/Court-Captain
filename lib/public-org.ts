@@ -138,7 +138,10 @@ export type HeroInput = {
   recruiting: boolean; // Apply to officiate
   openable: boolean; // a program or League here opens (its teams and standings)
 };
-export type Hero = { line: string; stats: { value: number; label: string }[]; actions: { label: string; href: string }[] };
+// actions: each button's key (what it opens in place on the page: register, parents, programs, teams, officials, gyms),
+// label, and where it goes without that (a link); `program`: the event Register a new team starts on.
+export type HeroAction = { key: string; label: string; href: string; program?: string };
+export type Hero = { line: string; stats: { value: number; label: string }[]; actions: HeroAction[] };
 
 const s = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
 
@@ -177,13 +180,13 @@ export function heroFor(h: HeroInput): Hero {
   ]
     .filter((x) => x.value > 0)
     .slice(0, 4);
-  const actions = [
-    ...(open ? [{ label: "Register a new team", href: `/register-team/${h.org}?program=${open.id}` }] : []),
-    ...(h.players ? [{ label: "Find my player's team", href: "#parents" }] : []),
-    ...(h.openable ? [{ label: "Teams & standings", href: "#programs" }] : []),
-    ...(h.teams ? [{ label: "Our teams", href: "#teams" }] : []),
-    ...(h.recruiting ? [{ label: "Become an official", href: "#officials" }] : []),
-    ...(h.gyms ? [{ label: "Our gyms", href: "#gyms" }] : []),
+  const actions: HeroAction[] = [
+    ...(open ? [{ key: "register", label: "Register a new team", href: `/register-team/${h.org}?program=${open.id}`, program: open.id }] : []),
+    ...(h.players ? [{ key: "parents", label: "Find my player's team", href: "#parents" }] : []),
+    ...(h.openable ? [{ key: "programs", label: "Teams & standings", href: "#programs" }] : []),
+    ...(h.teams ? [{ key: "teams", label: "Our teams", href: "#teams" }] : []),
+    ...(h.recruiting ? [{ key: "officials", label: "Become an official", href: "#officials" }] : []),
+    ...(h.gyms ? [{ key: "gyms", label: "Our gyms", href: "#gyms" }] : []),
   ].slice(0, 3);
   return { line, stats, actions };
 }

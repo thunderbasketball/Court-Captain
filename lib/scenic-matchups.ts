@@ -843,7 +843,8 @@ export async function clearMatchups(deps: Deps, viewer: SessionUser, programId: 
 
 // A TBD filled in with any team playing that day, of any level, grade or division: an extra game for it. The game keeps its
 // place on the Grid when that team and its coaches are free then. Home: whoever hosts. Not once published. `teamId` null:
-// back to TBD. Admins and Directors of Scheduling only; who and when is recorded.
+// back to TBD. A TBD is also an opponent taken out of that day or the League (the board shows it so). Admins and Directors
+// of Scheduling only; who and when is recorded.
 export async function fillTbd(deps: Deps, viewer: SessionUser, matchupId: unknown, teamId: unknown): Promise<Result> {
   if (!isId(matchupId) || (teamId !== null && !isId(teamId))) return { ok: false, message: "Pick a team." };
   if (!(await isScheduler(deps.pool, viewer)))
@@ -878,7 +879,8 @@ export async function fillTbd(deps: Deps, viewer: SessionUser, matchupId: unknow
       await q.query("update scenic_matchups set team_b = null, fill_team = null, filled_by = null, filled_at = null where id = $1", [matchupId]);
       return { ok: true as const };
     }
-    if (m.b !== null) return { ok: false as const, message: "That game has an opponent now. Reload the page." };
+    // Its opponent taken out of that day (or the League) shows as TBD: filling it in replaces them.
+    if (m.b !== null && teams.has(m.b)) return { ok: false as const, message: "That game has an opponent now. Reload the page." };
     const [owner, t] = [teams.get(m.a), teams.get(teamId)];
     if (!owner || !t || teamId === m.a) return { ok: false as const, message: "Pick another team playing that day." };
     // A fill-in: the same gender (a Coed division plays either), a grade above or below at most, REC or COMP; never a team

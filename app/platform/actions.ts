@@ -4,6 +4,8 @@ import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import * as platform from "@/lib/platform";
 import { deleteOrganization as deleteOrg } from "@/lib/org-delete";
+import { changeTodo } from "@/lib/platform-health";
+import * as people from "@/lib/platform-people";
 
 const deps = { pool: db, now: () => new Date() };
 
@@ -40,4 +42,23 @@ export async function addOrgOwnerByCell(org: string, input: { first: string; las
 // Delete an organization and all its teams (CourtCaptain Admins; its name typed to confirm; checked in lib/org-delete).
 export async function deleteOrganization(org: string, typedName: string) {
   return guarded((u) => deleteOrg(deps, u, org, typedName));
+}
+
+// The To do list (CourtCaptain staff; checked again in lib/platform-health).
+export async function addTodo(text: string, note: string) {
+  return guarded((u) => changeTodo(deps, u, { add: { text, note } }));
+}
+export async function setTodoDone(id: string, done: boolean) {
+  return guarded((u) => changeTodo(deps, u, { done: id, value: done === true }));
+}
+export async function moveTodo(id: string, dir: "up" | "down") {
+  return guarded((u) => changeTodo(deps, u, { move: id, dir: dir === "up" ? "up" : "down" }));
+}
+export async function removeTodo(id: string) {
+  return guarded((u) => changeTodo(deps, u, { remove: id }));
+}
+
+// People: delete a login for good (asked first; who may, and what blocks it, checked in lib/platform-people).
+export async function deletePerson(coachId: string) {
+  return guarded((u) => people.deletePerson(deps, u, coachId));
 }

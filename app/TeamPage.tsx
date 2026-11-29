@@ -15,6 +15,8 @@ import ChatPanel from "./ChatPanel";
 import { Chip, CollapseCard, EmailLink, JerseyNumber, PersonRow, PhoneLink, card } from "./ui";
 import RosterPlayerRow from "./org/thunder/teams/RosterPlayerRow";
 import { VerifiedCheck } from "./Contacts";
+import RulesLinks from "./RulesLinks";
+import type { LeagueRules } from "@/lib/league-rules";
 
 const roleTone = { HeadCoach: "green", AsstCoach: "amber", Manager: "blue", TeamParent: "zinc" } as const;
 const roleNames: Record<string, string> = { HeadCoach: "Head Coach", AsstCoach: "Assistant Coach", Manager: "Manager", TeamParent: "Team Parent" };
@@ -87,6 +89,7 @@ export default function TeamPage(p: {
   };
   leagueRosters?: { count: number; body: ReactNode } | null; // locked at its 1st game in a League (none yet: no card)
   games: ReactNode; // the Games card's inside
+  rules?: LeagueRules[]; // its Leagues' rules: 📖 League rules at the top of Games
   gamesCount: number;
   programs?: { title: string; count: number; body: ReactNode } | null; // Current Registrations (under Register Team)
   cart?: { count: number; body: ReactNode } | null; // this person's cart for its organization (nothing in it: no card)
@@ -347,7 +350,10 @@ export default function TeamPage(p: {
       )}
 
       <CollapseCard title="Games" count={p.gamesCount} open={p.opened === "games"}>
-        <div className="px-4 pb-4">{p.games}</div>
+        <div className="px-4 pb-4">
+          <RulesLinks rules={p.rules} className="mb-3" />
+          {p.games}
+        </div>
       </CollapseCard>
 
       {p.uniforms && (

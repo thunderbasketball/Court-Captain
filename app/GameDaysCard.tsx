@@ -3,6 +3,7 @@ import { orgGameDays, type DayGame } from "@/lib/org-game-days";
 import { easternDate, timeLabel } from "@/lib/time";
 import SubCard from "./SubCard";
 import { rulesPrint, rulesView } from "@/lib/rules-link";
+import RulesLinks from "./RulesLinks";
 import { genderBg } from "./ui";
 
 const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
@@ -51,11 +52,10 @@ export default async function GameDaysCard({ org, now }: { org: string; now: Dat
               // Its rules page in the app (with a search), when the League has one.
               if (l.page)
                 return (
-                  <div key={l.id} className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-semibold">{l.name}</span>
-                    <a href={`/rules/${l.id}`} className="rounded-full bg-thunder-blue px-3 py-1 text-xs font-semibold text-white hover:bg-blue-700">
-                      📖 Read and search the rules
-                    </a>
+                  <div key={l.id} className="space-y-1.5">
+                    <span className="block text-sm font-semibold">{l.name}</span>
+                    {/* Opens right here, with its search (app/RulesLinks.tsx). */}
+                    <RulesLinks rules={[{ id: l.id, name: l.name, href: `/rules/${l.id}` }]} />
                   </div>
                 );
               // The link (a Google Doc shows here and prints as a PDF) when there is one, else the PDF.

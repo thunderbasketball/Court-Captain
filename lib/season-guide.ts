@@ -7,6 +7,7 @@
 // teams in its current events, of those approved to host its games and of its officials groups; Bcc every team's staff,
 // Solo owners and club contacts. Hosting: Bcc the hosting organizations' staff. Test mode (not the live site): only to
 // whoever sends it, listing the addresses it would have gone to. Who sent it, when, and to whom are recorded.
+import { programRules } from "./league-rules";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { hasFeature } from "./features";
@@ -269,6 +270,11 @@ async function guide(
   const recClose = first ? LONG(closesOn("REC", first.days[0], first.days[0], set ?? {})) : null;
   const compFirst = first ? LONG(closesOn("COMP", first.days[0], first.days[0], set ?? {})) : null;
   const families = `${site}/login/${org}`;
+  const rules = await programRules(q, leagues.map((l) => l.id)); // each League's rules, a button on its dates
+  const rulesUrl = (id: string) => {
+    const h = rules.get(id);
+    return h ? (h.startsWith("/") ? `${site}${h}` : h) : null;
+  };
   let n = 0;
   const step = (title: string, ...lines: string[]): Part => ({ title: `${++n}. ${title}`, lines });
   const parts: Part[] = [
@@ -319,6 +325,7 @@ async function guide(
             : []),
           "• Roster lock: immediately following your team's first game",
         ],
+        ...(rulesUrl(l.id) ? { buttons: [{ label: "📖 Read the League rules", url: rulesUrl(l.id)! }] } : {}),
       }),
     ),
     step(

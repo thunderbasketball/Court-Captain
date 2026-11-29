@@ -16,6 +16,7 @@ import { formatCell } from "@/lib/phone";
 import { AddOwner, AddStaff, DeleteOrganization, FeatureSwitch, FeaturesGear, FeaturesPanel, RemoveOwner, RemoveStaff } from "./PlatformTools";
 import SupportAdmin from "./SupportAdmin";
 import Versions from "./Versions";
+import { AnalyticsBody, BottlenecksBody, NextStepsBody, PeopleBody, TodoBody } from "./Health";
 import { VERSION } from "@/lib/whats-new";
 import { listArticles } from "@/lib/support";
 
@@ -30,7 +31,7 @@ export default function PlatformPage({ searchParams }: PageProps<"/platform">) {
 }
 
 // CourtCaptain's own page (SPEC.md section 14): CourtCaptain staff only. The same stack of cards as every Home (no tabs;
-// only open cards are built): Organizations (grouped by features; each opens for its Owners, Admins, Directors and
+// only open cards are built): Analytics, Bottlenecks, Next steps and To do (lib/platform-health), Organizations (grouped by features; each opens for its Owners, Admins, Directors and
 // features), Staff (CourtCaptain Owners and Admins; Owners add and remove Admins) and Support.
 async function Platform({ searchParams }: { searchParams: PageProps<"/platform">["searchParams"] }) {
   const sp = await searchParams;
@@ -47,6 +48,8 @@ async function Platform({ searchParams }: { searchParams: PageProps<"/platform">
   const how: Record<string, string> = { setup: "set up", comp: "free", purchase: "bought" };
 
   const staffBody = <StaffSection />;
+  // The To do list's open count (cheap; the health cards are read only when opened).
+  const openTodos = (await db.query<{ n: number }>("select count(*)::int as n from platform_todos where done_at is null")).rows[0].n;
   const orgsBody = <OrgsSection />;
   return (
     <>
@@ -57,6 +60,11 @@ async function Platform({ searchParams }: { searchParams: PageProps<"/platform">
           heading={null}
           open={open}
           cards={[
+            { key: "analytics", title: "Analytics", body: <AnalyticsBody user={user} />, wide: true },
+            { key: "bottlenecks", title: "Bottlenecks", body: <BottlenecksBody user={user} /> },
+            { key: "next", title: "Next steps", body: <NextStepsBody user={user} /> },
+            { key: "todo", title: "To do", count: openTodos, body: <TodoBody user={user} /> },
+            { key: "people", title: "People", count: (await db.query<{ n: number }>("select count(*)::int as n from users")).rows[0].n, body: <PeopleBody user={user} /> },
             { key: "orgs", title: "Organizations", count: data.orgs.length, body: orgsBody },
             { key: "staff", title: "Staff", count: data.platformAdmins.length, body: staffBody },
             { key: "versions", title: "Versions", count: VERSION, body: <Versions /> },

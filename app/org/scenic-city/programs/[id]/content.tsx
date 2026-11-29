@@ -62,8 +62,10 @@ export async function ProgramContent({
   params,
   embedded = false,
   after,
+  searchParams,
 }: {
   params: PageProps<"/org/scenic-city/programs/[id]">["params"];
+  searchParams?: PageProps<"/org/scenic-city/programs/[id]">["searchParams"]; // ?open=registrations opens Registrations (My Roles' $)
   embedded?: boolean; // inside a Home card: no header or page frame, and never sends you away
   after?: ReactNode; // more cards at the end (the Home card's Scheduler), before who made the program
 }) {
@@ -566,8 +568,8 @@ export async function ProgramContent({
         )}
         {/* Registrations: the teams registered (Owners), and the gear for how they register (Directors of Programs). */}
         {(owner || manage) && (
-          <div className="mt-4">
-            <SubCard title="Registrations" action={manage ? <RegistrationGearIcon program={p} /> : undefined} actionWhenOpen>
+          <div id="registrations" className="mt-4 scroll-mt-4">
+            <SubCard title="Registrations" open={(await searchParams)?.open === "registrations"} action={manage ? <RegistrationGearIcon program={p} /> : undefined} actionWhenOpen>
               {manage && (
                 <RegistrationSettings
                   program={p}

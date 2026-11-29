@@ -5,6 +5,7 @@ import { stripeApi } from "@/lib/stripe/client";
 import { fillStripeRefs, paymentsByTeam } from "@/lib/stripe/refunds";
 import PlayerRegistrationsView from "./PlayerRegistrationsView";
 import RegistrationsView from "./RegistrationsView";
+import MarkSeen from "./my-roles/MarkSeen";
 
 // Home's Registrations card: a CourtEvents organization's registered teams (Scenic City), or a CourtPlayers
 // organization's registered players. Its Owners only for now. Who may see it is checked in
@@ -24,7 +25,12 @@ export default async function RegistrationsCard({
   if (kind === "players") {
     const data = await playerRegistrations(deps, user, org);
     if (!data) return <p className="text-sm text-zinc-500">Only the organization&apos;s Owners see registrations.</p>;
-    return <PlayerRegistrationsView programs={data.programs} rows={data.rows} />;
+    return (
+      <>
+        <MarkSeen org={org} />
+        <PlayerRegistrationsView programs={data.programs} rows={data.rows} />
+      </>
+    );
   }
   const data = await teamRegistrations(deps, user, programId);
   if (!data) return <p className="text-sm text-zinc-500">Only the organization&apos;s Owners see registrations.</p>;
@@ -37,5 +43,10 @@ export default async function RegistrationsCard({
     data.programs.map((p) => p.id),
     stripe?.live ?? false,
   );
-  return <RegistrationsView programs={data.programs} rows={data.rows} payments={payments ?? {}} canRefund={!!stripe && !!payments} />;
+  return (
+    <>
+      <MarkSeen org={org} />
+      <RegistrationsView programs={data.programs} rows={data.rows} payments={payments ?? {}} canRefund={!!stripe && !!payments} />
+    </>
+  );
 }

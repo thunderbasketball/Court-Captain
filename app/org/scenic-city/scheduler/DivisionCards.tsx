@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { LevelTag } from "../../../ui";
 
 export type DivisionCard = {
   key: string;
@@ -50,7 +51,7 @@ export default function DivisionCards({ cards }: { cards: DivisionCard[] }) {
             </span>
             {c.notes.map((n) => (
               <span key={n} className={`mt-0.5 block text-xs ${n.startsWith("⚠") ? "font-semibold text-red-700 dark:text-red-300" : "text-violet-700 dark:text-violet-300"}`}>
-                {n}
+                <Note text={n} />
               </span>
             ))}
           </summary>
@@ -58,5 +59,16 @@ export default function DivisionCards({ cards }: { cards: DivisionCard[] }) {
         </details>
       ))}
     </div>
+  );
+}
+
+// "Extra REC game: 8B EHYA James" with the level as the badge the games carry (REC outlined, COMP black).
+function Note({ text }: { text: string }) {
+  const m = /^Extra (REC|COMP) game: (.*)$/.exec(text);
+  if (!m) return text;
+  return (
+    <>
+      Extra game <LevelTag level={m[1]} className="mx-0.5 align-[1px]" /> {m[2]}
+    </>
   );
 }
