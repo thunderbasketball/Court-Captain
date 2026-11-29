@@ -22,6 +22,26 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.23",
+    kind: "minor",
+    date: "2026-11-29",
+    title: "Scenic City texts League teams not using the app",
+    items: [
+      {
+        key: "league-idle-teams",
+        title: "Text League teams that aren't using the app",
+        purpose: "Scenic City sees every team in its Leagues, from every organization, with how much its staff use CourtCaptain, and texts the ones who don't.",
+        how: [
+          "Scenic City's Home → To Do → Teams not using the app: every League team, least used first.",
+          "Tap 💬 Text on a team: a ready text to its coaches, with their own organization's login link. Change it if you like.",
+          "Tap Open Messages, then Send.",
+        ],
+        who: ["admin", "owner"],
+        needs: ["court-teams"],
+      },
+    ],
+  },
+  {
     version: "1.22",
     kind: "minor",
     date: "2026-11-29",

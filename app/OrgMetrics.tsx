@@ -20,7 +20,8 @@ import { allowedCount, openCount } from "@/lib/roster-conflicts";
 import { dupLabel } from "@/lib/duplicate-numbers";
 import SubCard from "./SubCard";
 import TeamUseList from "./TeamUseList";
-import { teamTexts } from "@/lib/team-use-text";
+import { leagueTeamTexts, teamTexts } from "@/lib/team-use-text";
+import { hasFeature } from "@/lib/features";
 import { ordinal } from "@/lib/grades";
 import type { ReactNode } from "react";
 
@@ -78,6 +79,8 @@ export default async function OrgMetrics({
   roster?: boolean;
   canAct?: boolean; // not in View as: conflicts can be marked
 }) {
+  // The League (it runs programs): its Teams not using the app are every team in its Leagues (lib/org-metrics).
+  const league = !!org && (await hasFeature(db, org, "programs"));
   const todo = todoCounts(m);
   const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
   // Site visits: the average a day this month (views so far over the days so far).
@@ -312,9 +315,14 @@ export default async function OrgMetrics({
               </ul>
             </SubCard>
           )}
-          {m.teams && (
+          {(m.teams || m.teamUse.length > 0) && (
             <SubCard title="Teams not using the app" count={todo.idle} alert={todo.idle > 0}>
-              <TeamUseList teams={m.teamUse} base={base} texts={org && canAct ? await teamTexts(db, org, new Date(), (process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "")) : undefined} />
+              {/* A club's own teams; the League (no teams of its own): every team in its current Leagues. */}
+              <TeamUseList
+                teams={m.teamUse}
+                base={base}
+                texts={org && canAct ? await (league ? leagueTeamTexts : teamTexts)(db, org, new Date(), (process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "")) : undefined}
+              />
             </SubCard>
           )}
           <SubCard title="Waiting on you" count={todo.waiting} alert={todo.waiting > 0}>

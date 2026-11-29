@@ -91,7 +91,7 @@ export async function orgMetrics(deps: Deps, viewer: SessionUser, org: string): 
     thunder && has.has("practice") ? practiceMetrics(q, now) : null,
     teamsOn ? coachLogins(q, org) : [],
     waitingOn(q, org),
-    teamsOn ? teamUsage(q, org, now) : [],
+    has.has("programs") ? leagueTeamUsage(q, org, now) : teamsOn ? teamUsage(q, org, now) : [], // the League: every team in its Leagues
     has.has("programs") ? unpublishedEvents(q, org, now) : [],
     has.has("programs") ? openConflicts(q, org, now) : [],
     rolesNeeded(deps, viewer, org),
@@ -315,6 +315,34 @@ async function waitingOn(q: Pick<Queryable, "query">, org: string): Promise<OrgM
   ]);
   const chat = (s: string) => chats.rows.find((c) => c.status === s)?.n ?? 0;
   return { requests, newChats: chat("new"), workingChats: chat("working") };
+}
+
+// The League's teams (Scenic City: every team in its current Leagues, from any organization) and their staff's use of the
+// app: page views anywhere in CourtCaptain in the last 30 days, and their latest visit. Staff: the League team's coach,
+// owner and staff, and its own organization's coaches (Thunder: its team staff). Least used first.
+export const LEAGUE_STAFF_SQL = `
+  select st.id as team, st.coach_id from scenic_teams st where st.coach_id is not null
+  union select st.id, st.owner_coach_id from scenic_teams st where st.owner_coach_id is not null
+  union select s.team_id, s.coach_id from scenic_team_staff s where s.coach_id is not null
+  union select st.id, c.coach_id from scenic_teams st join org_team_coaches c on c.team_id = st.org_team_id
+  union select st.id, s.coach_id from scenic_teams st join team_staff s on s.team_id = st.thunder_team_id`;
+async function leagueTeamUsage(q: Pick<Queryable, "query">, org: string, now: Date): Promise<OrgMetrics["teamUse"]> {
+  const r = await q.query<OrgMetrics["teamUse"][number]>(
+    `with t as (
+       select distinct st.id, st.name from scenic_teams st
+         join scenic_registrations r on r.team_id = st.id and r.removed_by is null
+         join scenic_programs p on p.id = r.program_id and p.kind = 'League' and p.org = $2 and p.ends_on >= $1::date
+        where st.name not like '%(DEV)')
+     select t.id::text, t.name,
+            coalesce(sum(v.views) filter (where v.hour >= $3::timestamptz - interval '30 days'), 0)::int as views,
+            max(v.hour) as "lastVisit"
+       from t left join (${LEAGUE_STAFF_SQL}) x on x.team = t.id
+       left join site_visits v on v.coach_id = x.coach_id
+      group by t.id, t.name
+      order by 3, max(v.hour) asc nulls first, lower(t.name)`,
+    [easternDate(now), org, now],
+  );
+  return r.rows;
 }
 
 // Each team's use of the app: page views by its staff (Thunder: Head and Assistant Coaches, Managers, Team Parents;
