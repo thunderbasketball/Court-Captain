@@ -32,7 +32,7 @@ export default function TeamUseList({ teams, base, texts = {} }: { teams: TeamUs
           ⇅
         </button>
       </div>
-      <ul className="max-h-72 divide-y divide-zinc-100 overflow-y-auto dark:divide-white/5">
+      <ul className="max-h-72 divide-y divide-zinc-100 overflow-y-auto pr-1 dark:divide-white/5">
         {list.map((t) => (
           <li key={t.id} className="py-1.5 text-sm">
             <div className="flex items-center justify-between gap-2">

@@ -22,6 +22,21 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.24",
+    kind: "minor",
+    date: "2026-11-29",
+    title: "Home fits your phone",
+    items: [
+      {
+        key: "home-fits-phone",
+        title: "Home fits your phone's screen",
+        purpose: "No more zoomed-out pages or sideways scrolling on a phone: the header and every card fill the screen.",
+        how: ["Open Home on your phone: cards fill the width, long names are shortened with …, and the text wraps."],
+        who: ["coach", "staff", "director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "1.23",
     kind: "minor",
     date: "2026-11-29",
