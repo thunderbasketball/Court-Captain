@@ -22,6 +22,74 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.22",
+    kind: "minor",
+    date: "2026-11-29",
+    title: "Published schedule versions, text teams not on the app, print a Game Day's schedule, the whole League from a team page",
+    items: [
+      {
+        key: "schedule-snapshots",
+        title: "Every published schedule is kept, with what changed since",
+        purpose: "See exactly what a Game Day's schedule looked like each time it was published, and what's different now.",
+        how: [
+          "Scheduler → open a Game Day → Published versions.",
+          "Each time REC or COMP is published, a copy is kept: who published it and when, and how many changes since.",
+          "Open one: What's different now (new, removed, changed: time, gym, court, teams, home and away), then the schedule as it was published.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["sync-scheduler"],
+      },
+      {
+        key: "text-idle-teams",
+        title: "Text a team that isn't using the app",
+        purpose: "Get a team's staff on CourtCaptain with a ready text that names their team and League and says their schedule is live (or when it goes live).",
+        how: [
+          "Home → To Do → Teams not using the app.",
+          "Tap 💬 Text on a team: the text opens right there, with the login link. Change it if you like.",
+          "Tap Open Messages, then Send in your phone's Messages.",
+        ],
+        who: ["admin", "owner"],
+      },
+      {
+        key: "league-game-days",
+        title: "Scenic City's Game Days card",
+        purpose: "The League sees every game of each coming Game Day in one place, ready to print.",
+        how: [
+          "Scenic City's Home → Game Days → a Game Day.",
+          "By gym: every game at each gym by time. By grade: every game by grade.",
+          "🖨 By facility or 🖨 By division prints it, a gym or division to a page where it fits.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-teams"],
+        areas: ["programs", "scheduling"],
+      },
+      {
+        key: "print-game-day",
+        title: "Print a Game Day's schedule, by facility or by division",
+        purpose: "Clean letter-size pages for each gym's table or each division's coaches.",
+        how: [
+          "Home → Game Days → the Game Day → 🖨 By facility or 🖨 By division.",
+          "By facility: each gym's games by time (court, division, home, away). By division: each division's games by time (grade, home, away, gym and court).",
+          "A gym or division stays together on one page when it fits. Print, or pick Save as PDF.",
+        ],
+        who: ["director", "admin", "owner"],
+        areas: ["teams", "facilities", "programs", "scheduling"],
+      },
+      {
+        key: "team-league-info",
+        title: "See the whole League from your team page",
+        purpose: "Check every division's standings and schedule, and the League's gyms and rules, without leaving your team.",
+        how: [
+          "Open your team page → Current Registrations (or Games).",
+          "Tap 🏆 League standings & schedule: every division opens right there, REC and COMP, each grade's standings and schedule. Tap again to close.",
+          "📖 League rules sits beside it and opens the same way.",
+        ],
+        who: ["coach", "staff", "director", "admin", "owner"],
+        needs: ["has-teams"],
+      },
+    ],
+  },
+  {
     version: "1.21",
     kind: "minor",
     date: "2026-11-29",

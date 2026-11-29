@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { programRules, teamRules } from "./league-rules";
+import { programRules, teamLeagues, teamRules } from "./league-rules";
 import { rulesHref } from "./rules-link";
 import { createTestDb } from "./testing/db";
 
@@ -40,6 +40,11 @@ describe("League rules for teams", () => {
       const thunder = (await db.pool.query<{ id: string }>("select id::text from teams")).rows[0].id;
       const winter = (await db.pool.query<{ id: string }>("select id::text from scenic_programs where name = 'Winter'")).rows[0].id;
       expect(await teamRules(db.pool, "thunder", [thunder], now)).toEqual({ [thunder]: [{ id: winter, name: "Winter", href: `/rules/${winter}` }] });
+      // Every current League it plays in, rules or not (🏆 League standings & schedule), with whose it is.
+      expect((await teamLeagues(db.pool, "thunder", [thunder], now))[thunder].map((l) => [l.name, l.org, l.href])).toEqual([
+        ["None", "scenic-city", null],
+        ["Winter", "scenic-city", `/rules/${winter}`],
+      ]);
       const solo = (await db.pool.query<{ id: string }>("select id::text from scenic_teams where name = 'Solo'")).rows[0].id;
       expect(await teamRules(db.pool, "league", [solo], now)).toEqual({}); // taken out
       expect(await teamRules(db.pool, "org", ["x"], now)).toEqual({});

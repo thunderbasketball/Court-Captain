@@ -370,9 +370,10 @@ async function HomeCards({
           },
         ]
       : []),
-    // Game Days: each coming Game Day of the Leagues it plays in or hosts for (an organization, not the League itself): the
+    // Game Days: each coming Game Day of the Leagues it plays in or hosts for, or runs: the
     // rules, scoresheets to print from the Friday before, the schedule at its gyms and its teams' games by grade.
-    ...(org !== "scenic-city" && (teamsArea || facilitiesArea) && (clubTeams || hostsGames)
+    // The League itself (it runs programs): every game of its Leagues, for its Directors of Programs or Scheduling and Admins.
+    ...((has("programs") ? programsArea || schedulingArea : (teamsArea || facilitiesArea) && (clubTeams || hostsGames))
       ? [
           {
             key: "game-days",

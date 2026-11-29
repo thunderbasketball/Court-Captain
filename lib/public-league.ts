@@ -3,6 +3,7 @@
 // published says it will be soon. No contact information: team names, grades, levels, organizations' abbreviations,
 // game dates, times, gyms and courts only. Simulated (DEV) teams and teams sitting out are left out.
 import { programRules } from "./league-rules";
+import { takeSnapshot } from "./schedule-snapshots";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { clubAbbr } from "./scenic-club-teams";
@@ -434,13 +435,15 @@ export async function setDayPublished(deps: Deps, viewer: SessionUser, programId
     const one = days.rows.find((d) => d.day === day);
     if (!one) return { ok: false as const, message: "That isn't one of this League's Game Days." };
     const event = one.kind === "bracket" ? days.rows.filter((d) => d.kind === "bracket").map((d) => d.day) : [day];
-    if (on)
-      await q.query(
+    if (on) {
+      const added = await q.query(
         `insert into scenic_published_schedules (program_id, day, level, published_by, published_at) select $1, d::date, $5, $3, $4 from unnest($2::text[]) d
          on conflict do nothing`,
         [programId, event, by(viewer), deps.now(), level],
       );
-    else await q.query("delete from scenic_published_schedules where program_id = $1 and day = any($2::date[]) and level = $3", [programId, event, level]);
+      // A copy of what was just published, to compare with later (lib/schedule-snapshots).
+      if (added.rowCount) await takeSnapshot(q, programId, event, level, by(viewer), deps.now());
+    } else await q.query("delete from scenic_published_schedules where program_id = $1 and day = any($2::date[]) and level = $3", [programId, event, level]);
     return { ok: true as const };
   });
 }

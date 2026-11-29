@@ -35,6 +35,7 @@ import { hasFeature } from "@/lib/features";
 import { schedulerStamp } from "@/lib/scheduler-stamp";
 import LiveRefresh from "../../../LiveRefresh";
 import { checkScheduler } from "./actions";
+import Snapshots from "./Snapshots";
 
 const weekday = (iso: string, long = false) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
@@ -270,6 +271,7 @@ export async function SchedulerContent({
                           <DayGridCard user={user} day={d} coaches={coaches} published={levels.filter((l) => published.has(`${d.date} ${l}`))} wrong={wrong} readOnly={!canEdit} />
                         </Suspense>
                       </SubCard>
+                      {program && <Snapshots programId={program.id} day={d.date} stamp={stamp} />}
                       <SubCard title="Bindings" open={here && view === "bindings"}>
                         <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
                           <DayBindings user={user} day={d} coaches={coaches} who={who} />
@@ -418,6 +420,7 @@ export async function SchedulerView({ searchParams }: { searchParams: PageProps<
                   <DayBindings user={user} day={day} coaches={coaches} who={who} />
                 </Suspense>
               </SubCard>
+              {program && <Snapshots programId={program.id} day={day.date} stamp={stamp} />}
             </div>
           </details>
           <section aria-label="Gyms" className="min-w-0 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-zinc-950/10 lg:min-h-0 lg:overflow-y-auto dark:bg-zinc-900 dark:ring-white/10">

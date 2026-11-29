@@ -38,6 +38,8 @@ function GameRows({ games, showGym = true }: { games: DayGame[]; showGym?: boole
 
 // An organization's Game Days card (Home): the Leagues' rules to read and print, then a card per coming Game Day with its
 // scoresheets to print (from the Friday before), the schedule at its gyms, and its teams' games by gender and grade.
+const printBtn = "rounded-full bg-white px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:bg-zinc-900 dark:text-blue-400";
+
 export default async function GameDaysCard({ org, now }: { org: string; now: Date }) {
   const d = await orgGameDays(db, org, now);
   if (!d) return <p className="text-sm text-zinc-500">No League games yet: they show here once your teams are registered or your gyms host games.</p>;
@@ -90,9 +92,29 @@ export default async function GameDaysCard({ org, now }: { org: string; now: Dat
         const print = today >= fridayBefore(day.day) && today <= day.day;
         const grades = [...new Set(day.ours.map((g) => `${g.gender} · ${g.grade}`))];
         return (
-          <SubCard key={day.day} title={dayLabel(day.day)} count={`${day.ours.length} of our games${day.atGyms.length ? ` · ${day.atGyms.length} at our gyms` : ""}`} open={day === d.days[0]}>
+          <SubCard
+            key={day.day}
+            title={dayLabel(day.day)}
+            count={d.league ? `${day.ours.length} games` : `${day.ours.length} of our games${day.atGyms.length ? ` · ${day.atGyms.length} at our gyms` : ""}`}
+            open={day === d.days[0]}
+          >
             <div className="space-y-2">
-              {day.leagues.length > 0 && <p className="text-xs text-zinc-500">{day.leagues.join(" · ")}</p>}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {day.leagues.length > 0 && <p className="text-xs text-zinc-500">{day.leagues.join(" · ")}</p>}
+                {/* A clean schedule to print (app/print/schedule): by facility (our gyms; the League: every gym) or by division. */}
+                <span className="flex flex-wrap gap-1.5">
+                  {day.atGyms.length > 0 && (
+                    <a href={`/print/schedule?org=${encodeURIComponent(org)}&day=${day.day}&view=facility`} target="_blank" rel="noopener" className={printBtn}>
+                      🖨 By facility
+                    </a>
+                  )}
+                  {day.ours.length > 0 && (
+                    <a href={`/print/schedule?org=${encodeURIComponent(org)}&day=${day.day}&view=division`} target="_blank" rel="noopener" className={printBtn}>
+                      🖨 By division
+                    </a>
+                  )}
+                </span>
+              </div>
               {print && day.gyms.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm dark:bg-amber-500/10">
                   <span className="font-semibold">Scoresheets:</span>
@@ -104,12 +126,30 @@ export default async function GameDaysCard({ org, now }: { org: string; now: Dat
                 </div>
               )}
               {day.waiting > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{day.waiting} game{day.waiting === 1 ? "" : "s"} not published yet: they show once the League publishes them.</p>}
-              {day.gyms.length > 0 && (
-                <SubCard title="At our gyms" count={day.atGyms.length}>
-                  {day.atGyms.length ? <GameRows games={day.atGyms} /> : <p className="text-sm text-zinc-500">Not published yet.</p>}
+              {d.league ? (
+                // The League's own card: every game, by gym (each with its games by time).
+                <SubCard title="By gym" count={day.atGyms.length}>
+                  {day.atGyms.length ? (
+                    <div className="space-y-3">
+                      {[...new Set(day.atGyms.map((g) => g.gym ?? "Gym to be set"))].map((k) => (
+                        <div key={k}>
+                          <p className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">{k}</p>
+                          <GameRows games={day.atGyms.filter((g) => (g.gym ?? "Gym to be set") === k)} />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-zinc-500">Not published yet.</p>
+                  )}
                 </SubCard>
+              ) : (
+                day.gyms.length > 0 && (
+                  <SubCard title="At our gyms" count={day.atGyms.length}>
+                    {day.atGyms.length ? <GameRows games={day.atGyms} /> : <p className="text-sm text-zinc-500">Not published yet.</p>}
+                  </SubCard>
+                )
               )}
-              <SubCard title="Our teams by grade" count={day.ours.length}>
+              <SubCard title={d.league ? "By grade" : "Our teams by grade"} count={day.ours.length}>
                 {day.ours.length ? (
                   <div className="space-y-3">
                     {grades.map((k) => {

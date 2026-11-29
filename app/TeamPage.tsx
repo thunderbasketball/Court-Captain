@@ -16,7 +16,8 @@ import { Chip, CollapseCard, EmailLink, JerseyNumber, PersonRow, PhoneLink, card
 import RosterPlayerRow from "./org/thunder/teams/RosterPlayerRow";
 import { VerifiedCheck } from "./Contacts";
 import RulesLinks from "./RulesLinks";
-import type { LeagueRules } from "@/lib/league-rules";
+import type { TeamLeague } from "@/lib/league-rules";
+import LeagueInfo from "./LeagueInfo";
 
 const roleTone = { HeadCoach: "green", AsstCoach: "amber", Manager: "blue", TeamParent: "zinc" } as const;
 const roleNames: Record<string, string> = { HeadCoach: "Head Coach", AsstCoach: "Assistant Coach", Manager: "Manager", TeamParent: "Team Parent" };
@@ -89,7 +90,7 @@ export default function TeamPage(p: {
   };
   leagueRosters?: { count: number; body: ReactNode } | null; // locked at its 1st game in a League (none yet: no card)
   games: ReactNode; // the Games card's inside
-  rules?: LeagueRules[]; // its Leagues' rules: 📖 League rules at the top of Games
+  leagues?: TeamLeague[]; // the Leagues it plays in: 📖 League rules and 🏆 League standings & schedule, opened in place
   gamesCount: number;
   programs?: { title: string; count: number; body: ReactNode } | null; // Current Registrations (under Register Team)
   cart?: { count: number; body: ReactNode } | null; // this person's cart for its organization (nothing in it: no card)
@@ -183,6 +184,8 @@ export default function TeamPage(p: {
 
       {p.programs && (
         <CollapseCard title={p.programs.title} count={p.programs.count} open={p.opened === "programs"}>
+          {/* The whole League and its rules, opened right here. */}
+          <LeagueLinks leagues={p.leagues} className="px-4 pb-3" />
           {p.programs.body}
         </CollapseCard>
       )}
@@ -351,7 +354,7 @@ export default function TeamPage(p: {
 
       <CollapseCard title="Games" count={p.gamesCount} open={p.opened === "games"}>
         <div className="px-4 pb-4">
-          <RulesLinks rules={p.rules} className="mb-3" />
+          {!p.programs && <LeagueLinks leagues={p.leagues} className="mb-3" />}
           {p.games}
         </div>
       </CollapseCard>
@@ -382,5 +385,17 @@ export default function TeamPage(p: {
       </div>
       </div>
     </main>
+  );
+}
+
+// 📖 League rules and 🏆 League standings & schedule for the Leagues the team plays in, each opening in place: in Current
+// Registrations (or, without it, at the top of Games).
+function LeagueLinks({ leagues, className }: { leagues: TeamLeague[] | undefined; className: string }) {
+  if (!leagues?.length) return null;
+  return (
+    <div className={`space-y-2 ${className}`}>
+      <RulesLinks rules={leagues.flatMap((l) => (l.href ? [{ id: l.id, name: l.name, href: l.href }] : []))} />
+      <LeagueInfo leagues={leagues} />
+    </div>
   );
 }

@@ -8,7 +8,7 @@ import { hasFeature } from "@/lib/features";
 import { HeadCoachEmailButton, StaffEdit, WaitingCoachButton } from "../../../../CoachContactTools";
 import { requireFeature } from "@/lib/features-server";
 import { db } from "@/lib/db";
-import { teamRules } from "@/lib/league-rules";
+import { teamLeagues } from "@/lib/league-rules";
 import { gradesText } from "@/lib/event-names";
 import { gradeLabel } from "@/lib/grades";
 import { formatCell } from "@/lib/phone";
@@ -420,7 +420,7 @@ async function TeamBody({
             : null
         }
         gamesCount={published.length + scrims.length}
-        rules={(await teamRules(db, "thunder", [String(team.id)], new Date()))[String(team.id)]}
+        leagues={(await teamLeagues(db, "thunder", [String(team.id)], new Date()))[String(team.id)]}
         games={
           <>
             {published.length + scrims.length ? (

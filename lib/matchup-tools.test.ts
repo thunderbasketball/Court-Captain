@@ -11,6 +11,7 @@ import { gameDaySchedule, poolFor, setDivisionGender } from "./scenic-programs";
 import { updateScenicTeam, type TeamInput } from "./scenic-teams";
 import { updateTeam } from "./teams";
 import { schedulerStamp } from "./scheduler-stamp";
+import { compare, daySnapshots } from "./schedule-snapshots";
 import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser =>
@@ -405,5 +406,45 @@ describe("Scheduler: unschedule a gym, clear a division, fill in a TBD", () => {
     expect(moved).not.toBe(before);
     await q("insert into scenic_team_off (program_id, team_id, off, set_by, set_at) values ($1, $2, $3, 't', now())", [prog, t.CompA, D1]);
     expect(await schedulerStamp(db.pool, dee, when)).not.toBe(moved);
+  });
+
+  it("publishing keeps a copy of the schedule; each copy shows what changed since", async () => {
+    const list = await games();
+    const g = list.find((x) => x.b && [x.a, x.b].includes(t.CompA))!;
+    expect(await place(g.id, "09:00")).toEqual({ ok: true });
+    expect(await daySnapshots(db.pool, dee, prog, D1)).toEqual([]);
+    expect(await daySnapshots(db.pool, bo, prog, D1)).toBeNull(); // not a scheduler
+    await setDayPublished(deps(), dee, prog, D1, "COMP", true);
+    await setDayPublished(deps(), dee, prog, D1, "COMP", true); // already published: no second copy
+    let snaps = (await daySnapshots(db.pool, dee, prog, D1))!;
+    expect(snaps).toHaveLength(1);
+    expect(snaps[0]).toMatchObject({ level: "COMP", by: "Dee X", changes: [] });
+    expect(snaps[0].games.find((x) => x.id === g.id)).toMatchObject({ starts: "09:00", gym: "Gym" });
+    // Unpublished, moved, published again: a second copy; the first shows the new time.
+    await setDayPublished(deps(), dee, prog, D1, "COMP", false);
+    expect(await place(g.id, "09:55")).toEqual({ ok: true });
+    await setDayPublished(deps(), dee, prog, D1, "COMP", true);
+    snaps = (await daySnapshots(db.pool, dee, prog, D1))!;
+    expect(snaps).toHaveLength(2);
+    expect(snaps[0].changes).toEqual([]); // the latest
+    expect(snaps[1].changes).toEqual([expect.objectContaining({ kind: "changed", what: ["Time: 9:00 AM → 9:55 AM"] })]);
+    await setDayPublished(deps(), dee, prog, D1, "COMP", false);
+  });
+
+  it("compares a copy with now: added, removed, home and away switched, a new place", () => {
+    const base = { date: "2026-12-05", starts: "09:00", gym: "Gym", court: "A", group: "5th Boys COMP" };
+    const then = [
+      { ...base, id: "1", home: "Ann", away: "Bo" },
+      { ...base, id: "2", home: "Cy", away: "Di" },
+    ];
+    const now = [
+      { ...base, id: "1", home: "Bo", away: "Ann", court: "B" },
+      { ...base, id: "3", home: "Ed", away: "Fi" },
+    ];
+    expect(compare(then, now).map((c) => [c.kind, c.game, c.what])).toEqual([
+      ["changed", "Bo vs Ann", ["Home and away switched: Bo is home now", "Place: Gym, A → Gym, B"]],
+      ["removed", "Cy vs Di", ["No longer on the schedule"]],
+      ["added", "Ed vs Fi", ["New since then"]],
+    ]);
   });
 });

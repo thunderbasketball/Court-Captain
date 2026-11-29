@@ -20,6 +20,7 @@ import { allowedCount, openCount } from "@/lib/roster-conflicts";
 import { dupLabel } from "@/lib/duplicate-numbers";
 import SubCard from "./SubCard";
 import TeamUseList from "./TeamUseList";
+import { teamTexts } from "@/lib/team-use-text";
 import { ordinal } from "@/lib/grades";
 import type { ReactNode } from "react";
 
@@ -58,7 +59,7 @@ const grade = (g: number) => (g === -1 ? "Pre-K" : g === 0 ? "Kindergarten" : `$
 // someone, flashing red), Coaches' use of the app, Site visits (average a day, coaches' visits in green)
 // and Fees paid and owed. `base` is the organization's address ("/org/thunder"); Thunder's pages (players, uniforms,
 // practices, requests) are only Thunder's. `roster`: the viewer can roster players (the roster board button).
-export default function OrgMetrics({
+export default async function OrgMetrics({
   m,
   visits,
   base,
@@ -313,7 +314,7 @@ export default function OrgMetrics({
           )}
           {m.teams && (
             <SubCard title="Teams not using the app" count={todo.idle} alert={todo.idle > 0}>
-              <TeamUseList teams={m.teamUse} base={base} />
+              <TeamUseList teams={m.teamUse} base={base} texts={org && canAct ? await teamTexts(db, org, new Date(), (process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "")) : undefined} />
             </SubCard>
           )}
           <SubCard title="Waiting on you" count={todo.waiting} alert={todo.waiting > 0}>

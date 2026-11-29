@@ -6,23 +6,36 @@ import type { Queryable } from "./sql";
 import { easternDate } from "./time";
 
 export type LeagueRules = { id: string; name: string; href: string };
+// A League the team plays in now: its id, name, whose it is, and where its rules open (null: none added).
+export type TeamLeague = { id: string; name: string; org: string; href: string | null };
 type Kind = "thunder" | "org" | "league"; // Thunder's team, another organization's team, or the League team itself
 const COL: Record<Kind, string> = { thunder: "t.thunder_team_id", org: "t.org_team_id", league: "t.id" };
 
-export async function teamRules(q: Pick<Queryable, "query">, kind: Kind, teamIds: string[], now: Date): Promise<Record<string, LeagueRules[]>> {
+// Each current League the team is registered in (not taken out), by name: for its team page's League links.
+export async function teamLeagues(q: Pick<Queryable, "query">, kind: Kind, teamIds: string[], now: Date): Promise<Record<string, TeamLeague[]>> {
   const ids = teamIds.filter((x) => /^\d{1,18}$/.test(x));
   if (!ids.length) return {};
-  const r = await q.query<{ team: string; id: string; name: string; page: boolean; url: string | null; pdf: boolean }>(
-    `select distinct ${COL[kind]}::text as team, p.id::text, p.name, p.rules_md is not null as page, p.rules_url as url, p.rules is not null as pdf
+  const r = await q.query<{ team: string; id: string; name: string; org: string; page: boolean; url: string | null; pdf: boolean }>(
+    `select distinct ${COL[kind]}::text as team, p.id::text, p.name, p.org, p.rules_md is not null as page, p.rules_url as url, p.rules is not null as pdf
        from scenic_teams t join scenic_registrations g on g.team_id = t.id and g.removed_by is null
        join scenic_programs p on p.id = g.program_id and p.kind = 'League' and p.ends_on >= $2::date
-      where ${COL[kind]} = any($1::bigint[]) and (p.rules_md is not null or p.rules_url is not null or p.rules is not null)
+      where ${COL[kind]} = any($1::bigint[])
       order by p.name`,
     [ids, easternDate(now)],
   );
-  const out: Record<string, LeagueRules[]> = {};
-  for (const x of r.rows) (out[x.team] ??= []).push({ id: x.id, name: x.name, href: rulesHref(x)! });
+  const out: Record<string, TeamLeague[]> = {};
+  for (const x of r.rows) (out[x.team] ??= []).push({ id: x.id, name: x.name, org: x.org, href: rulesHref(x) });
   return out;
+}
+
+// Only those with rules, as links (📖 League rules).
+export async function teamRules(q: Pick<Queryable, "query">, kind: Kind, teamIds: string[], now: Date): Promise<Record<string, LeagueRules[]>> {
+  const all = await teamLeagues(q, kind, teamIds, now);
+  return Object.fromEntries(
+    Object.entries(all)
+      .map(([team, list]) => [team, list.flatMap((l) => (l.href ? [{ id: l.id, name: l.name, href: l.href }] : []))] as const)
+      .filter(([, list]) => list.length),
+  );
 }
 
 // Where each of these programs' rules open (only those with rules), for the public views built from programs.
