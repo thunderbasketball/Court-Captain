@@ -31,6 +31,7 @@ export type BoardGame = {
   end: string;
   started: boolean;
   gym: string; // its gym's key (back to back at another gym isn't allowed)
+  court: string | null; // a League game's court in its gym ("Main", "Aux"); null: a scrimmage (the whole gym)
   spots: BoardSpot[];
 };
 export type BoardGym = { key: string; place: string; address: string | null; orgName: string; games: BoardGame[]; open: number };
@@ -103,9 +104,11 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
   const now = deps.now().getTime();
   for (const r of games.rows) {
     const gyms = days.get(r.day) ?? days.set(r.day, new Map()).get(r.day)!;
+    // A League game's place is "Gym · Court": the gym's card takes the gym's name, each game its court.
+    const cut = r.gym.startsWith("L:") ? r.place.lastIndexOf(" · ") : -1;
+    const [place, court] = cut > 0 ? [r.place.slice(0, cut), r.place.slice(cut + 3)] : [r.place, null];
     const gym =
-      gyms.get(r.gym) ??
-      gyms.set(r.gym, { key: r.gym, place: r.place, address: r.address, orgName: r.org_name, games: [], open: 0 }).get(r.gym)!;
+      gyms.get(r.gym) ?? gyms.set(r.gym, { key: r.gym, place, address: r.address, orgName: r.org_name, games: [], open: 0 }).get(r.gym)!;
     const spots = SPOTS.slice(0, r.refs).map((position) => {
       const x = r.spots.find((y) => y.position === position);
       return { position, official: x ? { id: x.id, name: x.name, level: x.level } : null, assignedBy: x?.by ?? null, answer: x?.answer ?? null };
@@ -120,6 +123,7 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
       end: new Date(r.starts_at.getTime() + r.minutes * 60_000).toISOString(),
       started: r.starts_at.getTime() <= now,
       gym: r.gym,
+      court,
       spots,
     });
     gym.open += spots.filter((x) => !x.official).length;

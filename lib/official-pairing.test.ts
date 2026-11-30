@@ -5,7 +5,7 @@ import type { BoardGame } from "./officiating-schedule";
 const L: Record<string, string> = { c1: "Certified", c2: "Certified", e1: "Experienced", e2: "Experienced", s1: "Student", s2: "Student" };
 const levelOf = (id: string) => L[id] ?? null;
 const game = (...ids: (string | null)[]): BoardGame => ({
-  id: ids.join("-"), kind: "League", orgName: "x", home: "A", away: "B", start: "", end: "", started: false, gym: "g",
+  id: ids.join("-"), kind: "League", orgName: "x", home: "A", away: "B", start: "", end: "", started: false, gym: "g", court: null,
   spots: ids.map((id, i) => ({ position: i + 1, official: id ? { id, name: id } : null, assignedBy: null, answer: null })),
 });
 

@@ -108,7 +108,8 @@ const ROLES = [
   { key: "TeamParent", label: "Team Parent" },
 ];
 
-// A League team's other staff: + Add staff right in the Staff card (one per role; adding one again replaces it). An
+// A League team's other staff: + Add staff right in the Staff card (one per role, Kindergarten and 1st Grade 2 Assistant
+// Coaches; adding one again replaces it, the server decides). An
 // Assistant Coach gets a login with that cell.
 export function AddLeagueStaff({ teamId }: { teamId: string }) {
   const router = useRouter();
@@ -170,7 +171,7 @@ export function AddLeagueStaff({ teamId }: { teamId: string }) {
   );
 }
 
-export function RemoveLeagueStaff({ teamId, role, name }: { teamId: string; role: string; name: string }) {
+export function RemoveLeagueStaff({ teamId, role, name, cell }: { teamId: string; role: string; name: string; cell?: string }) {
   const router = useRouter();
   const [sure, setSure] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -183,7 +184,7 @@ export function RemoveLeagueStaff({ teamId, role, name }: { teamId: string; role
         onClick={() => {
           if (!sure) return setSure(true);
           start(async () => {
-            const r = await removeLeagueTeamStaff(teamId, role);
+            const r = await removeLeagueTeamStaff(teamId, role, cell);
             if (!r.ok) return setError(r.message);
             router.refresh();
           });

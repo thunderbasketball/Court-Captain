@@ -30,8 +30,8 @@ export async function removePlayerFromLeagueTeam(playerId: string) {
 export async function saveLeagueTeamStaff(teamId: string, input: { role: string; first: string; last: string; cell: string; email: string }) {
   return guarded((u) => saveLeagueStaff(deps, u, String(teamId), input));
 }
-export async function removeLeagueTeamStaff(teamId: string, role: string) {
-  return guarded((u) => removeLeagueStaff(deps, u, String(teamId), String(role)));
+export async function removeLeagueTeamStaff(teamId: string, role: string, cell?: string) {
+  return guarded((u) => removeLeagueStaff(deps, u, String(teamId), String(role), typeof cell === "string" ? cell : undefined));
 }
 
 // Add dates (and a 2nd Game) to a registration the team already has; who may is checked in lib/league-dates.

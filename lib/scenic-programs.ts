@@ -158,8 +158,8 @@ export const TEAM_COACHES = `coalesce((select json_agg(k order by k.head desc, k
               select oc.coach_id, oc.role from org_team_coaches oc
                where oc.team_id = t.org_team_id and oc.role in ('HeadCoach', 'AsstCoach')
               union all
-              select ls.coach_id, ls.role from scenic_team_staff ls
-               where ls.team_id = t.id and ls.role = 'AsstCoach' and ls.coach_id is not null and t.org_team_id is null and t.thunder_team_id is null) p
+              select ls.coach_id, 'AsstCoach' from scenic_team_staff ls
+               where ls.team_id = t.id and ls.role in ('AsstCoach', 'AsstCoach2') and ls.coach_id is not null and t.org_team_id is null and t.thunder_team_id is null) p
         join users u on u.coach_id = p.id
       union all
       select 'w:' || coalesce(t.partner_id::text, t.owner_coach_id) || ':' || lower(t.coach_first || ' ' || t.coach_last),

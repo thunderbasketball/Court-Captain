@@ -96,4 +96,21 @@ describe("a team's own coaches and its staff; Thunder's Directors and its regist
     expect(await addLeagueDates(deps, sam, pid, copy, second)).toMatchObject({ ok: true });
     expect((await leaguePrograms(db.pool, copy))[0]).toMatchObject({ name: "Winter", entry: { allSeason: true, perDate: { "2026-12-05": 2, "2026-12-12": 1 } } });
   }, 120_000);
+
+  it("Kindergarten and 1st Grade Thunder teams take 2 Assistant Coaches; other grades one; one of every other role", async () => {
+    await grant(db.pool, "9913694 thunder Director", "9913694 thunder Admin", "5550002 thunder Coach", "5550003 thunder Coach");
+    await createTeam(deps, earl, { gender: "Boys", grades: ["1"], level: "REC", headCoach: "user:5550002" });
+    await createTeam(deps, earl, { gender: "Boys", grades: ["2"], level: "REC", headCoach: "user:5550002" });
+    const [first, second] = (await db.pool.query<{ id: string }>("select id::text from teams order by grade_sort")).rows.map((r) => r.id);
+    const add = (t: string, role: string, cell: string) => addStaff(deps, earl, t, { role, person: { first: "New", last: `One${"abcdefghij"[Number(cell.slice(-1))]}`, cell, email: "" } });
+    expect(await add(first, "AsstCoach", "4235550301")).toMatchObject({ ok: true });
+    expect(await add(first, "AsstCoach", "4235550302")).toMatchObject({ ok: true });
+    expect(await add(first, "AsstCoach", "4235550303")).toMatchObject({ ok: false, message: expect.stringContaining("already has 2 Assistant Coaches") });
+    expect(await add(first, "Manager", "4235550304")).toMatchObject({ ok: true });
+    expect(await add(first, "Manager", "4235550305")).toMatchObject({ ok: false });
+    expect(await add(first, "TeamParent", "4235550306")).toMatchObject({ ok: true });
+    expect(await add(second, "AsstCoach", "4235550307")).toMatchObject({ ok: true });
+    expect(await add(second, "AsstCoach", "4235550308")).toMatchObject({ ok: false, message: expect.stringContaining("already has a Assistant Coach") });
+    expect((await db.pool.query("select 1 from team_staff where team_id = $1 and role = 'AsstCoach'", [first])).rowCount).toBe(2);
+  }, 60_000);
 });

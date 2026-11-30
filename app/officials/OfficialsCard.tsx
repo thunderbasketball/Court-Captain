@@ -1,6 +1,8 @@
 import type { SessionUser } from "@/lib/auth/service";
 import { db } from "@/lib/db";
 import { acceptsRecruits, listOfficials } from "@/lib/officials";
+import { officialsAvailability } from "@/lib/official-availability";
+import AvailabilityCard from "../officiating/AvailabilityCard";
 import { AcceptRecruitsSwitch } from "./ApplyToOfficiate";
 import { seesWho } from "@/lib/org-admin";
 import type { OrgSlug } from "@/lib/orgs";
@@ -27,6 +29,9 @@ export default async function OfficialsCard({ org, user, inCard = false }: { org
   const season = seasonOf(easternDate(new Date())); // the season being scheduled now (Winter November–February…)
   if (!officials) return null;
   const who = await seesWho(db, user, org); // Owners and Admins see who added them
+  // Each official's availability for the coming Game Days: their group's Admins and Officials Assigners set it for them.
+  const today = easternDate(new Date());
+  const availability = (await officialsAvailability(db, user, org, new Date())) ?? {};
   // Where Apply to officiate shows: its own login page, and (an Officials Group) the login pages of the leagues it
   // officiates for.
   const pages = (
@@ -120,6 +125,17 @@ export default async function OfficialsCard({ org, user, inCard = false }: { org
                             : "Active"}
                           {who && o.badgesBy ? ` · badges last changed by ${o.badgesBy}` : ""}
                         </p>
+                      )}
+                      {availability[o.id] && (
+                        <details className="group/av rounded-lg bg-zinc-50 dark:bg-white/5">
+                          <summary className="flex cursor-pointer list-none items-center justify-between px-2.5 py-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                            Availability
+                            <span className="text-xs text-zinc-500 transition group-open/av:rotate-180">▾</span>
+                          </summary>
+                          <div className="px-2 pb-2">
+                            <AvailabilityCard org={org} days={availability[o.id]} canEdit={!user.actingBy} today={today} coachId={o.id} />
+                          </div>
+                        </details>
                       )}
                       <div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
                         <span>{who ? `Added by ${o.addedBy}` : "Official"}</span>

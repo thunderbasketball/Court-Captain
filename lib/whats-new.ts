@@ -24,6 +24,72 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.12.1",
+    kind: "minor",
+    date: "2026-11-30",
+    title: "Officials Scheduler View, 2 Assistant Coaches for K and 1st Grade, swipe between teams, one-page scoresheets",
+    items: [
+      {
+        key: "officials-scheduler-view",
+        title: "Officials Scheduler View",
+        purpose: "Assign referees on one big screen: every official on the left, every open spot of the day in the middle.",
+        how: [
+          "In your officials group, tap Scheduler View at the top (next to your name). Admins and Officials Assigners only.",
+          "Pick a Game Day at the top; each shows how many spots are still open.",
+          "The left side lists your officials in Certified, Experienced and Student, each with what they said they're available for that day and how many games they already have. Not available: dimmed, at the bottom.",
+          "Each gym is a card with a column per court. Drag an official into a spot (or tap them, then the spot); drag them back to the left, or tap ✕, to take them off.",
+          "While you hold or tap an official, every open spot they can take turns green; red where it's outside the hours they gave (Not available then) or would pair two Students; yellow where it would pair two Certified. You can still place them there.",
+        ],
+        who: managers,
+        needs: ["court-officials"],
+      },
+      {
+        key: "staff-set-availability",
+        title: "Set an official's availability for them",
+        purpose: "When an official tells you their hours by text or phone, put them in yourself so the Scheduler View shows them.",
+        how: [
+          "Members → Officials: open an official's line, then Availability.",
+          "Open a Game Day and check All day, their hours, or Not available. Saved as you check; each day shows who set it.",
+          "Admins and Officials Assigners of the group only.",
+        ],
+        who: managers,
+        needs: ["court-officials"],
+      },
+      {
+        key: "two-assistant-coaches",
+        title: "Kindergarten and 1st Grade teams: 2 Assistant Coaches",
+        purpose: "Younger teams need more hands: a Kindergarten or 1st Grade team can have 1 Head Coach, 2 Assistant Coaches, a Team Manager and a Team Parent.",
+        how: [
+          "On the team page, open Staff and add an Assistant Coach as usual; on a K or 1st Grade team you can add a second one.",
+          "With both filled, remove one before adding another. Every other grade keeps one Assistant Coach.",
+          "Works for Thunder's teams and League teams entered in Scenic City.",
+        ],
+        who: ["coach", ...managers],
+      },
+      {
+        key: "team-swipe",
+        title: "Swipe between your teams",
+        purpose: "Coaches with more than one team move from team to team with one swipe on their phone.",
+        how: [
+          "On a team's page, the banner under the top says Swipe ← → and which team you're on (Team 1 of 3).",
+          "Swipe left for your next team, right for the one before. Or tap the arrows on the banner.",
+          "Swipes on things that slide sideways (your role chips, wide tables) still just slide them.",
+        ],
+        who: ["coach", "staff"],
+      },
+      {
+        key: "packet-one-page-sheets",
+        title: "Every scoresheet fits on one page",
+        purpose: "Every game's scoresheet prints on a single sheet of paper, whatever the roster sizes: the Grid's 🖨 Scoresheets, Game Days' scoresheets, scrimmages and the nightly backup packet.",
+        how: [
+          "Every player gets a row; the blank rows left over are shared between the two teams.",
+          "Very long rosters print with shorter rows instead of spilling onto a second page.",
+        ],
+        who: managers,
+      },
+    ],
+  },
+  {
     version: "1.7.11.1",
     kind: "minor",
     date: "2026-11-29",

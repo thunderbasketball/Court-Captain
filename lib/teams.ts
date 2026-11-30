@@ -1,5 +1,6 @@
 // Teams: list, view, create and edit, and team staff.
 // The Director edits everything; a team's head coach can add and remove its other staff.
+import { staffLimit } from "./staff-limits";
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
 import { cleanEmail, cleanName } from "./auth/validate";
@@ -538,7 +539,7 @@ async function lockTeamForStaff(q: PoolClient, viewer: SessionUser, teamId: stri
 
 export type AddStaffResult = Result<{ who: string; newLogin: boolean; name: string }>;
 
-// One person per role. Adding a head coach replaces the current one and renames the team.
+// One person per role (K and 1st Grade: 2 Assistant Coaches). Adding a head coach replaces the current one and renames the team.
 export async function addStaff(
   deps: Deps,
   viewer: SessionUser,
@@ -553,15 +554,22 @@ export async function addStaff(
   return run(() =>
     withTx(deps.pool, async (q) => {
       await lockTeamForStaff(q, viewer, teamId, role);
-      // One person per role. A new head coach replaces the old one; other roles must be removed first.
+      // One person per role (Kindergarten and 1st Grade teams: 2 Assistant Coaches; lib/staff-limits.ts). A new head
+      // coach replaces the old one; other roles must be removed first.
       if (role !== "HeadCoach") {
+        const grades = (await q.query<{ grades: string[] }>("select grades from teams where id = $1", [teamId])).rows[0]?.grades ?? [];
+        const limit = staffLimit(role, grades);
         const held = await q.query<{ who: string }>(
           `select u.first_name || ' ' || u.last_name as who from team_staff s join users u on u.coach_id = s.coach_id
-           where s.team_id = $1 and s.role = $2`,
+           where s.team_id = $1 and s.role = $2 order by s.added_at`,
           [teamId, role],
         );
-        if (held.rows[0])
-          throw new UserError(`This team already has a ${roleLabel(role)} (${held.rows[0].who}). Remove them first.`);
+        if (held.rows.length >= limit)
+          throw new UserError(
+            limit > 1
+              ? `This team already has ${limit} ${roleLabel(role)}es (${held.rows.map((r) => r.who).join(" and ")}). Remove one first.`
+              : `This team already has a ${roleLabel(role)} (${held.rows[0].who}). Remove them first.`,
+          );
       }
       const p = await resolvePerson(q, input.person, COACH_ROLES.includes(role), now, teamId);
       if (role === "HeadCoach") {

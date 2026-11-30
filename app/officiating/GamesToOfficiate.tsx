@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { BoardDay, BoardGame, BoardOfficial, OfficialsBoard } from "@/lib/officiating-schedule";
+import type { BoardDay, BoardGame, BoardGym, BoardOfficial, OfficialsBoard } from "@/lib/officiating-schedule";
 import { balanceOf, pairOf, type Levels } from "@/lib/official-pairing";
+import type { GroupAvailability } from "@/lib/official-availability";
 import { TZ } from "@/lib/time";
 import { useTouchDrag } from "../touch-drag";
 import { assignOfficialAction, removeOfficialFromAction } from "./actions";
@@ -11,6 +12,8 @@ import { assignOfficialAction, removeOfficialFromAction } from "./actions";
 const dayLabel = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+// The hour (0–23, Eastern) a time falls in.
+const easternHour = (iso: string) => Number(new Date(iso).toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }));
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const chevron = (
   <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden className="size-5 shrink-0 text-zinc-400 transition-transform [details[open]>summary_&]:rotate-180">
@@ -32,7 +35,18 @@ const decode = (s: string): Moving | null => {
 // 2 referee spots: drag an official into a spot (on a phone, press and hold, then slide), or tap an official then a spot.
 // Drag one from a spot back to Available officials (or tap ✕) to take them off. An official already on a game then
 // can't go on another; the server checks everything again.
-export function GamesToOfficiate({ org, board: fromServer }: { org: string; board: OfficialsBoard }) {
+// `scheduler`: the Officials Scheduler View (a page of its own, the whole screen): one day at a time, the officials down
+// the left side in three sections (Certified, Experienced, Student, with what each said they're available for that day),
+// every gym's games and open spots in the main part, all open.
+export function GamesToOfficiate({
+  org,
+  board: fromServer,
+  scheduler,
+}: {
+  org: string;
+  board: OfficialsBoard;
+  scheduler?: { day: string; availability: GroupAvailability };
+}) {
   const router = useRouter();
   // Changes show at once (the name lands in the spot as it's dropped); the server's answer then replaces them, or puts
   // them back with its reason.
@@ -209,65 +223,47 @@ export function GamesToOfficiate({ org, board: fromServer }: { org: string; boar
       </button>
     );
   };
-  const ring = (key: string, why: string | null) =>
+  // The Scheduler View: does the official being moved say they're available for this whole game? "yes", "no", or null
+  // (they haven't said for that day). Each hour the game touches (Eastern) must be one they checked, or All day.
+  // Then the partner already in the game's other spot: a Student with a Student is red (Two Students), a Certified with
+  // a Certified yellow (Two Certified). No hours set: no limit (green).
+  type Fit = { tone: "green" | "yellow" | "red"; text: string };
+  const fitFor = (g: BoardGame, position: number): Fit | null => {
+    if (!scheduler || !active) return null;
+    const a = scheduler.availability[active.officialId]?.[scheduler.day];
+    if (a && !a.allDay) {
+      const first = easternHour(g.start);
+      const last = easternHour(new Date(Date.parse(g.end) - 60_000).toISOString());
+      for (let h = first; h <= last; h++) if (!a.hours.includes(h)) return { tone: "red", text: "Not available then" };
+    }
+    const mine = levelOf(active.officialId);
+    const partner = g.spots.find((x) => x.position !== position && x.official && x.official.id !== active.officialId)?.official;
+    const theirs = partner ? levelOf(partner.id, partner.level) : null;
+    if (mine === "Student" && theirs === "Student") return { tone: "red", text: "Two Students" };
+    if (mine === "Certified" && theirs === "Certified") return { tone: "yellow", text: "Two Certified" };
+    return { tone: "green", text: "Available" };
+  };
+  const ring = (key: string, why: string | null, fit: Fit | null = null) =>
     over === key
       ? "bg-sky-50 ring-2 ring-scenic-navy dark:bg-sky-500/10 dark:ring-white"
       : why
         ? "bg-red-50 ring-1 ring-red-300 dark:bg-red-500/10 dark:ring-red-400/40"
-        : active
-          ? "ring-1 ring-scenic-navy/40 dark:ring-white/40"
-          : "ring-1 ring-zinc-950/10 dark:ring-white/15";
+        : fit?.tone === "red"
+          ? "bg-red-50 ring-2 ring-red-500 dark:bg-red-500/10 dark:ring-red-400/60"
+          : fit?.tone === "yellow"
+            ? "bg-amber-50 ring-2 ring-amber-400 dark:bg-amber-500/10 dark:ring-amber-400/60"
+          : fit?.tone === "green"
+            ? "bg-emerald-50 ring-2 ring-emerald-500 dark:bg-emerald-500/10 dark:ring-emerald-400/60"
+            : active
+              ? "ring-1 ring-scenic-navy/40 dark:ring-white/40"
+              : "ring-1 ring-zinc-950/10 dark:ring-white/15";
 
-  if (!board.days.length)
-    return <p className="text-sm text-zinc-500">No games to officiate yet. They show here when an organization picks your group.</p>;
-  // An assigned official's level: from the server, or (just placed) from the officials list.
-  const levelOf: Levels = (id, given) => given ?? board.officials.find((o) => o.id === id)?.level ?? null;
-  return (
-    <div className="space-y-3">
-      {touch.ghost}
-      <p className="text-sm text-zinc-500">
-        Open a gym, then drag an official into a game&apos;s spot (on a phone: press and hold, then slide), or tap an official and then a
-        spot. Drag one back to Available officials to take them off. After you place one, the next game in that gym offers{" "}
-        <span className="font-semibold text-emerald-700 dark:text-emerald-400">+ Add</span> them in the same spot.{" "}
-        {!board.officials.length && <span className="text-red-600 dark:text-red-400">No officials who can be scheduled yet (Recruits can&apos;t).</span>}
-      </p>
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
-      {board.days.map((d) => (
-        <Day key={d.date} d={d}>
-          {d.gyms.map((g) => (
-            <details key={g.key} className="group/gym overflow-hidden rounded-xl bg-white ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
-                <span className="min-w-0">
-                  <span className="block truncate font-semibold">{g.place}</span>
-                  <span className="block truncate text-xs text-zinc-500">
-                    {g.orgName}
-                    {g.address && ` · ${g.address}`}
-                  </span>
-                </span>
-                <span className="flex shrink-0 items-center gap-2 text-xs">
-                  <span className="text-zinc-500">{plural(g.games.length, "game")}</span>
-                  {(() => {
-                    const bal = balanceOf(g.games, levelOf);
-                    return bal && <span className={`rounded-full px-2 py-0.5 font-semibold ${bal.cls}`} title="Certified 3, Experienced 2, Student 1: each game's two should add up to about 4">{bal.label}</span>;
-                  })()}
-                  {g.open > 0 ? (
-                    <span className="rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700 dark:bg-red-500/15 dark:text-red-300">
-                      {g.open} open
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
-                      Full
-                    </span>
-                  )}
-                  {chevron}
-                </span>
-              </summary>
-              <div className="space-y-3 border-t border-zinc-100 p-3 dark:border-white/5">
-                <Pool officials={board.officials} day={d} gymGames={g.games} chip={chip} dropProps={target(`pool:${g.key}`, null, false)} cls={ring(`pool:${g.key}`, null)} />
-                <ul className="space-y-2">
-                  {g.games.map((x) => {
+  // A gym's games, each with its referee spots.
+  const gameList = (g: BoardGym, games: BoardGame[] = g.games, showCourt = true) => (
+    <ul className="space-y-2">
+                  {games.map((x) => {
                     const why = blocked(x);
-                    const offer = offerFor(g.games);
+                    const offer = offerFor(games);
                     const pair = pairOf(x, levelOf);
                     return (
                       <li
@@ -290,6 +286,7 @@ export function GamesToOfficiate({ org, board: fromServer }: { org: string; boar
                             </span>
                           )}
                           {x.home} vs {x.away}
+                          {showCourt && x.court && <span className="ml-1 text-xs text-zinc-500">· {x.court}</span>}
                           {x.spots.length === 1 && <span className="ml-1 text-xs text-zinc-500">· 1 official (K–1st)</span>}
                           {pair && (
                             <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${pair.tone === "red" ? "bg-red-600 text-white" : "bg-amber-400 text-amber-950"}`}>
@@ -302,11 +299,12 @@ export function GamesToOfficiate({ org, board: fromServer }: { org: string; boar
                             const key = `spot:${x.id}:${s.position}`;
                             const self = active?.from?.gameId === x.id && active.from.position === s.position;
                             const stop = self ? null : why;
+                            const fit = stop || self || s.official ? null : fitFor(x, s.position);
                             return (
                               <div
                                 key={s.position}
                                 {...target(key, { gameId: x.id, position: s.position }, !!stop || x.started)}
-                                className={`flex min-h-10 items-center gap-1 rounded-md p-1 ${ring(key, stop)}`}
+                                className={`flex min-h-10 items-center gap-1 rounded-md p-1 ${ring(key, stop, fit)}`}
                               >
                                 {s.official ? (
                                   <>
@@ -332,7 +330,7 @@ export function GamesToOfficiate({ org, board: fromServer }: { org: string; boar
                                         aria-label={`Take ${s.official.name} off`}
                                         onClick={(e) => {
                                           e.stopPropagation();
-                                          const next = runAfter(g.games, x.id, s.position, s.official!.id);
+                                          const next = runAfter(games, x.id, s.position, s.official!.id);
                                           if (next.length)
                                             setRemoving({ gameId: x.id, officialId: s.official!.id, name: s.official!.name, next });
                                           else place({ officialId: s.official!.id, from: { gameId: x.id, position: s.position } }, null, null);
@@ -355,8 +353,20 @@ export function GamesToOfficiate({ org, board: fromServer }: { org: string; boar
                                     + Add {names.get(offer.officialId) ?? "them"}
                                   </button>
                                 ) : (
-                                  <span className={`px-1 text-xs ${stop ? "text-red-600 dark:text-red-400" : "text-zinc-400"}`}>
-                                    {stop ?? `Referee ${s.position}`}
+                                  <span
+                                    className={`px-1 text-xs ${
+                                      stop
+                                        ? "text-red-600 dark:text-red-400"
+                                        : fit?.tone === "red"
+                                          ? "font-semibold text-red-700 dark:text-red-300"
+                                          : fit?.tone === "yellow"
+                                            ? "font-semibold text-amber-800 dark:text-amber-300"
+                                            : fit?.tone === "green"
+                                              ? "font-semibold text-emerald-700 dark:text-emerald-400"
+                                              : "text-zinc-400"
+                                    }`}
+                                  >
+                                    {stop ?? fit?.text ?? `Referee ${s.position}`}
                                   </span>
                                 )}
                               </div>
@@ -393,12 +403,183 @@ export function GamesToOfficiate({ org, board: fromServer }: { org: string; boar
                     );
                   })}
                 </ul>
+  );
+  if (!board.days.length)
+    return <p className="text-sm text-zinc-500">No games to officiate yet. They show here when an organization picks your group.</p>;
+  // An assigned official's level: from the server, or (just placed) from the officials list.
+  const levelOf: Levels = (id, given) => given ?? board.officials.find((o) => o.id === id)?.level ?? null;
+  if (scheduler) {
+    const d = board.days.find((x) => x.date === scheduler.day) ?? board.days[0];
+    return (
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        {touch.ghost}
+        <aside
+          {...target("pool:side", null, false)}
+          className={`shrink-0 space-y-3 overflow-y-auto border-zinc-950/10 bg-white p-3 lg:w-80 lg:border-r dark:border-white/10 dark:bg-zinc-900 ${
+            over === "pool:side" ? "bg-sky-50 dark:bg-sky-500/10" : ""
+          }`}
+        >
+          <SidePool officials={board.officials} day={d} chip={chip} availability={scheduler.availability} />
+        </aside>
+        <main className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
+          <p className="text-xs text-zinc-500">
+            Drag an official from the left into a spot (or tap one, then a spot). Drag one back to the left, or tap ✕, to take them off.
+          </p>
+          {/* Each gym a card; inside it a column per court (a gym with 2 courts is twice as wide). */}
+          <div className="flex flex-wrap items-start gap-3">
+            {d.gyms.map((g) => {
+              const courts = [...new Set(g.games.map((x) => x.court ?? ""))];
+              return (
+              <section
+                key={g.key}
+                style={{ width: `min(100%, ${courts.length * 24}rem)` }}
+                className="shrink-0 rounded-xl bg-white p-3 ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10"
+              >
+                <header className="mb-2 flex items-start justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">{g.place}</span>
+                    <span className="block truncate text-xs text-zinc-500">{g.orgName}{g.address && ` · ${g.address}`}</span>
+                  </span>
+                  <GymBadges g={g} levelOf={levelOf} />
+                </header>
+                <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${courts.length}, minmax(0, 1fr))` }}>
+                  {courts.map((c) => (
+                    <div key={c} className="min-w-0">
+                      {courts.length > 1 || c ? (
+                        <p className="mb-1.5 rounded-md bg-zinc-100 px-2 py-1 text-center text-xs font-semibold tracking-wide text-zinc-600 uppercase dark:bg-white/10 dark:text-zinc-300">
+                          {c || "Whole gym"}
+                        </p>
+                      ) : null}
+                      {gameList(g, g.games.filter((x) => (x.court ?? "") === c), false)}
+                    </div>
+                  ))}
+                </div>
+              </section>
+              );
+            })}
+          </div>
+        </main>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      {touch.ghost}
+      <p className="text-sm text-zinc-500">
+        Open a gym, then drag an official into a game&apos;s spot (on a phone: press and hold, then slide), or tap an official and then a
+        spot. Drag one back to Available officials to take them off. After you place one, the next game in that gym offers{" "}
+        <span className="font-semibold text-emerald-700 dark:text-emerald-400">+ Add</span> them in the same spot.{" "}
+        {!board.officials.length && <span className="text-red-600 dark:text-red-400">No officials who can be scheduled yet (Recruits can&apos;t).</span>}
+      </p>
+      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
+      {board.days.map((d) => (
+        <Day key={d.date} d={d}>
+          {d.gyms.map((g) => (
+            <details key={g.key} className="group/gym overflow-hidden rounded-xl bg-white ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">{g.place}</span>
+                  <span className="block truncate text-xs text-zinc-500">
+                    {g.orgName}
+                    {g.address && ` · ${g.address}`}
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-2 text-xs">
+                  <GymBadges g={g} levelOf={levelOf} />
+                  {chevron}
+                </span>
+              </summary>
+              <div className="space-y-3 border-t border-zinc-100 p-3 dark:border-white/5">
+                <Pool officials={board.officials} day={d} gymGames={g.games} chip={chip} dropProps={target(`pool:${g.key}`, null, false)} cls={ring(`pool:${g.key}`, null)} />
+                {gameList(g)}
               </div>
             </details>
           ))}
         </Day>
       ))}
     </div>
+  );
+}
+
+// A gym's games, its referee balance and its open spots (or Full).
+function GymBadges({ g, levelOf }: { g: BoardGym; levelOf: Levels }) {
+  const bal = balanceOf(g.games, levelOf);
+  return (
+    <span className="flex shrink-0 items-center gap-2 text-xs">
+      <span className="text-zinc-500">{plural(g.games.length, "game")}</span>
+      {bal && (
+        <span className={`rounded-full px-2 py-0.5 font-semibold ${bal.cls}`} title="Certified 3, Experienced 2, Student 1: each game's two should add up to about 4">
+          {bal.label}
+        </span>
+      )}
+      {g.open > 0 ? (
+        <span className="rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700 dark:bg-red-500/15 dark:text-red-300">{g.open} open</span>
+      ) : (
+        <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">Full</span>
+      )}
+    </span>
+  );
+}
+
+// What an official said for a day: "All day", "9 AM–12 PM, 3–5 PM", "Not available", or "Not set".
+const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+function availText(a: { allDay: boolean; hours: number[] } | undefined): { text: string; off: boolean } {
+  if (!a) return { text: "Availability not set", off: false };
+  if (a.allDay) return { text: "All day", off: false };
+  if (!a.hours.length) return { text: "Not available", off: true };
+  const runs: [number, number][] = [];
+  for (const h of [...a.hours].sort((x, y) => x - y)) {
+    const r = runs[runs.length - 1];
+    if (r && r[1] === h) r[1] = h + 1;
+    else runs.push([h, h + 1]);
+  }
+  return { text: runs.map(([x, y]) => `${hourLabel(x)}–${hourLabel(y)}`).join(", "), off: false };
+}
+
+// The Scheduler View's left side: the officials in three sections (Certified, Experienced, Student; a level not set, if
+// any, after), each with their games that day and what they said they're available for. Not available: dimmed, last.
+function SidePool({
+  officials,
+  day,
+  chip,
+  availability,
+}: {
+  officials: BoardOfficial[];
+  day: BoardDay;
+  chip: (m: Moving, label: string, sub: string | null, extra?: string) => React.ReactNode;
+  availability: GroupAvailability;
+}) {
+  const today = new Map<string, number>();
+  for (const g of day.gyms) for (const x of g.games) for (const s of x.spots) if (s.official) today.set(s.official.id, (today.get(s.official.id) ?? 0) + 1);
+  if (!officials.length) return <p className="text-sm text-zinc-500">No officials who can be scheduled yet (Recruits can&apos;t).</p>;
+  return (
+    <>
+      {(["Certified", "Experienced", "Student", null] as const)
+        .filter((lv) => lv !== null || officials.some((o) => !o.level))
+        .map((lv) => {
+          const list = officials
+            .filter((o) => (o.level ?? null) === lv)
+            .map((o) => ({ o, a: availText(availability[o.id]?.[day.date]) }))
+            .sort((x, y) => Number(x.a.off) - Number(y.a.off));
+          return (
+            <section key={lv ?? "none"}>
+              <h2 className="mb-1.5 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+                {lv ?? "Level not set"} <span className="font-normal">({list.length})</span>
+              </h2>
+              <ul className="space-y-1.5">
+                {list.map(({ o, a }) => (
+                  <li key={o.id} className={a.off ? "opacity-50" : ""}>
+                    {chip({ officialId: o.id, from: null }, `${o.first} ${o.last}`, today.get(o.id) ? `· ${today.get(o.id)} today` : null, "block w-full")}
+                    <p className={`mt-0.5 px-1 text-[11px] ${a.off ? "text-red-600 dark:text-red-400" : "text-zinc-500"}`}>{a.text}</p>
+                  </li>
+                ))}
+                {!list.length && <li className="text-xs text-zinc-400">None</li>}
+              </ul>
+            </section>
+          );
+        })}
+    </>
   );
 }
 

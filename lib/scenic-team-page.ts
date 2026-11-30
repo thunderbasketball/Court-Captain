@@ -107,8 +107,8 @@ export async function leagueTeamPage(q: Pick<Queryable, "query">, viewer: Sessio
       [id],
     ),
     q.query<LeagueTeamPage["staff"][number]>(
-      `select role, first_name as first, last_name as last, cell, email from scenic_team_staff where team_id = $1
-        order by array_position(array['AsstCoach', 'Manager', 'TeamParent'], role)`,
+      `select case when role = 'AsstCoach2' then 'AsstCoach' else role end as role, first_name as first, last_name as last, cell, email from scenic_team_staff where team_id = $1
+        order by array_position(array['AsstCoach', 'AsstCoach2', 'Manager', 'TeamParent'], role)`,
       [id],
     ),
     leaguePrograms(q, id),
@@ -160,7 +160,7 @@ export async function leagueStaff(q: Pick<Queryable, "query">, ids: string[]): P
        from scenic_teams st join users u on u.coach_id = st.coach_id
       where st.id = any($1::bigint[]) and st.org_team_id is null and st.thunder_team_id is null
      union all
-     select st.id::text, u.coach_id, s.role, s.first_name, s.last_name, s.cell, coalesce(s.email, u.email), coalesce(${VERIFIED}, false)
+     select st.id::text, u.coach_id, case when s.role = 'AsstCoach2' then 'AsstCoach' else s.role end, s.first_name, s.last_name, s.cell, coalesce(s.email, u.email), coalesce(${VERIFIED}, false)
        from scenic_teams st join scenic_team_staff s on s.team_id = st.id left join users u on u.coach_id = s.coach_id
       where st.id = any($1::bigint[]) and st.org_team_id is null and st.thunder_team_id is null`,
     [ids],
@@ -178,7 +178,7 @@ export async function myLeagueTeams(q: Pick<Queryable, "query">, coachId: string
   const r = await q.query<{ id: string; name: string }>(
     `select id::text, name from scenic_teams
       where (coach_id = $1 or owner_coach_id = $1
-             or exists (select 1 from scenic_team_staff s where s.team_id = scenic_teams.id and s.coach_id = $1 and s.role = 'AsstCoach'))
+             or exists (select 1 from scenic_team_staff s where s.team_id = scenic_teams.id and s.coach_id = $1 and s.role in ('AsstCoach', 'AsstCoach2')))
         and org_team_id is null and thunder_team_id is null and name not like '%(DEV)'
       order by lower(name)`,
     [coachId],

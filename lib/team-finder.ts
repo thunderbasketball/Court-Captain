@@ -20,7 +20,7 @@ export async function findableTeams(q: Pick<Queryable, "query">, now: Date, org:
     `select distinct on (t.id) t.id::text, t.name, g.grade, d.gender, g.level, case when og.kind = 'Team' then null else coalesce(og.name, p.name) end as org,
             case when og.kind = 'Team' then null else og.slug end as slug,
             array(select u.last_name from users u where u.coach_id = t.coach_id
-                  union select u.last_name from scenic_team_staff s join users u on u.coach_id = s.coach_id where s.team_id = t.id and s.role in ('HeadCoach', 'AsstCoach')
+                  union select u.last_name from scenic_team_staff s join users u on u.coach_id = s.coach_id where s.team_id = t.id and s.role in ('HeadCoach', 'AsstCoach', 'AsstCoach2')
                   union select u.last_name from org_team_coaches c join users u on u.coach_id = c.coach_id where c.team_id = t.org_team_id and c.role in ('HeadCoach', 'AsstCoach')
                   union select u.last_name from team_staff s join users u on u.coach_id = s.coach_id where s.team_id = t.thunder_team_id and s.role in ('HeadCoach', 'AsstCoach')
                   union select t.coach_last

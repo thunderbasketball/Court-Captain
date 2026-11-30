@@ -4,6 +4,7 @@ import { AddPersonIcon, CardPanel, PanelIcon, addIconBtn, closeCardPanel } from 
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { GRADES, LEVELS } from "@/lib/team-names";
+import { staffLimit } from "@/lib/staff-limits";
 import type { PersonOption, Role } from "@/lib/teams";
 import { addStaff, deleteTeam, removeStaff, updateTeam } from "../actions";
 import { fieldLabel, inputCls, pillCls, primaryBtn } from "../../../../ui";
@@ -186,15 +187,16 @@ export function RemoveStaffButton({
 const NEW = "new";
 
 // Add staff (a person-plus icon) on the Staff card; opens the form in a pop-up.
-// The roles still open: one person per role; the Director can also replace the Head Coach.
-const openRoles = (canSetHead: boolean, filledRoles: Role[]) =>
-  ROLE_CHOICES.filter((r) => (r.role === "HeadCoach" ? canSetHead : !filledRoles.includes(r.role)));
+// The roles still open: one person per role (Kindergarten and 1st Grade: 2 Assistant Coaches); the Director can also
+// replace the Head Coach.
+const openRoles = (canSetHead: boolean, filledRoles: Role[], grades: readonly string[]) =>
+  ROLE_CHOICES.filter((r) => (r.role === "HeadCoach" ? canSetHead : filledRoles.filter((x) => x === r.role).length < staffLimit(r.role, grades)));
 export const addStaffPanel = (teamId: string) => `add-staff-${teamId}`;
 
 // Add staff: the icon on the Staff card's title line (none once every role is filled) opens the form at the top of the
 // card (no pop-up).
-export function AddStaffButton({ teamId, canSetHead, filledRoles }: { teamId: string; canSetHead: boolean; filledRoles: Role[] }) {
-  if (!openRoles(canSetHead, filledRoles).length) return null;
+export function AddStaffButton({ teamId, canSetHead, filledRoles, grades }: { teamId: string; canSetHead: boolean; filledRoles: Role[]; grades: string[] }) {
+  if (!openRoles(canSetHead, filledRoles, grades).length) return null;
   return (
     <PanelIcon id={addStaffPanel(teamId)} label="Add staff" className={addIconBtn}>
       <AddPersonIcon />
@@ -224,7 +226,7 @@ export function AddStaffPanel({
   const router = useRouter();
   // One person per role: open roles only. The Director can also replace the head coach.
   const hasHead = filledRoles.includes("HeadCoach");
-  const roles = openRoles(canSetHead, filledRoles);
+  const roles = openRoles(canSetHead, filledRoles, grades);
   const [picked, setRole] = useState<Role | null>(null);
   const role =
     picked && roles.some((r) => r.role === picked) ? picked : (roles.find((r) => r.role !== "HeadCoach") ?? roles[0])?.role;

@@ -29,6 +29,7 @@ import { directorAlerts } from "@/lib/director-alerts";
 import SupportDrop from "./support/SupportDrop";
 import { LogoutButton } from "./HomeActions";
 import ShareButton from "./ShareButton";
+import TeamSwipe from "./TeamSwipe";
 
 type Tab =
   | "teams"
@@ -327,7 +328,7 @@ export default async function AppHeader({
   // else's bell opens their inbox. Thunder keeps its own (all team staff) and its chat.
   const member = !platform && (thunder || orgChips.length > 0);
   // Asked together (they don't depend on each other), not one after another.
-  const [gear, search, alertSender, schedulerView] = await Promise.all([
+  const [gear, search, alertSender, schedulerView, officialsView] = await Promise.all([
     !teamTab && !platform && !neutral && isOrgAdmin(db, user.coachId, org),
     !platform &&
       !neutral &&
@@ -335,6 +336,8 @@ export default async function AppHeader({
     member && !thunder && sendsAlerts(deps, user, org),
     // A League's Directors of Scheduling: the Scheduler on the whole screen.
     !teamTab && !platform && !neutral && org === "scenic-city" && features.has("programs") && orgHasArea(db, user.coachId, org, "scheduling"),
+    // An officials group's Admins and Officials Assigners: the Officials Scheduler View (the same rule as its board).
+    !teamTab && !platform && !neutral && features.has("officials") && orgHasArea(db, user.coachId, org, "officials"),
   ]);
   const orgIcons = (
     <>
@@ -465,6 +468,11 @@ export default async function AppHeader({
                 Scheduler View
               </Link>
             )}
+            {officialsView && (
+              <Link href={`/org/${org}/officials-scheduler`} className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10">
+                Scheduler View
+              </Link>
+            )}
           </span>
           <div className="flex shrink-0 items-center gap-1">
             {myEvents > 0 && (
@@ -514,6 +522,13 @@ export default async function AppHeader({
           </nav>
         )}
       </header>
+      {/* Phones: swipe between your teams on a team's page (more than one team in this organization). */}
+      {(() => {
+        const teamChips = orgChips.filter((c) => c.key.startsWith("team:") || c.key.startsWith("orgteam:"));
+        return context && teamChips.length > 1 && teamChips.some((c) => c.key === context) ? (
+          <TeamSwipe teams={teamChips.map((c) => ({ key: c.key, label: c.label }))} current={context} />
+        ) : null;
+      })()}
       {popups.length > 0 && <AnnouncementPopup items={popups} />}
 
       {/* Phones: a tab bar along the bottom, every tab visible, within thumb reach. Kept outside the header,

@@ -9,6 +9,7 @@
 // to another role leaves the team TBD (renamed so) until a new Head Coach is set; someone becomes Head Coach only while
 // the team has none (change the current one's role first). Thunder keeps one person per role. A coach role gives the
 // organization's Coach role; leaving the coach roles takes it away when they coach none of the organization's teams.
+import { staffLimit } from "./staff-limits";
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
 import { cleanEmail, cleanName } from "./auth/validate";
@@ -104,14 +105,16 @@ export async function editTeamStaff(deps: Deps, viewer: SessionUser, org: unknow
         ]);
         if (!thunder && COACHES.includes(role)) await dropCoachIfIdle(q, org, oldId, who);
       }
-      // A new role: Head Coach only while the team has none; Thunder keeps one person per role.
+      // A new role: Head Coach only while the team has none; Thunder keeps one person per role (Kindergarten and 1st
+      // Grade teams: 2 Assistant Coaches; lib/staff-limits.ts).
       if (finalRole !== role) {
         const held = await q.query<{ who: string }>(
           `select u.first_name || ' ' || u.last_name as who from ${staff} s join users u on u.coach_id = s.coach_id
-            where s.team_id = $1 and s.role = $2 and s.coach_id <> $3 limit 1`,
+            where s.team_id = $1 and s.role = $2 and s.coach_id <> $3`,
           [teamId, finalRole, personId],
         );
-        if (held.rows[0] && (thunder || finalRole === "HeadCoach"))
+        const grades = thunder ? ((await q.query<{ grades: string[] }>("select grades from teams where id = $1", [teamId])).rows[0]?.grades ?? []) : [];
+        if (held.rows.length >= (thunder ? staffLimit(finalRole, grades) : 1) && (thunder || finalRole === "HeadCoach"))
           throw new EditError(
             `This team already has a ${LABEL[finalRole]} (${held.rows[0].who}). ${finalRole === "HeadCoach" ? "Change their role first, then make" : "Remove or change them first, then make"} ${first} ${last} ${LABEL[finalRole]}.`,
           );

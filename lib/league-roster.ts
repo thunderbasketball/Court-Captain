@@ -3,6 +3,8 @@
 // Owners and Admins add and remove players (first and last name, grade, jersey number, birthdate) and its other staff
 // (Assistant Coach, who gets a login like an organization's; Manager and Team Parent: name, cell, email, contact only). An organization's or Thunder's team
 // keeps its roster and staff there. Checked here, on the server; who did it recorded. Names are letters only (no formulas).
+import { twoAssistants } from "./staff-limits";
+import { gradeStr } from "./team-names";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { cleanEmail, cleanName } from "./auth/validate";
@@ -43,7 +45,7 @@ export async function mayManageLeagueTeam(q: Pick<Queryable, "query">, viewer: S
 // Teams and the team's Head Coach or Solo owner any; its Assistant Coach, the Manager and Team Parent.
 async function mayChangeStaff(q: Pick<Queryable, "query">, viewer: SessionUser, teamId: string, role: string): Promise<boolean> {
   if (!(await mayManageLeagueTeam(q, viewer, teamId))) return false;
-  if (role !== "AsstCoach") return true;
+  if (role !== "AsstCoach" && role !== "AsstCoach2") return true;
   if ((await orgHasArea(q, viewer.coachId, ORG, "teams")) || (await isOrgAdmin(q, viewer.coachId, ORG))) return true;
   const r = await q.query("select 1 from scenic_teams where id = $1 and (coach_id = $2 or owner_coach_id = $2)", [teamId, viewer.coachId]);
   return !!r.rowCount;
@@ -171,7 +173,8 @@ export async function removeLeaguePlayer(deps: Deps, viewer: SessionUser, player
   return { ok: true };
 }
 
-// Add or replace one of its other staff (one per role).
+// Add or replace one of its other staff: one per role, adding one again replaces them; Kindergarten and 1st Grade teams
+// take 2 Assistant Coaches (the second kept as 'AsstCoach2'; lib/staff-limits.ts): with both filled, remove one first.
 export async function saveLeagueStaff(
   deps: Deps,
   viewer: SessionUser,
@@ -190,8 +193,20 @@ export async function saveLeagueStaff(
   if (typeof input.email === "string" && input.email.trim() && !email) return { ok: false, message: `${role.label}: check the email.` };
   if (!(await mayChangeStaff(deps.pool, viewer, teamId, role.key))) return { ok: false, message: notAllowed };
   return withTx(deps.pool, async (q) => {
-    await q.query("select 1 from scenic_teams where id = $1 for update", [teamId]);
-    const was = (await q.query<{ coach_id: string | null }>("select coach_id from scenic_team_staff where team_id = $1 and role = $2", [teamId, role.key])).rows[0];
+    const grade = (await q.query<{ grade: number }>("select grade from scenic_teams where id = $1 for update", [teamId])).rows[0]?.grade;
+    let key: string = role.key;
+    if (role.key === "AsstCoach" && grade != null && twoAssistants([gradeStr(grade)])) {
+      const held = await q.query<{ role: string; cell: string; who: string }>(
+        "select role, cell, first_name || ' ' || last_name as who from scenic_team_staff where team_id = $1 and role in ('AsstCoach', 'AsstCoach2') order by role",
+        [teamId],
+      );
+      const same = held.rows.find((x) => x.cell === cell); // the same person again: update them
+      if (same) key = same.role;
+      else if (held.rows.length >= 2)
+        return { ok: false as const, message: `This team already has 2 Assistant Coaches (${held.rows.map((x) => x.who).join(" and ")}). Remove one first.` };
+      else key = held.rows.some((x) => x.role === "AsstCoach") ? "AsstCoach2" : "AsstCoach";
+    }
+    const was = (await q.query<{ coach_id: string | null }>("select coach_id from scenic_team_staff where team_id = $1 and role = $2", [teamId, key])).rows[0];
     // An Assistant Coach logs in with this cell, like an organization's (the League's Coach role).
     let coachId: string | null = null;
     if (role.key === "AsstCoach") {
@@ -206,18 +221,25 @@ export async function saveLeagueStaff(
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        on conflict (team_id, role) do update set first_name = excluded.first_name, last_name = excluded.last_name, cell = excluded.cell,
          email = excluded.email, added_by = excluded.added_by, added_at = excluded.added_at, coach_id = excluded.coach_id`,
-      [teamId, role.key, first, last, cell, email, by(viewer), deps.now(), coachId],
+      [teamId, key, first, last, cell, email, by(viewer), deps.now(), coachId],
     );
     if (was?.coach_id && was.coach_id !== coachId) await dropScenicCoachIfIdle(q, was.coach_id, by(viewer));
     return { ok: true as const };
   });
 }
 
-export async function removeLeagueStaff(deps: Deps, viewer: SessionUser, teamId: unknown, role: unknown): Promise<Result> {
+// An Assistant Coach by their cell too (a Kindergarten or 1st Grade team may have 2).
+export async function removeLeagueStaff(deps: Deps, viewer: SessionUser, teamId: unknown, role: unknown, cell?: unknown): Promise<Result> {
   if (!isId(teamId) || !STAFF_ROLES.some((r) => r.key === role)) return { ok: false, message: "That staff member wasn't found." };
   if (!(await mayChangeStaff(deps.pool, viewer, teamId, String(role)))) return { ok: false, message: notAllowed };
   return withTx(deps.pool, async (q) => {
-    const d = await q.query<{ coach_id: string | null }>("delete from scenic_team_staff where team_id = $1 and role = $2 returning coach_id", [teamId, role]);
+    const d =
+      role === "AsstCoach" && typeof cell === "string" && cell
+        ? await q.query<{ coach_id: string | null }>(
+            "delete from scenic_team_staff where team_id = $1 and role in ('AsstCoach', 'AsstCoach2') and cell = $2 returning coach_id",
+            [teamId, normalizeCell(cell) ?? cell],
+          )
+        : await q.query<{ coach_id: string | null }>("delete from scenic_team_staff where team_id = $1 and role = $2 returning coach_id", [teamId, role]);
     await dropScenicCoachIfIdle(q, d.rows[0]?.coach_id ?? null, by(viewer)); // not coaching here any more
     return { ok: true as const };
   });

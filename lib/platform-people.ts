@@ -89,7 +89,7 @@ export async function people(q: Q, viewer: SessionUser): Promise<Person[] | null
       `select x.id, t.name as team, coalesce(ot.org, p.org_slug, case when t.thunder_team_id is not null then 'thunder' end) as org, x.role
          from (select coach_id as id, id as team_id, 'Coach' as role from scenic_teams where coach_id is not null
                union select owner_coach_id, id, 'Owner' from scenic_teams where owner_coach_id is not null and owner_coach_id is distinct from coach_id
-               union select coach_id, team_id, role from scenic_team_staff where coach_id is not null) x
+               union select coach_id, team_id, case when role = 'AsstCoach2' then 'AsstCoach' else role end from scenic_team_staff where coach_id is not null) x
          join scenic_teams t on t.id = x.team_id left join org_teams ot on ot.id = t.org_team_id left join partners p on p.id = t.partner_id`,
     ),
     q.query<{ id: string; org: string }>("select coach_id as id, org from org_officials"),

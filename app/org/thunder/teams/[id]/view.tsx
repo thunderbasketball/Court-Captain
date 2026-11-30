@@ -298,7 +298,7 @@ async function TeamBody({
             tool: asDirector && <WaitingCoachButton org="thunder" teamId={team.id} first={team.waitingCoach.first} last={team.waitingCoach.last} />,
           },
           chatKey: chatOn ? `team-${team.id}` : null,
-          add: canEditStaff && <AddStaffButton teamId={team.id} canSetHead={asDirector} filledRoles={team.staff.map((s) => s.role)} />,
+          add: canEditStaff && <AddStaffButton teamId={team.id} canSetHead={asDirector} filledRoles={team.staff.map((s) => s.role)} grades={team.grades} />,
           addPanel: canEditStaff && (
             <AddStaffPanel
               teamId={team.id}

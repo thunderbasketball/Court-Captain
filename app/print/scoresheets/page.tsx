@@ -125,7 +125,7 @@ async function Sheets({ searchParams }: { searchParams: PageProps<"/print/scores
 function Sheet({ s, n }: { s: Scoresheet; n: number | null }) {
   const blank = n === null;
   return (
-    <section className="sheet mx-auto mb-6 w-full max-w-[8.5in] bg-white p-5 text-[11px] leading-tight shadow print:mb-0 print:max-w-none print:p-0 print:shadow-none">
+    <section className="sheet mx-auto break-inside-avoid mb-6 w-full max-w-[8.5in] bg-white p-5 text-[11px] leading-tight shadow print:mb-0 print:max-w-none print:p-0 print:shadow-none">
       <header className="mb-2 flex items-start justify-between gap-4 border-b-2 border-black pb-1.5">
         <div className="flex items-center gap-3">
           {s.brand?.logo && (
@@ -169,8 +169,15 @@ function Sheet({ s, n }: { s: Scoresheet; n: number | null }) {
         </div>
       </header>
       <ScoreByPeriod home={s.home?.name ?? "Home"} away={s.away?.name ?? "Away"} />
-      <TeamBlock side="Home" team={s.home} blank={blank} />
-      <TeamBlock side="Away" team={s.away} blank={blank} />
+      {(() => {
+        const f = fitRows(s.home?.players.length ?? 0, s.away?.players.length ?? 0);
+        return (
+          <>
+            <TeamBlock side="Home" team={s.home} blank={blank} rows={f.home} px={f.px} />
+            <TeamBlock side="Away" team={s.away} blank={blank} rows={f.away} px={f.px} />
+          </>
+        );
+      })()}
       {/* The game's assigned referees printed on their lines (when it has them), then the table crew. */}
       <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-3">
         {[
@@ -228,10 +235,17 @@ function ScoreByPeriod({ home, away }: { home: string; away: string }) {
   );
 }
 
-const ROWS = 15; // roster lines per team
-function TeamBlock({ side, team, blank = false }: { side: "Home" | "Away"; team: SheetTeam | null; blank?: boolean }) {
+// Always one page (Earl, Nov 30): both teams' tables share FIT roster lines. Every player gets a line, the blank lines
+// left over are split between the two teams; rosters longer than that together make the lines (and their text) shorter.
+const FIT = 30;
+const ROW_PX = 16;
+const fitRows = (home: number, away: number) => {
+  const extra = Math.max(0, FIT - home - away);
+  return { home: home + Math.ceil(extra / 2), away: away + Math.floor(extra / 2), px: Math.floor((ROW_PX * FIT) / Math.max(FIT, home + away)) };
+};
+function TeamBlock({ side, team, blank = false, rows, px }: { side: "Home" | "Away"; team: SheetTeam | null; blank?: boolean; rows: number; px: number }) {
   const players = team?.players ?? [];
-  const rows = ROWS;
+  const small = px < ROW_PX ? { fontSize: Math.max(7, px - 4), lineHeight: 1 } : {};
   return (
     <div className="mb-2">
       <p className="mb-0.5 text-[13px] font-bold">
@@ -258,7 +272,7 @@ function TeamBlock({ side, team, blank = false }: { side: "Home" | "Away"; team:
           {Array.from({ length: rows }, (_, i) => {
             const p = players[i];
             return (
-              <tr key={i} className="h-[16px]">
+              <tr key={i} style={{ height: px, ...small }}>
                 <td className="text-center font-semibold">{p?.jersey ?? ""}</td>
                 <td className="px-1">{p?.name ?? ""}</td>
                 {[1, 2, 3, 4, 5].map((f) => (

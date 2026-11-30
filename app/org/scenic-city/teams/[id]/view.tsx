@@ -90,7 +90,7 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
           // Its other staff (Assistant Coach, Manager, Team Parent): its coach or a Director of Teams adds and removes them.
           addPanel: manage && kept ? <AddLeagueStaff teamId={t.id} /> : undefined,
           remove: (s: TeamStaffRow) =>
-            manage && kept && s.role !== "HeadCoach" ? <RemoveLeagueStaff teamId={t.id} role={s.role} name={`${s.first} ${s.last}`} /> : null,
+            manage && kept && s.role !== "HeadCoach" ? <RemoveLeagueStaff teamId={t.id} role={s.role} name={`${s.first} ${s.last}`} cell={s.cell ?? undefined} /> : null,
           headEmail: () => null,
           viewAs: false,
           me: user.coachId,

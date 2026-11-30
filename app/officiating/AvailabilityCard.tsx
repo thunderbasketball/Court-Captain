@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { setAvailabilityAction } from "./actions";
 
-type Day = { date: string; allDay: boolean; hours: number[]; setAt: string | null };
+type Day = { date: string; allDay: boolean; hours: number[]; setAt: string | null; setBy?: string | null };
 const HOURS = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 const ap = (h: number) => (h < 12 ? "AM" : "PM");
 const h12 = (h: number) => ((h + 11) % 12) + 1;
@@ -13,7 +13,20 @@ const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("e
 
 // An official's availability: a card per upcoming Game Day (open within 7 days, else closed), each a list of checkboxes:
 // All day on top, each hour from 9 AM to 9 PM, Not available at the bottom. Saved at once. Read only while viewing as them.
-export default function AvailabilityCard({ org, days: start, canEdit, today }: { org: string; days: Day[]; canEdit: boolean; today: string }) {
+// `coachId`: another official's (the group's staff set it for them; who set each day shows).
+export default function AvailabilityCard({
+  org,
+  days: start,
+  canEdit,
+  today,
+  coachId,
+}: {
+  org: string;
+  days: Day[];
+  canEdit: boolean;
+  today: string;
+  coachId?: string;
+}) {
   const [days, setDays] = useState(start);
   const [busy, run] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -21,9 +34,9 @@ export default function AvailabilityCard({ org, days: start, canEdit, today }: {
   const save = (date: string, allDay: boolean, hours: number[]) => {
     const before = days;
     setError(null);
-    setDays(days.map((d) => (d.date === date ? { ...d, allDay, hours, setAt: new Date().toISOString() } : d)));
+    setDays(days.map((d) => (d.date === date ? { ...d, allDay, hours, setAt: new Date().toISOString(), setBy: null } : d)));
     run(async () => {
-      const r = await setAvailabilityAction(org, date, allDay, hours);
+      const r = await setAvailabilityAction(org, date, allDay, hours, coachId);
       if (!r.ok) {
         setDays(before);
         setError(r.message);
@@ -37,7 +50,11 @@ export default function AvailabilityCard({ org, days: start, canEdit, today }: {
   const soon = week.toISOString().slice(0, 10);
   return (
     <div className="space-y-2">
-      <p className="text-xs text-zinc-500">Open a Game Day and check All day, the hours you can officiate, or Not available. Saved as you check.</p>
+      <p className="text-xs text-zinc-500">
+        {coachId
+          ? "Open a Game Day and check All day, the hours they can officiate, or Not available. Saved as you check."
+          : "Open a Game Day and check All day, the hours you can officiate, or Not available. Saved as you check."}
+      </p>
       {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
       {days.map((d) => {
         const all = d.allDay || HOURS.every((h) => d.hours.includes(h));
@@ -80,6 +97,7 @@ export default function AvailabilityCard({ org, days: start, canEdit, today }: {
                 <input type="checkbox" className="size-4 accent-red-600" checked={none} disabled={!canEdit || busy} onChange={() => save(d.date, false, [])} />
                 Not available
               </label>
+              {d.setBy && d.setAt && <p className="pt-1 text-[11px] text-zinc-500">Set by {d.setBy}</p>}
             </div>
           </details>
         );

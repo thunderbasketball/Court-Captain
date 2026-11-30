@@ -83,22 +83,31 @@ export function byDivision(g: GameDay, now: Date): string {
   return page(`Schedule by division ${g.day}`, `<div class="page">${header(g, "All games by division", g.ours.length)}${blocks || "<p>No published games.</p>"}<div class="foot">CourtCaptain backup · ${esc(stamp(now))}</div></div>`, now);
 }
 
-// One scoresheet per game (a page each), with both rosters, as the Grid's 🖨 Scoresheets prints them.
-const ROWS = 15;
-function teamBlock(side: string, t: SheetTeam | null) {
-  const rows = Array.from({ length: ROWS }, (_, i) => {
+// One scoresheet per game, always on one page (Earl, Nov 30), with both rosters, as the Grid's 🖨 Scoresheets prints them.
+// Both teams' tables share FIT rows: every player gets a row, the blank rows left over are split between the two teams;
+// rosters longer than that together make the rows shorter instead.
+const FIT = 26;
+const ROW_PX = 17;
+const fitRows = (home: number, away: number) => {
+  const extra = Math.max(0, FIT - home - away);
+  const total = Math.max(FIT, home + away);
+  return { home: home + Math.ceil(extra / 2), away: away + Math.floor(extra / 2), px: Math.floor((ROW_PX * FIT) / total) };
+};
+function teamBlock(side: string, t: SheetTeam | null, count: number, px: number) {
+  const font = px < 14 ? `;font-size:${Math.max(7, px - 3)}px;line-height:1` : "";
+  const rows = Array.from({ length: count }, (_, i) => {
     const p = t?.players[i];
-    return `<tr style="height:17px"><td style="text-align:center">${esc(p?.jersey)}</td><td>${esc(p?.name)}</td>${"<td></td>".repeat(5)}${"<td></td>".repeat(5)}<td></td></tr>`;
+    return `<tr style="height:${px}px${font}"><td style="text-align:center;padding-top:0;padding-bottom:0">${esc(p?.jersey)}</td><td style="padding-top:0;padding-bottom:0">${esc(p?.name)}</td>${"<td></td>".repeat(5)}${"<td></td>".repeat(5)}<td></td></tr>`;
   }).join("");
   return `<p style="margin:6px 0 2px;font-weight:bold;font-size:13px">${side}: ${esc(t?.name ?? "TBD")}${t?.coach ? ` <span class="small" style="font-weight:normal">· Coach ${esc(t.coach)}</span>` : ""}</p>
 <table class="small"><tr><th style="width:0.35in">#</th><th>Player</th><th colspan="5" style="width:1in">Fouls</th><th>1</th><th>2</th><th>3</th><th>4</th><th>OT</th><th style="width:0.45in">Pts</th></tr>${rows}</table>`;
 }
 function sheet(s: Scoresheet, n: number) {
   const lines = [["Referee", s.officials[0]], ["Referee", s.officials[1]], ["Scorekeeper", null], ["Timekeeper", null]] as const;
-  return `<section class="page sheet small"><div class="top" style="display:flex;justify-content:space-between;gap:12px"><div><div style="font-size:17px;font-weight:bold">Official Scoresheet</div><div>${esc(s.league)} · ${esc(s.division)}</div></div><div style="text-align:right"><b>${esc(longDate(s.date))} · ${clock(s.starts)}</b><div>${esc([s.gym, s.court, `Game ${n}`].filter(Boolean).join(" · "))}</div>${s.address ? `<div style="font-size:10px">${esc(s.address)}</div>` : ""}</div></div>
+  return `<section class="page sheet small" style="break-inside:avoid"><div class="top" style="display:flex;justify-content:space-between;gap:12px"><div><div style="font-size:17px;font-weight:bold">Official Scoresheet</div><div>${esc(s.league)} · ${esc(s.division)}</div></div><div style="text-align:right"><b>${esc(longDate(s.date))} · ${clock(s.starts)}</b><div>${esc([s.gym, s.court, `Game ${n}`].filter(Boolean).join(" · "))}</div>${s.address ? `<div style="font-size:10px">${esc(s.address)}</div>` : ""}</div></div>
 <table><tr><th>Score by period</th><th>1</th><th>2</th><th>3</th><th>4</th><th>OT</th><th>Final</th></tr>${[s.home?.name ?? "Home", s.away?.name ?? "Away"].map((t) => `<tr style="height:20px"><td>${esc(t)}</td>${"<td></td>".repeat(6)}</tr>`).join("")}</table>
 <p>Winner: ______________________________ &nbsp; Final score: ______ to ______</p>
-${teamBlock("Home", s.home)}${teamBlock("Away", s.away)}
+${(() => { const f = fitRows(s.home?.players.length ?? 0, s.away?.players.length ?? 0); return teamBlock("Home", s.home, f.home, f.px) + teamBlock("Away", s.away, f.away, f.px); })()}
 <table style="margin-top:8px;border:0">${[0, 2].map((i) => `<tr>${[lines[i], lines[i + 1]].map(([r, name]) => `<td style="border:0;padding:8px 4px 0">${r}: <b>${esc(name)}</b> ____________________</td>`).join("")}</tr>`).join("")}</table></section>`;
 }
 export function scoresheets(day: string, gyms: { gym: string; sheets: Scoresheet[] }[], now: Date): string {

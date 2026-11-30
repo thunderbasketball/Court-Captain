@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
-import { HOURS, myAvailability, setAvailability } from "./official-availability";
-import { createTestDb } from "./testing/db";
+import { HOURS, myAvailability, officialsAvailability, setAvailability } from "./official-availability";
+import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, extra: Partial<SessionUser> = {}): SessionUser =>
   ({ coachId, firstName: "R", lastName: "X", isDirector: false, isCoach: false, requestPending: false, hasThunderRole: false, ...extra }) as SessionUser;
@@ -47,5 +47,19 @@ describe("officials' availability", () => {
     expect(await set(person("5550201", { actingBy: { coachId: "9913694", name: "Earl" } }), "2026-12-05", true, [])).toMatchObject({ ok: false });
     expect(await set(ref, "2026-11-21", true, [])).toMatchObject({ ok: false, message: "That Game Day has passed." });
     expect(await set(ref, "2026-12-19", true, [])).toMatchObject({ ok: false, message: "That isn't a Game Day." });
+
+    // The group's Admins set it for an official (who did it kept); nobody else does, and never for someone off the list.
+    await db.pool.query("insert into users (coach_id, first_name, last_name, cell) values ('5550203', 'Ada', 'Admin', '4235550203')");
+    await db.pool.query("insert into org_role_types (org, role) select 'refs', r from unnest(array['Request', 'Coach', 'Director', 'Admin', 'Owner']) r on conflict do nothing");
+    await grant(db.pool, "5550203 refs Admin");
+    await db.pool.query("insert into org_features (org, feature, source, turned_on_by) values ('refs', 'court-officials', 'setup', 't'), ('refs', 'court-sync', 'setup', 't')");
+    const ada = person("5550203", { firstName: "Ada", lastName: "Admin" });
+    const forRef = (who: SessionUser, coachId: string) => setAvailability(deps(), who, { org: "refs", date: "2026-12-12", allDay: false, hours: [10, 11], coachId });
+    expect(await forRef(other, "5550201")).toMatchObject({ ok: false });
+    expect(await forRef(ada, "5550202")).toMatchObject({ ok: false, message: "That official isn't on this group's list." });
+    expect(await forRef(ada, "5550201")).toEqual({ ok: true });
+    expect(await officialsAvailability(db.pool, other, "refs", now)).toBeNull();
+    const all = await officialsAvailability(db.pool, ada, "refs", now);
+    expect(all!["5550201"].map((d) => `${d.date}:${d.hours}:${d.setBy ?? ""}`)).toEqual(["2026-12-05::R X", "2026-12-12:10,11:Ada Admin"]);
   }, 60_000);
 });

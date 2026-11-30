@@ -154,4 +154,26 @@ describe("a League team's roster and staff", () => {
     expect(await removeLeagueStaff(deps(), mo, team, "AsstCoach")).toEqual({ ok: true });
     expect(await coachRole("4235550404")).toBe(0);
   }, 120_000);
+
+  it("a Kindergarten or 1st Grade team takes 2 Assistant Coaches (both shown as Assistant Coach); other grades one", async () => {
+    await db.pool.query("update scenic_teams set grade_low = 1, grade = 1, name = '1B Magic Gray' where id = $1", [team]);
+    const add = (first: string, cell: string) => saveLeagueStaff(deps(), mo, team, { role: "AsstCoach", first, last: "Ash", cell });
+    expect(await add("Al", "4235550303")).toEqual({ ok: true });
+    expect(await add("Bo", "4235550404")).toEqual({ ok: true });
+    expect(await add("Bo", "4235550404")).toEqual({ ok: true }); // the same person again: updated, not a third
+    expect(await add("Cy", "4235550505")).toMatchObject({ ok: false, message: expect.stringContaining("already has 2 Assistant Coaches") });
+    expect((await db.pool.query("select role from scenic_team_staff where team_id = $1 order by role", [team])).rows.map((r) => r.role)).toEqual(["AsstCoach", "AsstCoach2"]);
+    expect((await leagueStaff(db.pool, [team]))[team].map((m) => `${m.role} ${m.first}`)).toEqual(["HeadCoach Mo", "AsstCoach Al", "AsstCoach Bo"]);
+    expect((await myLeagueTeams(db.pool, (await db.pool.query("select coach_id from users where cell = '4235550404'")).rows[0].coach_id)).map((t) => t.id)).toEqual([team]);
+    // Remove the first by their cell: the second stays; then a new one fills the open spot.
+    expect(await removeLeagueStaff(deps(), mo, team, "AsstCoach", "4235550303")).toEqual({ ok: true });
+    expect((await db.pool.query("select first_name from scenic_team_staff where team_id = $1", [team])).rows.map((r) => r.first_name)).toEqual(["Bo"]);
+    expect(await add("Cy", "4235550505")).toEqual({ ok: true });
+    // A 5th Grade team: adding again replaces its one Assistant Coach.
+    await db.pool.query("update scenic_teams set grade_low = 5, grade = 5 where id = $1", [team]);
+    await db.pool.query("delete from scenic_team_staff where team_id = $1", [team]);
+    expect(await add("Al", "4235550303")).toEqual({ ok: true });
+    expect(await add("Bo", "4235550404")).toEqual({ ok: true });
+    expect((await db.pool.query("select first_name from scenic_team_staff where team_id = $1", [team])).rows.map((r) => r.first_name)).toEqual(["Bo"]);
+  }, 120_000);
 });

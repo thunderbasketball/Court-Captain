@@ -20,7 +20,7 @@ export default function MoreToggle({
 }) {
   const [open, setOpen] = useState(false);
   const toggle = (e: MouseEvent) => {
-    if ((e.target as HTMLElement).closest("a, button, input, select, textarea, label, dialog")) return;
+    if ((e.target as HTMLElement).closest("a, button, input, select, textarea, label, dialog, summary, details[open] > :not(summary)")) return;
     if (window.getSelection()?.toString()) return; // selecting text (copying a cell or email) doesn't close it
     setOpen((o) => !o);
   };

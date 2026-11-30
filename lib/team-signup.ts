@@ -493,8 +493,8 @@ async function headCoach(q: PoolClient, cell: string, p: Payload, email: string,
 // A team's other staff (Assistant Coach, Manager, Team Parent), for its card on the Teams page (never public).
 export async function teamStaff(q: Pick<Queryable, "query">, teamIds: string[]) {
   const r = await q.query<{ teamId: string; role: StaffRole; first: string; last: string; cell: string; email: string | null }>(
-    `select team_id::text as "teamId", role, first_name as first, last_name as last, cell, email from scenic_team_staff
-      where team_id = any($1::bigint[]) order by array_position(array['AsstCoach', 'Manager', 'TeamParent'], role)`,
+    `select team_id::text as "teamId", case when role = 'AsstCoach2' then 'AsstCoach' else role end as role, first_name as first, last_name as last, cell, email from scenic_team_staff
+      where team_id = any($1::bigint[]) order by array_position(array['AsstCoach', 'AsstCoach2', 'Manager', 'TeamParent'], role)`,
     [teamIds],
   );
   const out: Record<string, typeof r.rows> = {};
