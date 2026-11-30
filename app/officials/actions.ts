@@ -2,7 +2,7 @@
 
 import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
-import { addOfficial, importOfficials, previewOfficialImport, removeOfficial, setAcceptsRecruits, setOfficialLevel } from "@/lib/officials";
+import { addOfficial, importOfficials, previewOfficialImport, removeOfficial, setAcceptsRecruits, setOfficialBadge, setOfficialLevel } from "@/lib/officials";
 
 // Session checked here; who may (Admins and Directors of Officials, with CourtSync's Scheduler side) in lib/officials.
 export async function addOfficialAction(org: string, input: { first: string; last: string; cell: string; email: string; level: string }) {
@@ -73,6 +73,19 @@ export async function setAcceptsRecruitsAction(org: string, on: boolean) {
     return await setAcceptsRecruits({ pool: db }, user, org, on === true);
   } catch (e) {
     console.error("Accept recruits failed:", e);
+    return { ok: false as const, message: "Something went wrong. Please try again." };
+  }
+}
+
+// An official's badges (Inactive, Spring, Fall, Winter): the group's staff, or the official themselves (lib/officials).
+export async function setOfficialBadgeAction(org: string, coachId: string, badge: string, on: boolean) {
+  const user = await currentUser();
+  if (!user) return { ok: false as const, message: "Please log in again." };
+  if (user.actingBy) return { ok: false as const, message: VIEW_ONLY };
+  try {
+    return await setOfficialBadge({ pool: db, now: () => new Date() }, user, org, coachId, badge, on === true);
+  } catch (e) {
+    console.error("Set official badge failed:", e);
     return { ok: false as const, message: "Something went wrong. Please try again." };
   }
 }

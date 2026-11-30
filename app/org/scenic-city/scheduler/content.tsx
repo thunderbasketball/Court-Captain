@@ -939,7 +939,7 @@ function TeamGames({ team, date, games, who }: { team: DateTeam; date: string; g
 // Expanded: rows of game blocks from when the gym opens, a column per court; a court's blocks outside its hours are
 // closed.
 function Grid({ day, grid, coaches, published, wrong, wide, off, readOnly }: { day: ScheduleDay; grid: DayGrid; coaches: Map<string, CoachTag>; published: string[]; wrong: Wrong; wide: boolean; off: Map<string, AskedOff[]>; readOnly: boolean }) {
-  // The day's games (both teams still playing), each League's divisions in order, with their slot on the grid.
+  // The day's games (a team sitting out shows as TBD), each League's divisions in order, with their slot on the grid.
   const team = (t: DateTeam) => ({
     id: t.teamId,
     name: t.name,
@@ -962,11 +962,16 @@ function Grid({ day, grid, coaches, published, wrong, wide, off, readOnly }: { d
         return t && !t.removedBy && !t.out ? t : null;
       };
       return p.matchups.flatMap((m) => {
-        const a = inPlay(m.a);
+        // A team sitting out (or taken out) shows as TBD, as in Matchups: its game stays in its slot (so the slot isn't
+        // shown free while it's taken), flagged to fill or take off. Both out: the first team stays, flagged.
+        const [ra, rb] = [byId.get(m.a), m.b ? byId.get(m.b) : undefined];
+        if (!ra) return [];
+        const outName = [ra, rb].filter((t) => t && (t.removedBy || t.out)).map((t) => t!.name);
+        let a = inPlay(m.a);
         const b = m.b ? inPlay(m.b) : null;
-        // Both teams still playing (or one against TBD); the home side first.
-        if (!a || (m.b && !b)) return [];
+        if (!a && !b) a = ra;
         const [home, away] = m.home === "b" ? [b, a] : [a, b];
+        const outNote = outName.length ? `${outName.join(" and ")} ${outName.length > 1 ? "sit" : "sits"} out this day: fill the TBD (Matchups) or take this game off` : null;
         return [
           {
             id: m.id,
@@ -976,9 +981,9 @@ function Grid({ day, grid, coaches, published, wrong, wide, off, readOnly }: { d
             league: day.programs.length > 1 ? p.programName : null,
             court: m.court,
             starts: m.starts,
-            level: a.level,
-            wrong: wrong.get(m.id) ?? null,
-            locked: !!m.court && published.includes(a.level), // published: it stays where it is
+            level: ra.level,
+            wrong: wrong.get(m.id) ?? outNote,
+            locked: !!m.court && published.includes(ra.level), // published: it stays where it is
           },
         ];
       });

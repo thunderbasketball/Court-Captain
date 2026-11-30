@@ -46,7 +46,7 @@ describe("My Roles", () => {
       ["scenic-city", ["Owner"]],
     ]);
     const regs = owner[1].items[0];
-    expect(regs).toMatchObject({ key: "regs", money: 1, seen: "scenic-city", link: { href: expect.stringContaining("?open=registrations") } });
+    expect(regs).toMatchObject({ key: "regs", money: 1, seen: "scenic-city", link: { href: "/org/scenic-city?open=financials#financials" } });
     expect(regs.details).toEqual([{ main: "6B A", sub: expect.stringContaining("Winter · Nov 27") }]); // what opens in place
     expect(owner[1].items.find((i) => i.key === "chats")?.details[0]).toMatchObject({ main: "No R", sub: expect.stringContaining("Help?") });
     expect(owner[0].items.some((i) => i.money)).toBe(false); // an Admin: no registrations

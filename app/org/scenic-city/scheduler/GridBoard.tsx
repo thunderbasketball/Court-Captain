@@ -163,9 +163,11 @@ export function GridBoard({
     )
       return;
     setError(null);
+    const off = games.filter((x) => onGrid(x) && !x.locked && courts.get(x.court!)?.gym.key === g.key).map((x) => ({ id: x.id, from: spotOf(x), to: null }));
     start(async () => {
       const r = await unscheduleGym(day, g.key, programId);
       if (!r.ok) return setError(r.message);
+      if (off.length) remember({ label: `Unschedule all at ${g.name}`, moves: off });
       router.refresh();
     });
   };
@@ -256,6 +258,59 @@ export function GridBoard({
       )
     : 0;
 
+  // Undo: the last moves made here (newest last, up to 20), each with where its games were and went. Undo puts the newest
+  // back, saved and checked on the server like any move; a game moved since (here or elsewhere) is left alone.
+  type Spot = { court: string; starts: string } | null;
+  type Step = { label: string; moves: { id: string; from: Spot; to: Spot }[] };
+  const [undos, setUndos] = useState<Step[]>([]);
+  const remember = (step: Step) => setUndos((u) => [...u.slice(-19), step]);
+  const spotOf = (x: GridGame): Spot => (onGrid(x) ? { court: x.court!, starts: x.starts! } : null);
+  const same = (a: Spot, b: Spot) => (a?.court ?? null) === (b?.court ?? null) && (a?.starts ?? null) === (b?.starts ?? null);
+  const gameLabel = (x: GridGame) => `${x.home?.name ?? "TBD"} vs ${x.away?.name ?? "TBD"}`;
+  function undoLast() {
+    const step = undos.at(-1);
+    if (!step || readOnly) return;
+    setUndos((u) => u.slice(0, -1));
+    setError(null);
+    setPicked(null);
+    setSelected([]);
+    const now = step.moves.filter((m) => {
+      const g = games.find((x) => x.id === m.id);
+      return g && !g.locked && same(spotOf(g), m.to);
+    });
+    if (!now.length) return setError("Nothing to undo: those games were changed since.");
+    const before = games;
+    setGames(games.map((x) => {
+      const m = now.find((y) => y.id === x.id);
+      return m ? { ...x, court: m.from?.court ?? null, starts: m.from?.starts ?? null } : x;
+    }));
+    start(async () => {
+      // Games leaving a slot first (back off the grid, or to their old slot after the others move away).
+      const order = [...now].sort((a, b) => (a.from ? 1 : 0) - (b.from ? 1 : 0));
+      for (const m of order) {
+        const r = await placeGame(m.id, m.from);
+        if (!r.ok) {
+          setGames(before);
+          setError(`Couldn't undo: ${r.message}`);
+          break;
+        }
+      }
+      router.refresh();
+    });
+  }
+  useEffect(() => {
+    // Ctrl+Z (Cmd+Z on a Mac) undoes too, unless typing in a box.
+    const key = (e: KeyboardEvent) => {
+      const el = document.activeElement;
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) {
+        if (!undos.length) return;
+        e.preventDefault();
+        undoLast();
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
   function move(id: string, slot: { court: string; starts: string } | null) {
     setPicked(null);
     setDragging(null);
@@ -274,13 +329,17 @@ export function GridBoard({
     }
     if (!slot && !onGrid(g)) return;
     const before = games;
+    const step: Step = { label: gameLabel(g), moves: [{ id, from: spotOf(g), to: slot }] };
     setGames(games.map((x) => (x.id === id ? { ...x, court: slot?.court ?? null, starts: slot?.starts ?? null } : x)));
     start(async () => {
       const r = await placeGame(id, slot);
       if (!r.ok) {
         setGames(before);
         setError(r.message);
-      } else router.refresh();
+      } else {
+        remember(step);
+        router.refresh();
+      }
     });
   }
 
@@ -336,6 +395,7 @@ export function GridBoard({
     start(async () => {
       // Games coming off a slot first, so the others can take their places.
       const order = [...plan].sort(([, a], [, b]) => (a ? 1 : 0) - (b ? 1 : 0));
+      const done: Step["moves"] = [];
       for (const [id, to] of order) {
         const r = await placeGame(id, to);
         if (!r.ok) {
@@ -343,7 +403,9 @@ export function GridBoard({
           setError(r.message);
           break;
         }
+        done.push({ id, from: spotOf(before.find((x) => x.id === id)!), to });
       }
+      if (done.length) remember({ label: `${done.length} game${done.length === 1 ? "" : "s"} moved together`, moves: done });
       router.refresh();
     });
   }
@@ -393,7 +455,7 @@ export function GridBoard({
     },
   });
 
-  function card(x: GridGame, hostId?: string, full = false) {
+  function card(x: GridGame, hostId?: string, full = false, small = false) {
     const on = active === x.id || selected.includes(x.id);
     const lit = !on && !!shown && ids(x).includes(shown.team); // the team tapped in Matchups plays in it
     const tbd = { ...(x.home ?? x.away)!, name: "TBD" };
@@ -444,7 +506,7 @@ export function GridBoard({
           setShown(null);
           setPicked(on ? null : x.id);
         }}
-        className={`${full ? "block h-full w-full" : "block w-full"} ${x.locked ? "cursor-default" : "cursor-grab active:cursor-grabbing"} touch-manipulation rounded-md px-2 py-1.5 text-left text-xs shadow-sm ring-1 select-none [-webkit-touch-callout:none] ${
+        className={`${full ? "block h-full w-full leading-[1.2]" : "block w-full"} ${x.locked ? "cursor-default" : "cursor-grab active:cursor-grabbing"} touch-manipulation rounded-md ${full ? "px-1 py-0.5" : "px-2 py-1.5"} text-left ${small ? "text-[11px]" : "text-xs"} shadow-sm ring-1 select-none [-webkit-touch-callout:none] ${
           on
             ? "bg-scenic-navy text-white ring-scenic-navy"
             : lit
@@ -453,16 +515,21 @@ export function GridBoard({
         } ${lit ? "animate-pulse" : link ? "outline-3 outline-offset-[-3px] outline-fuchsia-600" : !x.home || !x.away ? "outline-2 outline-offset-[-2px] outline-amber-500 outline-dashed" : ""}`}
       >
         {full ? (
-          <span className="block truncate">
-            {linkTag}
-            {x.wrong && <span aria-label="To correct">⚠ </span>}
-            {x.locked && <span aria-label="Published">🔒 </span>}
-            <GameLevel x={x} /> {name(x.home, h.name)} <CoachBadge tag={x.home?.coach} />
-            {home}
-            <span className={on ? "text-white/80" : "text-zinc-500"}> vs </span>
-            {name(x.away, v.name)} <CoachBadge tag={x.away?.coach} />
-            {sub}
-          </span>
+          // On the grid: the level badge first, then the home team; "vs" the visitors on the line below.
+          <>
+            <span className="block truncate">
+              <GameLevel x={x} /> {linkTag}
+              {x.wrong && <span aria-label="To correct">⚠ </span>}
+              {x.locked && <span aria-label="Published">🔒 </span>}
+              {name(x.home, h.name)} <CoachBadge tag={x.home?.coach} />
+              {home}
+            </span>
+            <span className="block truncate">
+              <span className={on ? "text-white/80" : "text-zinc-500"}>vs </span>
+              {name(x.away, v.name)} <CoachBadge tag={x.away?.coach} />
+              {sub}
+            </span>
+          </>
         ) : (
           // Waiting to be placed: the teams stacked, each name readable.
           <>
@@ -576,6 +643,24 @@ export function GridBoard({
           </Alert>
         </div>
       )}
+      {undos.length > 0 && !readOnly && (
+        <div className="sticky top-0 left-0 z-20 flex w-fit max-w-full items-center gap-2 rounded-md bg-white/95 px-2 py-1 text-xs shadow-sm ring-1 ring-zinc-950/10 backdrop-blur dark:bg-zinc-900/95 dark:ring-white/10">
+          {/* The button first, so it's on screen however wide the grid is. */}
+          <button
+            type="button"
+            disabled={busy2}
+            onClick={undoLast}
+            title="Undo (Ctrl+Z or ⌘Z)"
+            className="shrink-0 rounded-full bg-scenic-navy px-3 py-1 font-semibold text-white hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-scenic-navy"
+          >
+            ↶ Undo
+          </button>
+          <span className="min-w-0 truncate text-zinc-600 dark:text-zinc-300">
+            Last: <span className="font-medium">{undos.at(-1)!.label}</span>
+            {undos.length > 1 && <span className="text-zinc-400"> · {undos.length} to undo</span>}
+          </span>
+        </div>
+      )}
       {selected.length > 1 && (
         <p className="flex items-center justify-between gap-2 rounded-md bg-scenic-navy/10 px-2 py-1 text-xs font-semibold text-scenic-navy dark:bg-white/10 dark:text-white">
           {selected.length} games picked: drag one to a slot to place them in that court&apos;s next open blocks, REC
@@ -608,7 +693,7 @@ export function GridBoard({
           game&apos;s division. Drop on a selection area to take it off the grid.
         </p>
       )}
-            <div className={wide ? "grid items-start gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,30rem),1fr))]" : "space-y-3"}>
+            <div className={wide ? "grid grid-flow-row-dense items-start gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,30rem),1fr))]" : "space-y-3"}>
       {gyms.map((g) => {
         const open = isOpen;
         const slots = g.blocks.reduce((n, b) => n + g.courts.filter((c) => open(c, b)).length, 0);
@@ -633,7 +718,7 @@ export function GridBoard({
                 return n;
               });
             }}
-            className="group overflow-hidden rounded-lg ring-1 ring-zinc-200 dark:ring-white/10"
+            className={`group overflow-hidden rounded-lg ring-1 ring-zinc-200 dark:ring-white/10 ${wide && g.courts.length > 1 ? "min-[68rem]:col-span-2" : ""}`}
           >
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-zinc-50 px-3 py-2 dark:bg-white/5 [&::-webkit-details-marker]:hidden">
               <span className="min-w-0 text-sm">
@@ -711,15 +796,15 @@ export function GridBoard({
                   <tbody className="divide-y divide-zinc-100 dark:divide-white/5">
                     {g.blocks.map((b) => (
                       <tr key={b[0]}>
-                        <td className="sticky left-0 z-[1] bg-white px-2 py-0.5 font-medium whitespace-nowrap tabular-nums dark:bg-zinc-950">
+                        <td className="sticky left-0 z-[1] bg-white px-2 py-px font-medium whitespace-nowrap tabular-nums dark:bg-zinc-950">
                           {label(b[0])}
                         </td>
                         {g.courts.map((c) => {
                           const key = `${c.id}@${b[0]}`;
                           if (!open(c, b))
                             return (
-                              <td key={c.id} className="px-1 py-0.5">
-                                <span className="flex h-8 items-center justify-center rounded-md bg-zinc-100 text-[11px] text-zinc-400 dark:bg-white/5">
+                              <td key={c.id} className="px-0.5 py-px">
+                                <span className="flex h-9 items-center justify-center rounded-md bg-zinc-100 text-[11px] text-zinc-400 dark:bg-white/5">
                                   Closed
                                 </span>
                               </td>
@@ -729,15 +814,15 @@ export function GridBoard({
                           // Why: shown in the slot (a tooltip doesn't show while dragging) and on hover.
                           const why = st?.why;
                           return (
-                            <td key={c.id} className="px-1 py-0.5">
+                            <td key={c.id} className="px-0.5 py-px">
                               <div
                                 {...target(key, { court: c.id, starts: b[0] })}
                                 title={why}
-                                className={`flex h-8 items-center justify-center rounded-md ${here ? "" : "border border-dashed"} ${
+                                className={`flex h-9 items-center justify-center rounded-md ${here ? "" : "border border-dashed"} ${
                                   here ? "" : SLOT[st?.tone ?? "idle"]
                                 } ${over === key ? "ring-2 ring-scenic-navy dark:ring-white" : ""}`}
                               >
-                                {here && card(here, g.hostId, true)}
+                                {here && card(here, g.hostId, true, g.courts.length > 1)}
                                 {why && (
                                   <span
                                     className={`truncate px-1 text-[10px] font-semibold ${WHY[st!.tone]}`}

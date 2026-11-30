@@ -197,7 +197,7 @@ export async function myRoles(deps: { pool: Q; now: () => Date }, viewer: Sessio
           money: regs.n,
           seen: x.org,
           link: {
-            href: regs.program && x.org === "scenic-city" ? `/org/scenic-city/programs/${regs.program}?open=registrations#registrations` : `/org/${x.org}?open=registrations#registrations`,
+            href: x.org === "scenic-city" ? "/org/scenic-city?open=financials#financials" : `/org/${x.org}?open=registrations#registrations`,
             label: "Open Registrations",
           },
         });

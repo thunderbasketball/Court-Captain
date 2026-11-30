@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { closeCardPanel } from "../CardIcons";
-import { addOfficialAction, importOfficialsAction, previewOfficialsAction, removeOfficialAction, setOfficialLevelAction } from "./actions";
+import { addOfficialAction, importOfficialsAction, previewOfficialsAction, removeOfficialAction, setOfficialLevelAction, setOfficialBadgeAction } from "./actions";
 import type { OfficialImportRow } from "@/lib/officials";
 import { OFFICIAL_LEVELS } from "@/lib/official-levels";
 import { OFFICIAL_FIELDS, guessOfficialColumns, officialTableText, type OfficialField } from "@/lib/official-import-parse";
@@ -477,5 +477,50 @@ export function OfficialLevel({ org, coachId, level }: { org: string; coachId: s
       {level === "Recruit" && <span className="text-xs text-amber-700 dark:text-amber-400">Can&apos;t be scheduled to officiate games</span>}
       {msg && <span className={`text-xs ${msg.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>{msg.text}</span>}
     </div>
+  );
+}
+
+// An official's four badges: Inactive, Spring, Fall, Winter; tap one to switch it (the group's staff, or the official on
+// their own Home). On the list to assign for a game: not Inactive, and that game's season marked.
+export function OfficialBadges({ org, coachId, name, inactive, seasons }: { org: string; coachId: string; name: string; inactive: boolean; seasons: string[] }) {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  const [msg, setMsg] = useState<string | null>(null);
+  const [state, setState] = useState({ inactive, seasons });
+  const flip = (badge: string, on: boolean) =>
+    start(async () => {
+      const before = state;
+      // Marking a season makes them active too (Inactive clears).
+      setState(badge === "Inactive" ? { ...state, inactive: on } : { inactive: on ? false : state.inactive, seasons: on ? [...state.seasons, badge] : state.seasons.filter((x) => x !== badge) });
+      const r = await setOfficialBadgeAction(org, coachId, badge, on);
+      if (r.ok) router.refresh();
+      else {
+        setState(before);
+        setMsg(r.message);
+      }
+    });
+  const pill = (on: boolean, tone: "red" | "green") =>
+    `rounded-full px-2 py-0.5 text-xs font-semibold ring-1 disabled:opacity-50 ${
+      on
+        ? tone === "red"
+          ? "bg-red-600 text-white ring-red-600"
+          : "bg-emerald-600 text-white ring-emerald-600"
+        : "bg-white text-zinc-500 ring-zinc-300 dark:bg-zinc-900 dark:text-zinc-400 dark:ring-white/20"
+    }`;
+  return (
+    <span className="flex flex-wrap items-center justify-end gap-1">
+      <button type="button" disabled={busy} aria-pressed={state.inactive} title={`${name}: ${state.inactive ? "Inactive (tap to clear)" : "tap to mark Inactive"}`} onClick={() => flip("Inactive", !state.inactive)} className={pill(state.inactive, "red")}>
+        Inactive
+      </button>
+      {["Spring", "Fall", "Winter"].map((s) => {
+        const on = state.seasons.includes(s);
+        return (
+          <button key={s} type="button" disabled={busy} aria-pressed={on} title={`${name}: ${on ? `officiates ${s}` : `tap if they officiate ${s}`}`} onClick={() => flip(s, !on)} className={pill(on, "green")}>
+            {s}
+          </button>
+        );
+      })}
+      {msg && <span className="text-xs text-red-600 dark:text-red-400">{msg}</span>}
+    </span>
   );
 }

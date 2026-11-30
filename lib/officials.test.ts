@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
-import { addOfficial, importOfficials, listOfficials, managesOfficials, previewOfficialImport, removeOfficial, setOfficialLevel, canOfficiate, acceptsRecruits, applyToOfficiate, recruitingOn, setAcceptsRecruits } from "./officials";
+import { addOfficial, importOfficials, listOfficials, managesOfficials, previewOfficialImport, removeOfficial, setOfficialLevel, setOfficialBadge, canOfficiate, acceptsRecruits, applyToOfficiate, recruitingOn, setAcceptsRecruits } from "./officials";
 import { orgFeatureKeys } from "./features";
 import { assignerCount, setAssigner } from "./org-admin";
 import { createTestDb, grant } from "./testing/db";
@@ -74,6 +74,26 @@ describe("CourtSync officials", () => {
     expect(await removeOfficial(deps(), otto, ORG, "5550006")).toMatchObject({ ok: false });
     expect((await listOfficials(deps(), otto, ORG))!.map((o) => o.name)).toEqual(["Al Abbot"]);
     expect((await db.pool.query("select 1 from users where coach_id = '5550006'")).rowCount).toBe(1); // their login stays
+  });
+
+  it("badges: everyone starts Inactive; staff or the official switch Inactive, Spring, Fall, Winter; who kept", async () => {
+    await addOfficial(deps(), otto, ORG, { first: "Rita", last: "Ref", cell: "4235550006", level: "Student" });
+    const rita = { coachId: "5550006", firstName: "Rita", lastName: "Ref" } as SessionUser;
+    expect((await listOfficials(deps(), otto, ORG))![0]).toMatchObject({ inactiveAt: expect.any(Date), seasons: [] }); // starts Inactive
+    expect(await setOfficialBadge(deps(), dan, ORG, "5550006", "Winter", true)).toMatchObject({ ok: false });
+    expect(await setOfficialBadge(deps(), otto, ORG, "5550006", "Winter", true)).toEqual({ ok: true });
+    expect((await listOfficials(deps(), otto, ORG))![0]).toMatchObject({ inactiveAt: null, seasons: ["Winter"] }); // a season clears Inactive
+    expect(await setOfficialBadge(deps(), rita, ORG, "5550006", "Inactive", true)).toEqual({ ok: true }); // herself
+    expect(await setOfficialBadge(deps(), rita, ORG, "5550006", "Inactive", false)).toEqual({ ok: true });
+    expect(await setOfficialBadge(deps(), rita, ORG, "5550006", "Fall", true)).toEqual({ ok: true });
+    expect(await setOfficialBadge(deps(), rita, ORG, "5550006", "Fall", true)).toEqual({ ok: true }); // twice: once
+    expect((await listOfficials(deps(), otto, ORG))![0]).toMatchObject({ inactiveAt: null, seasons: ["Winter", "Fall"], badgesBy: "Rita Ref" });
+    expect(await setOfficialBadge(deps(), sue, ORG, "5550006", "Winter", false)).toEqual({ ok: true });
+    expect((await listOfficials(deps(), otto, ORG))![0].seasons).toEqual(["Fall"]);
+    expect(await setOfficialBadge(deps(), rita, ORG, "5550009", "Winter", true)).toMatchObject({ ok: false }); // not someone else's
+    expect(await setOfficialBadge(deps(), otto, ORG, "5550006", "Summer", true)).toMatchObject({ ok: false });
+    const viewing = { ...rita, actingBy: { coachId: "5550009", name: "Sue" } } as SessionUser;
+    expect(await setOfficialBadge(deps(), viewing, ORG, "5550006", "Winter", true)).toMatchObject({ ok: false });
   });
 
   it("Recruits can't be scheduled to officiate games", () => {

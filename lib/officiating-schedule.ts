@@ -9,6 +9,8 @@ import type { SessionUser } from "./auth/service";
 import { canOfficiate, type OfficialLevel } from "./official-levels";
 import { managesOfficials } from "./officials";
 import { withTx } from "./sql";
+import { seasonOf } from "./official-seasons";
+import { easternDate } from "./time";
 import { TZ } from "./time";
 
 type Deps = { pool: Pool; now: () => Date };
@@ -18,7 +20,7 @@ export const SPOTS = [1, 2] as const;
 
 export type BoardOfficial = { id: string; first: string; last: string; level: OfficialLevel | null };
 export type Answer = "yes" | "no" | null; // the official's ✓ / ✗ (null: not answered yet)
-export type BoardSpot = { position: number; official: { id: string; name: string } | null; assignedBy: string | null; answer: Answer };
+export type BoardSpot = { position: number; official: { id: string; name: string; level?: OfficialLevel | null } | null; assignedBy: string | null; answer: Answer };
 export type BoardGame = {
   id: string; // the game's key: 's12' (a scrimmage) or 'm34' (a League game)
   kind: "Scrimmage" | "Exhibition" | "League"; // Scrimmages and Exhibitions are tagged on the board
@@ -28,12 +30,13 @@ export type BoardGame = {
   start: string; // ISO
   end: string;
   started: boolean;
+  gym: string; // its gym's key (back to back at another gym isn't allowed)
   spots: BoardSpot[];
 };
 export type BoardGym = { key: string; place: string; address: string | null; orgName: string; games: BoardGame[]; open: number };
 export type BoardDay = { date: string; gyms: BoardGym[]; games: number; open: number };
-// Each official's games (this group's and any other's), for "already on a game then".
-export type BusyTime = { gameId: string; start: string; end: string };
+// Each official's games (this group's and any other's), for "already on a game then" and back to back at another gym.
+export type BusyTime = { gameId: string; start: string; end: string; gym: string };
 export type OfficialsBoard = { officials: BoardOfficial[]; days: BoardDay[]; busy: Record<string, BusyTime[]>; open: number };
 
 // An official's spots that count: on a game still in the view, for the group that put them there (a game that changed
@@ -48,8 +51,8 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
     deps.pool.query<BoardOfficial>(
       `select u.coach_id as id, u.first_name as first, u.last_name as last, o.level
          from org_officials o join users u on u.coach_id = o.coach_id
-        where o.org = $1 and u.active order by lower(u.last_name), lower(u.first_name)`,
-      [officialsOrg],
+        where o.org = $1 and u.active and o.inactive_at is null and $2 = any(o.seasons) order by lower(u.last_name), lower(u.first_name)`,
+      [officialsOrg, seasonOf(easternDate(deps.now()))],
     ),
     deps.pool.query<{
       key: string;
@@ -63,13 +66,15 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
       away: string;
       starts_at: Date;
       minutes: number;
-      spots: { position: number; id: string; name: string; by: string; answer: Answer }[];
+      refs: number; // referees it takes: 1 (Kindergarten and 1st Grade) or 2
+      spots: { position: number; id: string; name: string; by: string; answer: Answer; level: OfficialLevel | null }[];
     }>(
       `select g.key, g.kind, to_char(g.starts_at at time zone $3, 'YYYY-MM-DD') as day, g.gym, g.place, g.address,
-              o.name as org_name, g.home, g.away, g.starts_at, g.minutes,
+              o.name as org_name, g.home, g.away, g.starts_at, g.minutes, g.spots as refs,
               coalesce((select json_agg(json_build_object('position', x.position, 'id', x.coach_id,
                                                           'name', u.first_name || ' ' || u.last_name, 'by', x.assigned_by,
-                                                          'answer', x.response))
+                                                          'answer', x.response,
+                                                          'level', (select oo.level from org_officials oo where oo.org = g.officials_org and oo.coach_id = x.coach_id)))
                           from game_officials x join users u on u.coach_id = x.coach_id
                          where x.game_key = g.key and x.officials_org = g.officials_org), '[]') as spots
          from officiated_games g join organizations o on o.slug = g.org
@@ -81,8 +86,8 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
   const ids = officials.rows.map((o) => o.id);
   const busy: Record<string, BusyTime[]> = {};
   if (ids.length) {
-    const b = await deps.pool.query<{ coach_id: string; key: string; starts_at: Date; minutes: number }>(
-      `select x.coach_id, g.key, g.starts_at, g.minutes from ${LIVE}
+    const b = await deps.pool.query<{ coach_id: string; key: string; starts_at: Date; minutes: number; gym: string }>(
+      `select x.coach_id, g.key, g.starts_at, g.minutes, g.gym from ${LIVE}
         where x.coach_id = any($1) and g.starts_at + make_interval(mins => g.minutes) > $2`,
       [ids, deps.now()],
     );
@@ -91,6 +96,7 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
         gameId: r.key,
         start: r.starts_at.toISOString(),
         end: new Date(r.starts_at.getTime() + r.minutes * 60_000).toISOString(),
+        gym: r.gym,
       });
   }
   const days = new Map<string, Map<string, BoardGym>>();
@@ -100,9 +106,9 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
     const gym =
       gyms.get(r.gym) ??
       gyms.set(r.gym, { key: r.gym, place: r.place, address: r.address, orgName: r.org_name, games: [], open: 0 }).get(r.gym)!;
-    const spots = SPOTS.map((position) => {
+    const spots = SPOTS.slice(0, r.refs).map((position) => {
       const x = r.spots.find((y) => y.position === position);
-      return { position, official: x ? { id: x.id, name: x.name } : null, assignedBy: x?.by ?? null, answer: x?.answer ?? null };
+      return { position, official: x ? { id: x.id, name: x.name, level: x.level } : null, assignedBy: x?.by ?? null, answer: x?.answer ?? null };
     });
     gym.games.push({
       id: r.key,
@@ -113,6 +119,7 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
       start: r.starts_at.toISOString(),
       end: new Date(r.starts_at.getTime() + r.minutes * 60_000).toISOString(),
       started: r.starts_at.getTime() <= now,
+      gym: r.gym,
       spots,
     });
     gym.open += spots.filter((x) => !x.official).length;
@@ -139,8 +146,8 @@ const column = (key: string) => (key[0] === "s" ? "scrimmage_id" : "matchup_id")
 async function lockGame(q: PoolClient, key: string, officialsOrg: string) {
   await q.query("select pg_advisory_xact_lock(hashtext('game:' || $1))", [key]);
   return (
-    await q.query<{ key: string; starts_at: Date; minutes: number }>(
-      "select key, starts_at, minutes from officiated_games where key = $1 and officials_org = $2",
+    await q.query<{ key: string; starts_at: Date; minutes: number; gym: string; spots: number }>(
+      "select key, starts_at, minutes, gym, spots from officiated_games where key = $1 and officials_org = $2",
       [key, officialsOrg],
     )
   ).rows[0];
@@ -172,35 +179,48 @@ export async function assignOfficial(
     if (games.some((g) => !g)) return { ok: false as const, message: "That game wasn't found." };
     if (games.some((g) => g.starts_at.getTime() <= deps.now().getTime()))
       return { ok: false as const, message: "That game has started; its officials stay as they are." };
+    if (Number(position) > game.spots) return { ok: false as const, message: "Kindergarten and 1st Grade games have one official." };
     if (officialId === null) {
       await q.query("delete from game_officials where game_key = $1 and position = $2", [gameId, position]);
       return { ok: true as const };
     }
     await q.query("select pg_advisory_xact_lock(hashtext('official:' || $1))", [officialId]);
     const o = (
-      await q.query<{ name: string; level: OfficialLevel | null }>(
-        `select u.first_name || ' ' || u.last_name as name, o.level from org_officials o join users u on u.coach_id = o.coach_id
+      await q.query<{ name: string; level: OfficialLevel | null; inactive: boolean; seasons: string[] }>(
+        `select u.first_name || ' ' || u.last_name as name, o.level, o.inactive_at is not null as inactive, o.seasons from org_officials o join users u on u.coach_id = o.coach_id
           where o.org = $1 and o.coach_id = $2 and u.active`,
         [officialsOrg, officialId],
       )
     ).rows[0];
     if (!o) return { ok: false as const, message: "Pick one of your officials." };
+    if (o.inactive) return { ok: false as const, message: `${o.name} is marked Inactive; clear Inactive to schedule them.` };
+    const season = seasonOf(easternDate(game.starts_at));
+    if (!o.seasons.includes(season)) return { ok: false as const, message: `${o.name} isn't marked for ${season}; tap ${season} on their badges first.` };
     if (!canOfficiate(o.level)) return { ok: false as const, message: `${o.name} is a Recruit; Recruits can't be scheduled to officiate games.` };
     const clash = (
-      await q.query<{ label: string; same: boolean }>(
-        `select to_char(g.starts_at at time zone $4, 'FMHH12:MI AM') || ' at ' || g.place as label, g.key = $2 as same
+      // On this game, on a game at the same time, or (at another gym) back to back: less than one game's length between.
+      await q.query<{ label: string; same: boolean; overlap: boolean }>(
+        `select to_char(g.starts_at at time zone $4, 'FMHH12:MI AM') || ' at ' || g.place as label, g.key = $2 as same,
+                (g.starts_at < $3::timestamptz + make_interval(mins => $5) and $3::timestamptz < g.starts_at + make_interval(mins => g.minutes)) as overlap
            from ${LIVE}
           where x.coach_id = $1 and not coalesce(x.game_key = $6 and x.position = $7::smallint, false) -- the spot they move from
-            and (g.key = $2 or (g.starts_at < $3::timestamptz + make_interval(mins => $5)
-                                and $3::timestamptz < g.starts_at + make_interval(mins => g.minutes)))
+            and (g.key = $2
+                 or (g.starts_at < $3::timestamptz + make_interval(mins => $5) and $3::timestamptz < g.starts_at + make_interval(mins => g.minutes))
+                 or (g.gym <> $8 and g.starts_at < $3::timestamptz + make_interval(mins => $5 * 2)
+                     and $3::timestamptz < g.starts_at + make_interval(mins => g.minutes + $5)))
+          order by (g.key = $2) desc, 3 desc
           limit 1`,
-        [officialId, gameId, game.starts_at, TZ, game.minutes, fromId, from ? from.position : null],
+        [officialId, gameId, game.starts_at, TZ, game.minutes, fromId, from ? from.position : null, game.gym],
       )
     ).rows[0];
     if (clash)
       return {
         ok: false as const,
-        message: clash.same ? `${o.name} is already on this game.` : `${o.name} is already on a game then (${clash.label}).`,
+        message: clash.same
+          ? `${o.name} is already on this game.`
+          : clash.overlap
+            ? `${o.name} is already on a game then (${clash.label}).`
+            : `${o.name} has a game at another gym right before or after (${clash.label}); back to back at different gyms isn't allowed.`,
       };
     // Moving within the same game keeps their answer (same game, same time); anywhere else asks again.
     const kept = fromId
@@ -338,7 +358,7 @@ export async function officiatingSummary(deps: Deps, viewer: SessionUser, offici
   if (!(await managesOfficials(deps.pool, viewer, officialsOrg))) return null;
   const r = await deps.pool.query<{ games: number; open: number }>(
     `select count(*)::int as games,
-            coalesce(sum(case when g.starts_at > $2 then ${SPOTS.length} - (select count(*) from game_officials x
+            coalesce(sum(case when g.starts_at > $2 then g.spots - (select count(*) from game_officials x
                                                                           where x.game_key = g.key and x.officials_org = g.officials_org)
                           else 0 end), 0)::int as open
        from officiated_games g

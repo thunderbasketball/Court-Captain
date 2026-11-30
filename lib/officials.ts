@@ -25,10 +25,15 @@ export type Official = {
   application: string | null; // what they wrote then
   addedBy: string;
   addedAt: Date;
+  inactiveBy: string | null; // marked Inactive (listed apart, not scheduled); null: active
+  inactiveAt: Date | null;
+  seasons: Season[]; // the seasons they officiate (Spring, Fall, Winter)
+  badgesBy: string | null; // who last changed a badge
 };
 
 // An official's Level: one of four. Recruits can't be scheduled to officiate games.
 import type { OfficialLevel } from "./official-levels";
+import { BADGES, type Season } from "./official-seasons";
 export { OFFICIAL_LEVELS, canOfficiate, type OfficialLevel } from "./official-levels";
 
 // The Level picked or typed, any common way ("certified", "exp", "Experience"); "" is no level; null when it isn't one.
@@ -51,7 +56,8 @@ export async function listOfficials(deps: Pick<Deps, "pool">, viewer: SessionUse
   if (!(await managesOfficials(deps.pool, viewer, org))) return null;
   const r = await deps.pool.query<Official>(
     `select u.coach_id as id, u.first_name || ' ' || u.last_name as name, u.cell, u.email, o.level, o.applied_at as "appliedAt", o.application,
-            o.added_by as "addedBy", o.added_at as "addedAt"
+            o.added_by as "addedBy", o.added_at as "addedAt", o.inactive_by as "inactiveBy", o.inactive_at as "inactiveAt",
+            o.seasons, o.badges_by as "badgesBy"
        from org_officials o join users u on u.coach_id = o.coach_id
       where o.org = $1 and u.active
       order by lower(u.last_name), lower(u.first_name)`,
@@ -104,6 +110,50 @@ export async function setOfficialLevel(
   if (typeof coachId !== "string" || !/^\d{7}$/.test(coachId)) return { ok: false, message: "That official isn't on your list." };
   const r = await deps.pool.query("update org_officials set level = $3 where org = $1 and coach_id = $2", [org, coachId, l || null]);
   return r.rowCount ? { ok: true } : { ok: false, message: "That official isn't on your list." };
+}
+
+// An official's badges: Inactive, Spring, Fall, Winter, each on or off; marking a season also clears Inactive. The group's Owners, Admins and Directors of
+// Officials, or the official themselves (never while someone views as them). Who and when kept.
+export async function setOfficialBadge(
+  deps: Pick<Deps, "pool" | "now">,
+  viewer: SessionUser,
+  org: unknown,
+  coachId: unknown,
+  badge: unknown,
+  on: unknown,
+): Promise<Result> {
+  if (typeof coachId !== "string" || !/^\d{7}$/.test(coachId)) return { ok: false, message: "That official isn't on your list." };
+  if (!(BADGES as readonly unknown[]).includes(badge)) return { ok: false, message: "Pick Inactive, Spring, Fall or Winter." };
+  const self = coachId === viewer.coachId && !viewer.actingBy;
+  if (!self && !(await managesOfficials(deps.pool, viewer, org))) return { ok: false, message: NOT_ALLOWED };
+  const who = `${viewer.firstName} ${viewer.lastName}`;
+  const yes = on === true;
+  const r =
+    badge === "Inactive"
+      ? await deps.pool.query(
+          "update org_officials set inactive_by = $3, inactive_at = $4, badges_by = $5, badges_at = $6 where org = $1 and coach_id = $2",
+          [org, coachId, yes ? who : null, yes ? deps.now() : null, who, deps.now()],
+        )
+      : await deps.pool.query(
+          // Marking a season makes them active too (Earl, Nov 29): Inactive clears.
+          `update org_officials set seasons = case when $4 then array(select distinct x from unnest(array_append(seasons, $3::text)) x)
+                                                   else array_remove(seasons, $3::text) end,
+                                    inactive_by = case when $4 then null else inactive_by end,
+                                    inactive_at = case when $4 then null else inactive_at end,
+                                    badges_by = $5, badges_at = $6
+            where org = $1 and coach_id = $2`,
+          [org, coachId, badge, yes, who, deps.now()],
+        );
+  return r.rowCount ? { ok: true } : { ok: false, message: "That official isn't on your list." };
+}
+
+// An official's own badges in a group (their Home), or null when they aren't one of its officials.
+export async function myBadges(q: Pick<Queryable, "query">, coachId: string, org: string): Promise<{ inactive: boolean; seasons: Season[] } | null> {
+  const r = await q.query<{ inactive: boolean; seasons: Season[] }>(
+    "select inactive_at is not null as inactive, seasons from org_officials where org = $1 and coach_id = $2 and level is not null",
+    [org, coachId],
+  );
+  return r.rows[0] ?? null;
 }
 
 // Take someone off the officials list (their login stays).

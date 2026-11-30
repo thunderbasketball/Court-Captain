@@ -4,6 +4,7 @@ import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import { decideOfficiating, requestOfficiating, setGymOfficials } from "@/lib/officiating";
 import { answerGame, assignOfficial, removeOfficialFrom } from "@/lib/officiating-schedule";
+import { setAvailability } from "@/lib/official-availability";
 
 // Session checked here; who may (each side) in lib/officiating.
 async function guarded<T>(fn: (u: NonNullable<Awaited<ReturnType<typeof currentUser>>>) => Promise<T>) {
@@ -41,4 +42,8 @@ export async function removeOfficialFromAction(officialsOrg: string, officialId:
 // An official's ✓ / ✗ on a game they're on (their own spot only; checked in lib/officiating-schedule).
 export async function answerGameAction(gameId: string, answer: "yes" | "no" | null) {
   return guarded((u) => answerGame({ pool: db, now: () => new Date() }, u, { gameId, answer }));
+}
+// An official's own availability on a Game Day (lib/official-availability checks who and what).
+export async function setAvailabilityAction(org: string, date: string, allDay: boolean, hours: number[]) {
+  return guarded((u) => setAvailability({ pool: db, now: () => new Date() }, u, { org, date, allDay, hours }));
 }

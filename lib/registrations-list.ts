@@ -2,6 +2,7 @@
 // current (not ended more than 30 days ago), with what it registered for, its fee and Paid, who registered it and when,
 // and its Head Coach's cell and email. Its Owners only for now (it shows contact details); null for anyone else.
 // The page offers several views of the same rows (newest first, by division, by organization, unpaid).
+import { transfersOf } from "./registration-transfer";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { entryLine, optionName } from "./program-options";
@@ -37,7 +38,11 @@ export type TeamRegistration = {
   // with when, who and (what was bought) its fee at this team's prices.
   activity: Activity[];
   lastAt: string; // ISO: its newest activity (the list's order)
+  // A League team with Single Days from today on: what Transfer to a later Game Day needs (null: nothing to move).
+  move: { allSeason: boolean; days: { date: string; kinds: string[] }[]; gameDates: string[]; fees: { single_1: number; single_2: number; single_2nd: number } } | null;
+  transfers: TransferRow[]; // its transfers, newest first (an owed one with its invoice)
 };
+export type TransferRow = { id: string; from: string; to: string; toGames: number; owedCents: number; why: string | null; by: string; at: string; emailedTo: string[]; paidBy: string | null };
 export type Activity = { at: string; by: string; what: string; cents: number | null };
 
 export async function teamRegistrations(
@@ -66,6 +71,14 @@ export async function teamRegistrations(
     ),
   ]);
   const meta = new Map(regMeta.rows.map((m) => [`${m.program}-${m.team}`, m]));
+  // Transfers (a Game Day moved to a later one), by registration.
+  const moved = new Map<string, TransferRow[]>();
+  for (const p of ids)
+    for (const x of await transfersOf(deps.pool, p))
+      moved.set(`${p}-${x.teamId}`, [
+        ...(moved.get(`${p}-${x.teamId}`) ?? []),
+        { id: x.id, from: x.from, to: x.to, toGames: x.toGames, owedCents: x.owedCents, why: x.why, by: x.by, at: x.at.toISOString(), emailedTo: x.emailedTo, paidBy: x.paidBy },
+      ]);
   const iso = (d: Date) => new Date(d).toISOString();
   const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   const KIND_GG: Record<string, string> = { single_1: "1GG", single_2: "2GG", single_2nd: "now 2GG" };
@@ -85,6 +98,12 @@ export async function teamRegistrations(
       ...(m?.bracket_at && m.bracket_by ? [{ at: iso(m.bracket_at), by: m.bracket_by, what: "Added to the Brackets", cents: null }] : []),
       ...(m?.paid_at && m.paid_by ? [{ at: iso(m.paid_at), by: m.paid_by, what: m.paid ? "Marked Paid" : "Marked Unpaid", cents: null }] : []),
       ...(m?.removed_at && m.removed_by ? [{ at: iso(m.removed_at), by: m.removed_by, what: "Taken out of the program", cents: null }] : []),
+      ...(moved.get(`${programId}-${t.teamId}`) ?? []).map((x) => ({
+        at: x.at,
+        by: x.by,
+        what: `Transferred: ${day(x.from)} → ${day(x.to)} (${x.toGames === 2 ? "2 games" : "1 game"})${x.owedCents ? ` · invoice T${x.id}${x.paidBy ? " paid" : " UNPAID"}` : ""}`,
+        cents: x.owedCents || null,
+      })),
     ];
     // Newest first; the registration before anything made with it at the same moment.
     return list.sort((a, b) => b.at.localeCompare(a.at) || Number(b.what.startsWith("Registered")) - Number(a.what.startsWith("Registered")));
@@ -116,6 +135,19 @@ export async function teamRegistrations(
               coachCell: t.coachCell,
               coachEmail: t.coachEmail,
               out: !!t.removedBy,
+              transfers: moved.get(`${p.id}-${t.teamId}`) ?? [],
+              move: (() => {
+                if (p.kind !== "League" || !t.entry || t.removedBy) return null;
+                const future = t.entry.days.filter((x) => x.date >= p.today);
+                if (!future.length) return null;
+                const fee = (k: string) => p.options.find((o) => o.kind === k)?.feeCents ?? 0;
+                return {
+                  allSeason: t.entry.allSeason,
+                  days: [...new Set(future.map((x) => x.date))].map((date) => ({ date, kinds: future.filter((x) => x.date === date).map((x) => x.kind) })),
+                  gameDates: p.gameDates.filter((x) => x >= p.today),
+                  fees: { single_1: fee("single_1"), single_2: fee("single_2"), single_2nd: fee("single_2nd") },
+                };
+              })(),
               ...(() => {
                 const activity = activityOf(p.id, t);
                 return { activity, lastAt: activity.reduce((m, x) => (x.at > m ? x.at : m), activity[0].at) };

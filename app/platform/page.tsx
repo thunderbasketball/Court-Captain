@@ -16,9 +16,12 @@ import { formatCell } from "@/lib/phone";
 import { AddOwner, AddStaff, DeleteOrganization, FeatureSwitch, FeaturesGear, FeaturesPanel, RemoveOwner, RemoveStaff } from "./PlatformTools";
 import SupportAdmin from "./SupportAdmin";
 import Versions from "./Versions";
+import OrgTypesBody from "./OrgTypes";
 import { AnalyticsBody, BottlenecksBody, NextStepsBody, PeopleBody, TodoBody } from "./Health";
 import { VERSION } from "@/lib/whats-new";
 import { listArticles } from "@/lib/support";
+import { recentPackets } from "@/lib/backup-packet";
+import SendBackupPacket from "./BackupPacket";
 
 const AREA_NAMES = Object.fromEntries(AREAS.map((a) => [a.key, a.name])) as Record<string, string>;
 
@@ -32,7 +35,7 @@ export default function PlatformPage({ searchParams }: PageProps<"/platform">) {
 
 // CourtCaptain's own page (SPEC.md section 14): CourtCaptain staff only. The same stack of cards as every Home (no tabs;
 // only open cards are built): Analytics, Bottlenecks, Next steps and To do (lib/platform-health), Organizations (grouped by features; each opens for its Owners, Admins, Directors and
-// features), Staff (CourtCaptain Owners and Admins; Owners add and remove Admins) and Support.
+// features), Org types & features (lib/platform-org-types), Staff (CourtCaptain Owners and Admins; Owners add and remove Admins) and Support.
 async function Platform({ searchParams }: { searchParams: PageProps<"/platform">["searchParams"] }) {
   const sp = await searchParams;
   // `?open=orgs,staff`; an old `?tab=staff` link opens that card.
@@ -66,7 +69,9 @@ async function Platform({ searchParams }: { searchParams: PageProps<"/platform">
             { key: "todo", title: "To do", count: openTodos, body: <TodoBody user={user} /> },
             { key: "people", title: "People", count: (await db.query<{ n: number }>("select count(*)::int as n from users")).rows[0].n, body: <PeopleBody user={user} /> },
             { key: "orgs", title: "Organizations", count: data.orgs.length, body: orgsBody },
+            { key: "types", title: "Org types & features", count: data.orgs.length, body: <OrgTypesBody user={user} />, wide: true },
             { key: "staff", title: "Staff", count: data.platformAdmins.length, body: staffBody },
+            { key: "backup", title: "Game Day backup", body: <BackupBody /> },
             { key: "versions", title: "Versions", count: VERSION, body: <Versions /> },
             { key: "support", title: "Support", body: <SupportBody /> },
           ]}
@@ -74,6 +79,34 @@ async function Platform({ searchParams }: { searchParams: PageProps<"/platform">
       </main>
     </>
   );
+
+  // Doomsday: the printable packet emailed every night (lib/backup-packet), its latest sends, and Send now (Owners).
+  async function BackupBody() {
+    const list = await recentPackets(db);
+    const when = (d: Date) => d.toLocaleString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    return (
+      <div className="space-y-3 text-sm">
+        <p className="text-zinc-600 dark:text-zinc-300">
+          If the app is down on a Game Day, run it on paper. Every night at midnight, Sunday night through Friday night, CourtCaptain&apos;s Owners are
+          emailed a packet for the week&apos;s Scenic City Game Days: schedule by facility, schedule by division, scoresheets with rosters, and coach
+          contacts. Open the files on any phone or computer (no login) and print. The newest email is the most up to date.
+        </p>
+        {ov.isOwner && <SendBackupPacket />}
+        <ul className="divide-y divide-zinc-100 dark:divide-white/5">
+          {list.map((x, i) => (
+            <li key={i} className="py-1.5">
+              <span className="font-medium">{when(x.sent_at)}</span> <span className="text-zinc-500">· {x.how === "nightly" ? "nightly" : `sent by ${x.how}`}</span>
+              <span className={`block text-xs ${x.problem && !x.sent_to.length ? "text-amber-700 dark:text-amber-300" : "text-zinc-500"}`}>
+                {x.sent_to.length ? `${x.days.map(day).join(", ")} → ${x.sent_to.join(", ")}` : x.problem}
+              </span>
+            </li>
+          ))}
+          {!list.length && <li className="py-1.5 text-zinc-500">None sent yet.</li>}
+        </ul>
+      </div>
+    );
+  }
 
   function StaffSection() {
     return (

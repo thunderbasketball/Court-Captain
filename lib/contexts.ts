@@ -32,7 +32,7 @@ const ROLE_LABEL: Record<Role, string> = {
 export async function userContexts(pool: Pick<Pool, "query">, viewer: SessionUser): Promise<RoleContext[]> {
   const out: RoleContext[] = [];
   // Everything is read side by side (this runs on every page); each piece is explained where it's used.
-  const [staff, admins, r, sc, onStaff, others] = await Promise.all([
+  const [staff, admins, r, sc, onStaff, others, refs] = await Promise.all([
     // CourtCaptain staff: Owner-level access to every organization, in the background (a way into each one).
     isPlatformAdmin(pool, viewer.coachId),
     // Owners and Admins (who also hold the Director role) see "Owner" or "Admin" on their Director chip.
@@ -62,6 +62,12 @@ export async function userContexts(pool: Pick<Pool, "query">, viewer: SessionUse
        where r.coach_id = $1 and r.org <> all($2::text[]) and r.role in ('Owner', 'Admin', 'Director', 'Coach')
        order by lower(o.short_name), array_position(array['Owner', 'Admin', 'Director', 'Coach'], r.role)`,
       [viewer.coachId, BUILT_IN],
+    ),
+    // Officials groups they referee for: their level there (Certified, Experienced, Student, Recruit) is their role.
+    pool.query<{ org: string; level: string }>(
+      `select o.org, o.level from org_officials o join organizations g on g.slug = o.org
+        where o.coach_id = $1 and o.level is not null order by lower(g.short_name)`,
+      [viewer.coachId],
     ),
   ]);
   const top = (org: string) =>
@@ -112,6 +118,9 @@ export async function userContexts(pool: Pick<Pool, "query">, viewer: SessionUse
       teamName: t.name,
       role: t.role,
     });
+  // An officials group they referee for (no other role there): its Home, shown as their level.
+  for (const x of refs.rows)
+    if (!out.some((c) => c.org === x.org)) out.push({ key: `org:${x.org}`, org: x.org as OrgSlug, label: x.level, href: `/org/${x.org}` });
   if (staff) {
     const all = await pool.query<{ slug: string }>(
       "select slug from organizations where slug <> all($1::text[]) order by lower(short_name)",

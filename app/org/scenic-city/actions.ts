@@ -20,6 +20,9 @@ import * as rosterConflicts from "@/lib/roster-conflicts";
 import * as changes from "@/lib/league-team-change";
 import * as corrections from "@/lib/schedule-corrections";
 import * as publicLeague from "@/lib/public-league";
+import * as transfers from "@/lib/registration-transfer";
+import { sendMail } from "@/lib/email";
+import { refresh } from "next/cache";
 import { fastbreakClient } from "@/lib/fastbreak/client";
 import { setProgramGradeRules as saveProgramGradeRules } from "@/lib/grade-rules";
 
@@ -142,6 +145,18 @@ export async function setTeamOff(programId: string, teamId: string, what: string
 }
 export async function withdrawTeam(programId: string, teamId: string) {
   return guarded((u) => programs.withdrawTeam(deps, u, programId, teamId), "programs");
+}
+// A team's Game Day moved to a later one (rules, the invoice and its email in lib/registration-transfer).
+export async function transferDay(input: { programId: string; teamId: string; from: string; to: string; games: number; why?: string }) {
+  const mailDeps = { ...deps, mail: sendMail, appUrl: process.env.APP_URL || "http://localhost:3000" };
+  const r = await guarded((u) => transfers.transferDay(mailDeps, u, input), "programs");
+  if (r.ok) refresh(); // the page comes back redrawn with the answer (Registrations, Matchups, Grid)
+  return r;
+}
+export async function markTransferPaid(id: string, paid: boolean) {
+  const r = await guarded((u) => transfers.markTransferPaid(deps, u, id, paid === true), "programs");
+  if (r.ok) refresh();
+  return r;
 }
 export async function setTeamsOff(programId: string, teamIds: string[], out: boolean) {
   return guarded((u) => programs.setTeamsOff(deps, u, programId, teamIds, out === true), "programs");

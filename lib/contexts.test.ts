@@ -87,6 +87,20 @@ describe("userContexts", () => {
     await db.pool.query("delete from organizations where slug = 'east-ridge'");
   });
 
+  it("a referee on an officials group's list gets its Home, shown as their level (Certified … Recruit); none without a level", async () => {
+    await db.pool.query("insert into organizations (slug, name, short_name, kind) values ('refs', 'City Refs', 'Refs', 'Officials')");
+    await db.pool.query("insert into org_officials (org, coach_id, added_by, level) values ('refs', '5550001', 'x', 'Student')");
+    expect((await userContexts(db.pool, base)).filter((x) => x.org === "refs")).toEqual([
+      expect.objectContaining({ key: "org:refs", label: "Student", href: "/org/refs" }),
+    ]);
+    await db.pool.query("update org_officials set level = 'Certified' where org = 'refs'"); // a new level is the new role
+    expect((await userContexts(db.pool, base)).find((x) => x.org === "refs")?.label).toBe("Certified");
+    await db.pool.query("update org_officials set level = null where org = 'refs'");
+    expect((await userContexts(db.pool, base)).some((x) => x.org === "refs")).toBe(false);
+    await db.pool.query("delete from org_officials where org = 'refs'");
+    await db.pool.query("delete from organizations where slug = 'refs'");
+  });
+
   it("remembers the last context only while the person still holds it", async () => {
     const c = await userContexts(db.pool, { ...base, isDirector: true });
     expect(pickContext(c, c[2].key)).toBe(c[2]);

@@ -11,6 +11,7 @@ import { money } from "@/lib/program-options";
 import { formatCell } from "@/lib/phone";
 import { Chip, EmailLink, PhoneLink, pillCls } from "./ui";
 import SubCard from "./SubCard";
+import { TransferDay, TransferHistory } from "./org/scenic-city/programs/TransferDay";
 import { TZ } from "@/lib/time";
 
 // The Registrations card's list (rows from lib/registrations-list): a program (when there's more than one) and a view:
@@ -226,6 +227,27 @@ function Rows({
                       {money(r.feeCents)} total · {r.paid ? "Paid" : "Unpaid"}
                     </span>
                     <PaidButton r={r} onMarked={onMarked} />
+                  </dd>
+                </>
+              )}
+              {(r.move || r.transfers.length > 0) && (
+                <>
+                  <dt className="text-zinc-500">Transfer</dt>
+                  <dd className="min-w-0">
+                    {/* Move a Game Day to a later one (lib/registration-transfer): its transfers, Mark paid on an owed invoice. */}
+                    <TransferHistory list={r.transfers} canMarkPaid />
+                    {r.move && (
+                      <TransferDay
+                        programId={r.programId}
+                        teamId={r.teamId}
+                        name={r.team}
+                        allSeason={r.move.allSeason}
+                        days={r.move.days}
+                        gameDates={r.move.gameDates}
+                        fees={r.move.fees}
+                        paid={r.paid}
+                      />
+                    )}
                   </dd>
                 </>
               )}

@@ -12,6 +12,7 @@ import { searchOrganization } from "./search-actions";
 import { Alert } from "./client-ui";
 import HeaderDrop from "./HeaderDrop";
 import { Chip, EmailLink, PhoneLink, inputCls } from "./ui";
+import { ViewAsButton } from "./ViewAsButton";
 
 const linkCls = "font-medium text-thunder-blue hover:underline dark:text-blue-400";
 
@@ -44,13 +45,15 @@ export function OrgSearchButton({ org, orgName }: { org: string; orgName: string
   const short = q.trim().replace(/\s/g, "").length < 2;
   const none = !short && res && !busy && !res.coaches.length && !res.players.length && !res.things.length;
 
-  const row = (key: string, name: string, sub: string, body: ReactNode) => (
+  // `action`: a button beside the row (outside the tap that opens it), e.g. 👁 View as.
+  const row = (key: string, name: string, sub: string, body: ReactNode, action?: ReactNode) => (
     <li key={key}>
+      <div className="flex items-center gap-2">
       <button
         type="button"
         aria-expanded={open === key}
         onClick={() => setOpen(open === key ? null : key)}
-        className="flex w-full items-center justify-between gap-3 px-1 py-2.5 text-left hover:bg-zinc-50 dark:hover:bg-white/5"
+        className="flex min-w-0 flex-1 items-center justify-between gap-3 px-1 py-2.5 text-left hover:bg-zinc-50 dark:hover:bg-white/5"
       >
         <span className="min-w-0">
           <span className="block truncate text-sm font-semibold">{name}</span>
@@ -60,6 +63,8 @@ export function OrgSearchButton({ org, orgName }: { org: string; orgName: string
           ▸
         </span>
       </button>
+      {action}
+      </div>
       {open === key && <div className="mb-2 space-y-1 rounded-xl bg-zinc-50 p-3 text-sm dark:bg-white/5">{body}</div>}
     </li>
   );
@@ -133,13 +138,19 @@ export function OrgSearchButton({ org, orgName }: { org: string; orgName: string
                           </p>
                         ))}
                         {c.dashboard && (
-                          <p>
+                          <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
                             <Link href={c.dashboard} className={linkCls} onClick={close}>
                               Open their dashboard →
                             </Link>
+                            <span className="inline-flex items-center gap-1.5">
+                              <ViewAsButton coachId={c.coachId} name={c.name} />
+                              <span className="text-zinc-600 dark:text-zinc-300">View as {c.name.split(" ")[0]}</span>
+                            </span>
                           </p>
                         )}
                       </>,
+                      // Owners and Admins (the server checks again): View as, right on the row.
+                      c.dashboard ? <ViewAsButton coachId={c.coachId} name={c.name} /> : undefined,
                     ),
                   )}
                 </ul>

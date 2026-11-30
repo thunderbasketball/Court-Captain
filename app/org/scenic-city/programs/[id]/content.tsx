@@ -43,16 +43,10 @@ import { PageFrame } from "../../../../ui";
 import { hasFeature } from "@/lib/features";
 import DirectionsLink from "../../../../DirectionsLink";
 import SubCard from "../../../../SubCard";
-import RegistrationsCard from "../../../../RegistrationsCard";
-import ProgramInvoices from "../../../../ProgramInvoices";
-import ProgramCarts from "../../../../cart/ProgramCarts";
 import RosterConflicts from "../RosterConflicts";
+import { TransferDay, TransferHistory, type TransferRow } from "../TransferDay";
+import { transfersOf } from "@/lib/registration-transfer";
 import { rosterConflicts } from "@/lib/roster-conflicts";
-import { programCarts } from "@/lib/cart";
-import { pendingInvoices } from "@/lib/cart-invoices";
-import { stripeApi } from "@/lib/stripe/client";
-import { invoiceStatus, programInvoices } from "@/lib/invoices";
-import CardPayments from "../../../../CardPayments";
 import OrgPrices from "../OrgPrices";
 import { programPriceGroups, termsOrgChoices } from "@/lib/scenic-programs";
 
@@ -108,15 +102,17 @@ export async function ProgramContent({
   // Owners mark it, in each team's ⋯ menu (checked again on the server).
   const charges = manage && (!!fee || p.options.length > 0);
   const owner = await isOrgOwner(db, user.coachId, "scenic-city"); // the Registrations card's list
-  const [invoices, carts, pending] = owner
-    ? await Promise.all([
-        programInvoices(db, user, p.id),
-        programCarts(db, user, p.id, new Date()),
-        pendingInvoices({ pool: db, stripe: stripeApi(), now: () => new Date() }, user, { programId: p.id }),
-      ])
-    : [null, null, []];
-  const pastDue = invoices?.invoices.filter((i) => invoiceStatus(i, p.today) === "PAST DUE").length ?? 0;
   const marksPaid = charges && owner;
+  // Transfers (a Game Day moved to a later one): each team's, and the League's single-day fees for the form.
+  const transfers = new Map<string, TransferRow[]>();
+  if (manage && p.kind === "League")
+    for (const x of await transfersOf(db, p.id))
+      transfers.set(x.teamId, [...(transfers.get(x.teamId) ?? []), { id: x.id, from: x.from, to: x.to, toGames: x.toGames, owedCents: x.owedCents, why: x.why, by: x.by, at: x.at.toISOString(), emailedTo: x.emailedTo, paidBy: x.paidBy }]);
+  const feeOf = (k: string) => p.options.find((o) => o.kind === k)?.feeCents ?? 0;
+  const singleFees = { single_1: feeOf("single_1"), single_2: feeOf("single_2"), single_2nd: feeOf("single_2nd") };
+  const futureDates = p.gameDates.filter((d) => d >= p.today);
+  const singleDays = (days: { date: string; kind: string }[]) =>
+    [...new Set(days.filter((d) => d.date >= p.today).map((d) => d.date))].map((date) => ({ date, kinds: days.filter((d) => d.date === date).map((d) => d.kind) }));
   const unpaid = (t: { paid: boolean; removedBy: string | null }) => charges && !t.paid && !t.removedBy;
   const shown = manage ? p.divisionList : p.divisionList.filter((d) => d.teams);
   // A League's Game Days with their teams, then the Brackets (lib: teamsByDate, shared with the Scheduler).
@@ -410,6 +406,23 @@ export async function ProgramContent({
                                                 ` · ${t.paid ? "paid" : "unpaid"} per ${t.paidSetBy}`}
                                               {t.removedBy && ` · sitting out${who ? ` (by ${t.removedBy})` : ""}`}
                                             </p>
+                                            {manage && p.kind === "League" && (
+                                              <>
+                                                <TransferHistory list={transfers.get(t.teamId) ?? []} canMarkPaid={owner} />
+                                                {t.entry && !t.removedBy && (
+                                                  <TransferDay
+                                                    programId={p.id}
+                                                    teamId={t.teamId}
+                                                    name={t.name}
+                                                    allSeason={t.entry.allSeason}
+                                                    days={singleDays(t.entry.days)}
+                                                    gameDates={futureDates}
+                                                    fees={singleFees}
+                                                    paid={t.paid}
+                                                  />
+                                                )}
+                                              </>
+                                            )}
                                           </div>
                                         </details>
                                         <div className="flex shrink-0 flex-col items-end gap-2">
@@ -566,8 +579,8 @@ export async function ProgramContent({
             </CollapseCard>
           </div>
         )}
-        {/* Registrations: the teams registered (Owners), and the gear for how they register (Directors of Programs). */}
-        {(owner || manage) && (
+        {/* Registrations: the gear for how teams register (Directors of Programs). The registered teams: Home → Financials. */}
+        {manage && (
           <div id="registrations" className="mt-4 scroll-mt-4">
             <SubCard title="Registrations" open={(await searchParams)?.open === "registrations"} action={manage ? <RegistrationGearIcon program={p} /> : undefined} actionWhenOpen>
               {manage && (
@@ -589,14 +602,7 @@ export async function ProgramContent({
                   }
                 />
               )}
-              {owner ? (
-                <div className="space-y-3">
-                  <RegistrationsCard user={user} org="scenic-city" kind="teams" programId={p.id} />
-                  <CardPayments user={user} programId={p.id} />
-                </div>
-              ) : (
-                <p className="text-sm text-zinc-500">Only Scenic City&apos;s Owners see the list of registered teams.</p>
-              )}
+              <p className="mt-2 text-xs text-zinc-500">The registered teams, payments and transfers: Home → Financials → Registrations.</p>
             </SubCard>
           </div>
         )}
@@ -605,26 +611,6 @@ export async function ProgramContent({
           <div className="mt-4">
             <SubCard title="Roster conflicts" count={conflicts.conflicts.length} alert={conflicts.conflicts.some((c) => c.strength !== "Check")}>
               <RosterConflicts programId={p.id} report={conflicts} canAct={!user.actingBy} />
-            </SubCard>
-          </div>
-        )}
-        {/* Invoices: each organization's, by where it stands (the League's Owners). */}
-        {invoices && (
-          <div className="mt-4">
-            <SubCard
-              title="Invoices"
-              count={pastDue ? `${pastDue} past due` : invoices.invoices.length + pending.length}
-              alert={pastDue > 0}
-            >
-              <ProgramInvoices invoices={invoices.invoices} pending={pending} others={invoices.others} today={p.today} canAct={!user.actingBy} />
-            </SubCard>
-          </div>
-        )}
-        {/* In carts: what people picked to register here and haven't paid for (the League's Owners). */}
-        {carts && (
-          <div className="mt-4">
-            <SubCard title="In carts" count={carts.length} warn={carts.length > 0}>
-              <ProgramCarts items={carts} canAct={!user.actingBy} />
             </SubCard>
           </div>
         )}

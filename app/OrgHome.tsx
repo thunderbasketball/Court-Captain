@@ -28,6 +28,7 @@ import { GymToolIcons, GymToolPanels } from "./GymTools";
 import MembersCards, { type MemberCard } from "./MembersCards";
 import { OrgMetricsWithVisits, todoCounts } from "./OrgMetrics";
 import RegistrationsCard from "./RegistrationsCard";
+import FinancialsCard from "./FinancialsCard";
 import ProgramsCard, { programCount } from "./ProgramsCard";
 import SubCard from "./SubCard";
 import { CardsOutline, HeaderOutline } from "./PageOutline";
@@ -43,6 +44,8 @@ import { scoreGames } from "@/lib/scores";
 import { leagueDuplicates, orgDuplicates } from "@/lib/duplicate-numbers";
 import OfficialsCard from "./officials/OfficialsCard";
 import GamesToOfficiateCard from "./officiating/GamesToOfficiateCard";
+import MyOfficiatingCard from "./officiating/MyOfficiatingCard";
+import MyAvailabilityCard from "./officiating/MyAvailabilityCard";
 // Each part's contents (several still read the data where that organization keeps it today: Thunder's own teams,
 // practices and uniforms tables, Scenic City's League tables, and every other organization's).
 import { OrgTeamsContent } from "./org/[slug]/teams/content";
@@ -113,7 +116,8 @@ export default async function OrgHome({
       `select role from org_roles where coach_id = $1 and org = $2 and role <> 'Request'
        union select 'Director' where acts_as($1, $2, 'Director')
        union select 'Staff' where exists (select 1 from org_team_coaches c join org_teams t on t.id = c.team_id
-                                           where c.coach_id = $1 and t.org = $2 and t.archived_at is null)`,
+                                           where c.coach_id = $1 and t.org = $2 and t.archived_at is null)
+       union select 'Official:' || level from org_officials where coach_id = $1 and org = $2 and level is not null`,
       [user.coachId, org],
     )
   ).rows.map((r) => r.role);
@@ -169,7 +173,8 @@ async function HomeCards({
   // Register ALL is in Teams now: an old link to it (?open=register) opens Teams, with it open.
   const asked = typeof sp.open === "string" ? sp.open.split(",") : null;
   const asksRegister = !!asked?.includes("register");
-  const openCard = asked?.map((k) => (k === "register" ? "teams" : k)).join(",") ?? null;
+  // Nothing asked for: a referee's own games are open (the first thing they come for).
+  const openCard = asked?.map((k) => (k === "register" ? "teams" : k)).join(",") ?? (roles.some((r) => r.startsWith("Official:")) ? "my-officiating" : null);
   const inner = Promise.resolve(innerParams(sp));
   const here = Promise.resolve({ slug: org });
   const now = new Date();
@@ -321,7 +326,15 @@ async function HomeCards({
   // Asked to be removed as an Owner here: their own approval (never while viewing as them).
   const ownerRemovals = user.actingBy ? [] : (await myOwnerRemovals(db, user.coachId)).filter((x) => x.org === org);
   const news = await newsFor({ pool: db, now: () => now }, user.coachId, (await supportFor(user, org)).list);
+  // A referee in this officials group (their level is their role here): their own games first.
+  const refLevel = roles.find((r) => r.startsWith("Official:"))?.slice("Official:".length) ?? null;
   const cards: MemberCard[] = [
+    ...(refLevel
+      ? [
+          { key: "my-officiating", title: `My Games · ${refLevel}`, body: <MyOfficiatingCard user={user} /> },
+          { key: "availability", title: "Availability", body: <MyAvailabilityCard user={user} org={org} /> },
+        ]
+      : []),
     ...(ownerRemovals.length
       ? [
           {
@@ -433,6 +446,9 @@ async function HomeCards({
           },
         ]
       : []),
+    // Financials: every transaction to an organization that runs programs (card payments, refunds, marked paid, invoices,
+    // transfers), with each program's Invoices and In carts. Its Owners only (checked again in lib/financials).
+    ...(owner && has("programs") ? [{ key: "financials", title: "Financials", body: <FinancialsCard user={user} org={org} openRegistrations={sp.open === "financials"} /> }] : []),
     // Registrations, several views: CourtEvents (Scenic City's programs) every registered team; CourtPlayers every
     // registered player. Its Owners only for now (checked again in lib/registrations-list).
     ...(!owner

@@ -26,7 +26,7 @@ export type MyGame = {
 // Games to officiate on the dashboard: a card per date, each game one line (time, place, ✓ and ✗) that opens for the
 // rest (teams, address and Directions, referee spot, partner, group). ✓ = good for it, ✗ = can't make it; tapping the
 // same one again clears it. Saves at once.
-export default function OfficiatingGames({ games, canAnswer }: { games: MyGame[]; canAnswer: boolean }) {
+export default function OfficiatingGames({ games, canAnswer, expanded = false }: { games: MyGame[]; canAnswer: boolean; expanded?: boolean }) {
   const router = useRouter();
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
@@ -68,7 +68,7 @@ export default function OfficiatingGames({ games, canAnswer }: { games: MyGame[]
                 return (
                   <li key={g.id} className="px-4 py-2.5 text-sm">
                     <div className="flex items-center gap-3">
-                      <details className="group min-w-0 flex-1">
+                      <details className="group min-w-0 flex-1" open={expanded}>
                         <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
                           <span className="min-w-0">
                             <span className="block font-semibold">{g.time}</span>

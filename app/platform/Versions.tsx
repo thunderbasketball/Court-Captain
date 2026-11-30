@@ -1,5 +1,5 @@
 import { AUDIENCE_LABEL, NEEDS } from "@/lib/support-library";
-import { RELEASES, versionsOf } from "@/lib/whats-new";
+import { RELEASES, kindLabel, versionsOf } from "@/lib/whats-new";
 import SubCard from "../SubCard";
 
 const date = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -12,7 +12,7 @@ export default function Versions() {
         <SubCard key={v} title={`Version ${v}`} count={`${list.length} revisions`} open={n === 0}>
           <div className="space-y-2">
       {list.map((r, i) => (
-        <SubCard key={r.version} title={`${r.version} ${r.title}`} count={`${r.kind === "major" ? "Major" : "Minor"} · ${date(r.date)} · ${r.items.length} changes`} open={i === 0}>
+        <SubCard key={r.version} title={`${r.version} ${r.title}`} count={`${kindLabel(r.kind)} · ${date(r.date)} · ${r.items.length} changes`} open={i === 0}>
           <ul className="grid items-start gap-3 lg:grid-cols-2">
             {r.items.map((x) => (
               <li key={x.key} className="rounded-xl p-3 text-sm ring-1 ring-zinc-950/10 dark:ring-white/10">

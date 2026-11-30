@@ -9,8 +9,10 @@ import { AddIcon, CardPanel } from "../CardIcons";
 import CardSlot from "../CardSlot";
 import { EmailLink, GroupCard, PersonRow, PhoneLink } from "../ui";
 import { OFFICIAL_LEVELS } from "@/lib/official-levels";
+import { assignable, seasonOf } from "@/lib/official-seasons";
+import { easternDate } from "@/lib/time";
 import { ViewAsButton } from "../ViewAsButton";
-import { AddOfficialForm, ImportOfficialsForm, OfficialLevel, RemoveOfficial } from "./OfficialForms";
+import { OfficialBadges, AddOfficialForm, ImportOfficialsForm, OfficialLevel, RemoveOfficial } from "./OfficialForms";
 
 export const OFFICIALS_ADD = "officials-add";
 const ADD = OFFICIALS_ADD;
@@ -22,6 +24,7 @@ const ADD = OFFICIALS_ADD;
 // `inCard`: inside the Members card's Officials card, whose + sits on that card's title line (its `action`).
 export default async function OfficialsCard({ org, user, inCard = false }: { org: OrgSlug; user: SessionUser; inCard?: boolean }) {
   const officials = await listOfficials({ pool: db }, user, org);
+  const season = seasonOf(easternDate(new Date())); // the season being scheduled now (Winter November–February…)
   if (!officials) return null;
   const who = await seesWho(db, user, org); // Owners and Admins see who added them
   // Where Apply to officiate shows: its own login page, and (an Officials Group) the login pages of the leagues it
@@ -55,14 +58,20 @@ export default async function OfficialsCard({ org, user, inCard = false }: { org
       ) : (
         // Grouped by Level (Certified, Experienced, Student, Recruit, then not set), each a card that opens.
         <div className="space-y-2">
-          {[...OFFICIAL_LEVELS, null].map((level) => {
-            const group = officials.filter((o) => o.level === level);
+          {[...OFFICIAL_LEVELS, null, "inactive" as const].map((level) => {
+            // Ready for this season's games (not Inactive, the season marked) by level; everyone else in the Inactive card.
+            const ready = (o: (typeof officials)[number]) => assignable({ inactive: !!o.inactiveAt, seasons: o.seasons }, season);
+            const group = level === "inactive" ? officials.filter((o) => !ready(o)) : officials.filter((o) => ready(o) && o.level === level);
             if (!group.length) return null;
             return (
               <GroupCard
                 key={level ?? "none"}
                 title={
-                  level === "Recruit" ? (
+                  level === "inactive" ? (
+                    <>
+                      Inactive <span className="text-xs font-normal text-zinc-500">marked Inactive or not {season}: not scheduled</span>
+                    </>
+                  ) : level === "Recruit" ? (
                     <>
                       Recruit <span className="text-xs font-normal text-amber-700 dark:text-amber-400">can&apos;t be scheduled</span>
                     </>
@@ -76,7 +85,20 @@ export default async function OfficialsCard({ org, user, inCard = false }: { org
                 {group.map((o) => {
                   const [first, ...rest] = o.name.split(" ");
                   return (
-                    <PersonRow key={o.id} first={first} last={rest.join(" ")} avatarTone="zinc" collapsed>
+                    <PersonRow
+                      key={o.id}
+                      first={first}
+                      last={rest.join(" ")}
+                      avatarTone="zinc"
+                      collapsed
+                      dim={level === "inactive"}
+                      chips={
+                        <>
+                          {level === "inactive" && o.level && <span className="text-xs text-zinc-500">{o.level}</span>}
+                          <OfficialBadges org={org} coachId={o.id} name={o.name} inactive={!!o.inactiveAt} seasons={o.seasons} />
+                        </>
+                      }
+                    >
                       <p>
                         <PhoneLink cell={o.cell} label={formatCell(o.cell)} />
                         <span className="ml-2 text-xs text-zinc-500">User ID {o.id}</span>
@@ -91,6 +113,14 @@ export default async function OfficialsCard({ org, user, inCard = false }: { org
                         </p>
                       )}
                       <OfficialLevel org={org} coachId={o.id} level={o.level} />
+                      {(o.inactiveAt || o.badgesBy) && (
+                        <p className="text-xs text-zinc-500">
+                          {o.inactiveAt
+                            ? `Inactive since ${o.inactiveAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" })}${who && o.inactiveBy ? ` (${o.inactiveBy})` : ""}`
+                            : "Active"}
+                          {who && o.badgesBy ? ` · badges last changed by ${o.badgesBy}` : ""}
+                        </p>
+                      )}
                       <div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
                         <span>{who ? `Added by ${o.addedBy}` : "Official"}</span>
                         <span className="flex items-center gap-2">

@@ -1,9 +1,11 @@
 // The app's versions and what's new in each (SPEC.md section 14), newest first. Every change a person would notice gets an
 // item here, for the people and features it's for (as in lib/support-library.ts), with what it's for and how to use it.
-// A major version (2.0) is a big change to how people work; a minor one (1.1) adds or improves something. Pushing to the live
-// site: a new version for what's new since the last push, its date, and package.json's version to match.
-// What people see once here isn't edited away: a later version says what changed. Everything so far is Version 1; `history`:
-// revisions written up afterwards, never highlighted as new.
+// Numbers are Version.Major.Minor.Fix, starting at 1.1.1.1: the Version (2.1.1.1) only when Earl says; a Major revision
+// (1.8.1.1) is a big change to how people work; a Minor one (1.7.11.1) adds or improves something; a Fix (1.7.10.3) only
+// corrects something. Each part after the one that went up starts again at 1. Pushing to the live site: a new number for
+// what's new since the last push, its date, and package.json's version to match (its first three parts: npm allows three).
+// What people see once here isn't edited away: a later version says what changed. `history`: revisions written up
+// afterwards, never highlighted as new. Before Nov 29, 2026 numbers had two parts (1.0 to 1.24): OLD_NUMBERS reads them.
 import type { Audience, Need } from "./support-library";
 
 export type NewsItem = {
@@ -15,15 +17,164 @@ export type NewsItem = {
   needs?: readonly Need[];
   areas?: readonly string[];
 };
-export type Release = { version: string; kind: "major" | "minor"; date: string; title: string; history?: true; items: readonly NewsItem[] };
+export type Release = { version: string; kind: "major" | "minor" | "fix"; date: string; title: string; history?: true; items: readonly NewsItem[] };
 
 const managers = ["director", "admin", "owner"] as const;
 const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as const;
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "1.24",
+    version: "1.7.11.1",
     kind: "minor",
+    date: "2026-11-29",
+    title: "Financials, transfers to a later Game Day, shorter version numbers, Org types & features",
+    items: [
+      {
+        key: "four-part-versions",
+        title: "Version numbers read Version.Major.Minor.Fix",
+        purpose: "Numbers stay short and tell you how big a change is: 1.7.11.1 is Version 1, Major revision 7, Minor revision 11, Fix 1.",
+        how: [
+          "Support → What's New: every version, newest first, each marked Major, Minor or Fix.",
+          "Earlier versions kept their changes and dates under their new numbers (1.24 is now 1.7.10.2).",
+        ],
+        who: ["everyone"],
+      },
+      {
+        key: "official-pairing",
+        title: "Referee pairing warnings and gym balance; K–1st games take one official",
+        purpose: "Pair experienced referees with newer ones. Certified counts 3, Experienced 2, Student 1; a game's two should add up to about 4 (a 3 and a 1, or two 2s). Kindergarten and 1st Grade games take just one official.",
+        how: [
+          "Games to Officiate: a game with two Students turns red (⚠ Two Students); two Certified turns yellow (⚠ Two Certified).",
+          "Each gym shows its day's average: Balanced (3.75–4.25), Too high (over 4.5), Too low (under 3), or just the average.",
+          "K–1st games show one referee spot (1 official).",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-officials"],
+      },
+      {
+        key: "officials-no-back-to-back",
+        title: "Officials aren't put back to back at different gyms",
+        purpose: "A referee needs time to get from one gym to the next: they can't be put on a game at another gym that starts or ends less than one game's length from one of theirs. Back to back at the same gym is still fine.",
+        how: ["Games to Officiate: while you drag an official, a game that would be back to back at another gym says so and won't take them."],
+        who: ["director", "admin", "owner"],
+        needs: ["court-officials"],
+      },
+      {
+        key: "official-badges",
+        title: "Officials' badges: Inactive, Spring, Fall, Winter",
+        purpose: "Officials groups see at a glance who's working this season: an official is on the list to assign only when they aren't Inactive and the season being played is marked. Everyone starts Inactive.",
+        how: [
+          "Members → Officials: four badges beside each official. Tap Winter (or Spring, Fall) to mark the seasons they officiate; marking a season also clears Inactive, and they move to their level's card.",
+          "Tap Inactive to set them aside: they move to the Inactive card (with anyone not marked for this season) and can't be put on games.",
+          "Officials set their own badges too: their group's Home → Availability → Seasons I officiate.",
+        ],
+        who: ["director", "admin", "owner", "official"],
+        needs: ["court-officials"],
+      },
+      {
+        key: "search-view-as",
+        title: "View as from Search",
+        purpose: "See the app as someone you just looked up, without going to Members.",
+        how: ["Tap 🔍 at the top, type a name, and tap the 👁 beside the person (or open them and tap View as)."],
+        who: ["admin", "owner"],
+      },
+      {
+        key: "official-roles",
+        title: "Officials have a role: Certified, Experienced, Student or Recruit",
+        purpose: "Every referee on an officials group's list now belongs to that group, with their level as their role: the group is in their organization menu, it's where they land after logging in (if they have no other role), and its Home shows their games.",
+        how: [
+          "Officials: tap the logo at the top right → Scenic City Officials. My Games shows each game with ✓ (I'll be there) or ✗ (can't), the gym with Directions and your partner.",
+          "Availability (just below): a card per upcoming Game Day (the next 7 days open). Check All day, the hours you can officiate (9 AM to 9 PM), or Not available; saved as you check.",
+          "Assigners: an official's level on the officials list is their role; change the level and the role changes with it. Recruits see their Home but can't be scheduled.",
+        ],
+        who: ["official", "admin", "owner"],
+        needs: ["court-officials"],
+      },
+      {
+        key: "backup-packet",
+        title: "Game Day backup packet (if the app is down)",
+        purpose: "For CourtCaptain's Owners: if the app, the live site or the database is down on a Game Day, the League can still run on paper. Every night at midnight, Sunday night through Friday night, you're emailed printable files for the week's Scenic City Game Days.",
+        how: [
+          "Each email has 4 files per Game Day: 1 Schedule by facility, 2 Schedule by division, 3 Scoresheets with rosters (a page per game), 4 Coach contacts. They open in any browser, no login; print on 8.5 × 11.",
+          "The newest email is the most up to date (its subject says when it was made).",
+          "CourtCaptain page → Game Day backup: the latest sends, and 📦 Email the backup packet now after late changes.",
+        ],
+        who: ["owner"],
+        needs: ["court-teams"],
+      },
+      {
+        key: "grid-undo",
+        title: "Undo on the Grid",
+        purpose: "Take back an accidental move on the Grid: a game dropped in the wrong slot, several moved together, or Unschedule all at a gym.",
+        how: [
+          "After a move, a bar at the top of the Grid shows the last one with ↶ Undo. Tap it (or press Ctrl+Z, ⌘Z on a Mac) to put it back.",
+          "Tap again to undo the one before (up to 20). A game changed since, or published, is left as it is.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-teams"],
+        areas: ["scheduling"],
+      },
+      {
+        key: "grid-sitting-out",
+        title: "A game whose team sits out stays on the Grid, as TBD",
+        purpose: "Before, a placed game disappeared from the Grid when one of its teams was set to sit out that day, so its slot looked empty but couldn't be used. Now it shows in its slot with TBD for that team, outlined red.",
+        how: ["Scheduler → Grid: a red game says who sits out. Fill the TBD in Matchups, or drag the game off the court to free the slot."],
+        who: ["director", "admin", "owner"],
+        needs: ["court-teams"],
+        areas: ["scheduling"],
+      },
+      {
+        key: "grid-two-lines",
+        title: "Grid games on two lines; wider gyms with 2 courts",
+        purpose: "Every team's name is readable on the Grid: REC or COMP first, the home team, then \"vs\" the visitors on the line below. In Scheduler View a gym with 2 or more courts gets a wider card, with slightly smaller text.",
+        how: ["Open the Scheduler or Scheduler View → Grid: each placed game shows its badge and home team, then vs the visitors and their group."],
+        who: ["director", "admin", "owner"],
+        needs: ["court-teams"],
+        areas: ["scheduling"],
+      },
+      {
+        key: "financials-card",
+        title: "Financials: every transaction in one card",
+        purpose: "Owners see all money to the organization in one place on Home: card payments, refunds, registrations marked paid, invoices and transfer invoices, each with its details, and what's still owed.",
+        how: [
+          "Home → Financials: totals (collected by card, marked paid, refunded, still owed), then Transactions, newest first.",
+          "Tap a transaction for its details: the teams and what each paid for, the card fee, Stripe's reference (Open in Stripe), who did it and when.",
+          "Filter by kind (Card payment, Marked paid, Refund…) or search a team, organization or person.",
+          "Registrations (every registered team: pick a program, then Latest activity, By division, By organization or Unpaid; Mark paid, Refund, Transfer), Invoices, In carts and Refunded Registrations moved here from the League's page.",
+        ],
+        who: ["owner"],
+        needs: ["court-teams"],
+      },
+      {
+        key: "transfer-game-day",
+        title: "Transfer a team to a later Game Day",
+        purpose: "A team registered for a Game Day it can't make moves to a later one in one step: the old day is cancelled, the new one registered, and the coaches get an email with the details (and an invoice when the new day costs more).",
+        how: [
+          "Home → Financials → Registrations → tap the team → Transfer → ⇄ Transfer to a later Game Day (also under the team in its division on the League's page).",
+          "Pick the day it can't make, the day it moves to and 1 or 2 games there; add a note if you like. It shows what it costs before you tap Transfer.",
+          "Paid already and the new day costs more: an invoice (T + number) for the difference is emailed to the team's coaches, you're copied. Owners tap Mark paid when it's paid.",
+          "Its game on the old day, if placed, gets TBD in its place: fill it on the Scheduler.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-teams"],
+        areas: ["programs"],
+      },
+      {
+        key: "org-types-features",
+        title: "Org types & features on the CourtCaptain page",
+        purpose: "For CourtCaptain staff: see each type of organization (School, Club, League, Officials Group, Organization, Stand-alone team) and the features its organizations have, in one place.",
+        how: [
+          "CourtCaptain page → Org types & features: a grid of features by type (how many of that type have it; ★ what a new one starts with).",
+          "Open a type under By type: its organizations, each with its features.",
+          "Open a feature under By feature: what it's for, what it turns on, and who has it, by type.",
+        ],
+        who: ["owner"],
+      },
+    ],
+  },
+  {
+    version: "1.7.10.2",
+    kind: "fix",
     date: "2026-11-29",
     title: "Home fits your phone",
     items: [
@@ -37,7 +188,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.23",
+    version: "1.7.10.1",
     kind: "minor",
     date: "2026-11-29",
     title: "Scenic City texts League teams not using the app",
@@ -57,7 +208,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.22",
+    version: "1.7.9.1",
     kind: "minor",
     date: "2026-11-29",
     title: "Published schedule versions, text teams not on the app, print a Game Day's schedule, the whole League from a team page",
@@ -125,7 +276,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.21",
+    version: "1.7.8.1",
     kind: "minor",
     date: "2026-11-29",
     title: "My Roles with new registrations, banner buttons open in place, the Scheduler updates itself, Extra games say REC or COMP",
@@ -209,7 +360,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.20",
+    version: "1.7.7.1",
     kind: "minor",
     date: "2026-11-28",
     title: "League rules page with search, coach reminders, team logos, gyms on game pictures",
@@ -285,7 +436,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.19",
+    version: "1.7.6.1",
     kind: "minor",
     date: "2026-11-27",
     title: "Game details, Highlights and Recaps, My teams, League blocks, a new Season Guide",
@@ -422,7 +573,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.18",
+    version: "1.7.5.1",
     kind: "minor",
     date: "2026-11-27",
     title: "Rosters complete; COMP schedules when they're due",
@@ -450,7 +601,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.17",
+    version: "1.7.4.1",
     kind: "minor",
     date: "2026-11-27",
     title: "Drag to place, extra games shown",
@@ -537,7 +688,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.16",
+    version: "1.7.3.1",
     kind: "minor",
     date: "2026-11-26",
     title: "Schedulers schedule; Matchups at a glance",
@@ -597,7 +748,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.15",
+    version: "1.7.2.1",
     kind: "minor",
     date: "2026-11-26",
     title: "Smarter scheduling and roster warnings",
@@ -697,7 +848,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.14",
+    version: "1.7.1.1",
     kind: "major",
     date: "2026-11-25",
     title: "Support for everyone, public pages and parents' teams",
@@ -915,7 +1066,7 @@ export const RELEASES: readonly Release[] = [
   },
   // ---- Documented afterwards, from what was built when (never highlighted) ----
   {
-    version: "1.13",
+    version: "1.6.2.1",
     kind: "minor",
     date: "2026-11-24",
     title: "Cart, invoices and cleaner rosters",
@@ -929,7 +1080,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.12",
+    version: "1.6.1.1",
     kind: "major",
     date: "2026-11-22",
     title: "Online payments",
@@ -942,7 +1093,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.11",
+    version: "1.5.4.1",
     kind: "minor",
     date: "2026-11-20",
     title: "Public pages and Find my player",
@@ -953,7 +1104,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.10",
+    version: "1.5.3.1",
     kind: "minor",
     date: "2026-11-15",
     title: "CourtPlaybook, programs by type and email tools",
@@ -965,7 +1116,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.9",
+    version: "1.5.2.1",
     kind: "minor",
     date: "2026-11-13",
     title: "Officials and scrimmages",
@@ -976,7 +1127,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.8",
+    version: "1.5.1.1",
     kind: "major",
     date: "2026-11-11",
     title: "Home as cards, one team page for everyone",
@@ -987,7 +1138,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.7",
+    version: "1.4.3.1",
     kind: "minor",
     date: "2026-11-10",
     title: "Grade eligibility and own-gym practices",
@@ -998,7 +1149,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.6",
+    version: "1.4.2.1",
     kind: "minor",
     date: "2026-11-08",
     title: "Public League page and features by name",
@@ -1009,7 +1160,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.5",
+    version: "1.4.1.1",
     kind: "major",
     date: "2026-11-06",
     title: "The Scheduler",
@@ -1020,7 +1171,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.4",
+    version: "1.3.2.1",
     kind: "minor",
     date: "2026-11-03",
     title: "Home's numbers and the roster board",
@@ -1032,7 +1183,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.3",
+    version: "1.3.1.1",
     kind: "major",
     date: "2026-11-01",
     title: "CourtCaptain: every organization together",
@@ -1044,7 +1195,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.2",
+    version: "1.2.2.1",
     kind: "minor",
     date: "2026-10-30",
     title: "Uniforms and View as",
@@ -1055,7 +1206,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.1",
+    version: "1.2.1.1",
     kind: "major",
     date: "2026-10-28",
     title: "Announcements, chat, events and rosters",
@@ -1067,7 +1218,7 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.0",
+    version: "1.1.1.1",
     kind: "major",
     date: "2026-10-27",
     title: "Logins, players, teams and practices",
@@ -1082,14 +1233,27 @@ export const RELEASES: readonly Release[] = [
 
 export const VERSION = RELEASES[0].version;
 
-// Pure: is version a newer than b? ("1.10" is newer than "1.9"; nothing seen: everything is.)
+// The two-part numbers used before Nov 29, 2026 (some are still saved as what a person last saw) and their new numbers.
+export const OLD_NUMBERS: Record<string, string> = {
+  "1.0": "1.1.1.1", "1.1": "1.2.1.1", "1.2": "1.2.2.1", "1.3": "1.3.1.1", "1.4": "1.3.2.1", "1.5": "1.4.1.1", "1.6": "1.4.2.1",
+  "1.7": "1.4.3.1", "1.8": "1.5.1.1", "1.9": "1.5.2.1", "1.10": "1.5.3.1", "1.11": "1.5.4.1", "1.12": "1.6.1.1", "1.13": "1.6.2.1",
+  "1.14": "1.7.1.1", "1.15": "1.7.2.1", "1.16": "1.7.3.1", "1.17": "1.7.4.1", "1.18": "1.7.5.1", "1.19": "1.7.6.1", "1.20": "1.7.7.1",
+  "1.21": "1.7.8.1", "1.22": "1.7.9.1", "1.23": "1.7.10.1", "1.24": "1.7.10.2",
+};
+
+// Pure: is version a newer than b? Part by part ("1.7.10.1" is newer than "1.7.9.1"; an old "1.24" reads as 1.7.10.2;
+// nothing seen: everything is.)
 export function newer(a: string, b: string | null): boolean {
   if (!b) return true;
-  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
-  return x[0] !== y[0] ? x[0] > y[0] : (x[1] ?? 0) > (y[1] ?? 0);
+  const [x, y] = [a, b].map((v) => (OLD_NUMBERS[v] ?? v).split(".").map(Number));
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  return false;
 }
 
-// Pure: the revisions under their version ("1.14" is Version 1's), newest first.
+// Pure: how a version's kind reads.
+export const kindLabel = (k: "major" | "minor" | "fix") => (k === "major" ? "Major" : k === "minor" ? "Minor" : "Fix");
+
+// Pure: the revisions under their version ("1.7.1.1" is Version 1's), newest first.
 export function versionsOf<R extends { version: string }>(list: readonly R[]): [string, R[]][] {
   const out: [string, R[]][] = [];
   for (const r of list) {

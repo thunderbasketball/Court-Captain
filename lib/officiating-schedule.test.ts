@@ -46,6 +46,8 @@ describe("scheduling officials on games", () => {
       `insert into org_officials (org, coach_id, level, added_by) values ('${ORG}', '5550101', 'Certified', 'x'),
          ('${ORG}', '5550102', null, 'x'), ('${ORG}', '5550103', 'Recruit', 'x')`,
     );
+    // Everyone starts Inactive (222): these are active for every season, so the season rule doesn't get in the way here.
+    await db.pool.query(`update org_officials set inactive_by = null, inactive_at = null, seasons = '{Spring,Fall,Winter}' where org = '${ORG}'`);
     a = (
       await db.pool.query<{ id: string }>(
         "insert into teams (name, gender, grades, grade_sort, level, created_by) values ('4G A', 'Girls', '{4}', 4, 'REC', 'x') returning id::text",
@@ -83,33 +85,73 @@ describe("scheduling officials on games", () => {
     expect(b.open).toBe(6);
   });
 
+  it("Kindergarten and 1st Grade games take one official: one spot on the board, a second refused, counted once", async () => {
+    const k = (await db.pool.query<{ id: string }>("insert into teams (name, gender, grades, grade_sort, level, created_by) values ('1B K', 'Boys', '{K,1}', 1, 'REC', 'x') returning id::text")).rows[0].id;
+    const r = await addScrimmage(deps(), director, "thunder", program, {
+      home: k, away: "", awayName: "Signal 1B", date: "2026-11-15", time: "10:00", minutes: 60, gymId: "", location: "Signal Mountain MS", officials: ORG,
+    });
+    if (!r.ok) throw new Error(r.message);
+    const id = `s${r.id}`;
+    const game = (await officialsBoard(deps(), otto, ORG))!.days.flatMap((d) => d.gyms.flatMap((g) => g.games)).find((x) => x.id === id)!;
+    expect(game.spots.map((s) => s.position)).toEqual([1]);
+    expect(await assignOfficial(deps(), otto, ORG, { gameId: id, position: 2, officialId: "5550101" })).toMatchObject({ ok: false, message: expect.stringContaining("one official") });
+    expect(await assignOfficial(deps(), otto, ORG, { gameId: id, position: 1, officialId: "5550101" })).toEqual({ ok: true });
+    const board = (await officialsBoard(deps(), otto, ORG))!;
+    expect(await officiatingSummary(deps(), otto, ORG)).toEqual({ games: board.days.reduce((n, d) => n + d.games, 0), open: board.open });
+  });
+
+  it("never back to back at different gyms: at least one game's length between; the same gym back to back is fine", async () => {
+    const add = async (time: string, place: string) => {
+      const r = await addScrimmage(deps(), director, "thunder", program, {
+        home: a, away: "", awayName: "Signal 4G", date: "2026-11-14", time, minutes: 90, gymId: "", location: place, officials: ORG,
+      });
+      if (!r.ok) throw new Error(r.message);
+      return `s${r.id}`;
+    };
+    const close = await add("14:45", "Red Bank MS"); // 15 minutes after the 1 PM game at Signal Mountain ends
+    const later = await add("16:00", "Red Bank MS"); // a full game's length (90 minutes) after it
+    const put = (gameId: string) => assignOfficial(deps(), otto, ORG, { gameId, position: 1, officialId: "5550101" });
+    expect(await put(g3)).toEqual({ ok: true }); // 1 PM at Signal Mountain
+    expect(await put(close)).toMatchObject({ ok: false, message: expect.stringContaining("back to back at different gyms") });
+    expect(await put(later)).toEqual({ ok: true });
+    expect(await put(g1)).toEqual({ ok: true }); // 10 AM at Signal Mountain: same gym as 1 PM, and 1.5 hours apart
+  });
+
   it("assigns, moves and clears; never a Recruit, a stranger, one on two games at once, or after the start", async () => {
     const put = (gameId: string, position: number, officialId: string | null, from?: { gameId: string; position: number }) =>
       assignOfficial(deps(), otto, ORG, { gameId, position, officialId, from });
     expect(await assignOfficial(deps(), director, ORG, { gameId: g1, position: 1, officialId: "5550101" })).toMatchObject({ ok: false });
     expect(await put(g1, 1, "5550103")).toMatchObject({ ok: false, message: expect.stringContaining("Recruit") });
     expect(await put(g1, 1, "5550104")).toMatchObject({ ok: false }); // not one of the group's officials
+    // Badges: Nov 14 is Winter. Not marked Winter, or Inactive: not on the board, and refused.
+    await db.pool.query(`update org_officials set seasons = '{Spring}' where coach_id = '5550101'`);
+    expect((await officialsBoard(deps(), otto, ORG))!.officials.map((o) => o.id)).not.toContain("5550101");
+    expect(await put(g1, 1, "5550101")).toMatchObject({ ok: false, message: expect.stringContaining("isn't marked for Winter") });
+    await db.pool.query(`update org_officials set seasons = '{Winter}', inactive_by = 'x', inactive_at = now() where coach_id = '5550101'`);
+    expect(await put(g1, 1, "5550101")).toMatchObject({ ok: false, message: expect.stringContaining("Inactive") });
+    await db.pool.query(`update org_officials set inactive_by = null, inactive_at = null where coach_id = '5550101'`);
     expect(await put(g1, 3, "5550101")).toMatchObject({ ok: false });
     expect(await put(g1, 1, "5550101")).toEqual({ ok: true });
     expect(await put(g1, 2, "5550101")).toMatchObject({ ok: false, message: expect.stringContaining("already on this game") });
     expect(await put(g2, 1, "5550101")).toMatchObject({ ok: false, message: expect.stringContaining("already on a game then") });
     expect(await put(g3, 1, "5550101")).toEqual({ ok: true }); // 1 PM: after the 10 AM game ends
-    // Move Rita from game 1 spot 1 to its spot 2; then to game 2 (overlaps game 1, which she leaves).
+    // Move Rita from game 1 spot 1 to its spot 2. Not to game 2 at Red Bank (ends 12:30): she's on the 1 PM game at Signal
+    // Mountain, back to back at another gym.
     expect(await put(g1, 2, "5550101", { gameId: g1, position: 1 })).toEqual({ ok: true });
-    expect(await put(g2, 2, "5550101", { gameId: g1, position: 2 })).toEqual({ ok: true });
+    expect(await put(g2, 2, "5550101", { gameId: g1, position: 2 })).toMatchObject({ ok: false, message: expect.stringContaining("back to back") });
     let b = (await officialsBoard(deps(), otto, ORG))!;
     const spots = (id: string) =>
       b.days[0].gyms.flatMap((g) => g.games).find((x) => x.id === id)!.spots.map((s) => s.official?.id ?? null);
-    expect([spots(g1), spots(g2), spots(g3)]).toEqual([[null, null], [null, "5550101"], ["5550101", null]]);
+    expect([spots(g1), spots(g2), spots(g3)]).toEqual([[null, "5550101"], [null, null], ["5550101", null]]);
     // A failed move leaves her where she was.
-    expect(await put(g1, 1, "5550101", { gameId: g3, position: 1 })).toMatchObject({ ok: false }); // g1 overlaps g2
+    expect(await put(g2, 1, "5550101", { gameId: g3, position: 1 })).toMatchObject({ ok: false }); // g2 overlaps g1
     b = (await officialsBoard(deps(), otto, ORG))!;
     expect(spots(g3)).toEqual(["5550101", null]);
     // Someone else in a taken spot takes their place; clearing a spot.
     expect(await put(g3, 1, "5550102")).toEqual({ ok: true });
-    expect(await put(g2, 2, null)).toEqual({ ok: true });
+    expect(await put(g1, 2, null)).toEqual({ ok: true });
     b = (await officialsBoard(deps(), otto, ORG))!;
-    expect([spots(g2), spots(g3)]).toEqual([[null, null], ["5550102", null]]);
+    expect([spots(g1), spots(g3)]).toEqual([[null, null], ["5550102", null]]);
     expect(b.open).toBe(5);
     // After the start, it stays as it is.
     const later = { pool: db.pool, now: () => new Date("2026-11-14T18:05:00Z") };

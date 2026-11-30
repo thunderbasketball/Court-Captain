@@ -87,7 +87,7 @@ export type Feature =
   | "playbook" // CourtPlaybook: each team's plays
   | "alerts";
 
-const GIVES: Record<FeatureKey, Feature[]> = {
+export const GIVES: Record<FeatureKey, Feature[]> = {
   "court-players": ["player-registration", "uniforms", "events", "team-building", "practice", "chat", "team-chat"],
   "court-teams": ["team-registration", "programs", "chat"],
   "court-practice": ["practice"],

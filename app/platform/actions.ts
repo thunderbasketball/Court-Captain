@@ -6,6 +6,8 @@ import * as platform from "@/lib/platform";
 import { deleteOrganization as deleteOrg } from "@/lib/org-delete";
 import { changeTodo } from "@/lib/platform-health";
 import * as people from "@/lib/platform-people";
+import { runPacket } from "@/lib/backup-packet";
+import { sendMail } from "@/lib/email";
 
 const deps = { pool: db, now: () => new Date() };
 
@@ -61,4 +63,14 @@ export async function removeTodo(id: string) {
 // People: delete a login for good (asked first; who may, and what blocks it, checked in lib/platform-people).
 export async function deletePerson(coachId: string) {
   return guarded((u) => people.deletePerson(deps, u, coachId));
+}
+
+// CourtCaptain's Owners: email the Game Day backup packet now (it goes to the Owners, as the nightly one does).
+export async function sendBackupPacket() {
+  return guarded(async (u) => {
+    const own = await db.query("select 1 from platform_admins where coach_id = $1 and role = 'Owner'", [u.coachId]);
+    if (!own.rowCount) return { ok: false as const, message: "Only a CourtCaptain Owner can send the backup packet." };
+    const r = await runPacket({ ...deps, mail: sendMail }, `${u.firstName} ${u.lastName}`);
+    return r.problem && !r.sent.length ? { ok: false as const, message: r.problem } : { ok: true as const, days: r.days, sent: r.sent };
+  });
 }

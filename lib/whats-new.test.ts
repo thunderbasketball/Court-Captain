@@ -12,11 +12,12 @@ const as = (who: string[], has: string[] = [], areas: string[] = []): For => ({ 
 describe("versions", () => {
   it("newest first, each complete, and the app's own version matches", () => {
     for (let i = 1; i < RELEASES.length; i++) expect(newer(RELEASES[i - 1].version, RELEASES[i].version)).toBe(true);
-    expect(JSON.parse(readFileSync("package.json", "utf8")).version).toBe(`${VERSION}.0`);
+    expect(JSON.parse(readFileSync("package.json", "utf8")).version).toBe(VERSION.split(".").slice(0, 3).join("."));
     for (const r of RELEASES) {
-      expect(r.version).toMatch(/^\d+\.\d+$/);
-      expect(["major", "minor"]).toContain(r.kind);
-      if (r.version.endsWith(".0")) expect(r.kind).toBe("major");
+      expect(r.version).toMatch(/^[1-9]\d*\.[1-9]\d*\.[1-9]\d*\.[1-9]\d*$/);
+      expect(["major", "minor", "fix"]).toContain(r.kind);
+      if (r.version.endsWith(".1.1")) expect(r.kind).toBe("major");
+      if (r.kind === "fix") expect(r.version.endsWith(".1")).toBe(false);
       expect(r.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(new Set(r.items.map((x) => x.key)).size).toBe(r.items.length);
       for (const x of r.items) {
@@ -26,19 +27,21 @@ describe("versions", () => {
         for (const a of x.areas ?? []) expect(AREAS.map((y) => y.key)).toContain(a);
       }
     }
-    expect([newer("1.10", "1.9"), newer("2.0", "1.99"), newer("1.0", "1.0"), newer("1.0", null)]).toEqual([true, true, false, true]);
+    expect([newer("1.7.10.1", "1.7.9.1"), newer("2.1.1.1", "1.9.99.9"), newer("1.1.1.1", "1.1.1.1"), newer("1.1.1.1", null)]).toEqual([true, true, false, true]);
+    // what people saved before the four-part numbers still reads right
+    expect([newer("1.7.10.2", "1.24"), newer("1.7.10.2", "1.23"), newer("1.7.11.1", "1.24")]).toEqual([false, true, true]);
   });
 
   it("each person sees only their changes; a version with none of theirs isn't there", () => {
     const item = (key: string, who: Release["items"][number]["who"], needs?: Release["items"][number]["needs"]) => ({ key, title: key, purpose: "p", how: ["h"], who, needs });
     const list: Release[] = [
-      { version: "1.1", kind: "minor", date: "2026-12-01", title: "t", items: [item("a", ["owner"])] },
-      { version: "1.0", kind: "major", date: "2026-11-25", title: "t", items: [item("b", ["coach", "owner"]), item("c", ["coach"], ["court-playbook"])] },
+      { version: "1.1.2.1", kind: "minor", date: "2026-12-01", title: "t", items: [item("a", ["owner"])] },
+      { version: "1.1.1.1", kind: "major", date: "2026-11-25", title: "t", items: [item("b", ["coach", "owner"]), item("c", ["coach"], ["court-playbook"])] },
     ];
     const keys = (f: For) => releasesFor([f], list).map((r) => `${r.version}:${r.items.map((x) => x.key)}`);
-    expect(keys(as(["coach"]))).toEqual(["1.0:b"]);
-    expect(keys(as(["coach"], ["court-playbook"]))).toEqual(["1.0:b,c"]);
-    expect(keys(as(["owner"]))).toEqual(["1.1:a", "1.0:b"]);
+    expect(keys(as(["coach"]))).toEqual(["1.1.1.1:b"]);
+    expect(keys(as(["coach"], ["court-playbook"]))).toEqual(["1.1.1.1:b,c"]);
+    expect(keys(as(["owner"]))).toEqual(["1.1.2.1:a", "1.1.1.1:b"]);
     expect(keys(as(["official"]))).toEqual([]);
   });
 
