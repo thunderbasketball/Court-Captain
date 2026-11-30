@@ -24,6 +24,45 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.13.1",
+    kind: "minor",
+    date: "2026-11-30",
+    title: "Coach check-in at the gate on Game Days; swipe between all your roles",
+    items: [
+      {
+        key: "role-swipe",
+        title: "Swipe between all your roles on a phone",
+        purpose: "Owners, Directors and coaches switch roles the same way: one swipe, no chips to scroll.",
+        how: [
+          "On a phone, when you have more than one role in an organization (Owner, Director, Coach, each of your teams), the banner under the top names the role you're on.",
+          "Swipe left for the next role, right for the one before, or tap the arrows. On a computer, the chips beside your name still switch.",
+        ],
+        who: ["everyone"],
+      },
+      {
+        key: "coach-checkin",
+        title: "Check in at the gate with a 4-digit code",
+        purpose: "The gate knows each coach on the bench is really that team's Head or Assistant Coach, and who still needs an armband.",
+        how: [
+          "Coaches: on a day you coach, a Game day check-in card is at the top of the app. Tap Check in when you get to the gym; it shows your 4-digit code for the day.",
+          "Show the code at the gate and get your coach's armband. Each game shows ✓ once the gate checks you in.",
+        ],
+        who: ["coach"],
+      },
+      {
+        key: "gate-checkin",
+        title: "Coaches check-in card for the gate",
+        purpose: "Gate staff check coaches in at your gyms and hand out armbands only to the right people.",
+        how: [
+          "On a Game Day at your gyms, Home has Coaches check-in: coaches in the order they arrived, each with their code, team, role and game.",
+          "Look at the code on the coach's phone. Tap ✓ only when it matches; a different code means it isn't that coach. Then give them an armband.",
+          "Gate Staff is a new Director area (Members → Staff); Admins and Directors of Facilities can check coaches in too.",
+        ],
+        who: managers,
+      },
+    ],
+  },
+  {
     version: "1.7.12.1",
     kind: "minor",
     date: "2026-11-30",

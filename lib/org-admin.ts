@@ -35,6 +35,8 @@ export const AREAS = [
   { key: "support", name: "Support", covers: "Answer Support chats", features: [] },
   // Scores: the League games played at the organization's gyms (a host), or every game of its Leagues (the League).
   { key: "scores", name: "Scores", covers: "Enter scores for games at your gyms", features: ["programs", "hosting-available", "practice"] },
+  // Gate Staff: check coaches in at the organization's gyms on Game Days (they scan each coach's check-in badge).
+  { key: "gate", name: "Gate Staff", covers: "Check coaches in at your gyms on Game Days", features: ["programs", "hosting-available", "practice"] },
 ] as const satisfies readonly { key: string; name: string; covers: string; features: readonly Feature[] }[];
 
 export type Area = (typeof AREAS)[number]["key"];

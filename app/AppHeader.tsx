@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { after } from "next/server";
 import { popupAnnouncements, sendsAlerts, unreadCount } from "@/lib/announcements";
@@ -30,6 +31,7 @@ import SupportDrop from "./support/SupportDrop";
 import { LogoutButton } from "./HomeActions";
 import ShareButton from "./ShareButton";
 import TeamSwipe from "./TeamSwipe";
+import CoachCheckinSlot from "./checkin/CoachCheckinSlot";
 
 type Tab =
   | "teams"
@@ -122,6 +124,9 @@ export default async function AppHeader({
   const chatOn = features.has("chat") || features.has("hosting-available"); // a host-only organization: its CourtSync chats
   // Chips for this organization only; the logo next to Log out switches organizations (SPEC section 14).
   const orgChips = platform ? [] : contexts.filter((c) => c.org === org);
+  // Phones swipe between a person's roles in this organization (Owner, Director, Coach, each team; app/TeamSwipe.tsx):
+  // the role chips are hidden there.
+  const swipeOn = !!context && orgChips.length > 1 && orgChips.some((c) => c.key === context);
   const featuresOf = new Map(featureRows.rows.map((r) => [r.org, r.features])); // for grouping the logo menu (more than 4 organizations)
   const switchTo = [
     ...(contexts.some((c) => c.key === "platform")
@@ -440,7 +445,10 @@ export default async function AppHeader({
               {user.firstName} {user.lastName}
             </Link>
             {orgChips.length > 1 && (
-              <nav aria-label="Switch role" className="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+              <nav
+                aria-label="Switch role"
+                className={`min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] ${swipeOn ? "hidden sm:flex" : "flex"}`}
+              >
               {orgChips.map((c) => {
                 const on = c.key === context;
                 return (
@@ -523,12 +531,13 @@ export default async function AppHeader({
         )}
       </header>
       {/* Phones: swipe between your teams on a team's page (more than one team in this organization). */}
-      {(() => {
-        const teamChips = orgChips.filter((c) => c.key.startsWith("team:") || c.key.startsWith("orgteam:"));
-        return context && teamChips.length > 1 && teamChips.some((c) => c.key === context) ? (
-          <TeamSwipe teams={teamChips.map((c) => ({ key: c.key, label: c.label }))} current={context} />
-        ) : null;
-      })()}
+      {swipeOn && context && <TeamSwipe teams={orgChips.map((c) => ({ key: c.key, label: c.label }))} current={context} />}
+      {/* A coach's Game Day check-in (on a day they coach): loads on its own, never holds up the page. */}
+      {!platform && (
+        <Suspense fallback={null}>
+          <CoachCheckinSlot user={user} />
+        </Suspense>
+      )}
       {popups.length > 0 && <AnnouncementPopup items={popups} />}
 
       {/* Phones: a tab bar along the bottom, every tab visible, within thumb reach. Kept outside the header,

@@ -91,6 +91,8 @@ async function teamsCount(org: string, now: Date) {
 }
 import { orgPrograms } from "@/lib/org-leagues";
 import { thunderPrograms } from "@/lib/thunder-leagues";
+import { gamesAtGymsToday, gateList } from "@/lib/coach-checkin";
+import GateCheckin from "./checkin/GateCheckin";
 
 // Every organization's Home (SPEC.md section 14), one page for all: a stack of cards in one order, each shown only when
 // the organization has that feature and the person has the role for it, never because of which organization it is:
@@ -227,6 +229,9 @@ async function HomeCards({
     // People asking to join (Admins), as kept for a League.
     admin ? db.query<{ n: number }>("select count(*)::int as n from access_requests where org = $1", [org]).then((r) => r.rows[0].n) : 0,
   ]);
+  // Coaches check-in: its gate staff (Gate Staff, Directors of Facilities, Admins), on a day its gyms have League games.
+  const gate = user.actingBy ? null : await gateList(db, user, org, now);
+  const gateToday = gate && (gate.length > 0 || (await gamesAtGymsToday(db, org, now)) > 0) ? gate : null;
   // Scores: games at its gyms (or of its own Leagues) up to today, for its Directors of Scores, Owners and Admins.
   const scoreList = user.actingBy ? null : await scoreGames(db, user, org, now);
   const scoresLeft = scoreList?.filter((g) => g.homeScore === null && !g.forfeit).length ?? 0;
@@ -520,6 +525,17 @@ async function HomeCards({
           },
         ]
       : []),
+    ...(gateToday
+      ? [
+          {
+            key: "checkin",
+            title: "Coaches check-in",
+            count: gateToday.length,
+            alert: gateToday.some((c) => !c.checkedInAt), // a coach waiting at the gate
+            body: <GateCheckin org={org} start={gateToday} />,
+          },
+        ]
+      : []),
     ...(toOfficiate
       ? [
           {
@@ -559,7 +575,14 @@ async function HomeCards({
     { key: "support", title: "Support", wide: news.show, alert: (metrics?.waiting.newChats ?? 0) > 0, body: <SupportCard user={user} org={org} /> },
   ];
 
-  return <MembersCards cards={cards} open={openCard} heading={null} />;
+  // The gate's Coaches check-in is open while a coach is waiting.
+  // On a Game Day: Coaches check-in first, then Scores, then the rest.
+  const first = ["checkin", "scores"];
+  const ordered = gateToday
+    ? [...first.flatMap((k) => cards.filter((c) => c.key === k)), ...cards.filter((c) => !first.includes(c.key))]
+    : cards;
+  const open = openCard ?? (gateToday?.some((c) => !c.checkedInAt) ? "checkin" : null);
+  return <MembersCards cards={ordered} open={open} heading={null} />;
 }
 
 // A League's teams in its current programs still missing something: a Head Coach's cell or email, or (a team from an

@@ -4,8 +4,8 @@ import { useEffect, useRef } from "react";
 
 type Team = { key: string; label: string };
 
-// Phones: a coach with more than one team in this organization swipes left (next team) or right (previous team) anywhere
-// on a team's page; the banner says so and its arrows do the same. Swipes that start in something that scrolls sideways
+// Phones: a person with more than one role in this organization (Owner, Director, Coach, each team they're on) swipes
+// left (next) or right (previous) anywhere on the page; the banner names the role they're on and its arrows do the same. Swipes that start in something that scrolls sideways
 // (the role chips, the Grid, wide tables), a text box or a drag handle are left alone. Each move goes through /switch,
 // which checks on the server that the person holds that role.
 export default function TeamSwipe({ teams, current }: { teams: Team[]; current: string }) {
@@ -62,9 +62,9 @@ export default function TeamSwipe({ teams, current }: { teams: Team[]; current: 
           ‹
         </button>
         <p className="min-w-0 text-center text-xs">
-          <span className="font-semibold">Swipe ← → for your other teams</span>
+          <span className="block truncate font-semibold">{teams[at].label}</span>
           <span className="block opacity-80">
-            Team {at + 1} of {teams.length}
+            Swipe ← → for your other roles · {at + 1} of {teams.length}
           </span>
         </p>
         <button type="button" className={arrow} onClick={() => go(1)} aria-label="Next team">
