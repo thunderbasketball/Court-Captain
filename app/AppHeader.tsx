@@ -124,8 +124,9 @@ export default async function AppHeader({
   const chatOn = features.has("chat") || features.has("hosting-available"); // a host-only organization: its CourtSync chats
   // Chips for this organization only; the logo next to Log out switches organizations (SPEC section 14).
   const orgChips = platform ? [] : contexts.filter((c) => c.org === org);
-  // Phones swipe between a person's roles in this organization (Owner, Director, Coach, each team; app/TeamSwipe.tsx):
-  // the role chips are hidden there.
+  // Phones and computers alike: a banner with ‹ › (and swiping on a phone) moves between a person's roles in this
+  // organization (Owner, Director, Coach, each team; app/TeamSwipe.tsx) in place of the role chips, which could run off
+  // the edge of the row on a computer.
   const swipeOn = !!context && orgChips.length > 1 && orgChips.some((c) => c.key === context);
   const featuresOf = new Map(featureRows.rows.map((r) => [r.org, r.features])); // for grouping the logo menu (more than 4 organizations)
   const switchTo = [
@@ -455,7 +456,7 @@ export default async function AppHeader({
             {orgChips.length > 1 && (
               <nav
                 aria-label="Switch role"
-                className={`min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] ${swipeOn ? "hidden sm:flex" : "flex"}`}
+                className={`min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] ${swipeOn ? "hidden" : "flex"}`}
               >
               {orgChips.map((c) => {
                 const on = c.key === context;
@@ -538,7 +539,7 @@ export default async function AppHeader({
           </nav>
         )}
       </header>
-      {/* Phones: swipe between your teams on a team's page (more than one team in this organization). */}
+      {/* Your other roles and teams in this organization: ‹ › on every screen, swipe on a phone. */}
       {swipeOn && context && <TeamSwipe teams={orgChips.map((c) => ({ key: c.key, label: c.label }))} current={context} />}
       {/* A coach's Game Day check-in (on a day they coach): loads on its own, never holds up the page. */}
       {!platform && (

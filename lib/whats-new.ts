@@ -24,6 +24,34 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.16.1",
+    kind: "minor",
+    date: "2026-12-01",
+    title: "Visits trend on the CourtCaptain page",
+    items: [
+      {
+        key: "role-arrows",
+        title: "Your teams and roles: ‹ › arrows on computers too",
+        purpose: "For anyone on more than one team or with more than one role in an organization: on a computer, teams no longer hide off the edge of the chips row.",
+        how: [
+          "The banner under the header names the team or role you're on, with ‹ and › on each side and n of N. Tap › for the next one, ‹ for the one before.",
+          "On a phone it's the same banner: swipe left or right anywhere on the page, or tap the arrows.",
+        ],
+        who: ["everyone"],
+      },
+      {
+        key: "platform-visits",
+        title: "Visits to CourtCaptain, at the top of the CourtCaptain page",
+        purpose: "For CourtCaptain staff: see how much the app is used, across every organization.",
+        how: [
+          "CourtCaptain page: the Visits to CourtCaptain chart is at the top. Pick Last 24 Hrs (per hour), Last 7 Days (per day) or Last 12 Weeks (per week).",
+          "It shows the visits, the different people and how many organizations had visits. Tap a bar for its number. Signed-in people only; CourtCaptain staff and View As aren't counted.",
+        ],
+        who: ["owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.15.1",
     kind: "minor",
     date: "2026-12-01",

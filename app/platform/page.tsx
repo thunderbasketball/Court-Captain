@@ -22,6 +22,8 @@ import { VERSION } from "@/lib/whats-new";
 import { listArticles } from "@/lib/support";
 import { recentPackets } from "@/lib/backup-packet";
 import SendBackupPacket from "./BackupPacket";
+import PlatformVisits from "./PlatformVisits";
+import { platformVisits } from "@/lib/platform-visits";
 
 const AREA_NAMES = Object.fromEntries(AREAS.map((a) => [a.key, a.name])) as Record<string, string>;
 
@@ -59,6 +61,10 @@ async function Platform({ searchParams }: { searchParams: PageProps<"/platform">
       <AppHeader user={user} context="platform" />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 lg:max-w-6xl">
         <PageTitle title="CourtCaptain" subtitle={`${data.orgs.length} organizations · ${data.platformAdmins.length} staff`} />
+        {/* Visits to every organization's pages: Last 24 Hrs, Last 7 Days, Last 12 Weeks (built while the cards wait). */}
+        <Suspense fallback={<div className="mb-4 h-56 animate-pulse rounded-2xl bg-zinc-100 dark:bg-white/5" />}>
+          <VisitsTrend coachId={user.coachId} />
+        </Suspense>
         <MembersCards
           heading={null}
           open={open}
@@ -319,4 +325,9 @@ async function Platform({ searchParams }: { searchParams: PageProps<"/platform">
 // Support: its questions and guides (built only when the card is open).
 async function SupportBody() {
   return <SupportAdmin articles={await listArticles(db, true)} />;
+}
+
+async function VisitsTrend({ coachId }: { coachId: string }) {
+  const stats = await platformVisits({ pool: db, now: () => new Date() }, { coachId });
+  return stats ? <PlatformVisits stats={stats} /> : null;
 }
