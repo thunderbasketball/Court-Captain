@@ -53,7 +53,7 @@ export async function deleteBlock(q: Pick<Queryable, "query">, kind: "thunder" |
   };
 }
 
-// Whoever manages the team in its organization (Thunder's Directors of Teams; an organization's Admins and Directors of
+// Whoever manages the team in its organization (Thunder's Directors of Programs; an organization's Admins and Directors of
 // Teams) may ask.
 async function mayAsk(q: Pick<Queryable, "query">, viewer: SessionUser, teamId: string) {
   const t = await q.query<{ org: string | null; thunder: boolean }>(
@@ -105,7 +105,7 @@ export async function removalRequests(q: Pick<Queryable, "query">, programId: st
 export async function decideRemoval(deps: Deps, viewer: SessionUser, id: unknown, approve: boolean): Promise<Result<{ games: number }>> {
   if (!isId(id)) return { ok: false, message: "That request no longer exists." };
   return withTx(deps.pool, async (q) => {
-    if (!(await isScheduler(q, viewer))) return { ok: false as const, message: "Only a Director of Scheduling can decide this." };
+    if (!(await isScheduler(q, viewer))) return { ok: false as const, message: "Only a Scheduler can decide this." };
     const x = (
       await q.query<{ program_id: string; team_id: string }>(
         "select program_id::text, team_id::text from scenic_schedule_removals where id = $1 and decision is null for update",

@@ -8,7 +8,7 @@ type Deps = { pool: Pool; now: () => Date };
 const ORG = "scenic-city";
 type Person = { id: string; name: string; cell: string; email: string | null };
 
-// Members → Hosting Sites (Admins and Directors of Facilities): each approved hosting site, by name, with the people who
+// Members → Hosting Sites (Admins and Directors of Events): each approved hosting site, by name, with the people who
 // run it: an organization's Owners and Admins (CourtCaptain staff stay hidden), or a school's contacts.
 export async function hostingSiteStaff(
   deps: Deps,

@@ -49,7 +49,7 @@ import { RequestRemovalButton } from "../../../../ScheduleRemoval";
 
 // One team of a registered organization, laid out like Thunder's team page: the team card, Next 10 days, then cards that
 // open when tapped (Staff, Players, Games, its League programs, and Practices with CourtFacility), with their icons on
-// the title line. ?tab=staff|roster|games|register|programs|practices opens that card. Admins and Directors of Teams change
+// the title line. ?tab=staff|roster|games|register|programs|practices opens that card. Admins and Directors of Programs change
 // them; its coaches see them.
 export async function OrgTeamView({
   slug,
@@ -121,7 +121,7 @@ async function TeamBody({
     canChangeOwnPractices(db, user, ref),
     // Its scrimmages (another of the organization's teams, an outside team, or TBD), on Next 10 days and Games.
     teamScrimmages(deps, slug, [t.id]),
-    // Its playbook (CourtPlaybook): its coaches and the Directors of Teams; null for anyone else.
+    // Its playbook (CourtPlaybook): its coaches and the Directors of Programs; null for anyone else.
     listPlays(deps, user, ref),
     takesAttendance(db, user, ref),
   ]);

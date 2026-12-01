@@ -3,7 +3,7 @@
 import MonthCalendar, { monthOf, type DayLook } from "../MonthCalendar";
 
 // Scenic City's game days on a calendar, view only: they come from each program's Game & Bracket Days.
-// `openCourts`: for Directors of Facilities, how many hosting sites' courts are open each game day.
+// `openCourts`: for Directors of Events, how many hosting sites' courts are open each game day.
 export default function GameDayCalendar({
   today,
   days,

@@ -24,6 +24,37 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.15.1",
+    kind: "minor",
+    date: "2026-12-01",
+    title: "Staff roles cleaned up: four Directors and the roles under them",
+    items: [
+      {
+        key: "staff-roles",
+        title: "Four Directors, each with the staff roles under them",
+        purpose: "Clear names for who does what, and an easy way to give a volunteer just one job.",
+        how: [
+          "Director of Support: Support chats.",
+          "Director of Programs: Registration, Development (practices, open gyms, tryouts & trainings), Rosters and Uniforms.",
+          "Director of Officials: the officials list and assigning games. Its Scheduler only assigns games.",
+          "Director of Events: Registration (Leagues, circuits & tournaments), Scheduler, Scorer, Gate Staff and Facilities.",
+          "Members → Staff, tap +: pick a person, then tick a Director for everything under it, or just one role (like Scorer). Gate Worker is Gate Staff again.",
+        ],
+        who: managers,
+      },
+      {
+        key: "no-admins",
+        title: "Admin is gone: Owners, then Directors",
+        purpose: "Fewer, clearer roles: Owners run everything and choose everyone's roles.",
+        how: [
+          "Admins who weren't Owners are now Director of Programs. An Owner can change that on Members → Staff.",
+          "Removing an Owner leaves them only the Director or staff roles they hold.",
+        ],
+        who: managers,
+      },
+    ],
+  },
+  {
     version: "1.7.14.1",
     kind: "minor",
     date: "2026-12-01",

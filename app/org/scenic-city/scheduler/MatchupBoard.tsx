@@ -18,7 +18,7 @@ type Side = "a" | "b";
 // A picked team: which one, and where from ("sandbox", or a game's side "<game key>:a").
 type Picked = { team: string; from: string };
 
-const VIEW_ONLY = "View only: only Directors of Scheduling change the schedule.";
+const VIEW_ONLY = "View only: only Schedulers change the schedule.";
 const TBD = "TBD"; // the TBD chip
 const pairKey = (a: string, b: string) => (BigInt(a) < BigInt(b) ? `${a}-${b}` : `${b}-${a}`);
 const shortDay = (d: string) =>
@@ -48,7 +48,7 @@ export function MatchupBoard({
   readOnly = false,
   homeRate = {},
 }: {
-  readOnly?: boolean; // Admins and Owners: they see it; only Directors of Scheduling change it
+  readOnly?: boolean; // Admins and Owners: they see it; only Schedulers change it
   homeRate?: Record<string, { pct: number | null; canHost: boolean }>; // each team's share of home games this season, and whether it can host
   programId: string;
   day: string;

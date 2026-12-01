@@ -1,11 +1,11 @@
 // Scenic City programs (SPEC.md section 13, build step 6b): League, Circuit and Tournament.
-// Directors of Programs (and Admins) create them (dates, registration window, fee) and set them up:
+// Directors of Events (and Admins) create them (dates, registration window, fee) and set them up:
 //   Division     = a gender and a group of grades, e.g. Boys K–1st (Boys and Girls stay separate).
 //   Grade group  = one grade at one level inside it, e.g. K REC, 2nd COMP (the levels are picked for the division).
 //   Pool         = teams inside a grade group (Pool A, Pool B…); Directors add pools and move teams between them.
-// While registration is open, whoever manages a team (its partner's contacts, its Solo coach, a Director of Teams)
+// While registration is open, whoever manages a team (its partner's contacts, its Solo coach, a Director of Programs)
 // registers it; it's in at once, in the smallest pool of the grade group matching its gender, grade and level.
-// Directors of Programs mark Paid.
+// Directors of Events mark Paid.
 import { cleanRulesUrl } from "./rules-link";
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
@@ -49,12 +49,12 @@ const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
 const isId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
 const isDate = (v: unknown): v is string =>
   typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(`${v}T12:00:00Z`));
-const programsOnly = "Only a Scenic City Director of Programs can do that.";
+const programsOnly = "Only a Scenic City Director of Events can do that.";
 
 export const isProgramsDirector = (q: Queryable, viewer: SessionUser) => orgHasArea(q, viewer.coachId, ORG, "programs");
-// Admins and Directors of Scheduling take teams out of a Game Day, the Brackets or a whole program (and restore them).
-// Changes the schedule (matchups, the Grid, game lengths, bindings, publishing, corrections, removals): Directors of Scheduling
-// only. Admins and Owners see it (seesSchedule), view only, unless they're Directors of Scheduling too.
+// Admins and Schedulers take teams out of a Game Day, the Brackets or a whole program (and restore them).
+// Changes the schedule (matchups, the Grid, game lengths, bindings, publishing, corrections, removals): Schedulers
+// only. Admins and Owners see it (seesSchedule), view only, unless they're Schedulers too.
 export const isScheduler = (q: Pick<Queryable, "query">, viewer: SessionUser) => orgHasOwnArea(q, viewer.coachId, ORG, "scheduling");
 export const seesSchedule = (q: Pick<Queryable, "query">, viewer: SessionUser) => orgHasArea(q, viewer.coachId, ORG, "scheduling");
 
@@ -492,7 +492,7 @@ export type Matchup = {
   placedBy: string | null;
 };
 
-// The Scheduler (Admins and Directors of Scheduling): every League's upcoming Game Days (and Brackets, on their first
+// The Scheduler (Admins and Schedulers): every League's upcoming Game Days (and Brackets, on their first
 // Bracket Day) on one list, soonest first, each with the teams playing. Null for anyone else.
 // `played`: the current Leagues' Game Days already played too (the Schedule analysis shows them greyed).
 export async function gameDaySchedule(deps: Deps, viewer: SessionUser, played = false): Promise<{ today: string; days: ScheduleDay[] } | null> {
@@ -605,7 +605,7 @@ export async function gameDaySchedule(deps: Deps, viewer: SessionUser, played = 
   return { today, days: [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)) };
 }
 
-// ---- Directors of Programs: create, edit, delete ----
+// ---- Directors of Events: create, edit, delete ----
 
 export type ProgramInput = {
   kind: unknown;
@@ -743,7 +743,7 @@ export async function deleteProgram(deps: Deps, viewer: SessionUser, id: unknown
   );
 }
 
-// A program's logo (Directors of Programs): PNG, JPEG or WebP up to 512 KB, checked by its first bytes. null removes it.
+// A program's logo (Directors of Events): PNG, JPEG or WebP up to 512 KB, checked by its first bytes. null removes it.
 export async function setProgramLogo(deps: Deps, viewer: SessionUser, id: unknown, logo: Logo): Promise<Result> {
   if (!isId(id)) return { ok: false, message: "That program no longer exists." };
   if (logo) {
@@ -764,7 +764,7 @@ export async function setProgramLogo(deps: Deps, viewer: SessionUser, id: unknow
   return r.rowCount ? { ok: true } : { ok: false, message: "That program no longer exists." };
 }
 
-// A League's rules (Directors of Programs): a PDF up to 4 MB, checked by its first bytes. null removes it. Hosting
+// A League's rules (Directors of Events): a PDF up to 4 MB, checked by its first bytes. null removes it. Hosting
 // organizations open it from their Home's Documents card.
 export const RULES_MAX = 4 * 1024 * 1024;
 export async function setProgramRules(
@@ -787,7 +787,7 @@ export async function setProgramRules(
   return r.rowCount ? { ok: true } : { ok: false, message: "That program no longer exists." };
 }
 
-// A League's rules as a link (Directors of Programs): an https address (a Google Doc shared to anyone with the link shows inside
+// A League's rules as a link (Directors of Events): an https address (a Google Doc shared to anyone with the link shows inside
 // pages and prints as a PDF). null or "" removes it. Who set it is kept.
 export async function setProgramRulesUrl(deps: Deps, viewer: SessionUser, id: unknown, url: unknown): Promise<Result> {
   if (!isId(id)) return { ok: false, message: "That program no longer exists." };
@@ -803,14 +803,14 @@ export async function setProgramRulesUrl(deps: Deps, viewer: SessionUser, id: un
   return r.rowCount ? { ok: true } : { ok: false, message: "That program no longer exists." };
 }
 
-// A League's rules page (Directors of Programs): read its Google Doc again and keep the text (lib/rules-doc).
+// A League's rules page (Directors of Events): read its Google Doc again and keep the text (lib/rules-doc).
 export async function refreshProgramRules(deps: Deps, viewer: SessionUser, id: unknown): Promise<RefreshResult> {
   if (!isId(id)) return { ok: false, message: "That program no longer exists." };
   if (!(await isProgramsDirector(deps.pool, viewer))) return { ok: false, message: programsOnly };
   return refreshRules(deps, viewer, id);
 }
 
-// ---- Game dates (Directors of Programs) ----
+// ---- Game dates (Directors of Events) ----
 
 // The calendar's changes in one go: `add` Game Days, `addBrackets` Bracket Days (an existing date in either list changes
 // to that kind), `remove` dates. Added dates must be in the season and not past; each becomes a Scenic City game day
@@ -880,7 +880,7 @@ export async function saveProgramDates(
   );
 }
 
-// ---- Divisions, grade groups and pools (Directors of Programs) ----
+// ---- Divisions, grade groups and pools (Directors of Events) ----
 
 export type DivisionInput = { gender: unknown; from: unknown; to: unknown; levels: unknown };
 
@@ -1006,7 +1006,7 @@ export async function removeDivision(deps: Deps, viewer: SessionUser, divisionId
   );
 }
 
-// Directors of Programs: a K-and-up division switched between Boys, Girls and Coed (Coed takes Boys and Girls teams), its
+// Directors of Events: a K-and-up division switched between Boys, Girls and Coed (Coed takes Boys and Girls teams), its
 // grades, pools and teams kept. Not to Boys or Girls while a team of the other gender is in it (unless the League placed it
 // there to play in: plays_in_by), nor onto another division of that gender with the same grades.
 export async function setDivisionGender(deps: Deps, viewer: SessionUser, divisionId: unknown, gender: unknown): Promise<Result<{ label: string }>> {
@@ -1044,7 +1044,7 @@ export async function setDivisionGender(deps: Deps, viewer: SessionUser, divisio
 
 export type GradeLevelInput = { gender: unknown; grade: unknown; level: unknown; on: unknown };
 
-// Grades accepted (Directors of Programs): turn one grade at one level on or off, Boys and Girls separately. On adds its
+// Grades accepted (Directors of Events): turn one grade at one level on or off, Boys and Girls separately. On adds its
 // grade group (with Pool A) to the division holding that grade; off removes it, refused while teams are in it or when
 // it's the division's last grade group (remove the division instead). Coed is Pre-K REC only: on adds the Coed Pre-K
 // division, off removes it (refused while teams are in it).
@@ -1208,7 +1208,7 @@ export async function poolFor(q: PoolClient, programId: string, t: { gender: str
   return r.rows[0] ?? null;
 }
 
-// Whoever manages the team, while registration is open (a Director of Programs any time). In at once.
+// Whoever manages the team, while registration is open (a Director of Events any time). In at once.
 export async function registerTeam(
   deps: Deps,
   viewer: SessionUser,
@@ -1238,7 +1238,7 @@ export async function registerTeam(
 
 // Register every team this person can register (the ones "Register a team" offers) that isn't in the program yet, each
 // into its matching division (smallest pool); a League: ALL Season. Teams with no division here are skipped and say why.
-// Same rules as one team: whoever manages the teams while registration is open, a Director of Programs any time.
+// Same rules as one team: whoever manages the teams while registration is open, a Director of Events any time.
 // `preview`: what it would do, nothing kept (the confirmation before Register all).
 export async function registerAllScenicTeams(
   deps: Deps,
@@ -1424,7 +1424,7 @@ export async function previewTx<T>(pool: Pool, fn: (q: PoolClient) => Promise<T>
 }
 
 // Put a team into a program's matching grade group, in its smallest pool. The caller has checked who may and when.
-// ---- REC open to (Directors of Programs) ----
+// ---- REC open to (Directors of Events) ----
 
 // SQL: true when a team of this level from this partner may register in the program (REC limited to picked organizations).
 export const recOpenSql = (program: string, level: string, partner: string) =>
@@ -1513,7 +1513,7 @@ export async function addToPool(
   teamId: string,
   byName: string,
   now: Date,
-  recAnyway = false, // a Director of Teams placing a team by hand (the FastBreak list): "REC open to" doesn't apply
+  recAnyway = false, // a Director of Programs placing a team by hand (the FastBreak list): "REC open to" doesn't apply
 ): Promise<{ division: string } | { error: string }> {
   const team = (
     await q.query<{ gender: string; grade: number; level: string; name: string }>(
@@ -1600,9 +1600,9 @@ export async function termsOrgChoices(q: Pick<Queryable, "query">): Promise<{ sl
   return r.rows;
 }
 
-// Directors of Programs only, on a League that still exists (locked while changing it).
+// Directors of Events only, on a League that still exists (locked while changing it).
 async function priceGroupGate(q: Pick<Queryable, "query">, viewer: SessionUser, programId: string) {
-  if (!(await isProgramsDirector(q as Queryable, viewer))) throw new ProgramError("Only a Director of Programs can set prices.");
+  if (!(await isProgramsDirector(q as Queryable, viewer))) throw new ProgramError("Only a Director of Events can set prices.");
   const p = await q.query<{ kind: string }>("select kind from scenic_programs where id = $1 for update", [programId]);
   if (!p.rows[0]) throw new ProgramError("That program no longer exists.");
   if (p.rows[0].kind !== "League") throw new ProgramError("Price groups are for Leagues.");
@@ -1763,7 +1763,7 @@ export async function saveChoice(
   byName: string,
   now: Date,
   checkCloses = true, // each option's own close (false only for the FastBreak sync)
-  recAnyway = false, // the FastBreak list (a Director of Teams): "REC open to" doesn't apply
+  recAnyway = false, // the FastBreak list (a Director of Programs): "REC open to" doesn't apply
 ): Promise<{ error: string } | { division: string | null; entry: Entry | null }> {
   const kind = (await q.query<{ kind: string }>("select kind from scenic_programs where id = $1", [programId])).rows[0]?.kind;
   if (!kind) return { error: "That program no longer exists." };
@@ -1833,7 +1833,7 @@ export async function programRegStatus(q: PoolClient, programId: string, now: Da
   return p.rows[0] ? regStatus(easternDate(now), p.rows[0].reg_opens, p.rows[0].reg_closes) : null;
 }
 
-// Take a team out: whoever manages it while registration is open, or a Director of Programs any time.
+// Take a team out: whoever manages it while registration is open, or a Director of Events any time.
 export async function withdrawTeam(deps: Deps, viewer: SessionUser, programId: unknown, teamId: unknown): Promise<Result> {
   if (!isId(programId) || !isId(teamId)) return { ok: false, message: "Pick a team." };
   return run(() =>
@@ -1845,7 +1845,7 @@ export async function withdrawTeam(deps: Deps, viewer: SessionUser, programId: u
       if (!p.rows[0]) throw new ProgramError("That program no longer exists.");
       if (!(await isProgramsDirector(q, viewer))) {
         if (regStatus(easternDate(deps.now()), p.rows[0].reg_opens, p.rows[0].reg_closes) !== "open")
-          throw new ProgramError("Registration is closed. Ask a Director of Programs.");
+          throw new ProgramError("Registration is closed. Ask a Director of Events.");
         if (!(await teamsICanManage(q, viewer)).some((x) => x.id === teamId))
           throw new ProgramError("You can only withdraw teams you manage.");
       }
@@ -1859,7 +1859,7 @@ export async function withdrawTeam(deps: Deps, viewer: SessionUser, programId: u
   );
 }
 
-// Admins and Directors of Scheduling: take a registered team out of one Game Day, the Brackets ("brackets") or the whole
+// Admins and Schedulers: take a registered team out of one Game Day, the Brackets ("brackets") or the whole
 // program ("program"), or restore it (`out` false). The team stays registered and listed; who did it is recorded.
 export async function setTeamOff(
   deps: Deps,
@@ -1874,7 +1874,7 @@ export async function setTeamOff(
   return run(() =>
     withTx(deps.pool, async (q) => {
       if (!(await isScheduler(q, viewer)))
-        throw new ProgramError("Only a Scenic City Admin or Director of Scheduling can do that.");
+        throw new ProgramError("Only a Scenic City Admin or Scheduler can do that.");
       const reg = await q.query("select 1 from scenic_registrations where program_id = $1 and team_id = $2 for update", [
         programId,
         teamId,
@@ -1920,7 +1920,7 @@ function pickedIds(teamIds: unknown): string[] | null {
   return [...new Set(teamIds as string[])];
 }
 
-// Admins and Directors of Scheduling: take the picked teams out of the whole program at once, or restore them (`out`
+// Admins and Schedulers: take the picked teams out of the whole program at once, or restore them (`out`
 // false). Same as Remove on each team, in one transaction; who did it is recorded. Returns how many changed.
 export async function setTeamsOff(
   deps: Deps,
@@ -1934,7 +1934,7 @@ export async function setTeamsOff(
   return run(() =>
     withTx(deps.pool, async (q) => {
       if (!(await isScheduler(q, viewer)))
-        throw new ProgramError("Only a Scenic City Admin or Director of Scheduling can do that.");
+        throw new ProgramError("Only a Scenic City Admin or Scheduler can do that.");
       const r = await q.query(
         `update scenic_registrations set removed_by = $3, removed_at = $4
           where program_id = $1 and team_id = any($2::bigint[]) and (removed_by is null) = $5`,
@@ -1945,7 +1945,7 @@ export async function setTeamsOff(
   );
 }
 
-// Directors of Programs: withdraw the picked teams at once (their registrations are deleted, as Withdraw on each team).
+// Directors of Events: withdraw the picked teams at once (their registrations are deleted, as Withdraw on each team).
 export async function withdrawTeams(
   deps: Deps,
   viewer: SessionUser,

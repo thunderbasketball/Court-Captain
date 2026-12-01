@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { LOGO_MAX, setTeamLogo } from "@/lib/team-logos";
 
 // A team's logo: the chosen image, or remove it (no file). Who may is checked again in lib/team-logos (its Head Coach or
-// Team Manager, or its organization's Directors of Teams), never from the browser.
+// Team Manager, or its organization's Directors of Programs), never from the browser.
 export async function saveTeamLogo(kind: string, id: string, form: FormData) {
   const user = await currentUser();
   if (!user) return { ok: false as const, message: "Please log in again." };

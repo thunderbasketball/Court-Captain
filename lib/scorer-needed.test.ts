@@ -9,7 +9,7 @@ const person = (coachId: string, firstName: string) => ({ coachId, firstName, la
 const olive = person("5550201", "Olive"); // Owner
 const nate = person("5550202", "Nate"); // one of its people
 
-describe("a host needs a Director of Scores", () => {
+describe("a host needs a Scorer", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
   beforeAll(async () => {
     db = await createTestDb();

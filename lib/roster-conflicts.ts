@@ -1,7 +1,7 @@
 // Roster conflicts (SPEC.md section 13): players who look like they're on more than one of a League program's rosters, by
 // first name, last name and date of birth (lib/roster-match), and whether that's allowed: only in the same organization, in
 // different divisions, and never REC and COMP. Each team's League roster once it's locked, else its roster now. The League's
-// Owners, Admins and Directors of Programs see it (full names and birthdates) and mark a pair as different players, or
+// Owners, Admins and Directors of Events see it (full names and birthdates) and mark a pair as different players, or
 // allowed; it comes back if either entry changes. Who decided is recorded. Nothing on a roster is changed here.
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
@@ -198,7 +198,7 @@ async function mayReview(q: Pick<Queryable, "query">, viewer: SessionUser, progr
   return !!org && orgHasArea(q, viewer.coachId, org, "programs");
 }
 
-// The program's card: the League's Owners, Admins and Directors of Programs; null for anyone else.
+// The program's card: the League's Owners, Admins and Directors of Events; null for anyone else.
 export async function rosterConflicts(deps: Deps, viewer: SessionUser, programId: unknown): Promise<RosterReport | null> {
   if (!isId(programId) || !(await mayReview(deps.pool, viewer, programId))) return null;
   return rosterReport(deps.pool, programId, deps.now());
@@ -208,7 +208,7 @@ export async function rosterConflicts(deps: Deps, viewer: SessionUser, programId
 export async function reviewConflict(deps: Deps, viewer: SessionUser, programId: unknown, pair: unknown, decision: unknown, reason?: unknown): Promise<Result> {
   if (!isId(programId) || typeof pair !== "string" || !/^[0-9a-f]{64}$/.test(pair)) return { ok: false, message: "That isn't there any more." };
   if (decision !== null && decision !== "different" && decision !== "allowed") return { ok: false, message: "Pick what it is." };
-  if (!(await mayReview(deps.pool, viewer, programId))) return { ok: false, message: "Only the League's Owners, Admins and Directors of Programs can do that." };
+  if (!(await mayReview(deps.pool, viewer, programId))) return { ok: false, message: "Only the League's Owners, Admins and Directors of Events can do that." };
   const why = typeof reason === "string" ? reason.trim().replace(/\s+/g, " ").slice(0, 200) : "";
   if (decision === "allowed" && why.length < 3) return { ok: false, message: "Say why it's allowed." };
   if (decision === null) await deps.pool.query("delete from roster_conflict_reviews where program_id = $1 and pair = $2", [programId, pair]);

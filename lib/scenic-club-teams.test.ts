@@ -21,8 +21,8 @@ const person = (coachId: string, firstName: string): SessionUser => ({
   requestPending: false,
   hasThunderRole: false,
 });
-const dee = person("9913694", "Dee"); // Scenic City Director of Teams
-const fay = person("5550004", "Fay"); // Scenic City Director of Facilities only
+const dee = person("9913694", "Dee"); // Scenic City Director of Programs
+const fay = person("5550004", "Fay"); // Scenic City Director of Events only
 
 describe("Scenic City: outside clubs' teams", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -54,7 +54,7 @@ describe("Scenic City: outside clubs' teams", () => {
     );
   });
 
-  it("+ Add: a Director of Teams adds a club's team, named with the club's Abbreviation; others can't", async () => {
+  it("+ Add: a Director of Programs adds a club's team, named with the club's Abbreviation; others can't", async () => {
     expect(clubAbbr("Hixson Hoops & Co")).toBe("HHC");
     expect((await outsideClubs(db.pool)).map((c) => [c.name, c.abbr])).toEqual([["Baylor School", "BS"]]);
     const input = { club: baylor, gender: "Boys", grades: ["5"], level: "REC", headCoach: "user:5550005", altName: "Bolts" };

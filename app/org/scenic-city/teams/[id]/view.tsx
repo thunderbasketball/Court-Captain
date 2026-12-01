@@ -43,7 +43,7 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
     scheduledGames(db, [id]).then((g) => g[id] ?? []),
     teamRequests(deps, user, id), // its coaches (and the Scheduler) only
     leagueRoster(db, id),
-    mayManageLeagueTeam(db, user, id), // its coach, Scenic City's Directors of Teams: roster and staff
+    mayManageLeagueTeam(db, user, id), // its coach, Scenic City's Directors of Programs: roster and staff
     db.query("select 1 from scenic_teams where id = $1 and org_team_id is null and thunder_team_id is null", [id]).then((r) => !!r.rowCount),
     leagueStaff(db, [id]), // its whole staff, from where it's kept (Thunder's, its organization's, or here)
   ]);
@@ -87,7 +87,7 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
           })),
           waiting: null,
           chatKey: null,
-          // Its other staff (Assistant Coach, Manager, Team Parent): its coach or a Director of Teams adds and removes them.
+          // Its other staff (Assistant Coach, Manager, Team Parent): its coach or a Director of Programs adds and removes them.
           addPanel: manage && kept ? <AddLeagueStaff teamId={t.id} /> : undefined,
           remove: (s: TeamStaffRow) =>
             manage && kept && s.role !== "HeadCoach" ? <RemoveLeagueStaff teamId={t.id} role={s.role} name={`${s.first} ${s.last}`} cell={s.cell ?? undefined} /> : null,

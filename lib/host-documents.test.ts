@@ -14,7 +14,7 @@ describe("hosting organization's Documents", () => {
   const deps = () => ({ pool: db.pool, now: () => new Date("2026-11-12T15:00:00Z") });
   const person = (coachId: string) => ({ coachId, firstName: "P", lastName: coachId, isDirector: false }) as never;
   const host = person("5550001"); // the host's Admin
-  const pam = person("5550002"); // Scenic City Director of Programs
+  const pam = person("5550002"); // Scenic City Director of Events
   let prog = "";
   let gym = "";
   let other = "";
@@ -62,7 +62,7 @@ describe("hosting organization's Documents", () => {
     await place(ids[1], null, "2026-11-07", `o${gym}-gym`, "09:00"); // past
   });
 
-  it("the League adds its rules as a PDF (Directors of Programs only, a real PDF, 4 MB at most)", async () => {
+  it("the League adds its rules as a PDF (Directors of Events only, a real PDF, 4 MB at most)", async () => {
     const pdf = { bytes: new TextEncoder().encode("%PDF-1.7 rules"), name: "Winter Rules.pdf" };
     expect(await setProgramRules(deps(), host, prog, pdf)).toMatchObject({ ok: false });
     expect(await setProgramRules(deps(), pam, prog, { bytes: new TextEncoder().encode("hello"), name: "x.pdf" })).toMatchObject({ ok: false, message: /PDF/ });

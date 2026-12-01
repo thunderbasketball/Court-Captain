@@ -13,7 +13,7 @@ import { orgGradeRules } from "./grade-rules";
 type Deps = { pool: Pool; now: () => Date };
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 
-const directorOnly = { ok: false as const, message: "Only a Director of Teams can change rosters." };
+const directorOnly = { ok: false as const, message: "Only a Director of Programs can change rosters." };
 const isId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
 const isRegistrant = (v: unknown): v is string => typeof v === "string" && /^[\w-]{1,40}$/.test(v);
 
@@ -123,7 +123,7 @@ async function leaveTeams(q: Pick<Pool, "query">, registrantId: string, keep: st
   await q.query("delete from team_uniforms where registrant_id = $1 and team_id::text is distinct from $2", [registrantId, keep]);
 }
 
-// A player is on one team. Owners, Admins and Directors of Players may also put them on a 2nd team (`second`: they
+// A player is on one team. Owners, Admins and Directors of Programs may also put them on a 2nd team (`second`: they
 // confirmed it), never a 3rd. Anyone else adding a player who's already on a team is refused.
 export async function addPlayers(
   deps: Deps,
@@ -154,7 +154,7 @@ export async function addPlayers(
     if (taken.rows.length && !hasArea(viewer, "players"))
       return {
         ok: false as const,
-        message: `Already on another team: ${named(taken.rows)}. Only an Owner, Admin or Director of Players can put a player on a 2nd team.`,
+        message: `Already on another team: ${named(taken.rows)}. Only an Owner, Admin or Director of Programs can put a player on a 2nd team.`,
       };
     if (taken.rows.length && second !== true)
       return { ok: false as const, message: `Already on another team: ${named(taken.rows)}. Confirm to put them on a 2nd team.` };

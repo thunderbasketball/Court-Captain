@@ -72,7 +72,7 @@ async function currentDivisions(q: Queryable, today: string): Promise<DivisionOp
 }
 
 // Facilities → Courts: the gyms with their courts and each court's divisions, and the divisions to pick from. Admins
-// and Directors of Facilities only (null for anyone else).
+// and Directors of Events only (null for anyone else).
 export async function listCourts(
   deps: Deps,
   viewer: SessionUser,
@@ -110,7 +110,7 @@ export async function listCourts(
   return { gyms: [...gyms.values()], divisions };
 }
 
-// Set which divisions may play on a court (none: every division). Admins and Directors of Facilities only. Only the
+// Set which divisions may play on a court (none: every division). Admins and Directors of Events only. Only the
 // current Leagues' divisions can be picked; past Leagues' picks for the court are left alone.
 export async function setCourtDivisions(
   deps: Deps,
@@ -122,7 +122,7 @@ export async function setCourtDivisions(
   if (!Array.isArray(divisionIds) || divisionIds.length > 200 || !divisionIds.every(isId))
     return { ok: false, message: "Those divisions weren't readable." };
   if (!(await isScenicFacilities(deps.pool, viewer.coachId)))
-    return { ok: false, message: "Only a Scenic City Admin or Director of Facilities can do that." };
+    return { ok: false, message: "Only a Scenic City Admin or Director of Events can do that." };
   if (!(await allCourts(deps.pool)).some((c) => c.key === courtKey))
     return { ok: false, message: "That court isn't hosting games." };
   const current = await currentDivisions(deps.pool, easternDate(deps.now()));

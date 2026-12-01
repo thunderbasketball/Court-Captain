@@ -11,7 +11,7 @@ import SubCard from "../../../SubCard";
 const dollars = (c: number | null) => (c === null ? "" : (c / 100).toFixed(2).replace(/\.00$/, ""));
 const NONE = "none";
 
-// In a League's Fees (Directors of Programs): named price groups. Each group's name is the tag its organizations get,
+// In a League's Fees (Directors of Events): named price groups. Each group's name is the tag its organizations get,
 // with an ALL Season price per team (blank: the League's) and Pay later (its teams register without paying by card;
 // Scenic City's Owners mark them Paid). Organizations start untagged at the standard price. Drag an organization into a
 // group to tag it (on a phone: press and hold, then slide; or tap it, then tap the group); drag it to Standard to untag

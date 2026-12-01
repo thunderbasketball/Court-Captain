@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "./db";
 import { familyOf, type Family } from "./families";
 import { AREAS } from "./org-admin";
+import { staffTitles } from "./staff-roles";
 import { myOfficiating, type MyOfficiatingGame } from "./officiating-schedule";
 
 // My dashboard (SPEC.md section 15): one person's own information, players and team ties, across organizations.
@@ -83,8 +84,8 @@ export async function myDashboard(coachId: string): Promise<MyDashboard | null> 
       if (!mine.includes(role)) continue;
       if (top && (role === "Admin" || role === "Director") && role !== top) continue; // Owners and Admins are also Directors
       if (role === "Director" && !top) {
-        const names = areas.rows.filter((a) => a.org === org).flatMap((a) => AREAS.find((x) => x.key === a.area)?.name ?? []);
-        labels.push(...(names.length ? names.map((n) => `Director of ${n}`) : ["Director (no areas yet)"]));
+        const names = staffTitles(areas.rows.filter((a) => a.org === org).map((a) => a.area), AREAS.map((x) => x.key));
+        labels.push(...(names.length ? names : ["Director (no areas yet)"]));
         continue;
       }
       labels.push(role === top ? `${role} · every area` : role);

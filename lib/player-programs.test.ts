@@ -33,7 +33,7 @@ describe("player programs", () => {
     ).rows[0].id;
   });
 
-  it("Admins (and Directors of Events) add and change a season; dates are checked", async () => {
+  it("Admins (and Directors of Programs) add and change a season; dates are checked", async () => {
     expect(await savePlayerProgram(deps(), di, "thunder", null, base)).toMatchObject({ ok: false }); // no Events area
     expect(await savePlayerProgram(deps(), al, "thunder", null, { ...base, name: " " })).toMatchObject({ ok: false });
     expect(await savePlayerProgram(deps(), al, "thunder", null, { ...base, payOpens: "2027-01-05" })).toMatchObject({ ok: false });

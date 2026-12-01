@@ -3,7 +3,7 @@
 // The choices follow the organization's features: Practice Slots (Thunder's Practice Management), League Games, shown
 // under the league's name, e.g. "Scenic City" (Hosting Sites Available, once the league approves it as a hosting site),
 // In-House Games (Programs or Event Management). Its Admins and
-// Directors of Facilities set them, and (for registered organizations) add and remove its gyms and courts.
+// Directors of Events set them, and (for registered organizations) add and remove its gyms and courts.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { hasFeature } from "./features";
@@ -70,7 +70,7 @@ export async function availableUses(
   return { uses, partnerNote, leagues: approved.rows.map((r) => r.name).join(" & ") };
 }
 
-// Admins and Directors of Facilities of this organization (Thunder's from the session, others from the database).
+// Admins and Directors of Events of this organization (Thunder's from the session, others from the database).
 const mayManage = async (q: Pick<Queryable, "query">, viewer: SessionUser, org: OrgSlug) =>
   org === "thunder" ? hasArea(viewer, "facilities") : orgHasArea(q, viewer.coachId, org, "facilities");
 
@@ -156,7 +156,7 @@ export async function setAvailability(
   const org = input.org === undefined ? "thunder" : isOrgSlug(input.org) ? input.org : null;
   if (!org) return { ok: false, message: "Pick an organization." };
   if (!(await mayManage(deps.pool, viewer, org)))
-    return { ok: false, message: `Only a ${await orgShort(deps.pool, org)} Admin or Director of Facilities can do that.` };
+    return { ok: false, message: `Only a ${await orgShort(deps.pool, org)} Admin or Director of Events can do that.` };
   const gymId = input.gymId;
   const days = Array.isArray(input.days) ? [...new Set(input.days)] : [];
   if (!isId(gymId)) return { ok: false, message: "Pick a gym." };
@@ -217,7 +217,7 @@ export async function addOrgGym(
   input: { name: unknown; short: unknown; courts: unknown },
 ): Promise<Result<{ id: string }>> {
   if (!isOrgSlug(org) || org === "thunder" || !(await mayManage(deps.pool, viewer, org)))
-    return { ok: false, message: "Only an Admin or Director of Facilities can add gyms." };
+    return { ok: false, message: "Only an Admin or Director of Events can add gyms." };
   const name = cleanPlace(input.name);
   if (!name) return { ok: false, message: "Enter the gym's name." };
   const short = typeof input.short === "string" ? input.short.trim() : "";
@@ -256,7 +256,7 @@ export async function renameGym(
   input: { name: unknown; short?: unknown },
 ): Promise<Result<{ name: string }>> {
   if (typeof org !== "string" || !(await managesGyms(deps.pool, viewer, org)))
-    return { ok: false, message: "Only an Admin or Director of Facilities can rename gyms." };
+    return { ok: false, message: "Only an Admin or Director of Events can rename gyms." };
   if (!isId(gymId)) return { ok: false, message: "That gym no longer exists." };
   const name = cleanPlace(input.name);
   if (!name) return { ok: false, message: "Enter the gym's name (letters and numbers, up to 60)." };
@@ -281,7 +281,7 @@ export async function renameGym(
 // A registered organization's gyms have no practice slots, so removing one removes it with its courts and availability.
 export async function removeOrgGym(deps: Deps, viewer: SessionUser, org: unknown, gymId: unknown): Promise<Result> {
   if (!isOrgSlug(org) || org === "thunder" || !(await mayManage(deps.pool, viewer, org)))
-    return { ok: false, message: "Only an Admin or Director of Facilities can remove gyms." };
+    return { ok: false, message: "Only an Admin or Director of Events can remove gyms." };
   if (!isId(gymId)) return { ok: false, message: "That gym no longer exists." };
   const r = await deps.pool.query("delete from gyms where id = $1 and org = $2", [gymId, org]);
   return r.rowCount ? { ok: true } : { ok: false, message: "That gym no longer exists." };

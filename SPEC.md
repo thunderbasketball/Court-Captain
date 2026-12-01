@@ -82,6 +82,13 @@ Same features, same rules. This file is the source of truth for behavior.
 
 ## 2. Roles
 
+- **Staff roles (Dec 1; `lib/staff-roles.ts`, 231):** Owner, then four Directors, each covering the staff roles under it (each role is one or more `director_areas` areas, kept by key; names in `AREAS`, lib/org-admin.ts):
+  - **Director of Support** (`support`).
+  - **Director of Programs:** Registration (`players`), Development (`practices`: practices plus open gyms, tryouts & trainings, the old `events` area; its holders were given `practices`), Rosters (`teams`), Uniforms (`uniforms`).
+  - **Director of Officials** (`officials`: the officials list, levels, badges, availability, and assigning): its **Scheduler** (`assign`, new) only assigns officials to games (Scheduler View, the board; `schedulesOfficials` in lib/officials.ts). Existing `officials` holders were given `assign` too.
+  - **Director of Events:** Registration (`programs`: Leagues, circuits & tournaments), Scheduler (`scheduling`), Scorer (`scores`), Gate Staff (`gate`; named Gate Worker in 1.7.14.1 only), Facilities (`facilities`).
+  - Add a Director (Members → Staff): one + Add item, "Director or staff role" (Scorer and Scheduler are no longer separate items); ticking a Director ticks every role under it the organization offers; or tick single roles. A person's titles (`staffTitles`): the Director when they hold all of the group it offers, else each role. Old names in text were mapped: Teams, Players, Uniforms, Practices, Events → Director of Programs; Programs, Facilities → Director of Events; Scheduling → Scheduler; Scores → Scorer; Officials Assigner → Director of Officials. **No more Admins (232):** non-Owner Admins became Director of Programs (all four areas; an organization uses those its features bring). Admin stays only as part of being an Owner (`isOrgAdmin` = Owners and CourtCaptain staff); `setAdmin` refuses new Admins (removing a leftover one still works); removing an Owner removes their Admin too, keeping their Director and staff roles. Members → Staff: the round + opens the form in the card (`StaffAddForm`): a person, then Owner (Owners only) or Directors and staff roles; no menu, no pop-up.
+
 - **Director** — from the user record (ThunderDirector). Sees everything; manages users, teams, gyms, rosters.
 - **Per-team roles** — from each team's staff list: HeadCoach, AsstCoach, Manager, TeamParent. One person can hold different roles on different teams.
 

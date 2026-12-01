@@ -61,7 +61,7 @@ export async function TeamsContent({
   const view = sp.view;
   // Teams whose page is open right in their row (↗; `?team=<id>,…`): only those are built.
   const openTeams = new Set(typeof sp.team === "string" ? sp.team.split(",") : []);
-  // Roster players needs player registrations (CourtPlayers); Directors of Teams (checked again on the server).
+  // Roster players needs player registrations (CourtPlayers); Directors of Programs (checked again on the server).
   const uniformsOn = await hasFeature(db, "thunder", "uniforms"); // numbers are set on Uniforms
   const rosterBoard = (await hasFeature(db, "thunder", "player-registration")) && hasArea(user, "teams");
   // Each team's published Scenic City League games (matchups are made for its copy there), for the 📅 on its card.

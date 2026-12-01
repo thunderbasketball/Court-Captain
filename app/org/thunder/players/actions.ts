@@ -18,7 +18,7 @@ export async function loadPlayerTeam(registrantId: string) {
   const refused = await featureRefusal("thunder", "player-registration");
   if (refused) return refused;
   if (!hasArea(user, "players", "teams"))
-    return { ok: false as const, message: "Only a Director of Players or Teams can see this." };
+    return { ok: false as const, message: "Only a Director of Programs can see this." };
   try {
     return { ok: true as const, team: await playerTeam({ pool: db, now: () => new Date() }, user, String(registrantId)) };
   } catch (e) {
@@ -35,14 +35,14 @@ export async function loadRosterBoard(gender: string, grade: string) {
   if (refused) return refused;
   try {
     const board = await rosters.rosterBoard({ pool: db, now: () => new Date() }, user, String(gender), String(grade));
-    return board ? { ok: true as const, board } : { ok: false as const, message: "Only a Director of Teams can roster players." };
+    return board ? { ok: true as const, board } : { ok: false as const, message: "Only a Director of Programs can roster players." };
   } catch (e) {
     console.error("Roster board failed:", e);
     return { ok: false as const, message: "Something went wrong. Please try again." };
   }
 }
 
-// Home's "Not on a team": every grade's board at once (Director of Teams only, checked again inside lib/rosters).
+// Home's "Not on a team": every grade's board at once (Director of Programs only, checked again inside lib/rosters).
 export async function loadAllRosterBoards() {
   const user = await currentUser();
   if (!user) return { ok: false as const, message: "Please log in again." };
@@ -52,7 +52,7 @@ export async function loadAllRosterBoards() {
     const boards = await rosters.allRosterBoards({ pool: db, now: () => new Date() }, user);
     return boards
       ? { ok: true as const, boards }
-      : { ok: false as const, message: "Only a Director of Teams can roster players." };
+      : { ok: false as const, message: "Only a Director of Programs can roster players." };
   } catch (e) {
     console.error("Roster boards failed:", e);
     return { ok: false as const, message: "Something went wrong. Please try again." };
@@ -89,14 +89,14 @@ export async function loadPlayerEvaluations(registrantId: string) {
   if (refused) return refused;
   try {
     const teams = await playerEvaluations({ pool: db, now: () => new Date() }, user, String(registrantId));
-    return teams ? { ok: true as const, teams } : { ok: false as const, message: "Only a Director of Teams can evaluate here." };
+    return teams ? { ok: true as const, teams } : { ok: false as const, message: "Only a Director of Programs can evaluate here." };
   } catch (e) {
     console.error("Player evaluations failed:", e);
     return { ok: false as const, message: "Something went wrong. Please try again." };
   }
 }
 
-// Owners, Admins and Directors of Players: add a player in the app (fees can be waived), or remove one added here.
+// Owners, Admins and Directors of Programs: add a player in the app (fees can be waived), or remove one added here.
 // Checked again in lib/added-players.
 export async function addPlayerAction(input: AddedPlayerInput) {
   const user = await currentUser();
@@ -122,7 +122,7 @@ export async function removeAddedPlayerAction(registrantId: string) {
   }
 }
 
-// Fix a player's birthday in the app, or (null) go back to the sheet's (Admins and Directors of Players; checked again
+// Fix a player's birthday in the app, or (null) go back to the sheet's (Admins and Directors of Programs; checked again
 // in lib/birthdate-fix).
 export async function fixBirthdateAction(registrantId: string, date: string | null) {
   const user = await currentUser();

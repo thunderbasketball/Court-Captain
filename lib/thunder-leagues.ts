@@ -1,4 +1,4 @@
-// Thunder's teams in Scenic City programs (SPEC.md section 14), like every organization's: Thunder's Directors of Teams
+// Thunder's teams in Scenic City programs (SPEC.md section 14), like every organization's: Thunder's Directors of Programs
 // register its teams (all unregistered ones at once, as ALL Season). Each team gets a copy in Scenic City under Thunder's
 // partner record, named like every organization's team: grade and gender, its Alternate name (else Thunder's short
 // name), its Head Coach's last name ("4G Thunder Epps"); read-only there and kept in step with the team.
@@ -89,7 +89,7 @@ export async function registerAllThunderTeams(
   pay?: BatchPay | null, // the League takes cards: one payment for all, registered once it's paid
   choices?: unknown, // what each registers for, when not ALL Season
 ): Promise<Result<BatchResult>> {
-  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Teams can register teams." };
+  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Programs can register teams." };
   if (!isId(programId)) return { ok: false, message: "Pick a program." };
   return previewTx(
     deps.pool,

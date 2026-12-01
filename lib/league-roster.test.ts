@@ -17,7 +17,7 @@ import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser =>
   ({ coachId, firstName, lastName: "X", isDirector: false, isCoach: false, requestPending: false, hasThunderRole: false }) as SessionUser;
-const dee = person("9913694", "Dee"); // Scenic City Director of Teams
+const dee = person("9913694", "Dee"); // Scenic City Director of Programs
 const mo = person("5550101", "Mo"); // the team's Head Coach (a FastBreak team)
 const sam = person("5550002", "Sam"); // nobody here
 
@@ -64,7 +64,7 @@ describe("a League team's roster and staff", () => {
     ).rows[0].id;
   });
 
-  it("its coach and the Directors of Teams add and remove players (by jersey number) and staff; nobody else", async () => {
+  it("its coach and the Directors of Programs add and remove players (by jersey number) and staff; nobody else", async () => {
     expect(await mayManageLeagueTeam(db.pool, mo, team)).toBe(true);
     expect(await mayManageLeagueTeam(db.pool, dee, team)).toBe(true);
     expect(await mayManageLeagueTeam(db.pool, sam, team)).toBe(false);
@@ -86,7 +86,7 @@ describe("a League team's roster and staff", () => {
     expect(await removeLeaguePlayer(deps(), mo, ben.id)).toEqual({ ok: true });
     expect((await leagueRoster(db.pool, team)).length).toBe(2);
 
-    // Staff: one per role; adding again replaces; only its coach or a Director of Teams.
+    // Staff: one per role; adding again replaces; only its coach or a Director of Programs.
     expect(await saveLeagueStaff(deps(), sam, team, { role: "AsstCoach", first: "Al", last: "Ash", cell: "4235550303" })).toMatchObject({ ok: false });
     expect(await saveLeagueStaff(deps(), mo, team, { role: "Boss", first: "Al", last: "Ash", cell: "4235550303" })).toMatchObject({ ok: false });
     expect(await saveLeagueStaff(deps(), mo, team, { role: "AsstCoach", first: "Al", last: "Ash", cell: "423" })).toMatchObject({ ok: false });

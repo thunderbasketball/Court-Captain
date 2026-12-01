@@ -11,7 +11,7 @@ const navyBtn =
   "w-full rounded-full bg-scenic-navy px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-scenic-navy";
 
 // A program's dates on a calendar, within its season: Game Days (regular season) and Bracket Days (post-season, purple).
-// Directors of Programs (`editable`) pick Game Day or Bracket Day, tap dates to add them (or switch an existing date to
+// Directors of Events (`editable`) pick Game Day or Bracket Day, tap dates to add them (or switch an existing date to
 // that kind), tap a date of that kind again to remove it, then Submit; each one also becomes a Scenic City game day.
 export default function ProgramDates({
   programId,

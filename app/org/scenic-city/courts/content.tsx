@@ -14,7 +14,7 @@ import { PageFrame } from "../../../ui";
 import { hasFeature } from "@/lib/features";
 import SchedulerPin from "./SchedulerPin";
 
-// Facilities → Courts (Admins and Directors of Facilities): every hosting site's gyms and courts; each court lists which
+// Facilities → Courts (Admins and Directors of Events): every hosting site's gyms and courts; each court lists which
 // divisions may play there. The Scheduler Grid only places a division's games on courts approved for it.
 export async function CourtsContent({
   embedded = false,

@@ -173,7 +173,7 @@ export default async function AppHeader({
       ? [{ key: "members", href: "/org/thunder?open=members#members", label: "Members", icon: ICONS.users }]
       : []),
   ];
-  // Scenic City: Home and Game days for everyone there, Partners for Partners and Directors of Facilities, Teams for
+  // Scenic City: Home and Game days for everyone there, Partners for Partners and Directors of Events, Teams for
   // everyone but Directors without the Teams area, Users for Admins.
   const scenicContext = contexts.find((c) => c.key === context);
   // A League team's chip: its Head and Assistant Coaches get a coach's tabs; its Manager and Team Parent just the team.
@@ -192,7 +192,7 @@ export default async function AppHeader({
     withTabs && org === "scenic-city" && scenicRole === "Director"
       ? await Promise.all([directorAreas(db, user.coachId, "scenic-city"), isOrgAdmin(db, user.coachId, "scenic-city")])
       : [[] as Area[], false];
-  // A registered organization: Home, Teams (Team Management: Admins and Directors of Teams, or its coaches) and
+  // A registered organization: Home, Teams (Team Management: Admins and Directors of Programs, or its coaches) and
   // Facilities. Its Admins manage features from the gear on Home.
   const registered = !platform && context?.startsWith("org:");
   const regFacilities = registered && withTabs && (await canHost(db, org)) && (await orgHasArea(db, user.coachId, org, "facilities"));
@@ -252,7 +252,7 @@ export default async function AppHeader({
                 },
               ]
             : []),
-          // Scheduler: who plays on each Game Day (Admins and Directors of Scheduling, on the Director chip).
+          // Scheduler: who plays on each Game Day (Admins and Schedulers, on the Director chip).
           ...(scenicRole === "Director" && scenicAreas.includes("scheduling")
             ? [
                 {
@@ -264,7 +264,7 @@ export default async function AppHeader({
                 },
               ]
             : []),
-          // Facilities (Game days, Courts, hosting sites): Admins and Directors of Facilities, on the Director chip.
+          // Facilities (Game days, Courts, hosting sites): Admins and Directors of Events, on the Director chip.
           ...(scenicRole === "Director" && (scenicAdmin || scenicAreas.includes("facilities"))
             ? [
                 {
@@ -347,10 +347,10 @@ export default async function AppHeader({
       !neutral &&
       db.query<{ ok: boolean }>("select acts_as($1, $2, 'Director') as ok", [user.coachId, org]).then((r) => r.rows[0].ok),
     member && !thunder && sendsAlerts(deps, user, org),
-    // A League's Directors of Scheduling: the Scheduler on the whole screen.
+    // A League's Schedulers: the Scheduler on the whole screen.
     !teamTab && !platform && !neutral && org === "scenic-city" && features.has("programs") && orgHasArea(db, user.coachId, org, "scheduling"),
-    // An officials group's Admins and Officials Assigners: the Officials Scheduler View (the same rule as its board).
-    !teamTab && !platform && !neutral && features.has("officials") && orgHasArea(db, user.coachId, org, "officials"),
+    // An officials group's Admins and Directors of Officials: the Officials Scheduler View (the same rule as its board).
+    !teamTab && !platform && !neutral && features.has("officials") && orgHasArea(db, user.coachId, org, "officials", "assign"),
   ]);
   const orgIcons = (
     <>

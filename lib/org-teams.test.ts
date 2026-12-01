@@ -105,7 +105,7 @@ describe("teams for a registered organization", () => {
     >[3])) as { id: string; name: string };
     expect(made.name).toBe("4B East Ridge TBD");
     const edit = (input: object, who = jo) => updateOrgTeam(deps(), who, org, made.id, { gender: "Boys", grades: ["4"], level: "COMP", ...input });
-    // Only its Admins and Directors of Teams; checked.
+    // Only its Admins and Directors of Programs; checked.
     const sam = { ...jo, coachId: "5550009", firstName: "Sam" };
     expect(await edit({ level: "REC" }, sam)).toMatchObject({ ok: false });
     expect(await edit({ grades: ["4", "6"] })).toMatchObject({ ok: false });

@@ -124,7 +124,7 @@ Girls\t3\tAlex\tCampbell\tREC\t`;
     expect(await setHeadCoachEmail(deps(), director, ids[0], "Alex@Example.com")).toEqual({ ok: true });
     expect(await setHeadCoachEmail(deps(), director, ids[0], "x@example.com")).toMatchObject({ ok: false }); // has one now
     expect((await missing()).find((t) => t[0] === "3G Campbell")).toEqual(["3G Campbell", false, false, false]); // no players yet
-    // Only a Director of Teams.
+    // Only a Director of Programs.
     expect(await setWaitingCoach(deps(), { ...director, isDirector: false }, ids[1], null)).toMatchObject({ ok: false });
   });
 });

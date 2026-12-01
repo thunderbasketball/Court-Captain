@@ -15,7 +15,7 @@ import { PageFrame } from "../../../ui";
 import { hasFeature } from "@/lib/features";
 
 // Scenic City game days on a calendar, view only: set by each program's Game & Bracket Days, with how many hosting
-// sites' courts are open each day. Admins and Directors of Facilities, on the Director chip.
+// sites' courts are open each day. Admins and Directors of Events, on the Director chip.
 export async function GameDaysContent({
   embedded = false,
 }: {
@@ -37,7 +37,7 @@ export async function GameDaysContent({
     if (embedded) return null;
     redirect("/");
   }
-  // Facilities is for the Director chip of Admins and Directors of Facilities only (coaches have no reason to see it).
+  // Facilities is for the Director chip of Admins and Directors of Events only (coaches have no reason to see it).
   if (scenic.role !== "Director" || !(await isScenicFacilities(db, user.coachId))) {
     if (embedded) return null;
     redirect("/org/scenic-city");

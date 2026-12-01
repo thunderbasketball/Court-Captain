@@ -42,7 +42,7 @@ export type GradeGroup = { gender: "Boys" | "Girls"; grade: string; unrostered: 
 const gradeOf = (sort: number) => (sort === 0 ? "K" : String(sort));
 const ordinalOf = (g: string) => (g === "K" ? "Kindergartner" : `${g}${["", "st", "nd", "rd"][Number(g)] ?? "th"} grader`);
 
-// Members → Players (Directors of Players or Teams). Boys then Girls, by grade; in each grade the unrostered players first
+// Members → Players (Directors of Programs). Boys then Girls, by grade; in each grade the unrostered players first
 // (by last name), then each team's roster (teams by name). A rostered player is listed with their team's grade, noting
 // their own grade when it differs ("plays up").
 export async function listPlayersByGrade(

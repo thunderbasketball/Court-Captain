@@ -27,7 +27,7 @@ export default function ProgramForm({
 }: {
   org: string;
   players: boolean; // CourtPlayers: the player types
-  teams: boolean; // CourtEvents (its Directors of Programs): the team types
+  teams: boolean; // CourtEvents (its Directors of Events): the team types
   sources: { id: string; name: string; startsOn: string; endsOn: string }[];
   facilities?: string[];
   program?: PlayerProgramFields;

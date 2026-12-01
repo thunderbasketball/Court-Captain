@@ -6,8 +6,8 @@ import { createTestDb, grant } from "./testing/db";
 const person = (coachId: string, firstName: string): SessionUser => ({ coachId, firstName, lastName: "X", isDirector: false }) as SessionUser;
 const ORG = "sc-officials"; // an Officials Group
 const otto = person("5550008", "Otto"); // its Director of Officials
-const sue = person("5550009", "Sue"); // Scenic City Director of Scheduling
-const dan = person("5550007", "Dan"); // Scenic City Director of Facilities only
+const sue = person("5550009", "Sue"); // Scenic City Scheduler
+const dan = person("5550007", "Dan"); // Scenic City Director of Events only
 
 describe("CourtSync officiating: an Officials Group asks a league, the league decides", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;

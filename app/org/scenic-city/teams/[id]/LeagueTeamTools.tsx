@@ -16,7 +16,7 @@ const primary = "rounded-full bg-thunder-blue px-3.5 py-1.5 text-sm font-semibol
 const quiet = "rounded-full px-3 py-1 text-xs font-medium text-red-600 ring-1 ring-red-600/30 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10";
 
 // A League team's roster: + Add player right in the card (first and last name, grade, jersey, birthdate). Checked on the
-// server (its coach or Scenic City's Directors of Teams).
+// server (its coach or Scenic City's Directors of Programs).
 export function AddLeaguePlayer({ teamId }: { teamId: string }) {
   const router = useRouter();
   const blank = { first: "", last: "", grade: "", jersey: "", birthdate: "" };

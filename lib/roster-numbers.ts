@@ -60,7 +60,7 @@ async function save(
   });
 }
 
-// An organization's typed-in roster (its Admins, Directors of Teams, or the team's Head and Assistant Coaches).
+// An organization's typed-in roster (its Admins, Directors of Programs, or the team's Head and Assistant Coaches).
 export async function setOrgNumbers(deps: Deps, viewer: SessionUser, org: unknown, teamId: unknown, input: unknown): Promise<Result> {
   if (!isId(teamId)) return { ok: false, message: "That team no longer exists." };
   const o = await rosterOrg(deps.pool, viewer, org, teamId);
@@ -68,9 +68,9 @@ export async function setOrgNumbers(deps: Deps, viewer: SessionUser, org: unknow
   return save(deps, viewer, { table: "org_team_players", lock: "select 1 from org_teams where id = $1 and org = $2 for update", lockParams: [teamId, o], teamId }, input);
 }
 
-// A League team's roster kept by Scenic City (its coach, or Scenic City's Directors of Teams, Owners and Admins).
+// A League team's roster kept by Scenic City (its coach, or Scenic City's Directors of Programs, Owners and Admins).
 export async function setLeagueNumbers(deps: Deps, viewer: SessionUser, teamId: unknown, input: unknown): Promise<Result> {
   if (!isId(teamId) || !(await mayManageLeagueTeam(deps.pool, viewer, teamId)))
-    return { ok: false, message: "Only the team's coach or a Scenic City Director of Teams can change this." };
+    return { ok: false, message: "Only the team's coach or a Scenic City Director of Programs can change this." };
   return save(deps, viewer, { table: "scenic_team_players", lock: "select 1 from scenic_teams where id = $1 for update", lockParams: [teamId], teamId }, input);
 }

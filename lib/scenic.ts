@@ -24,7 +24,7 @@ async function run<T extends object>(fn: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
-// Scenic City Director tools for game days, partners, gyms and courts: a Director of Facilities, or an Admin.
+// Scenic City Director tools for game days, partners, gyms and courts: a Director of Events, or an Admin.
 export async function isScenicFacilities(q: Queryable, coachId: string): Promise<boolean> {
   return orgHasArea(q, coachId, ORG, "facilities");
 }

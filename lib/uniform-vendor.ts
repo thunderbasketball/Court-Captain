@@ -1,4 +1,4 @@
-// Uniform vendor (Thunder's Uniforms card, Directors of Uniforms; SPEC.md section 15): the vendor's email and who's
+// Uniform vendor (Thunder's Uniforms card, Directors of Programs; SPEC.md section 15): the vendor's email and who's
 // copied (the card's gear), and Email the vendor: the uniform order, GIRLS then BOYS, each team's players by jersey
 // number (team, LAST NAME, number, size), then any spares waiting (lib/uniform-spares; numbers only), in the email and as an attached spreadsheet. Each send records its players, so
 // the next one has only the new ones (Send everyone: the full list again). A player without a number or size is held back
@@ -123,7 +123,7 @@ export type PastOrder = {
   players: VendorRow[]; // as sent: GIRLS then BOYS, by team, then jersey number
 };
 
-// Past orders, newest first, each with its players as they were sent (Directors of Uniforms).
+// Past orders, newest first, each with its players as they were sent (Directors of Programs).
 export async function pastOrders(deps: Pick<Deps, "pool">, viewer: SessionUser): Promise<PastOrder[] | null> {
   if (!may(viewer)) return null;
   const [sends, players, spares] = await Promise.all([
@@ -177,7 +177,7 @@ export async function pastOrders(deps: Pick<Deps, "pool">, viewer: SessionUser):
 
 // The gear: the vendor's email (required to send) and up to 10 people copied, one per line or separated by commas.
 export async function saveVendor(deps: Pick<Deps, "pool" | "now">, viewer: SessionUser, emailIn: unknown, ccIn: unknown): Promise<Result> {
-  if (!may(viewer) || viewer.actingBy) return { ok: false, message: "Only a Director of Uniforms can change this." };
+  if (!may(viewer) || viewer.actingBy) return { ok: false, message: "Only a Director of Programs can change this." };
   const raw = typeof emailIn === "string" ? emailIn.trim() : "";
   const email = raw ? cleanEmail(raw) : null;
   if (raw && !email) return { ok: false, message: "Enter the vendor's email address." };
@@ -272,7 +272,7 @@ export async function previewVendorOrder(
   viewer: SessionUser,
   everyone: boolean,
 ): Promise<Result<{ draft: Omit<OrderDraft, "rows" | "spares"> & { players: number } }>> {
-  if (!may(viewer) || viewer.actingBy) return { ok: false, message: "Only a Director of Uniforms can send the uniform order." };
+  if (!may(viewer) || viewer.actingBy) return { ok: false, message: "Only a Director of Programs can send the uniform order." };
   const d = await draftOrder(deps.pool, viewer, everyone, deps.now());
   if (!d.ok) return d;
   const { rows, spares, ...rest } = d.draft;
@@ -287,7 +287,7 @@ export async function sendToVendor(
   viewer: SessionUser,
   everyone: boolean,
 ): Promise<Result<{ players: number; orderNo: string; counts: string }>> {
-  if (!may(viewer) || viewer.actingBy) return { ok: false, message: "Only a Director of Uniforms can send the uniform order." };
+  if (!may(viewer) || viewer.actingBy) return { ok: false, message: "Only a Director of Programs can send the uniform order." };
   return withTx(deps.pool, async (q) => {
     await q.query("select pg_advisory_xact_lock(hashtext('uniform-vendor:' || $1))", [ORG]);
     const now = deps.now();
@@ -323,7 +323,7 @@ export async function sendToVendor(
 // email the vendor (and the order's Cc, with the person cancelling copied) that it's cancelled. If that email fails,
 // nothing changes.
 export async function cancelOrder(deps: Deps, viewer: SessionUser, orderNo: unknown, notify: boolean): Promise<Result> {
-  if (!may(viewer) || viewer.actingBy) return { ok: false, message: "Only a Director of Uniforms can cancel an order." };
+  if (!may(viewer) || viewer.actingBy) return { ok: false, message: "Only a Director of Programs can cancel an order." };
   if (typeof orderNo !== "string" || !/^[0-9]{8}(-[0-9]{1,3})?$/.test(orderNo)) return { ok: false, message: "Pick an order." };
   return withTx(deps.pool, async (q) => {
     await q.query("select pg_advisory_xact_lock(hashtext('uniform-vendor:' || $1))", [ORG]);

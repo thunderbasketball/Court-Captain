@@ -1,6 +1,6 @@
 // Uniforms (team page → Uniforms tab). For each rostered player the team's staff set a number, unique on the team,
 // and a size for players who need a uniform: their family ordered one at registration, or the team's staff ticked
-// "Needs a uniform". Those ticked show on Home for the Director of Uniforms to add to the TeamSnap order (Added, or
+// "Needs a uniform". Those ticked show on Home for the Director of Programs to add to the TeamSnap order (Added, or
 // the sheet showing the order, takes them off). The parent's requested size and number show as a hint only. Anything
 // missing makes the Uniforms tab flash red.
 import type { Pool } from "pg";
@@ -37,7 +37,7 @@ const LOCKED = `((o.order_no is not null
     or (not (coalesce(g.uniform_needed, false) or u.needs_uniform_at is not null) and u.number is not null))
   and not (u.unlocked_at is not null and (o.sent_at is null or u.unlocked_at > o.sent_at)))`;
 
-const LOCKED_MESSAGE = "Locked: they have their uniform. A team coach, Admin, Director of Uniforms or Owner can unlock it.";
+const LOCKED_MESSAGE = "Locked: they have their uniform. A team coach, Admin, Director of Programs or Owner can unlock it.";
 
 async function lockState(q: Pick<Pool, "query">, teamId: string, registrantId: string) {
   const r = await q.query<{
@@ -61,7 +61,7 @@ async function lockState(q: Pick<Pool, "query">, teamId: string, registrantId: s
   return r.rows[0] ?? null;
 }
 
-// Who can unlock a player's uniform info: the team's Head or Assistant Coach, a Thunder Admin, a Director of Uniforms
+// Who can unlock a player's uniform info: the team's Head or Assistant Coach, a Thunder Admin, a Director of Programs
 // or an Owner.
 export async function canUnlockUniforms(q: Pick<Pool, "query">, viewer: SessionUser, teamId: string): Promise<boolean> {
   if (hasArea(viewer, "uniforms") || isThunderAdmin(viewer)) return true;
@@ -86,7 +86,7 @@ export async function setUniformLock(
     if (!(await canSeeRoster(q, viewer, teamId)))
       return { ok: false as const, message: "Only this team's staff can set uniforms." };
     if (unlock === true && !(await canUnlockUniforms(q, viewer, teamId)))
-      return { ok: false as const, message: "Only a team coach, Admin, Director of Uniforms or Owner can unlock it." };
+      return { ok: false as const, message: "Only a team coach, Admin, Director of Programs or Owner can unlock it." };
     await q.query("select pg_advisory_xact_lock(hashtext('uniform:' || $1))", [teamId]);
     if (!(await lockState(q, teamId, registrantId))) return { ok: false as const, message: "That player isn't on this team." };
     const by = `${viewer.firstName} ${viewer.lastName}`;
@@ -216,8 +216,8 @@ export async function listUniformOrders(deps: Deps, viewer: SessionUser): Promis
   return r.rows;
 }
 
-// The team's staff (or a Director of Teams): tick "Needs a uniform" for a player whose family didn't order one at
-// registration, or untick it. Once it's on the TeamSnap order only a Director of Uniforms can untick it.
+// The team's staff (or a Director of Programs): tick "Needs a uniform" for a player whose family didn't order one at
+// registration, or untick it. Once it's on the TeamSnap order only a Director of Programs can untick it.
 export async function setNeedsUniform(
   deps: Deps,
   viewer: SessionUser,
@@ -253,7 +253,7 @@ export async function setNeedsUniform(
     if (on !== true && p.rows[0].added && !hasArea(viewer, "uniforms"))
       return {
         ok: false as const,
-        message: `It's already on the TeamSnap order (added by ${p.rows[0].added}). Ask the Director of Uniforms.`,
+        message: `It's already on the TeamSnap order (added by ${p.rows[0].added}). Ask the Director of Programs.`,
       };
     const by = `${viewer.firstName} ${viewer.lastName}`;
     const at = deps.now();
@@ -290,7 +290,7 @@ export type UniformRequest = {
   neededAt: Date;
 };
 
-// Directors of Uniforms (Home): players their coaches said need a uniform that aren't on the TeamSnap order yet, by team
+// Directors of Programs (Home): players their coaches said need a uniform that aren't on the TeamSnap order yet, by team
 // (Teams page order), then last name. Off the list once marked Added, or once the sheet shows them ordering one.
 export async function uniformRequests(deps: Deps, viewer: SessionUser): Promise<UniformRequest[] | null> {
   if (!hasArea(viewer, "uniforms")) return null;
@@ -307,9 +307,9 @@ export async function uniformRequests(deps: Deps, viewer: SessionUser): Promise<
   return r.rows;
 }
 
-// Directors of Uniforms: this player's uniform is on the TeamSnap order now (they need a size first). Who did it is kept.
+// Directors of Programs: this player's uniform is on the TeamSnap order now (they need a size first). Who did it is kept.
 export async function markUniformAdded(deps: Deps, viewer: SessionUser, teamId: unknown, registrantId: unknown): Promise<Result> {
-  if (!hasArea(viewer, "uniforms")) return { ok: false, message: "Only the Director of Uniforms can do this." };
+  if (!hasArea(viewer, "uniforms")) return { ok: false, message: "Only the Director of Programs can do this." };
   if (!isId(teamId) || !isRegistrant(registrantId)) return { ok: false, message: "That player isn't on this team." };
   return withTx(deps.pool, async (q) => {
     const u = await q.query<{ size: string | null }>(

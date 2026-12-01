@@ -12,7 +12,7 @@ import { after } from "next/server";
 import { actionBase, stripeDeps } from "../stripe/deps";
 import { sendInvoice } from "../stripe/invoice-mail";
 
-// Session checked here; who may (each organization's Admins and Directors of Teams) is checked in lib/org-leagues.
+// Session checked here; who may (each organization's Admins and Directors of Programs) is checked in lib/org-leagues.
 async function guarded<T>(fn: (user: NonNullable<Awaited<ReturnType<typeof currentUser>>>) => Promise<T>) {
   const user = await currentUser();
   if (!user) return { ok: false as const, message: "Please log in again." };

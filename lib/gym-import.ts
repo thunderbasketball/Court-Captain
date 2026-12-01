@@ -78,7 +78,7 @@ export function parseGymRows(text: string, thunder: boolean): { rows: Omit<GymIm
   return { rows: rows.slice(0, MAX_IMPORT_ROWS), tooMany: rows.length > MAX_IMPORT_ROWS };
 }
 
-// Who may: Thunder's Directors of Facilities; another organization's Admins and Directors of Facilities.
+// Who may: Thunder's Directors of Events; another organization's Admins and Directors of Events.
 const mayImport = async (deps: Deps, viewer: SessionUser, org: string) =>
   org === "thunder" ? hasArea(viewer, "facilities", "practices") : orgHasArea(deps.pool, viewer.coachId, org, "facilities");
 
@@ -123,7 +123,7 @@ export async function previewGymImport(
   text: unknown,
 ): Promise<Result<{ rows: GymImportRow[]; tooMany: boolean }>> {
   if (!(await mayImport(deps, viewer, org)))
-    return { ok: false, message: "Only an Admin or Director of Facilities can do that." };
+    return { ok: false, message: "Only an Admin or Director of Events can do that." };
   const bad = check(text);
   if (bad) return { ok: false, message: bad };
   return { ok: true, ...(await previewRows(deps, org, text as string)) };
@@ -137,7 +137,7 @@ export async function importGyms(
   text: unknown,
 ): Promise<Result<{ added: string[]; skipped: string[] }>> {
   if (!(await mayImport(deps, viewer, org)))
-    return { ok: false, message: "Only an Admin or Director of Facilities can do that." };
+    return { ok: false, message: "Only an Admin or Director of Events can do that." };
   const bad = check(text);
   if (bad) return { ok: false, message: bad };
   const { rows } = await previewRows(deps, org, text as string);

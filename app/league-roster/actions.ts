@@ -6,7 +6,7 @@ import { addSnapshotPlayer, setSnapshotPlayer } from "@/lib/roster-snapshot";
 
 const deps = { pool: db, now: () => new Date() };
 
-// Session checked here; who may (the League's Owners, Admins and Directors of Teams) in lib/roster-snapshot.
+// Session checked here; who may (the League's Owners, Admins and Directors of Programs) in lib/roster-snapshot.
 async function guarded<T>(fn: (user: NonNullable<Awaited<ReturnType<typeof currentUser>>>) => Promise<T>) {
   const user = await currentUser();
   if (!user) return { ok: false as const, message: "Please log in again." };

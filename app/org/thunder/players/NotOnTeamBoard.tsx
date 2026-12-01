@@ -15,7 +15,7 @@ const freeId = (gender: Gender, grade: string) => `free:${gender}:${grade}`;
 const isFree = (zone: string) => zone.startsWith("free:");
 const byName = (a: BoardPlayer, b: BoardPlayer) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName);
 
-// Home's "Not on a team" tile (Directors of Teams): opens every grade's roster board. Tabs for Boys and Girls; in each,
+// Home's "Not on a team" tile (Directors of Programs): opens every grade's roster board. Tabs for Boys and Girls; in each,
 // grades youngest first, each with its players not on a team, then the teams for that grade. Drag a player onto a team
 // (or back to Not rostered); on a phone, tap a player, then tap where they go. Each player shows their coach request.
 export default function NotOnTeamBoard({ children }: { children: ReactNode }) {

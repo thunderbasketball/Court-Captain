@@ -4,7 +4,7 @@
 // at its gyms today, in the order they arrived; they look at the code on the coach's phone and tap ✓ only when it
 // matches (a different code: not that coach), then hand over an armband. ✓ checks the coach in for every game of theirs
 // that day, at any gym, with who did it, when and which gate, and uses up the code. Gate staff: an organization's Admins
-// (Owners too), its Gate Workers and Directors of Facilities. Never while viewing as someone. Checked here, on the server.
+// (Owners too), its Gate Staff and Directors of Events. Never while viewing as someone. Checked here, on the server.
 import { randomInt } from "node:crypto";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";

@@ -54,7 +54,7 @@ async function rosterStaff(q: Q, org: string, ids: string[]): Promise<{ team: st
 }
 
 // Who's copied on each team's reminders: its whole staff (any role; a Solo team: its coach and owner) and its organization's
-// Owners, Admins and Directors of Teams. Emails by team.
+// Owners, Admins and Directors of Programs. Emails by team.
 async function teamCopies(q: Q, org: string, ids: string[]): Promise<Map<string, string[]>> {
   if (!ids.length) return new Map();
   const sql =

@@ -114,7 +114,7 @@ describe("CourtCaptain Admin", () => {
     expect(await setOrgOwner(deps(), admin, "thunder", "5550002", true)).toEqual({ ok: true });
     expect(await setOrgOwner(deps(), admin, "thunder", "5550003", false)).toEqual({ ok: true });
     const left = await db.pool.query("select role from org_roles where coach_id = '5550003' and org = 'thunder' order by role");
-    expect(left.rows.map((r) => r.role)).toEqual(["Admin", "Director"]); // stays an Admin
+    expect(left.rows.map((r) => r.role)).toEqual(["Director"]); // Admin goes with Owner
     expect(await setOrgOwner(deps(), admin, "thunder", "bad", true)).toMatchObject({ ok: false });
   });
 

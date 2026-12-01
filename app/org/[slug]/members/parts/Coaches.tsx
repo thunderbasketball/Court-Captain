@@ -13,7 +13,7 @@ import UserList from "../../../../UserList";
 
 import type { SessionUser } from "@/lib/auth/service";
 
-// Members → Coaches (Admins and Directors of Teams), like Thunder's: Active (everyone coaching its teams, with their
+// Members → Coaches (Admins and Directors of Programs), like Thunder's: Active (everyone coaching its teams, with their
 // teams as Head or Asst Coach) and Inactive, by last name; View as for Admins. Coaches are added on each team's page.
 export default async function OrgCoachesPart({ user, slug, view }: { user: SessionUser; slug: string; view: unknown }) {
   const [o, members] = await Promise.all([orgInfo(db, slug), listOrgMembers(db, user, slug)]);

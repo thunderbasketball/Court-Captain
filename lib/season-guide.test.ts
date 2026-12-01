@@ -5,7 +5,7 @@ import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser =>
   ({ coachId, firstName, lastName: "X", isDirector: false, isCoach: false, requestPending: false, hasThunderRole: false }) as SessionUser;
-const dee = person("9913694", "Dee"); // Scenic City Director of Teams
+const dee = person("9913694", "Dee"); // Scenic City Director of Programs
 const ethan = person("5550101", "Ethan"); // a coach
 
 describe("the season guide email", () => {
@@ -15,7 +15,7 @@ describe("the season guide email", () => {
   }, 180_000);
   afterAll(async () => db?.drop());
 
-  it("its Directors of Teams see every address first; test mode sends only to them (listing the addresses); live: To them, Cc staff, Bcc all team staff", async () => {
+  it("its Directors of Programs see every address first; test mode sends only to them (listing the addresses); live: To them, Cc staff, Bcc all team staff", async () => {
     const now = new Date("2026-11-23T17:00:00Z");
     const deps = { pool: db.pool, now: () => now };
     await db.pool.query(

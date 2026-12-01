@@ -13,9 +13,9 @@ const person = (coachId: string, firstName: string): SessionUser => ({
   requestPending: false,
   hasThunderRole: true,
 });
-const tee = person("5550001", "Tee"); // Thunder Director of Facilities
-const tia = person("5550002", "Tia"); // Thunder Director of Teams only
-const sue = person("5550003", "Sue"); // Scenic City Director of Facilities
+const tee = person("5550001", "Tee"); // Thunder Director of Events
+const tia = person("5550002", "Tia"); // Thunder Director of Programs only
+const sue = person("5550003", "Sue"); // Scenic City Director of Events
 const sal = person("5550004", "Sal"); // Scenic City Admin
 
 describe("organizations partnering to host games", () => {
@@ -47,14 +47,14 @@ describe("organizations partnering to host games", () => {
     );
   });
 
-  it("Thunder's Directors of Facilities see who wants hosting sites and ask to host; others can't", async () => {
+  it("Thunder's Directors of Events see who wants hosting sites and ask to host; others can't", async () => {
     expect(await hostingOffers(deps(), tee, "thunder")).toEqual([
       { org: "scenic-city", name: "Scenic City Basketball", status: "none", requestedBy: null, decidedBy: null },
     ]);
     expect(await hostingOffers(deps(), tia, "thunder")).toBeNull();
     expect(await requestHosting(deps(), tia, "thunder", "scenic-city")).toEqual({
       ok: false,
-      message: "Only a Thunder Admin or Director of Facilities can do that.",
+      message: "Only a Thunder Admin or Director of Events can do that.",
     });
     expect(await requestHosting(deps(), sue, "scenic-city", "thunder")).toMatchObject({ ok: false }); // Scenic City offers no hosting
     expect(await requestHosting(deps(), tee, "thunder", "scenic-city")).toEqual({ ok: true });

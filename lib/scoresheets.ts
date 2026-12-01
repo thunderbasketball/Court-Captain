@@ -1,7 +1,7 @@
 // Printable scoresheets (SPEC.md section 13, Scheduler): one sheet per League game placed at a gym on a Game Day, by
 // court then start time, filled in with the League, division, date, time, gym and court, Home and Away teams, their
 // coaches and their rosters (jersey numbers when the team has them). For the Scheduler's Admins and Directors of
-// Scheduling, and for an organization's own gyms its Admins and Directors of Facilities (Documents card). Read only.
+// Scheduling, and for an organization's own gyms its Admins and Directors of Events (Documents card). Read only.
 import { takeSnapshots } from "./roster-snapshot";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
@@ -41,7 +41,7 @@ export async function gymScoresheets(deps: Deps, viewer: SessionUser, day: unkno
   const id = gymKey.slice(1);
   const partner = gymKey[0] === "p";
   if (!(await seesSchedule(deps.pool, viewer))) {
-    // The host's own staff: an organization's gym, its Admins and Directors of Facilities.
+    // The host's own staff: an organization's gym, its Admins and Directors of Events.
     const org = partner ? null : (await deps.pool.query<{ org: string }>("select org from gyms where id = $1", [id])).rows[0]?.org;
     if (!org || !(await orgHasArea(deps.pool, viewer.coachId, org, "facilities"))) return null;
   }
@@ -161,7 +161,7 @@ export async function gymScoresheets(deps: Deps, viewer: SessionUser, day: unkno
 
 // A scrimmage's scoresheet (the 🖨 on a program's scrimmage), branded with the organization's name and logo: its
 // teams' rosters (its own teams; an outside team or TBD has lines to write in), the place, and the game's assigned
-// referees. For the organization's Admins and Directors of Teams or Events, a playing team's Head Coach, and the
+// referees. For the organization's Admins and Directors of Programs or Events, a playing team's Head Coach, and the
 // officials group scheduling it.
 export async function scrimmageScoresheet(deps: Deps, viewer: SessionUser, id: unknown): Promise<Scoresheet | null> {
   if (typeof id !== "string" || !/^\d{1,18}$/.test(id)) return null;
@@ -195,7 +195,7 @@ export async function scrimmageScoresheet(deps: Deps, viewer: SessionUser, id: u
   if (!s) return null;
   const teamIds = [s.home_t, s.home_o, s.away_t, s.away_o].filter((x): x is string => !!x);
   const may =
-    (s.org === "thunder" ? hasArea(viewer, "teams", "events") : await orgHasArea(deps.pool, viewer.coachId, s.org, "teams", "events")) ||
+    (s.org === "thunder" ? hasArea(viewer, "teams", "practices") : await orgHasArea(deps.pool, viewer.coachId, s.org, "teams", "practices")) ||
     (teamIds.length > 0 &&
       !!(
         await deps.pool.query(

@@ -8,7 +8,7 @@ import { addLeaguePlayer, removeLeaguePlayer, removeLeagueStaff, saveLeagueStaff
 
 const deps = { pool: db, now: () => new Date() };
 
-// Session checked here; who may (the team's coach, Scenic City's Directors of Teams) in lib/league-roster.
+// Session checked here; who may (the team's coach, Scenic City's Directors of Programs) in lib/league-roster.
 async function guarded<T>(fn: (user: NonNullable<Awaited<ReturnType<typeof currentUser>>>) => Promise<T>) {
   const user = await currentUser();
   if (!user) return { ok: false as const, message: "Please log in again." };

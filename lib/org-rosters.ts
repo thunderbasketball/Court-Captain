@@ -1,7 +1,7 @@
-// Rosters for a registered organization's teams (SPEC.md section 14). Without CourtPlayers its Admins, Directors of Teams
+// Rosters for a registered organization's teams (SPEC.md section 14). Without CourtPlayers its Admins, Directors of Programs
 // and the team's staff (coaches, Team Managers, Team Parents) add players (first, last, grade, birthdate, optional jersey
 // number) one at a time or many at once (pasted or a CSV, with a preview first) and fix their information; Admins,
-// Directors of Teams and the Head and Assistant Coaches remove them. Names and numbers are unique on a team. A player without a
+// Directors of Programs and the Head and Assistant Coaches remove them. Names and numbers are unique on a team. A player without a
 // birthdate is warned about (and it can be filled in on the roster).
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
@@ -21,8 +21,8 @@ type Deps = { pool: Pool; now: () => Date };
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
 const isId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
-const coachesOnly = { ok: false as const, message: "Only an Admin or Director of Teams, or the team's Head or Assistant Coach, can remove a player." };
-const managersOnly = { ok: false as const, message: "Only an Admin or Director of Teams, or the team's staff, can change its roster." };
+const coachesOnly = { ok: false as const, message: "Only an Admin or Director of Programs, or the team's Head or Assistant Coach, can remove a player." };
+const managersOnly = { ok: false as const, message: "Only an Admin or Director of Programs, or the team's staff, can change its roster." };
 
 export type OrgPlayer = {
   id: string;
@@ -44,9 +44,9 @@ const jerseyOf = (v: unknown) => {
       : { ok: false as const };
 };
 
-// The team, if this person may see its roster: its organization's Admins and Directors of Teams, or its coaches.
+// The team, if this person may see its roster: its organization's Admins and Directors of Programs, or its coaches.
 // Who enters it (SPEC.md section 14): with CourtPlayers the roster comes from player registrations, set by its
-// Directors; without it (CourtOrg, CourtClub) the organization's Admins and Directors of Teams or the team's staff type or
+// Directors; without it (CourtOrg, CourtClub) the organization's Admins and Directors of Programs or the team's staff type or
 // import it (`remove`: its Head and Assistant Coaches, not a Team Manager or Team Parent).
 async function teamFor(q: Pick<Queryable, "query">, viewer: SessionUser, org: string, teamId: string) {
   const t = await q.query("select 1 from org_teams where id = $1 and org = $2", [teamId, org]);

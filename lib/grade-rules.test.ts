@@ -27,7 +27,7 @@ describe("grade requirements", () => {
     expect(cleanRules({ ...DEFAULT_RULES, oldest: "8" })).toBeNull();
   });
 
-  it("Admins set their own; adopting uses the current League's, and only Directors of Programs set a League's", async () => {
+  it("Admins set their own; adopting uses the current League's, and only Directors of Events set a League's", async () => {
     const pre = await db.pool.query<{ ok: boolean }>("select acts_as('5550001', 'thunder', 'Admin') as ok");
     expect(pre.rows[0].ok).toBe(false);
     expect(await setOrgGradeRules(deps(), earl, "thunder", { adopt: false, rules: sep1 })).toMatchObject({ ok: false });

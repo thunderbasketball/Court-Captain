@@ -82,7 +82,7 @@ export async function importGyms(org: string, text: string) {
 export async function searchPlaces(org: string, text: string, session: string) {
   const user = await currentUser();
   if (!user) return { ok: false as const, message: "Please log in again." };
-  if (!(await managesGyms(db, user, String(org)))) return { ok: false as const, message: "Only an Admin or Director of Facilities can search." };
+  if (!(await managesGyms(db, user, String(org)))) return { ok: false as const, message: "Only an Admin or Director of Events can search." };
   try {
     return await suggestPlaces(text, session);
   } catch (e) {
@@ -137,7 +137,7 @@ export async function setSchedulerGymPin(org: string, gymKey: string, pin: strin
   }
 }
 
-// Team Practice Facilities: check or uncheck a gym for a team (Directors of Facilities or Practices; checked again in
+// Team Practice Facilities: check or uncheck a gym for a team (Directors of Events or Programs; checked again in
 // lib/practice/team-gyms).
 export async function setTeamGymAction(input: { teamId: unknown; gym: unknown; on: unknown }) {
   const user = await currentUser();

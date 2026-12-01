@@ -1,5 +1,5 @@
 // A team's own logo (SPEC.md section 13): set on its team page by its Head Coach or Team Manager, or by its organization's
-// Owners, Admins and Directors of Teams (Scenic City's for a Solo League team, besides its own coach). Shown on its Game Day
+// Owners, Admins and Directors of Programs (Scenic City's for a Solo League team, besides its own coach). Shown on its Game Day
 // pictures in place of its organization's logo. PNG, JPEG or WebP up to 512 KB, checked by its first bytes.
 // One store for every kind of team: "t:<id>" a Thunder team, "o:<id>" an organization's team, "s:<id>" a Solo League team.
 import type { Pool } from "pg";
@@ -69,7 +69,7 @@ export async function setTeamLogo(deps: Deps, viewer: SessionUser, kind: unknown
     if (!logoType(logo.bytes)) return { ok: false, message: "The logo must be a PNG, JPEG or WebP image." };
   }
   if (!(await canSetTeamLogo(deps.pool, viewer, kind, id)))
-    return { ok: false, message: "Only the team's Head Coach or Team Manager, or the organization's Directors of Teams, can change its logo." };
+    return { ok: false, message: "Only the team's Head Coach or Team Manager, or the organization's Directors of Programs, can change its logo." };
   const key = teamKey(kind, id);
   if (!logo) {
     await deps.pool.query("delete from team_logos where team_key = $1", [key]);

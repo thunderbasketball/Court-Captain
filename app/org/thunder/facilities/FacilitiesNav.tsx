@@ -7,7 +7,7 @@ const LINKS = [
   { key: "rentals", href: "/org/thunder/facilities/rentals", label: "Rentals" }, // coming soon
 ] as const;
 
-// The links inside Facilities (Admins and Directors of Facilities): Thunder's, or (`links`) another organization's
+// The links inside Facilities (Admins and Directors of Events): Thunder's, or (`links`) another organization's
 // (Availability and Gyms; blackouts belong to Thunder's practice slots).
 export default function FacilitiesNav({
   current,

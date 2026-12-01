@@ -49,7 +49,7 @@ describe("Scenic City partners, gyms, courts and game days", () => {
          ('9913694', 'Dee', 'X', '4239913694'), ('5550001', 'Pat', 'X', '4235550001'), ('5550002', 'Sam', 'X', '4235550002')`,
     );
     await grant(db.pool, "9913694 scenic-city Director", "5550001 scenic-city Partner", "5550002 scenic-city Solo");
-    // Dee is a Director of Facilities (not an Admin): game days, partners, gyms and courts.
+    // Dee is a Director of Events (not an Admin): game days, partners, gyms and courts.
     await db.pool.query(
       "insert into director_areas (coach_id, org, area, granted_by) values ('9913694', 'scenic-city', 'facilities', 'test')",
     );
@@ -105,7 +105,7 @@ describe("Scenic City partners, gyms, courts and game days", () => {
     // Their only partner gone: the Partner role goes too.
     expect((await db.pool.query("select has_role('5550002', 'scenic-city', 'Partner') as p")).rows[0].p).toBe(false);
 
-    // An organization partner (e.g. Thunder) has no contacts: its own Admins and Directors of Facilities run it.
+    // An organization partner (e.g. Thunder) has no contacts: its own Admins and Directors of Events run it.
     await db.pool.query("update partners set org_slug = 'thunder' where id = $1", [other]);
     expect(await setContact(deps(), dee, other, "5550002", true)).toMatchObject({ ok: false, message: /organization/ });
   });

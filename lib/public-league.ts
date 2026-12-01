@@ -1,5 +1,5 @@
 // Public League page (SPEC.md section 13): no login. Scenic City's Leagues with their Teams and the Schedule of each event
-// (Game Day, or the Brackets) a Director of Programs or Scheduling has published, REC and COMP each on its own. A level not
+// (Game Day, or the Brackets) a Director of Events or a Scheduler has published, REC and COMP each on its own. A level not
 // published says it will be soon. No contact information: team names, grades, levels, organizations' abbreviations,
 // game dates, times, gyms and courts only. Simulated (DEV) teams and teams sitting out are left out.
 import { programRules } from "./league-rules";
@@ -415,14 +415,14 @@ function gamesOf(schedule: PublicDay[], team: string): FollowedGame[] {
   return games;
 }
 
-// A Director of Programs or of Scheduling (on the Scheduler) publishes one Game Day's REC or COMP schedule (the Brackets: all
+// A Director of Events or of Scheduling (on the Scheduler) publishes one Game Day's REC or COMP schedule (the Brackets: all
 // their days together) to the public page, its teams' pages and families, or takes it back. A published game stays at its
 // court and time until then (lib/scenic-grid, lib/scenic-matchups).
 export async function setDayPublished(deps: Deps, viewer: SessionUser, programId: unknown, day: unknown, level: unknown, on: boolean): Promise<Result> {
   if (level !== "REC" && level !== "COMP") return { ok: false, message: "Pick REC or COMP." };
   if (!isId(programId) || typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false, message: "Pick a Game Day." };
   if (!(await canPublish(deps.pool, viewer)))
-    return { ok: false, message: "Only a Scenic City Director of Programs or Scheduling can do that." };
+    return { ok: false, message: "Only a Scenic City Director of Events or a Scheduler can do that." };
   return withTx(deps.pool, async (q) => {
     if (!(await q.query("select 1 from scenic_programs where id = $1 and kind = 'League' for update", [programId])).rowCount)
       return { ok: false as const, message: "That League isn't there." };
@@ -448,7 +448,7 @@ export async function setDayPublished(deps: Deps, viewer: SessionUser, programId
   });
 }
 
-// Publishing changes the schedule: Directors of Scheduling only.
+// Publishing changes the schedule: Schedulers only.
 export const canPublish = (q: Pick<Queryable, "query">, viewer: SessionUser) => isScheduler(q, viewer);
 
 // What's published of a League's schedule: "2026-12-05 REC" → who published it.

@@ -1,5 +1,5 @@
 // A League team's roster and staff (SPEC.md section 14), on its League team page: Scenic City's League teams kept here
-// (the FastBreak club's, outside clubs', Solo teams). Its coach (Head or Assistant) and Scenic City's Directors of Teams,
+// (the FastBreak club's, outside clubs', Solo teams). Its coach (Head or Assistant) and Scenic City's Directors of Programs,
 // Owners and Admins add and remove players (first and last name, grade, jersey number, birthdate) and its other staff
 // (Assistant Coach, who gets a login like an organization's; Manager and Team Parent: name, cell, email, contact only). An organization's or Thunder's team
 // keeps its roster and staff there. Checked here, on the server; who did it recorded. Names are letters only (no formulas).
@@ -22,7 +22,7 @@ type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 const ORG = "scenic-city";
 const isId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
 const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
-const notAllowed = "Only the team's coach or a Scenic City Director of Teams can change this.";
+const notAllowed = "Only the team's coach or a Scenic City Director of Programs can change this.";
 
 export type LeaguePlayer = { id: string; first: string; last: string; grade: number | null; jersey: string | null; birthdate: string | null; addedBy: string };
 

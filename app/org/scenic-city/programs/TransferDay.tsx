@@ -57,7 +57,7 @@ export function TransferHistory({ list, canMarkPaid }: { list: TransferRow[]; ca
   );
 }
 
-// Directors of Programs: move one of the team's Game Days to a later one. Opens in place: the day it can't make, the day
+// Directors of Events: move one of the team's Game Days to a later one. Opens in place: the day it can't make, the day
 // it moves to, 1 or 2 games there, a note; shows what it costs before moving. The server checks everything again.
 export function TransferDay({
   programId,

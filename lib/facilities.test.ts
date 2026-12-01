@@ -82,7 +82,7 @@ describe("Thunder Facilities: what each gym is for, by date", () => {
     expect(v.days[key("2026-11-06")]).toBeUndefined();
   });
 
-  it("only Admins and Directors of Facilities; checks dates, times and the gym on the server", async () => {
+  it("only Admins and Directors of Events; checks dates, times and the gym on the server", async () => {
     const ok = { gymId: gym, days: ["2026-11-07"], use: "practice", defaults: true };
     expect(await facilitiesView(deps(), teamsOnly)).toBeNull();
     expect(await setAvailability(deps(), teamsOnly, ok)).toMatchObject({ ok: false });

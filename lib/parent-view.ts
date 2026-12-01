@@ -1,6 +1,6 @@
 // Parent view (an organization with CourtPlayers; SPEC.md section 14): on a team's roster, 👁 by a parent shows what that
 // parent sees, whether or not they've logged in, view only, right there. The team's Head and Assistant Coaches: that
-// parent's players on their own team(s). Directors of Teams or Players, Admins and Owners: all of that parent's players, and
+// parent's players on their own team(s). Directors of Programs, Admins and Owners: all of that parent's players, and
 // (Players, Admins) fees owed. Never anyone's session, chats or alerts (an Admin's View as is for that).
 import type { Deps } from "./auth/service";
 import type { SessionUser } from "./auth/service";
@@ -11,7 +11,7 @@ import { normalizeCell } from "./phone";
 export type ParentView = {
   name: string;
   players: FoundPlayer[];
-  owed: number | null; // Directors of Players and Admins
+  owed: number | null; // Directors of Programs and Admins
   whole: boolean; // every player of theirs (a coach: only their team's)
   login: { coachId: string | null; verified: boolean } | null; // Admins: to open the app as them
   canLogIn: boolean; // they have a cell on the registration

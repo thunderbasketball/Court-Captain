@@ -106,7 +106,7 @@ export function GridBoard({
   wide = false,
   readOnly = false,
 }: {
-  readOnly?: boolean; // Admins and Owners: they see it (and can pick a game to see what fits); only Directors of Scheduling change it
+  readOnly?: boolean; // Admins and Owners: they see it (and can pick a game to see what fits); only Schedulers change it
   wide?: boolean; // Scheduler View: every gym open, side by side as the screen allows
   day: string; // YYYY-MM-DD: the Game Day (for its gyms' printable scoresheets)
   programId: string; // the program being scheduled (Unschedule all takes off only its games)
@@ -316,7 +316,7 @@ export function GridBoard({
     setDragging(null);
     setError(null);
     setHint(false);
-    if (readOnly) return setError("View only: only Directors of Scheduling change the schedule.");
+    if (readOnly) return setError("View only: only Schedulers change the schedule.");
     const g = games.find((x) => x.id === id);
     if (!g) return;
     if (g.locked) return setError(LOCKED);
@@ -352,7 +352,7 @@ export function GridBoard({
     setSelected([]);
     setError(null);
     setHint(false);
-    if (readOnly) return setError("View only: only Directors of Scheduling change the schedule.");
+    if (readOnly) return setError("View only: only Schedulers change the schedule.");
     const moving = games.filter((x) => list.includes(x.id) && !x.locked); // in the list's order: REC youngest first, then COMP
     if (!moving.length) return;
     const plan = new Map<string, { court: string; starts: string } | null>();

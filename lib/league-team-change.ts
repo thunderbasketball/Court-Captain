@@ -62,11 +62,11 @@ export async function playInChoices(q: Pick<Pool, "query">, teamId: string, now:
   });
 }
 
-// The League (Directors of Teams, Admins, Owners) places a registered team to play in another pool of a League, REC or COMP:
+// The League (Directors of Programs, Admins, Owners) places a registered team to play in another pool of a League, REC or COMP:
 // its own gender, grade and level stay. Back in its own division clears it. Who, when and why are kept; its games still to come that
 // day are left to correct (asked about first, as for a grade change).
 export async function playIn(deps: Deps, viewer: SessionUser, teamId: unknown, programId: unknown, poolId: unknown, why: unknown, anyway: unknown): Promise<Result> {
-  const no = { ok: false as const, message: "Only the League's Directors of Teams, Admins and Owners can do that." };
+  const no = { ok: false as const, message: "Only the League's Directors of Programs, Admins and Owners can do that." };
   if (viewer.actingBy || !(await orgHasArea(deps.pool, viewer.coachId, LEAGUE, "teams"))) return no;
   const isId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
   if (!isId(teamId) || !isId(programId) || !isId(poolId)) return { ok: false, message: "Pick where it plays." };

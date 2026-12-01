@@ -90,7 +90,7 @@ describe("a team's own coaches and its staff; Thunder's Directors and its regist
     const second = { allSeason: false, days: [{ date: "2026-12-05", kind: "single_2nd" }] };
     expect(await addLeagueDates(deps, hal, pid, copy, second)).toEqual({ ok: false, message: "Your Director handles registrations." });
     expect(await addLeagueDates(deps, sam, pid, copy, second)).toMatchObject({ ok: false });
-    // A Thunder Director of Teams with nothing in the League itself.
+    // A Thunder Director of Programs with nothing in the League itself.
     await grant(db.pool, "5550004 thunder Director");
     await db.pool.query("insert into director_areas (coach_id, org, area, granted_by) values ('5550004', 'thunder', 'teams', 't')");
     expect(await addLeagueDates(deps, sam, pid, copy, second)).toMatchObject({ ok: true });

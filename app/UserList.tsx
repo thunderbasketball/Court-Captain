@@ -7,7 +7,8 @@ import { ChatIcon } from "./TeamRow";
 
 const CHAT_BTN =
   "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10";
-import { AddMenu, DirectorButtons, DirectorRole, menuItem, type Director } from "./DirectorTools";
+import { DirectorRole, STAFF_ADD, StaffAddForm, type Director } from "./DirectorTools";
+import { AddIcon, CardPanel } from "./CardIcons";
 import { isThunderAdmin } from "@/lib/org-admin";
 import { db } from "@/lib/db";
 import { hasFeature } from "@/lib/features";
@@ -311,27 +312,16 @@ export default async function UserList({
         ) : (
           <PageTitle
             title="Staff"
-            subtitle="Admins and Directors, then other sign-ins (coaches are under Coaches), by last name"
+            subtitle="Owners and Directors, then other sign-ins (coaches are under Coaches), by last name"
           />
         )}
         {addOnCard && view !== "requests" ? null : team ? (
-          <AddMenu>
-            {thunder && <AddUserButton label="New user (login)" className={menuItem} />}
-            <DirectorButtons
-              org={team.org}
-              areas={team.areas}
-              options={team.options}
-              directorsOn={team.directorsOn}
-              canManageAdmins={team.canManageAdmins}
-              adminOptions={team.adminOptions}
-              ownerOptions={team.ownerOptions}
-              staff={team.directors}
-            />
-          </AddMenu>
+          <AddIcon id={STAFF_ADD} label="Add staff" />
         ) : (
           thunder && <AddUserButton />
         )}
       </div>
+      {team && view !== "requests" && <StaffPanel team={team} thunder={thunder} />}
       {view === "requests" ? (
         <GroupCard title="Access requests" count={requests.length}>
           {requests.length ? (
@@ -344,7 +334,7 @@ export default async function UserList({
         <>
           <div className="space-y-3">
             {directors.length > 0 && (
-              <GroupCard title="Admins & Directors" count={directors.length} defaultOpen={false}>
+              <GroupCard title="Owners & Directors" count={directors.length} defaultOpen={false}>
                 {rows(directors, true)}
               </GroupCard>
             )}
@@ -388,23 +378,26 @@ export const staffCount = (users: UserListItem[]) => {
   return g.directors.length + g.others.length;
 };
 
-// The Staff card's + on the Members page: Thunder adds a login, Directors, Admins and Owners; another organization its
-// Directors (Owners also Admins and Owners).
+// The Staff card's + on the Members page (its form opens in the card, StaffPanel); Thunder without Directors to manage
+// just adds a login.
 export function StaffAdd({ team, thunder }: { team: DirectorTeam | null; thunder: boolean }) {
   if (!team) return thunder ? <AddUserButton label="+" className={PLUS_BTN} /> : null;
+  return <AddIcon id={STAFF_ADD} label="Add staff" />;
+}
+
+// The form the Staff +  opens, at the top of the card: a person, then Owner (Owners only) or Directors and staff roles.
+function StaffPanel({ team, thunder }: { team: DirectorTeam; thunder: boolean }) {
   return (
-    <AddMenu round>
-      {thunder && <AddUserButton label="New user (login)" className={menuItem} />}
-      <DirectorButtons
+    <CardPanel id={STAFF_ADD} className="mb-3 rounded-xl bg-zinc-50 p-3 dark:bg-white/5">
+      <StaffAddForm
         org={team.org}
         areas={team.areas}
         options={team.options}
-              directorsOn={team.directorsOn}
-        canManageAdmins={team.canManageAdmins}
-        adminOptions={team.adminOptions}
         ownerOptions={team.ownerOptions}
-        staff={team.directors}
+        canAddOwners={team.canManageAdmins}
+        directorsOn={team.directorsOn}
+        extra={thunder ? <AddUserButton label="New user (login only)" className="text-sm font-medium text-thunder-blue hover:underline" /> : undefined}
       />
-    </AddMenu>
+    </CardPanel>
   );
 }

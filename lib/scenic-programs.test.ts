@@ -55,10 +55,10 @@ const person = (coachId: string, firstName: string): SessionUser => ({
   requestPending: false,
   hasThunderRole: false,
 });
-const dee = person("9913694", "Dee"); // Scenic City Director of Programs
+const dee = person("9913694", "Dee"); // Scenic City Director of Events
 const pat = person("5550001", "Pat"); // Partner, contact for Baylor
 const sam = person("5550002", "Sam"); // Solo
-const fay = person("5550004", "Fay"); // Director of Facilities only
+const fay = person("5550004", "Fay"); // Director of Events only
 
 describe("Scenic City programs", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -124,10 +124,10 @@ describe("Scenic City programs", () => {
     await db.pool.query("insert into partner_contacts (partner_id, coach_id, added_by) values ($1, '5550001', 'test')", [baylor]);
   });
 
-  it("Directors of Programs create programs; everyone in Scenic City sees them; others can't create", async () => {
+  it("Directors of Events create programs; everyone in Scenic City sees them; others can't create", async () => {
     expect(await saveProgram(deps(), fay, null, league())).toEqual({
       ok: false,
-      message: "Only a Scenic City Director of Programs can do that.",
+      message: "Only a Scenic City Director of Events can do that.",
     });
     expect(await saveProgram(deps(), pat, null, league())).toMatchObject({ ok: false });
     const id = await newLeague();
@@ -258,7 +258,7 @@ describe("Scenic City programs", () => {
     const groups = async () =>
       (await getProgram(deps(), dee, id))!.divisionList.map((d) => `${d.gender}: ${d.groups.map((g) => g.label).join(", ")}`);
 
-    expect(await set(fay, "Boys", 3, "REC", true)).toEqual({ ok: false, message: "Only a Scenic City Director of Programs can do that." });
+    expect(await set(fay, "Boys", 3, "REC", true)).toEqual({ ok: false, message: "Only a Scenic City Director of Events can do that." });
     // Boys 3rd REC on: only Boys; Girls unchanged.
     expect(await set(dee, "Boys", 3, "REC", true)).toEqual({ ok: true });
     expect(await set(dee, "Boys", 3, "REC", true)).toEqual({ ok: true }); // already on
@@ -464,7 +464,7 @@ describe("Scenic City programs", () => {
     expect(await registerAllScenicTeams(deps(), pat, "x")).toMatchObject({ ok: false });
   });
 
-  it("registration window: closed means no sign-ups or withdrawals except by a Director of Programs", async () => {
+  it("registration window: closed means no sign-ups or withdrawals except by a Director of Events", async () => {
     const id = await newLeague();
     await div(id, "Boys", 5, 5, ["REC"]);
     const b5 = await team(pat, baylor, "Baylor 5th", "Boys", "5");
@@ -477,7 +477,7 @@ describe("Scenic City programs", () => {
     expect(await registerTeam(deps(), dee, id, b5, ALL)).toMatchObject({ ok: true });
     expect(await withdrawTeam(deps(), pat, id, b5)).toEqual({
       ok: false,
-      message: "Registration is closed. Ask a Director of Programs.",
+      message: "Registration is closed. Ask a Director of Events.",
     });
     expect(await withdrawTeam(deps(), dee, id, b5)).toEqual({ ok: true });
   });
@@ -489,7 +489,7 @@ describe("Scenic City programs", () => {
     const b5 = await team(pat, baylor, "Baylor 5th", "Boys", "5");
     await registerTeam(deps(), pat, id, b5, ALL);
     expect(await setPaid(deps(), pat, id, b5, true)).toMatchObject({ ok: false });
-    // A Director of Programs who isn't an Owner can't; an Owner can.
+    // A Director of Events who isn't an Owner can't; an Owner can.
     expect(await setPaid(deps(), dee, id, b5, true)).toEqual({ ok: false, message: "Only Scenic City's Owners can mark teams paid." });
     await db.pool.query("insert into org_role_types (org, role) values ('scenic-city', 'Owner') on conflict do nothing");
     await db.pool.query("select set_role('9913694', 'scenic-city', 'Owner', true, 'test')");
@@ -615,7 +615,7 @@ describe("Scenic City programs", () => {
     ]);
   });
 
-  it("Admins and Directors of Scheduling take a team out of a Game Day, the Brackets or the program, and restore it", async () => {
+  it("Admins and Schedulers take a team out of a Game Day, the Brackets or the program, and restore it", async () => {
     const id = await newLeague();
     await saveProgramDates(deps(), dee, id, { add: ["2027-01-09", "2027-01-16"], addBrackets: ["2027-03-06"], remove: [] });
     await div(id, "Boys", 3, 4, ["COMP"]);
@@ -627,7 +627,7 @@ describe("Scenic City programs", () => {
 
     expect(await off(dee, "2027-01-09")).toEqual({
       ok: false,
-      message: "Only a Scenic City Admin or Director of Scheduling can do that.",
+      message: "Only a Scenic City Admin or Scheduler can do that.",
     });
     await db.pool.query(
       "insert into director_areas (coach_id, org, area, granted_by) values ('5550004', 'scenic-city', 'scheduling', 'test')",
@@ -665,7 +665,7 @@ describe("Scenic City programs", () => {
 
     expect(await setTeamsOff(deps(), pat, id, ts.slice(0, 2), true)).toEqual({
       ok: false,
-      message: "Only a Scenic City Admin or Director of Scheduling can do that.",
+      message: "Only a Scenic City Admin or Scheduler can do that.",
     });
     await db.pool.query(
       "insert into director_areas (coach_id, org, area, granted_by) values ('5550004', 'scenic-city', 'scheduling', 'test')",
@@ -682,7 +682,7 @@ describe("Scenic City programs", () => {
     expect(await listed()).toEqual(["Baylor A"]);
   });
 
-  it("the Scheduler lists every League's upcoming Game Days with the teams playing (Directors of Scheduling only)", async () => {
+  it("the Scheduler lists every League's upcoming Game Days with the teams playing (Schedulers only)", async () => {
     const a = await newLeague();
     const b = await newLeague({ name: "Spring League 2027" });
     await saveProgramDates(deps(), dee, a, { add: ["2027-01-09", "2027-01-16"], addBrackets: ["2027-03-06"], remove: [] });
@@ -870,7 +870,7 @@ describe("Scenic City programs", () => {
     const cy = person((await db.pool.query<{ id: string }>("select coach_id as id from users where cell = '4235550003'")).rows[0].id, "Cy");
 
     // Every date the team plays, then the Brackets (never time requests); none take requests until the League turns a
-    // day on (Directors of Programs or Scheduling only).
+    // day on (Directors of Events or Schedulers only).
     const list = async () => ((await teamRequests(deps(), cy, b1)) ?? []).map((d) => [d.day, d.requests, d.off]);
     expect(await list()).toEqual([
       ["2027-01-09", false, null],
@@ -947,7 +947,7 @@ describe("Scenic City programs", () => {
     expect(await setRequestDay(deps(), dee, id, "2027-01-09", false)).toEqual({ ok: true });
     expect(await placeGame(deps(), fay, game, { court, starts: "09:00" })).toEqual({ ok: true });
 
-    // The League's own blocks, by the hour: its Owners, Admins and Directors of Scheduling only, any Game Day (requests
+    // The League's own blocks, by the hour: its Owners, Admins and Schedulers only, any Game Day (requests
     // closed or off); the team's coaches never see them. The Grid never places the game then.
     expect((await teamRequests(deps(), cy, b1))![0].league).toBeNull(); // the coach doesn't see them
     const staffDay = (await teamRequests(deps(), fay, b1))![0];
@@ -990,7 +990,7 @@ describe("Scenic City programs", () => {
     await setRequestDay(deps(), dee, id, "2027-01-09", true);
     expect(await saveRequest(deps(), cy, t, id, "2027-01-09", ["09", "12"])).toMatchObject({ ok: true }); // the standard 4, up to 2
 
-    // Directors of Programs or Scheduling only; checked on the server.
+    // Directors of Events or Schedulers only; checked on the server.
     const three = { blocks: [{ start: "08:00", end: "11:00" }, { start: "11:00", end: "14:00" }, { start: "14:00", end: "17:00" }], max: 1 };
     expect(await saveRequestSettings(deps(), pat, id, three)).toMatchObject({ ok: false });
     expect(await saveRequestSettings(deps(), dee, id, { ...three, max: 3 })).toMatchObject({ ok: false });
@@ -1034,7 +1034,7 @@ describe("Scenic City programs", () => {
     await make(sam, "solo", "Sam 4G", "Girls", "Bo", "4235550006");
     expect(await bindTeams(deps(), fay, [b1, g1], "Same family")).toEqual({
       ok: false,
-      message: "Only a Scenic City Admin or Director of Scheduling can do that.",
+      message: "Only a Scenic City Admin or Scheduler can do that.",
     });
     await db.pool.query(
       "insert into director_areas (coach_id, org, area, granted_by) values ('5550004', 'scenic-city', 'scheduling', 'test')",
@@ -1119,7 +1119,7 @@ describe("Scenic City programs", () => {
     }
     expect(await createMatchups(deps(), fay, id, "2027-01-09", divisionId)).toEqual({
       ok: false,
-      message: "Only a Scenic City Admin or Director of Scheduling can do that.",
+      message: "Only a Scenic City Admin or Scheduler can do that.",
     });
     await db.pool.query(
       "insert into director_areas (coach_id, org, area, granted_by) values ('5550004', 'scenic-city', 'scheduling', 'test')",

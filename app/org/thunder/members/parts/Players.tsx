@@ -26,7 +26,7 @@ import type { SessionUser } from "@/lib/auth/service";
 const when = (d: Date) =>
   d.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-// Members → Players (Directors of Players or Teams): Boys then Girls by grade (each grade, and each team's roster in it,
+// Members → Players (Directors of Programs): Boys then Girls by grade (each grade, and each team's roster in it,
 // collapsed). In each grade, players not on a team yet come
 // first (with the teams interested in them, and Evaluate), then each team's roster. A player on a team of another grade is
 // listed with that team, noting their own grade.
@@ -36,7 +36,7 @@ export default async function PlayersPart({ user }: { user: SessionUser }) {
   const { groups, total, boys, girls, importedAt, importedBy, sync } = await listPlayersByGrade(user);
   const evaluations = await hasFeature(db, "thunder", "team-building"); // with Team Management only
   const who = await seesWho(db, user, "thunder"); // Owners and Admins see who did it
-  const canAdd = hasArea(user, "players"); // Owners, Admins and Directors of Players add players (fees can be waived)
+  const canAdd = hasArea(user, "players"); // Owners, Admins and Directors of Programs add players (fees can be waived)
   const fixes = await birthdateFixes(db); // birthdays fixed in the app (kept through sheet syncs)
   // Each player's two parents, to add or fix (kept through sheet syncs, like birthdays).
   const everyone = groups.flatMap((g) => [...g.unrostered, ...g.teams.flatMap((t) => t.players)]);

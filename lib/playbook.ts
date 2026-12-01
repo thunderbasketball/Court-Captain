@@ -1,6 +1,6 @@
 // CourtPlaybook (SPEC.md section 14): plays by type (Offense, Defense, Inbounds, Drills), each with its name, notes and
 // drawing. Two kinds of playbook, the same rules for both:
-// - a team's: its coaches see and change it, and so do the organization's Directors of Teams and Admins;
+// - a team's: its coaches see and change it, and so do the organization's Directors of Programs and Admins;
 // - the organization's own (teamId ""): its Owners and Admins keep it.
 // Each play says who sees it (`visibility`): Private (only the person who made it), Team (the team's coaches; players
 // and parents come next), Org (the organization's library) or Public (every organization with CourtPlaybook). The
@@ -79,7 +79,7 @@ export async function canKeepOrgPlaybook(q: Q, viewer: SessionUser, org: string)
   return SLUG.test(String(org)) && (await playbookOn(q, org)) && (await isOrgAdmin(q, viewer.coachId, org as OrgSlug));
 }
 
-// May this person see and change this playbook? A team's: its coaches, and the organization's Directors of Teams and
+// May this person see and change this playbook? A team's: its coaches, and the organization's Directors of Programs and
 // Admins. The organization's: its Owners and Admins.
 export async function canUsePlaybook(q: Q, viewer: SessionUser, ref: TeamRef): Promise<boolean> {
   if (!validRef(ref) || !(await playbookOn(q, ref.org))) return false;

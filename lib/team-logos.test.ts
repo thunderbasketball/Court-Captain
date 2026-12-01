@@ -16,7 +16,7 @@ describe("A team's own logo", () => {
   const one = async (sql: string, p: unknown[] = []) => (await db.pool.query<{ id: string }>(sql, p)).rows[0]?.id;
   const deps = () => ({ pool: db.pool, now: () => new Date("2026-11-28T15:00:00Z") });
 
-  it("its Head Coach or Team Manager, or its organization's Directors of Teams, set it; others can't; League pictures find it", async () => {
+  it("its Head Coach or Team Manager, or its organization's Directors of Programs, set it; others can't; League pictures find it", async () => {
     await db.pool.query(
       `insert into users (coach_id, first_name, last_name, cell) values ('5550001', 'He', 'A', '4235550001'), ('5550002', 'As', 'B', '4235550002'),
        ('5550003', 'Ma', 'C', '4235550003'), ('5550004', 'Di', 'D', '4235550004'), ('5550005', 'So', 'E', '4235550005')`,

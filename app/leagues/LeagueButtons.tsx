@@ -871,7 +871,7 @@ export function DateChips({
       {(removedBy || Object.keys(off).some((k) => !teamOff.includes(k))) && (
         <p className="mt-1 text-xs font-medium text-red-600 dark:text-red-400">
           {removedBy ? "Taken out at the League level." : "Dates marked (removed) were taken out at the League level."} The team
-          can&apos;t re-enter them; only the League&apos;s Admins or Director of Scheduling can restore them.
+          can&apos;t re-enter them; only the League&apos;s Admins or Scheduler can restore them.
         </p>
       )}
       {msg && <Toast key={msg} message={msg} />}

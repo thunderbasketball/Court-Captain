@@ -1,6 +1,6 @@
 // Scenic City Home → Schedule analysis (SPEC.md section 13): for each upcoming Game Day, the teams and game slots of
 // every organization, and what they say about the day (enough slots? enough home slots per organization? games still
-// to make or place?). Admins and Directors of Scheduling only. Built from the Scheduler's own data (gameDaySchedule,
+// to make or place?). Admins and Schedulers only. Built from the Scheduler's own data (gameDaySchedule,
 // dayGrid), so it always matches the Scheduler.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";

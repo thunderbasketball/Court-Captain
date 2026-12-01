@@ -51,6 +51,13 @@ export async function managesOfficials(q: Pick<Queryable, "query">, viewer: Sess
   return orgHasArea(q, viewer.coachId, org, "officials");
 }
 
+// Does this person assign the organization's officials to games: its Director of Officials, or a Scheduler (the
+// assigning only; lib/staff-roles.ts)?
+export async function schedulesOfficials(q: Pick<Queryable, "query">, viewer: SessionUser, org: unknown): Promise<boolean> {
+  if (!isOrgSlug(org) || !(await hasFeature(q, org, "officials"))) return false;
+  return orgHasArea(q, viewer.coachId, org, "officials", "assign");
+}
+
 // The organization's officials, by last name; null for anyone who doesn't keep them.
 export async function listOfficials(deps: Pick<Deps, "pool">, viewer: SessionUser, org: OrgSlug): Promise<Official[] | null> {
   if (!(await managesOfficials(deps.pool, viewer, org))) return null;

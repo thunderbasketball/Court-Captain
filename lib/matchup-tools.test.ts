@@ -50,7 +50,7 @@ describe("Scheduler: unschedule a gym, clear a division, fill in a TBD", () => {
     await q("delete from organizations where slug = 'club'");
     await q("insert into users (coach_id, first_name, last_name, cell) values ('9913694', 'Dee', 'X', '4239913694'), ('5550003', 'Bo', 'X', '4235550003')");
     await grant(db.pool, "9913694 scenic-city Director", "9913694 scenic-city Admin", "5550003 scenic-city Director");
-    await db.pool.query("insert into director_areas (coach_id, org, area, granted_by) values ('9913694', 'scenic-city', 'scheduling', 't')"); // a Director of Scheduling: only they change the schedule
+    await db.pool.query("insert into director_areas (coach_id, org, area, granted_by) values ('9913694', 'scenic-city', 'scheduling', 't')"); // a Scheduler: only they change the schedule
     prog = (
       await q(
         `insert into scenic_programs (kind, name, starts_on, ends_on, reg_opens, reg_closes, created_by, updated_by)
@@ -86,22 +86,22 @@ describe("Scheduler: unschedule a gym, clear a division, fill in a TBD", () => {
     expect(list.some((g) => [g.a, g.b].includes(t.Solo))).toBe(true); // not two Host teams against each other, with Solo left out
   });
 
-  it("Admins and Owners see the schedule, view only; only a Director of Scheduling changes it", async () => {
+  it("Admins and Owners see the schedule, view only; only a Scheduler changes it", async () => {
     await q("insert into users (coach_id, first_name, last_name, cell) values ('5550007', 'Ann', 'Admin', '4235550007')");
     await grant(db.pool, "5550007 scenic-city Admin", "5550007 scenic-city Owner");
     const ann = person("5550007", "Ann");
     expect(await gameDaySchedule(deps(), ann)).not.toBeNull(); // sees it
     const g = (await games()).find((x) => x.b)!;
-    expect(await placeGame(deps(), ann, g.id, { court, starts: "09:00" })).toMatchObject({ ok: false, message: expect.stringContaining("Director of Scheduling") });
+    expect(await placeGame(deps(), ann, g.id, { court, starts: "09:00" })).toMatchObject({ ok: false, message: expect.stringContaining("Scheduler") });
     expect(await switchHome(deps(), ann, g.id)).toMatchObject({ ok: false });
     expect(await setDayPublished(deps(), ann, prog, D1, "REC", true)).toMatchObject({ ok: false });
-    expect(await place(g.id, "09:00")).toEqual({ ok: true }); // Dee: a Director of Scheduling
+    expect(await place(g.id, "09:00")).toEqual({ ok: true }); // Dee: a Scheduler
   }, 60_000);
 
   it("home and away switched by hand (against TBD too): kept with who did it; never a published or scored game", async () => {
     const list = await games();
     const g = list.find((x) => x.b && ![x.a, x.b].includes(t.CompA))!;
-    expect(await switchHome(deps(), bo, g.id)).toMatchObject({ ok: false }); // not a Director of Scheduling
+    expect(await switchHome(deps(), bo, g.id)).toMatchObject({ ok: false }); // not a Scheduler
     expect(await switchHome(deps(), dee, "x")).toMatchObject({ ok: false });
     expect(await switchHome(deps(), dee, g.id)).toEqual({ ok: true, placed: false });
     const [after] = await q<{ home: string; by: string }>("select home_side as home, home_set_by as by from scenic_matchups where id = $1", [g.id]);

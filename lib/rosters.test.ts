@@ -91,12 +91,12 @@ describe("rosters", () => {
     await addPlayers(deps(), director, other, ["r4"]);
     expect((await rosterCandidates(deps(), director, other)).find((c) => c.firstName === "Ava")?.otherTeams).toEqual(["4G A"]);
     expect((await rosterCandidates(deps(), director, team)).map((c) => c.firstName)).toEqual(["Cy", "Dee"]);
-    // A 2nd team: a Director of Teams alone can't; Owners, Admins and Directors of Players can, once they confirm.
+    // A 2nd team: a Director of Programs alone can't; Owners, Admins and Directors of Programs can, once they confirm.
     const teamsOnly = { ...director, thunderAreas: ["teams" as const], isAdmin: false };
     expect(await addPlayers(deps(), teamsOnly, other, ["r1", "r3"], true)).toEqual({
       ok: false,
       message:
-        "Already on another team: Ava Zed (4G A). Only an Owner, Admin or Director of Players can put a player on a 2nd team.",
+        "Already on another team: Ava Zed (4G A). Only an Owner, Admin or Director of Programs can put a player on a 2nd team.",
     });
     expect(await addPlayers(deps(), director, other, ["r1", "r3"])).toEqual({
       ok: false,
@@ -148,7 +148,7 @@ describe("rosters", () => {
     expect(await listRoster(deps(), stranger, team)).toBeNull();
     expect(await addPlayers(deps(), head, team, ["r2"])).toEqual({
       ok: false,
-      message: "Only a Director of Teams can change rosters.",
+      message: "Only a Director of Programs can change rosters.",
     });
     expect(await removePlayer(deps(), head, team, "r1")).toMatchObject({ ok: false });
     expect(await rosterCandidates(deps(), head, team)).toEqual([]);

@@ -151,7 +151,7 @@ export async function bottlenecks(q: Q, now: Date, a: Analytics): Promise<Bottle
         tone: due.some((e) => e.day <= addDays(today, 2)) ? "red" : "amber",
         title: `${l.name}: schedules not published for this week`,
         lines: due.map((e) => `${e.program} · ${short(e.day)}${e.bracket ? " (Brackets)" : ""}: ${e.levels.join(" and ")}`),
-        action: `Publish them on ${l.name}'s Scheduler (Directors of Scheduling).`,
+        action: `Publish them on ${l.name}'s Scheduler (Schedulers).`,
       });
   }
   // Rosters not complete before the next Game Day.
@@ -196,7 +196,7 @@ export async function bottlenecks(q: Q, now: Date, a: Analytics): Promise<Bottle
       tone: "red",
       title: `${n} played game${n === 1 ? "" : "s"} with no score`,
       lines: scores.rows.map((r) => `${r.program} · ${short(r.day)}: ${r.n}`),
-      action: "Remind the hosts' Directors of Scores; standings, PI and Game Recaps wait on them.",
+      action: "Remind the hosts' Scorers; standings, PI and Game Recaps wait on them.",
     });
   }
   // Support waiting.

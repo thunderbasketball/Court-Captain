@@ -51,7 +51,7 @@ import OrgPrices from "../OrgPrices";
 import { programPriceGroups, termsOrgChoices } from "@/lib/scenic-programs";
 
 // One program: its dates and fee, registering your teams, and each division's teams (by name).
-// Directors of Programs (on the Director chip) edit it, mark Paid, and withdraw any team.
+// Directors of Events (on the Director chip) edit it, mark Paid, and withdraw any team.
 export async function ProgramContent({
   params,
   embedded = false,
@@ -83,7 +83,7 @@ export async function ProgramContent({
   const schedule = p.canSchedule && scenic.role === "Director";
   const pick = schedule || manage;
   const rec = manage ? await recLimit(db, p.id) : null; // REC open to (the gear)
-  // The Scheduler opens on this program: Directors of Scheduling, for a League that hasn't ended.
+  // The Scheduler opens on this program: Schedulers, for a League that hasn't ended.
   const scheduler = schedule && p.kind === "League" && p.endsOn >= p.today; // check boxes by teams, for one action on many
   // Other programs with divisions, to copy from when adding divisions.
   const others = manage
@@ -98,7 +98,7 @@ export async function ProgramContent({
     manage && p.kind === "League" ? rosterConflicts({ pool: db, now: () => new Date() }, user, p.id) : null,
   ]);
   const fee = p.feeCents === null ? null : `$${(p.feeCents / 100).toFixed(2)}`;
-  // Paid / Unpaid (when the program charges): unpaid shows behind the team to Directors of Programs; only Scenic City's
+  // Paid / Unpaid (when the program charges): unpaid shows behind the team to Directors of Events; only Scenic City's
   // Owners mark it, in each team's ⋯ menu (checked again on the server).
   const charges = manage && (!!fee || p.options.length > 0);
   const owner = await isOrgOwner(db, user.coachId, "scenic-city"); // the Registrations card's list
@@ -147,7 +147,7 @@ export async function ProgramContent({
     })),
   )];
   const nextDate = byDate.find((d) => d.date >= p.today)?.key;
-  // Game & Bracket Days: under the gear for Directors of Programs; a card of its own for others once it has dates.
+  // Game & Bracket Days: under the gear for Directors of Events; a card of its own for others once it has dates.
   const datesLine = (
     <>
       {p.gameDates.length} game date{p.gameDates.length === 1 ? "" : "s"}
@@ -198,7 +198,7 @@ export async function ProgramContent({
             )}
             <div className="flex shrink-0 items-center gap-1">
               {!embedded && <RegBadge status={p.status} />}
-              {/* The gear, top right: Edit, Logo, Delete (Directors of Programs). */}
+              {/* The gear, top right: Edit, Logo, Delete (Directors of Events). */}
               {manage && <ProgramGearIcon program={p} />}
             </div>
           </div>
@@ -280,7 +280,7 @@ export async function ProgramContent({
           </section>
         )}
 
-        {/* Divisions: Add division (Directors of Programs), then Boys and Girls with their teams. */}
+        {/* Divisions: Add division (Directors of Events), then Boys and Girls with their teams. */}
         <div className="mt-4">
         <SubCard title="Divisions" count={shown.length}>
         {manage && (
@@ -339,7 +339,7 @@ export async function ProgramContent({
                                         }`}
                                       >
                                         {unpaid(t) && (
-                                          // UNPAID in the background (Directors of Programs, when the program charges).
+                                          // UNPAID in the background (Directors of Events, when the program charges).
                                           // Scaled to the card's height (collapsed or open).
                                           <svg
                                             aria-hidden
@@ -579,7 +579,7 @@ export async function ProgramContent({
             </CollapseCard>
           </div>
         )}
-        {/* Registrations: the gear for how teams register (Directors of Programs). The registered teams: Home → Financials. */}
+        {/* Registrations: the gear for how teams register (Directors of Events). The registered teams: Home → Financials. */}
         {manage && (
           <div id="registrations" className="mt-4 scroll-mt-4">
             <SubCard title="Registrations" open={(await searchParams)?.open === "registrations"} action={manage ? <RegistrationGearIcon program={p} /> : undefined} actionWhenOpen>
@@ -606,7 +606,7 @@ export async function ProgramContent({
             </SubCard>
           </div>
         )}
-        {/* Roster conflicts: players who look like they're on two teams (Owners, Admins and Directors of Programs). */}
+        {/* Roster conflicts: players who look like they're on two teams (Owners, Admins and Directors of Events). */}
         {conflicts && (
           <div className="mt-4">
             <SubCard title="Roster conflicts" count={conflicts.conflicts.length} alert={conflicts.conflicts.some((c) => c.strength !== "Check")}>

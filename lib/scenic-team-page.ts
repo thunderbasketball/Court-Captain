@@ -1,7 +1,7 @@
 // A League team's own page (Scenic City's League teams: Solo teams and outside clubs' teams; SPEC.md section 13), laid
 // out like every organization's team page: its card, Current Registrations (each event it's in, its dates and the
 // Brackets, Paid, its games) with its Schedule requests, Next 10 days, Staff and Games. Who may open it: Scenic City's
-// Directors of Teams, Owners and Admins, the team's coaches, its Solo owner, and its club's contacts (an organization's
+// Directors of Programs, Owners and Admins, the team's coaches, its Solo owner, and its club's contacts (an organization's
 // team, or Thunder's, also has its own team page there). Checked here, on the server.
 import type { SessionUser } from "./auth/service";
 import { isOrgAdmin, orgHasArea } from "./org-admin";
@@ -36,7 +36,7 @@ export type LeagueTeamPage = {
     out: boolean; // taken out by the League
     entry: (ChoiceResult & { allSeason: boolean }) | null; // a League's dates, GG and Brackets
   }[];
-  manage: boolean; // a Director of Teams, Owner or Admin
+  manage: boolean; // a Director of Programs, Owner or Admin
 };
 
 // What a League team (or a Thunder or organization team's League copy) is in that hasn't ended: division, Paid, its dates.

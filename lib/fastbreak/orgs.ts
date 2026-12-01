@@ -1,5 +1,5 @@
 // The FastBreak page (Scenic City Teams → FastBreak; SPEC.md section 13): each organization seen in Fastbreak and what it
-// is here, which a Director of Teams (or Admin) picks or changes: an outside club (one already here, or a new one), on
+// is here, which a Director of Programs (or Admin) picks or changes: an outside club (one already here, or a new one), on
 // CourtCaptain (its teams are skipped), or not picked yet (its teams wait). Sync now runs the import. Teams already
 // added stay as they are when a pick changes. Who did it: the picker's name (the sync's own picks: "Fastbreak (auto)").
 import type { Pool } from "pg";
@@ -15,7 +15,7 @@ import { FASTBREAK_SYNC, syncFastbreak, type FastbreakReport } from "./sync";
 type Deps = { pool: Pool; now: () => Date };
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 
-const notDirector = "Only a Scenic City Director of Teams can do that.";
+const notDirector = "Only a Scenic City Director of Programs can do that.";
 const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
 const isDirector = (pool: Pick<Pool, "query">, viewer: SessionUser) => orgHasArea(pool, viewer.coachId, "scenic-city", "teams");
 
@@ -40,7 +40,7 @@ export type FastbreakPage = {
   sync: { checkedAt: Date; ok: boolean; message: string } | null;
 };
 
-// Everything on the page, or null when the viewer isn't a Director of Teams. Organizations to pick first, then by name.
+// Everything on the page, or null when the viewer isn't a Director of Programs. Organizations to pick first, then by name.
 export async function fastbreakPage(deps: Deps, viewer: SessionUser): Promise<FastbreakPage | null> {
   if (!(await isDirector(deps.pool, viewer))) return null;
   const [orgs, clubs, teams, sync] = await Promise.all([

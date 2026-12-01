@@ -17,7 +17,7 @@ import { PageFrame } from "../../../ui";
 import { hasFeature } from "@/lib/features";
 
 // Scenic City programs (SPEC.md section 13, step 6b): soonest first, finished ones last. Everyone in Scenic City sees them;
-// Directors of Programs (on the Director chip) add them.
+// Directors of Events (on the Director chip) add them.
 export async function ProgramsContent({
   embedded = false,
 }: {

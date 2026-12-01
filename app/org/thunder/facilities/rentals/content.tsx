@@ -10,7 +10,7 @@ import FacilitiesNav from "../FacilitiesNav";
 import { PageFrame } from "../../../../ui";
 import { hasFeature } from "@/lib/features";
 
-// Facilities → Rentals (CourtFacility; Admins and Directors of Facilities): a placeholder until gym rentals are built
+// Facilities → Rentals (CourtFacility; Admins and Directors of Events): a placeholder until gym rentals are built
 // (list gyms for rent, and teams rent them; SPEC.md section 14).
 export async function RentalsContent({
   embedded = false,

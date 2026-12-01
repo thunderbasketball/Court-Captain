@@ -1,4 +1,4 @@
-// Transfers (SPEC.md section 13): a Director of Programs moves a team's Single Day registration in a League from one Game
+// Transfers (SPEC.md section 13): a Director of Events moves a team's Single Day registration in a League from one Game
 // Day to a later one (the team asked: "we can't make Dec 5, put us on Dec 12"). The old day's registration is cancelled
 // and the new one made in one go; its game that day (if any) gets TBD in its place for the Scheduler to fill, as when a
 // team is taken off. Each transfer is kept (registration_transfers) with who, when and what each day cost.
@@ -70,7 +70,7 @@ export async function transferDay(
   let made: { transfer: Transfer; tbd: number };
   try {
     made = await withTx(deps.pool, async (q) => {
-      if (!(await isProgramsDirector(q, viewer))) throw new Stop("Only a Scenic City Admin or Director of Programs can transfer a registration.");
+      if (!(await isProgramsDirector(q, viewer))) throw new Stop("Only a Scenic City Admin or Director of Events can transfer a registration.");
       const p = (await q.query<{ kind: string }>("select kind from scenic_programs where id = $1 for share", [programId])).rows[0];
       if (!p) throw new Stop("That program no longer exists.");
       if (p.kind !== "League") throw new Stop("Only a League's Game Days can be transferred.");

@@ -8,8 +8,8 @@ import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser =>
   ({ coachId, firstName, lastName: "X", isDirector: false, isCoach: false, requestPending: false, hasThunderRole: false }) as SessionUser;
-const dee = person("9913694", "Dee"); // Scenic City Director of Programs
-const tia = person("5550102", "Tia"); // Scenic City Director of Teams only
+const dee = person("9913694", "Dee"); // Scenic City Director of Events
+const tia = person("5550102", "Tia"); // Scenic City Director of Programs only
 const kim = person("5550101", "Kim"); // a coach
 
 describe("roster conflicts in a League", () => {
@@ -19,7 +19,7 @@ describe("roster conflicts in a League", () => {
   }, 180_000);
   afterAll(async () => db?.drop());
 
-  it("finds players on two teams against the rule, for Directors of Programs; a decision sticks until a detail changes", async () => {
+  it("finds players on two teams against the rule, for Directors of Events; a decision sticks until a detail changes", async () => {
     const now = new Date("2026-11-24T15:00:00Z");
     const deps = { pool: db.pool, now: () => now };
     const q = async <T extends object = { id: string }>(sql: string, p: unknown[] = []) => (await db.pool.query<T>(sql, p)).rows;
@@ -112,7 +112,7 @@ describe("roster conflicts in a League", () => {
     expect(await doubles(a4.ot)).toEqual([["Ava Up", "A6", true], ["Max Mix", "ARec", false], ["Zoe Two", "BBB · B4", false]]);
     expect(await teamDoubles(db.pool, { orgTeamId: a4.ot }, new Date("2029-01-01"))).toEqual([]); // over
 
-    // Decided: kept with who, only by a Director of Programs; changed or taken back.
+    // Decided: kept with who, only by a Director of Events; changed or taken back.
     const pair = r.conflicts[1].pair;
     expect(await reviewConflict(deps, kim, prog, pair, "different")).toMatchObject({ ok: false });
     expect(await reviewConflict(deps, tia, prog, pair, "different")).toMatchObject({ ok: false });
@@ -172,7 +172,7 @@ describe("roster conflicts in a League", () => {
     await q("insert into scenic_roster_snapshots (program_id, team_id, first_game_at) values ($1, $2, now())", [prog, b4.st]);
     await q("insert into scenic_snapshot_players (program_id, team_id, first_name, last_name, grade, birthdate) values ($1, $2, 'Nia', 'None', '4', null)", [prog, b4.st]);
     expect(brief((await look()).conflicts)).toEqual([["Conflict", ["REC and COMP", "Same division"], ["A4", "ARec"]]]);
-    // A locked League roster being fixed: its own check, for the League's Directors of Teams.
+    // A locked League roster being fixed: its own check, for the League's Directors of Programs.
     expect(await warn(tia, { kind: "locked", programId: prog, teamId: b4.st }, typed("Zoe", "Two", "7/7/2016"))).toEqual([
       "Zoe Two is on another organization's team in Winter. A player can be on teams in only one organization. A player can't be on two teams in the same division.",
     ]);

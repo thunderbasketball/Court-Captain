@@ -181,7 +181,7 @@ export default function CoachNudge({ org, kind, count }: { org: string; kind: Nu
                   {mode === "email" && (
                     <div className="space-y-2 rounded-lg bg-white p-3 ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
                       <p className="text-sm">
-                        Each of the {plural(withEmail.length)} gets their own email: their teams,{kind === "rosters" ? " what each roster is missing," : ""} why it matters and by when, copied to their team&apos;s staff and their organization&apos;s Owners, Admins and Directors of Teams. Check them here (‹ › for the next coach), then Send.
+                        Each of the {plural(withEmail.length)} gets their own email: their teams,{kind === "rosters" ? " what each roster is missing," : ""} why it matters and by when, copied to their team&apos;s staff and their organization&apos;s Owners, Admins and Directors of Programs. Check them here (‹ › for the next coach), then Send.
                       </p>
                       {/* The email each will get, one coach at a time, exactly as it goes. */}
                       {(() => {

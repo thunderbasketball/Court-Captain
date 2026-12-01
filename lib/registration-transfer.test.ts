@@ -108,7 +108,7 @@ describe("transfer a registration to a later Game Day", () => {
     expect((await transfersOf(db.pool, prog, t.Storm))[0]).toMatchObject({ fromCents: 4000, toCents: 7500, owedCents: 0 });
   });
 
-  it("refuses: not a Director of Programs, an earlier or same day, a day it already has, a day it isn't on, a scored game, a past day", async () => {
+  it("refuses: not a Director of Events, an earlier or same day, a day it already has, a day it isn't on, a scored game, a past day", async () => {
     expect(await move(t.Lightning, D1, D2, 1, bo)).toMatchObject({ ok: false });
     expect(await move(t.Lightning, D2, D1, 1)).toMatchObject({ ok: false, message: "Pick a later Game Day to move to." });
     expect(await move(t.Lightning, D2, D3, 1)).toMatchObject({ ok: false, message: "It isn't registered for Sat, Dec 12." });

@@ -77,7 +77,7 @@ export function DecideOfficiating({ id, name }: { id: string; name: string }) {
   );
 }
 
-// A hosting gym's officials group (the league's Admins and Directors of Scheduling, Programs or Facilities): one of the
+// A hosting gym's officials group (the league's Admins and Schedulers, Programs or Facilities): one of the
 // approved groups, or none. Saves as soon as it's picked.
 export function GymOfficialsPicker({
   org,

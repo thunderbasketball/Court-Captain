@@ -56,7 +56,7 @@ async function Partner({ params }: { params: PageProps<"/org/scenic-city/partner
           {p.homeName && <Chip tone="blue">Home games at {p.homeName}</Chip>}
           {p.managedBy ? (
             <span className="text-zinc-500">
-              A hosting site on CourtCaptain: {p.managedBy}&apos;s Admins and Directors of Facilities manage it (no contacts).
+              A hosting site on CourtCaptain: {p.managedBy}&apos;s Admins and Directors of Events manage it (no contacts).
             </span>
           ) : (
             <>

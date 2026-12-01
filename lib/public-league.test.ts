@@ -82,7 +82,7 @@ describe("public League page (no login)", () => {
     expect(before?.schedule).toBeNull(); // not published yet
     expect(JSON.stringify(before)).not.toMatch(/4235550|Sam|Lee/); // no coach names or cells
 
-    // Only a Director of Programs publishes.
+    // Only a Director of Events publishes.
     expect(await setDayPublished(deps(), user("5550003"), prog, "2026-12-05", "COMP", true)).toMatchObject({ ok: false });
     expect(await setDayPublished(deps(), user("9913694"), prog, "2026-12-05", "COMP", true)).toEqual({ ok: true });
     const after = await publicLeague(db.pool, now, prog);
@@ -229,7 +229,7 @@ describe("public League page (no login)", () => {
     expect(await orgPublicTeams(db.pool, now, "thunder")).toEqual([]);
   }, 60_000);
 
-  it("a program's logo: only a Director of Programs sets it, images only, shown everywhere the program is", async () => {
+  it("a program's logo: only a Director of Events sets it, images only, shown everywhere the program is", async () => {
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
     expect((await publicLeagues(db.pool, now))[0].logo).toBeNull();
     expect(await setProgramLogo(deps(), user("5550003"), prog, { bytes: png, type: "image/png" })).toMatchObject({ ok: false });

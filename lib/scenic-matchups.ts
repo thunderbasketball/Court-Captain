@@ -488,7 +488,7 @@ export function playingTeams(teams: DateTeam[], divisionId: string): DateTeam[] 
 }
 
 // Create (or create again) one division's matchups on one Game Day, all of them or only REC's or COMP's (the other level's
-// games stay as they are). Admins and Directors of Scheduling only.
+// games stay as they are). Admins and Schedulers only.
 // A team left without an opponent plays TBD, unless it already played TBD this season (then it's listed as short).
 // Home and away: see assignHome.
 export async function createMatchups(
@@ -503,7 +503,7 @@ export async function createMatchups(
   if (!isId(programId) || !isDate(day) || !isId(divisionId)) return { ok: false, message: "Pick a division on a Game Day." };
   if (only !== null && only !== "REC" && only !== "COMP") return { ok: false, message: "Pick REC or COMP." };
   if (!(await isScheduler(deps.pool, viewer)))
-    return { ok: false, message: "Only a Scenic City Admin or Director of Scheduling can do that." };
+    return { ok: false, message: "Only a Scenic City Admin or Scheduler can do that." };
   const p = await getProgram(deps, viewer, programId);
   if (!p || p.kind !== "League") return { ok: false, message: "That League wasn't found." };
   const event = teamsByDate(p).find((e) => !e.bracket && e.date === day);
@@ -603,7 +603,7 @@ export async function saveMatchups(
   if (!isId(programId) || !isDate(day) || !isId(divisionId)) return { ok: false, message: "Pick a division on a Game Day." };
   if (!Array.isArray(games) || games.length > 200) return { ok: false, message: "Those matchups weren't readable." };
   if (!(await isScheduler(deps.pool, viewer)))
-    return { ok: false, message: "Only a Scenic City Admin or Director of Scheduling can do that." };
+    return { ok: false, message: "Only a Scenic City Admin or Scheduler can do that." };
   const p = await getProgram(deps, viewer, programId);
   if (!p || p.kind !== "League") return { ok: false, message: "That League wasn't found." };
   const event = teamsByDate(p).find((e) => !e.bracket && e.date === day);
@@ -721,7 +721,7 @@ export async function addGame(deps: Deps, viewer: SessionUser, programId: unknow
   if (!isId(programId) || !isDate(day) || !isId(divisionId)) return { ok: false, message: "Pick a division on a Game Day." };
   if (!isId(a) || (b !== null && !isId(b)) || a === b) return { ok: false, message: "Pick two different teams." };
   if (!(await isScheduler(deps.pool, viewer)))
-    return { ok: false, message: "Only a Scenic City Admin or Director of Scheduling can do that." };
+    return { ok: false, message: "Only a Scenic City Admin or Scheduler can do that." };
   const p = await getProgram(deps, viewer, programId);
   const event = p?.kind === "League" ? teamsByDate(p).find((e) => !e.bracket && e.date === day) : undefined;
   if (!event) return { ok: false, message: "That isn't one of this League's Game Days." };
@@ -823,12 +823,12 @@ async function hostPlan(
 }
 
 // Clear one division's REC or COMP matchups on a Game Day (`only` null: both): every one not on the Grid (and not published or scored). Its teams go back to
-// the Sandbox. Admins and Directors of Scheduling only.
+// the Sandbox. Admins and Schedulers only.
 export async function clearMatchups(deps: Deps, viewer: SessionUser, programId: unknown, day: unknown, divisionId: unknown, only: unknown = null): Promise<Result<{ cleared: number; kept: number }>> {
   if (!isId(programId) || !isDate(day) || !isId(divisionId)) return { ok: false, message: "Pick a division on a Game Day." };
   if (only !== null && only !== "REC" && only !== "COMP") return { ok: false, message: "Pick REC or COMP." };
   if (!(await isScheduler(deps.pool, viewer)))
-    return { ok: false, message: "Only a Scenic City Admin or Director of Scheduling can do that." };
+    return { ok: false, message: "Only a Scenic City Admin or Scheduler can do that." };
   return withTx(deps.pool, async (q) => {
     await q.query("select pg_advisory_xact_lock(hashtext('scenic-matchups:' || $1))", [programId]);
     const at = `m.program_id = $1 and m.day = $2::date and m.division_id = $3 and ($4::text is null or $4 = ${GAME_LEVEL})`;
@@ -848,7 +848,7 @@ export async function clearMatchups(deps: Deps, viewer: SessionUser, programId: 
 export async function fillTbd(deps: Deps, viewer: SessionUser, matchupId: unknown, teamId: unknown): Promise<Result> {
   if (!isId(matchupId) || (teamId !== null && !isId(teamId))) return { ok: false, message: "Pick a team." };
   if (!(await isScheduler(deps.pool, viewer)))
-    return { ok: false, message: "Only a Scenic City Admin or Director of Scheduling can do that." };
+    return { ok: false, message: "Only a Scenic City Admin or Scheduler can do that." };
   type Row = { program: string; day: string; division: string; a: string; b: string | null; fill: string | null; home: "a" | "b" | null; court: string | null; starts: string | null; published: boolean; scored: boolean };
   const read = (q: Pick<Queryable, "query">, lock = "") =>
     q.query<Row>(
@@ -911,13 +911,13 @@ export async function fillTbd(deps: Deps, viewer: SessionUser, matchupId: unknow
   });
 }
 
-// Switch a game's home and away (a Director of Scheduling drags one team onto the other, or onto its TBD): not published or
+// Switch a game's home and away (a Scheduler drags one team onto the other, or onto its TBD): not published or
 // scored. Against TBD, home "b" means TBD is home (the team visits).
 // Its place on the Grid stays (the grid then shows it at the visitors' gym, to move if wanted). Who and when are kept.
 export async function switchHome(deps: Deps, viewer: SessionUser, matchupId: unknown): Promise<Result<{ placed: boolean }>> {
   if (!isId(matchupId)) return { ok: false, message: "Pick a game." };
   if (!(await isScheduler(deps.pool, viewer)))
-    return { ok: false, message: "Only a Scenic City Admin or Director of Scheduling can do that." };
+    return { ok: false, message: "Only a Scenic City Admin or Scheduler can do that." };
   return withTx(deps.pool, async (q) => {
     const m = (
       await q.query<{ home: "a" | "b" | null; placed: boolean; published: boolean; scored: boolean }>(
@@ -954,7 +954,7 @@ export async function createDayMatchups(
   if (programId !== undefined && !isId(programId)) return { ok: false, message: "Pick a program." };
   if (only !== null && only !== "REC" && only !== "COMP") return { ok: false, message: "Pick REC or COMP." };
   if (!(await isScheduler(deps.pool, viewer)))
-    return { ok: false, message: "Only a Scenic City Admin or Director of Scheduling can do that." };
+    return { ok: false, message: "Only a Scenic City Admin or Scheduler can do that." };
   const ids = (
     await deps.pool.query<{ id: string }>(
       `select id::text from scenic_programs where kind = 'League' and ends_on >= $1::date and ($2::bigint is null or id = $2)

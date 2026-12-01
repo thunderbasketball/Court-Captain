@@ -6,7 +6,7 @@ import { saveLeagueBlock, saveRequest, saveRequestSettings, setRequestDay, setSi
 
 const deps = { pool: db, now: () => new Date() };
 
-// Session checked here; who may do it (team coaches, Directors of Programs or Scheduling) in lib/schedule-requests.
+// Session checked here; who may do it (team coaches, Directors of Events or Schedulers) in lib/schedule-requests.
 async function guarded<T>(fn: (user: NonNullable<Awaited<ReturnType<typeof currentUser>>>) => Promise<T>) {
   const user = await currentUser();
   if (!user) return { ok: false as const, message: "Please log in again." };
@@ -29,7 +29,7 @@ export async function setScheduleRequestDay(programId: string, day: string, on: 
   return guarded((u) => setRequestDay(deps, u, String(programId), String(day), on === true));
 }
 
-// A League's time blocks and how many a team can check (Directors of Programs or Scheduling).
+// A League's time blocks and how many a team can check (Directors of Events or Schedulers).
 export async function saveScheduleRequestSettings(
   programId: string,
   input: { blocks: { start: string; end: string }[]; max: number; compDays?: string; recDays?: string },
@@ -42,7 +42,7 @@ export async function setScheduleSitOut(teamId: string, programId: string, what:
   return guarded((u) => setSitOut(deps, u, String(teamId), String(programId), String(what), out === true));
 }
 
-// The League's own blocks for a team on one Game Day, by the hour (its Owners, Admins and Directors of Scheduling).
+// The League's own blocks for a team on one Game Day, by the hour (its Owners, Admins and Schedulers).
 export async function saveLeagueHourBlock(teamId: string, programId: string, day: string, hours: number[]) {
   return guarded((u) => saveLeagueBlock(deps, u, String(teamId), String(programId), String(day), hours));
 }

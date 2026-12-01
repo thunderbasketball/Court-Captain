@@ -5,7 +5,7 @@ import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser =>
   ({ coachId, firstName, lastName: "X", isDirector: false, isCoach: false, requestPending: false, hasThunderRole: false }) as SessionUser;
-const hal = person("5550401", "Hal"); // the host organization's Director of Scores
+const hal = person("5550401", "Hal"); // the host organization's Scorer
 const sam = person("5550402", "Sam"); // nobody
 const dee = person("9913694", "Dee"); // Scenic City Admin (the League's)
 
@@ -16,7 +16,7 @@ describe("scores and the Power Index", () => {
   }, 180_000);
   afterAll(async () => db?.drop());
 
-  it("a Director of Scores of the gym's organization (or the League's) enters it on or after the day; PIs follow", async () => {
+  it("a Scorer of the gym's organization (or the League's) enters it on or after the day; PIs follow", async () => {
     const now = new Date("2026-12-06T17:00:00Z");
     const deps = { pool: db.pool, now: () => now };
     await db.pool.query(

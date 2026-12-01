@@ -16,10 +16,11 @@ import { matchOrCreateUser } from "./user-match";
 type Deps = { pool: Pool; now: () => Date };
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 
-// One area per feature: a Director of Teams, of Practices, … (no features: every organization has it).
+// The areas a person can hold, each brought by features (none: every organization has it). How they're named and grouped
+// under the four Directors (Support, Programs, Officials, Events) is in lib/staff-roles.ts.
 export const AREAS = [
-  { key: "teams", name: "Teams", covers: "Teams, coaches & rosters", features: ["team-building", "team-registration"] },
-  { key: "players", name: "Players", covers: "Player registrations & families", features: ["player-registration"] },
+  { key: "teams", name: "Rosters", covers: "Teams, coaches & rosters", features: ["team-building", "team-registration"] },
+  { key: "players", name: "Registration", covers: "Player registrations & families", features: ["player-registration"] },
   { key: "uniforms", name: "Uniforms", covers: "Uniform numbers, sizes & orders", features: ["uniforms"] },
   {
     key: "facilities",
@@ -27,16 +28,18 @@ export const AREAS = [
     covers: "Gyms, courts & hosting sites",
     features: ["practice", "hosting-available", "hosting-partners"],
   },
-  { key: "practices", name: "Practices", covers: "Practice slots, booking limits & blackouts", features: ["practice"] },
-  { key: "events", name: "Events", covers: "Open gyms, tryouts & trainings", features: ["events"] },
-  { key: "programs", name: "Programs", covers: "Leagues, circuits & tournaments", features: ["programs"] },
-  { key: "scheduling", name: "Scheduling", covers: "Game days: who plays when", features: ["programs"] },
-  { key: "officials", name: "Officials Assigner", covers: "Assigns officials to games", features: ["officials"] },
-  { key: "support", name: "Support", covers: "Answer Support chats", features: [] },
+  // Development: practices, and the open gyms, tryouts & trainings (the old Events area, Dec 1).
+  { key: "practices", name: "Development", covers: "Practices, open gyms, tryouts & trainings", features: ["practice", "events"] },
+  { key: "programs", name: "Registration", covers: "Leagues, circuits & tournaments", features: ["programs"] },
+  { key: "scheduling", name: "Scheduler", covers: "Game days: who plays when", features: ["programs"] },
+  // Director of Officials: the officials list (levels, badges, availability) and assigning; Scheduler: assigning only.
+  { key: "officials", name: "Director of Officials", covers: "Officials, their levels & availability; assigns games", features: ["officials"] },
+  { key: "assign", name: "Scheduler", covers: "Assigns officials to games", features: ["officials"] },
+  { key: "support", name: "Director of Support", covers: "Answer Support chats", features: [] },
   // Scores: the League games played at the organization's gyms (a host), or every game of its Leagues (the League).
-  { key: "scores", name: "Scores", covers: "Enter scores for games at your gyms", features: ["programs", "hosting-available", "practice"] },
-  // Gate Worker: checks coaches in at the organization's gyms on Game Days (the 4-digit code on each coach's phone).
-  { key: "gate", name: "Gate Worker", covers: "Check coaches in at your gyms on Game Days", features: ["programs", "hosting-available", "practice"] },
+  { key: "scores", name: "Scorer", covers: "Enter scores for games at your gyms", features: ["programs", "hosting-available", "practice"] },
+  // Gate Staff: checks coaches in at the organization's gyms on Game Days (the 4-digit code on each coach's phone).
+  { key: "gate", name: "Gate Staff", covers: "Check coaches in at your gyms on Game Days", features: ["programs", "hosting-available", "practice"] },
 ] as const satisfies readonly { key: string; name: string; covers: string; features: readonly Feature[] }[];
 
 export type Area = (typeof AREAS)[number]["key"];
@@ -185,7 +188,7 @@ export async function assignerCount(q: Pick<Queryable, "query">, org: OrgSlug): 
   return r.rows[0].n;
 }
 
-// An organization that can host games (CourtSync Host) with gyms of its own needs at least one Director of Scores, named (a
+// An organization that can host games (CourtSync Host) with gyms of its own needs at least one Scorer, named (a
 // Director, or an Owner or Admin given it by name). How many it has; null when it doesn't host or has no gyms. Switched off
 // (its gear) counts as none. None: Home's To Do warns its Owners and Admins.
 export async function scorerCount(q: Pick<Queryable, "query">, org: OrgSlug): Promise<number | null> {
@@ -194,7 +197,7 @@ export async function scorerCount(q: Pick<Queryable, "query">, org: OrgSlug): Pr
   return gyms.rowCount ? namedCount(q, org, "scores") : null;
 }
 
-// CourtEvents needs at least one Director of Scheduling, named the same way. Null without CourtEvents.
+// CourtEvents needs at least one Scheduler, named the same way. Null without CourtEvents.
 export async function schedulerCount(q: Pick<Queryable, "query">, org: OrgSlug): Promise<number | null> {
   return (await orgFeatures(q, org)).has("programs") ? namedCount(q, org, "scheduling") : null;
 }
@@ -208,16 +211,16 @@ async function namedCount(q: Pick<Queryable, "query">, org: OrgSlug, area: "scor
   return r.rows[0].n;
 }
 
-// The roles given by name to anyone on staff, Owners and Admins too: the Officials Assigner (CourtOfficials), the Director of
-// Scores (an organization that hosts games or runs Leagues) and the Director of Scheduling (CourtEvents).
+// The roles given by name to anyone on staff, Owners and Admins too: the Director of Officials (CourtOfficials), the Director of
+// Scores (an organization that hosts games or runs Leagues) and the Scheduler (CourtEvents).
 const NAMED = {
   officials: { offered: async (q: Pick<Queryable, "query">, org: OrgSlug) => (await orgFeatureKeys(q, org)).has("court-officials"), no: "Assigners come with CourtOfficials." },
-  scores: { offered: async (q: Pick<Queryable, "query">, org: OrgSlug) => (await orgAreas(q, org)).some((a) => a.key === "scores"), no: "Your organization doesn't have a Director of Scores (or it's switched off in Feature Settings)." },
-  scheduling: { offered: async (q: Pick<Queryable, "query">, org: OrgSlug) => (await orgAreas(q, org)).some((a) => a.key === "scheduling"), no: "Your organization doesn't have a Director of Scheduling (or it's switched off in Feature Settings)." },
+  scores: { offered: async (q: Pick<Queryable, "query">, org: OrgSlug) => (await orgAreas(q, org)).some((a) => a.key === "scores"), no: "Your organization doesn't have a Scorer (or it's switched off in Feature Settings)." },
+  scheduling: { offered: async (q: Pick<Queryable, "query">, org: OrgSlug) => (await orgAreas(q, org)).some((a) => a.key === "scheduling"), no: "Your organization doesn't have a Scheduler (or it's switched off in Feature Settings)." },
 } as const;
 export type NamedArea = keyof typeof NAMED;
 
-// Admins: make someone (a Director, or an Admin or Owner too) an Assigner, Director of Scores or Director of Scheduling, or not. A Director left with no areas stops
+// Admins: make someone (a Director, or an Admin or Owner too) an Assigner, Scorer or Scheduler, or not. A Director left with no areas stops
 // being a Director; an Admin keeps every area either way.
 export async function setAssigner(deps: Deps, viewer: SessionUser, org: unknown, coachId: unknown, on: boolean, area: unknown = "officials"): Promise<Result> {
   if (!isOrgSlug(org) || !isCoachId(coachId) || (area !== "officials" && area !== "scores" && area !== "scheduling")) return { ok: false, message: "Pick a person." };
@@ -351,7 +354,8 @@ export async function directorsPanel(deps: { pool: Pick<Queryable, "query">; now
   };
 }
 
-// Owners: make someone another Owner (also Admin and Director, every area), or take Owner away (they stay an Admin).
+// Owners: make someone another Owner (also Admin and Director, every area), or take Owner away (Admin with it: they keep
+// only the Director and staff roles they hold).
 // Every organization keeps at least one Owner.
 export async function setOwner(deps: Deps, viewer: SessionUser, org: unknown, coachId: unknown, on: boolean): Promise<Result> {
   if (!isOrgSlug(org) || !isCoachId(coachId)) return { ok: false, message: "Pick a person." };
@@ -379,7 +383,7 @@ export async function setOwner(deps: Deps, viewer: SessionUser, org: unknown, co
       [org, coachId],
     );
     if (others.rows[0].n === 0) return { ok: false as const, message: `${await orgShort(q, org)} needs at least one Owner.` };
-    await q.query("select set_role($1, $2, 'Owner', false, $3)", [coachId, org, by(viewer)]);
+    await q.query("select set_role($1, $2, 'Owner', false, $3), set_role($1, $2, 'Admin', false, $3)", [coachId, org, by(viewer)]);
     await q.query(
       "update owner_removals set decision = 'approved', decided_by = $3, decided_at = $4 where org = $1 and coach_id = $2 and decision is null",
       [org, coachId, by(viewer), deps.now()],
@@ -405,7 +409,7 @@ export async function setDirectorAreas(
       return { ok: false as const, message: `Only a ${await orgShort(q, org)} Admin can do that.` };
     const u = await q.query("select 1 from users where coach_id = $1 and active for update", [coachId]);
     if (!u.rowCount) return { ok: false as const, message: "That person isn't an active user." };
-    if (await isOrgAdmin(q, coachId, org)) return { ok: false as const, message: "Admins have every area." };
+    if (await isOrgAdmin(q, coachId, org)) return { ok: false as const, message: "Owners have every role." };
     if (want.length && !(await hasDirectors(q, org)))
       return { ok: false as const, message: "Directors come with CourtPlayers, CourtEvents or CourtOfficials. Your Owners and Admins run everything." };
     const offered = new Set<string>((await orgAreas(q, org)).map((a) => a.key));
@@ -438,12 +442,9 @@ export async function setAdmin(deps: Deps, viewer: SessionUser, org: unknown, co
     const u = await q.query("select 1 from users where coach_id = $1 and active for update", [coachId]);
     if (!u.rowCount) return { ok: false as const, message: "That person isn't an active user." };
     if (!on && (await isOrgOwner(q, coachId, org))) return { ok: false as const, message: "Owners are always Admins." };
-    if (on)
-      await q.query(
-        "select set_role($1, $2, 'Admin', true, $3), set_role($1, $2, 'Director', true, $3), set_role($1, $2, 'Request', false, $3)",
-        [coachId, org, by(viewer)],
-      );
-    else await q.query("select set_role($1, $2, 'Admin', false, $3)", [coachId, org, by(viewer)]);
+    // No new Admins (Dec 1, lib/staff-roles.ts): Owners, then Directors and their staff roles.
+    if (on) return { ok: false as const, message: "Admin is gone: make them an Owner, or give them Director or staff roles." };
+    await q.query("select set_role($1, $2, 'Admin', false, $3)", [coachId, org, by(viewer)]);
     return { ok: true as const };
   });
 }

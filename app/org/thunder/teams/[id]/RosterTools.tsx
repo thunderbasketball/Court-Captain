@@ -14,7 +14,7 @@ import { addPlayers, removePlayer } from "../actions";
 
 // Director: pick registered players to put on the team. Players eligible for the team (gender, grade and age control
 // date) show first, those on no team yet before those already on one.
-// `canSecond` (Owners, Admins, Directors of Players): picking a player already on a team asks first, then puts them on a
+// `canSecond` (Owners, Admins, Directors of Programs): picking a player already on a team asks first, then puts them on a
 // 2nd team. The server checks again.
 export function AddPlayersButton({
   teamId,

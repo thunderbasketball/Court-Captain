@@ -90,7 +90,7 @@ describe("Team Practice Facilities", () => {
     expect(await bookSlot(deps(), head, { slotId: slot["Action Church"], teamId: id })).toMatchObject({ ok: true });
   });
 
-  it("only Directors of Facilities or Practices can set it; unknown gyms are refused", async () => {
+  it("only Directors of Events or Programs can set it; unknown gyms are refused", async () => {
     expect(await set("East Ridge MS", false, head)).toMatchObject({ ok: false });
     expect(await set("Nowhere Gym", false)).toMatchObject({ ok: false, message: /no longer exists/ });
   });

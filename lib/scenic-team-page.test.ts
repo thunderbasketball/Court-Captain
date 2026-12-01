@@ -6,7 +6,7 @@ import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser =>
   ({ coachId, firstName, lastName: "X", isDirector: false, isCoach: false, requestPending: false, hasThunderRole: false }) as SessionUser;
-const dee = person("9913694", "Dee"); // Scenic City Director of Teams
+const dee = person("9913694", "Dee"); // Scenic City Director of Programs
 const ethan = person("5550101", "Ethan"); // Solo owner and Head Coach
 const sam = person("5550002", "Sam"); // nobody here
 
@@ -51,7 +51,7 @@ describe("a League team's page", () => {
     );
   });
 
-  it("its coach and owner, and the League's Directors of Teams, see it; nobody else; a coach's Home is their team", async () => {
+  it("its coach and owner, and the League's Directors of Programs, see it; nobody else; a coach's Home is their team", async () => {
     expect(await leagueTeamPage(db.pool, sam, team)).toBeNull();
     expect(await leagueTeamPage(db.pool, ethan, "junk")).toBeNull();
     const mine = await leagueTeamPage(db.pool, ethan, team);
@@ -105,7 +105,7 @@ describe("a League team's page", () => {
     ]);
   }, 120_000);
 
-  it("Schedule requests: also the team's organization's Owners, Admins and Directors of Teams, and Scenic City's", async () => {
+  it("Schedule requests: also the team's organization's Owners, Admins and Directors of Programs, and Scenic City's", async () => {
     await db.pool.query("insert into organizations (slug, name, short_name, kind) values ('chatt', 'City of Chattanooga', 'Chatt', 'Organization') on conflict do nothing");
     await db.pool.query("insert into org_role_types (org, role) values ('chatt', 'Admin'), ('chatt', 'Director') on conflict do nothing");
     await db.pool.query(
@@ -131,7 +131,7 @@ describe("a League team's page", () => {
     ).rows[0].id;
     const deps = { pool: db.pool, now: () => new Date("2026-11-23T17:00:00Z") };
     expect(await teamRequests(deps, person("5550301", "Ada"), copy)).not.toBeNull(); // its organization's Admin
-    expect(await teamRequests(deps, person("5550302", "Bo"), copy)).not.toBeNull(); // its Director of Teams
+    expect(await teamRequests(deps, person("5550302", "Bo"), copy)).not.toBeNull(); // its Director of Programs
     expect(await teamRequests(deps, person("5550303", "Cal"), copy)).toBeNull(); // a Director without Teams
     expect(await teamRequests(deps, person("5550304", "Di"), copy)).not.toBeNull(); // Scenic City's Admin
     expect(await teamRequests(deps, sam, copy)).toBeNull();

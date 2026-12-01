@@ -17,7 +17,7 @@ const AREA_OPTIONS: [string, string][] = [
   ["events", "Events"],
   ["programs", "Programs"],
   ["scheduling", "Scheduling"],
-  ["officials", "Officials Assigner"],
+  ["officials", "Director of Officials"],
   ["support", "Support"],
   ["scores", "Scores"],
 ];

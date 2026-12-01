@@ -401,7 +401,7 @@ describe("paying to register", () => {
     await db.pool.query(
       "insert into org_stripe (org, livemode, account_id, connected_by, charges_enabled) values ('scenic-city', false, 'acct_league', 'Dee X', true)",
     );
-    // Only a Director of Programs makes groups and tags organizations.
+    // Only a Director of Events makes groups and tags organizations.
     expect(await savePriceGroup(deps, jo, pid, null, { name: "Partners", allSeason: "100", payLater: false })).toMatchObject({ ok: false });
     expect(await savePriceGroup(deps, dee, pid, null, { name: "Partners", allSeason: "abc", payLater: false })).toMatchObject({ ok: false });
     const g = await savePriceGroup(deps, dee, pid, null, { name: "Partners", allSeason: "$100", payLater: false });

@@ -18,8 +18,8 @@
 //   program-<id>     the organization's Directors + the coaches of the teams registered in that program
 //   (and coach-<id> / dm with a registered team's coach: they count as the organization's coaches while its program runs)
 // CourtSync (stored under the Scheduler's organization, whatever its other chats):
-//   host-<slug>      Scheduler ↔ Host: the Scheduler's Admins and Directors of Scheduling or Facilities + the host
-//                    organization's Admins and Directors of Facilities, while the hosting is approved and both have CourtSync
+//   host-<slug>      Scheduler ↔ Host: the Scheduler's Admins and Schedulers or Facilities + the host
+//                    organization's Admins and Directors of Events, while the hosting is approved and both have CourtSync
 // A "coach" has the Coach role or is a Head or Assistant Coach on a team. Directors can open every chat.
 // Thunder's keys are as above ("coaches"); another organization's carry its slug: "east-ridge~coaches" (its teams are
 // org_teams, their coaches org_team_coaches). A person's chat list and unread count cover every organization.
@@ -62,8 +62,8 @@ type Ctx = {
   events: string[];
   parentOf: string[]; // Thunder teams with this person's children on the roster
   programs: string[]; // this organization's running team programs where this person coaches a registered team
-  syncer: boolean; // CourtSync Scheduler side: an Admin or Director of Scheduling or Facilities here
-  hostFor: string[]; // approved hosts of this organization where this person is an Admin or Director of Facilities
+  syncer: boolean; // CourtSync Scheduler side: an Admin or Scheduler or Facilities here
+  hostFor: string[]; // approved hosts of this organization where this person is an Admin or Director of Events
 };
 
 // An Admin, or a Director with one of these areas, in an organization (roles only; CourtCaptain staff aren't counted).

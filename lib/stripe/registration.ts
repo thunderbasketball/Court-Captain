@@ -155,9 +155,9 @@ export async function registerOrPay(
   inPage = false, // Stripe's form opens in the page (the site has Stripe's publishable key)
 ): Promise<RegisterResult> {
   if (!isId(orgTeamId) || !isId(programId)) return { ok: false, message: "Pick a team and a program." };
-  // The organization's Admins and Directors of Teams, or the team's coach adding to its registration (checked again there).
+  // The organization's Admins and Directors of Programs, or the team's coach adding to its registration (checked again there).
   const who = await teamRegistrar(deps.pool, viewer, org, orgTeamId);
-  if (!who) return { ok: false, message: "Only an Admin, a Director of Teams or the team's coach can register teams." };
+  if (!who) return { ok: false, message: "Only an Admin, a Director of Programs or the team's coach can register teams." };
   const o = who.org;
   if (!who.manager) {
     const had = await deps.pool.query(

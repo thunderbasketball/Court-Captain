@@ -12,7 +12,7 @@ class PartnerError extends Error {}
 
 const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
 const isId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
-const directorOnly = "Only a Scenic City Director of Facilities can do that.";
+const directorOnly = "Only a Scenic City Director of Events can do that.";
 
 async function run<T extends object>(fn: () => Promise<T>): Promise<Result<T>> {
   try {
@@ -246,9 +246,9 @@ export async function setContact(
         await dropPartnerRoleIfNone(q, coachId, by(viewer));
         return {};
       }
-      // An organization partner is run by that organization's Admins and Directors of Facilities, not contacts.
+      // An organization partner is run by that organization's Admins and Directors of Events, not contacts.
       if (p.rows[0].org)
-        throw new PartnerError("This partner is an organization: its own Admins and Directors of Facilities manage it.");
+        throw new PartnerError("This partner is an organization: its own Admins and Directors of Events manage it.");
       if (!(await q.query("select 1 from users where coach_id = $1 and active", [coachId])).rows[0])
         throw new PartnerError("Pick an active user.");
       await q.query("insert into partner_contacts (partner_id, coach_id, added_by) values ($1, $2, $3) on conflict do nothing", [

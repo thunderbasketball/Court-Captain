@@ -178,7 +178,7 @@ export function RemoveOwner({ org, orgName, coachId, name }: { org: string; orgN
           if (
             await confirm({
               title: `Remove ${name} as Owner?`,
-              message: `${name} won't be an Owner of ${orgName} any more (they stay an Admin).`,
+              message: `${name} won't be an Owner of ${orgName} any more (they keep only their Director or staff roles).`,
               confirmLabel: "Remove",
             })
           )

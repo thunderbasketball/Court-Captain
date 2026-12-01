@@ -128,8 +128,8 @@ export async function buildInvoice(q: Pick<Queryable, "query">, programId: strin
   };
 }
 
-// Who may see an organization's invoice: whoever manages its teams (its Owners, Admins and Directors of Teams; Thunder's
-// Directors of Teams) and the League's Owners.
+// Who may see an organization's invoice: whoever manages its teams (its Owners, Admins and Directors of Programs; Thunder's
+// Directors of Programs) and the League's Owners.
 export async function mayViewInvoice(q: Pick<Queryable, "query">, viewer: SessionUser, org: string): Promise<boolean> {
   if (await isOrgOwner(q, viewer.coachId, LEAGUE)) return true;
   return canManageTeams(q, viewer, org);

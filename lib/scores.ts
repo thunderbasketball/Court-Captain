@@ -1,4 +1,4 @@
-// Scores (SPEC.md section 13): a League game's final score, entered on or after its Game Day by a Director of Scores
+// Scores (SPEC.md section 13): a League game's final score, entered on or after its Game Day by a Scorer
 // (or an Owner or Admin) of the organization whose gym it was played at, or of the League's organization (every game
 // of its Leagues). A forfeit instead of a score: the side that forfeited. Saving (or clearing) works the program's
 // Power Index out again (lib/power-index), in the same transaction. Who entered it, and when, is recorded.
@@ -22,7 +22,7 @@ const GYM_ORG = `(select coalesce(
     (select g.org from gyms g where m.court_key like 'o%' and g.id::text = split_part(substr(m.court_key, 2), '-', 1)),
     (select pa.org_slug from partner_courts pc join partner_gyms pg on pg.id = pc.gym_id join partners pa on pa.id = pg.partner_id
       where m.court_key ~ '^[0-9]+$' and pc.id = m.court_key::bigint)))`;
-// An organization's Owners, Admins (CourtCaptain staff too) and Directors of Scores, read straight from the roles.
+// An organization's Owners, Admins (CourtCaptain staff too) and Scorers, read straight from the roles.
 const SCORER = (who: string, org: string) =>
   `(acts_as(${who}, ${org}, 'Admin') or (has_role(${who}, ${org}, 'Director')
      and exists (select 1 from active_director_areas a where a.coach_id = ${who} and a.org = ${org} and a.area = 'scores')))`;
@@ -143,7 +143,7 @@ export async function saveScore(
       )
     ).rows[0];
     if (!m) return { ok: false as const, message: "That game wasn't found." };
-    if (!m.may) return { ok: false as const, message: "Only a Director of Scores of the gym's organization (or the League's) can enter this score." };
+    if (!m.may) return { ok: false as const, message: "Only a Scorer of the gym's organization (or the League's) can enter this score." };
     if (m.day > easternDate(deps.now())) return { ok: false as const, message: "Scores go in on or after the Game Day." };
     const aHome = (m.home_side ?? "a") === "a";
     const scoreA = forfeit ? null : aHome ? home : away;

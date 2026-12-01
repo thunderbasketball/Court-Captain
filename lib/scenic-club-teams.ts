@@ -1,5 +1,5 @@
 // Scenic City's own teams for outside clubs (SPEC.md section 13): organizations not on CourtCaptain, kept as partners
-// that register teams. A Scenic City Director of Teams adds them one at a time (+ Add) or many at once (Import, which
+// that register teams. A Scenic City Director of Programs adds them one at a time (+ Add) or many at once (Import, which
 // can be undone). Organizations on CourtCaptain add their own teams and register them; Scenic City can't add theirs.
 // Teams are named like everyone's, with the club's Abbreviation first: "HH 5B Harris" ("HH 5B TBD" until a coach).
 import type { Pool } from "pg";
@@ -32,7 +32,7 @@ type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 const ORG = "scenic-city";
 const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
 const isId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
-const notDirector = "Only a Scenic City Director of Teams can do that.";
+const notDirector = "Only a Scenic City Director of Programs can do that.";
 
 async function run<T extends object>(fn: () => Promise<T>): Promise<Result<T>> {
   try {
@@ -396,7 +396,7 @@ export type ClubImport = {
   names: string[]; // its teams still there
 };
 
-// Recent imports (newest first), for Undo. Directors of Teams only.
+// Recent imports (newest first), for Undo. Directors of Programs only.
 export async function listClubImports(deps: Deps, viewer: SessionUser): Promise<ClubImport[] | null> {
   if (!(await orgHasArea(deps.pool, viewer.coachId, ORG, "teams"))) return null;
   const r = await deps.pool.query<ClubImport>(

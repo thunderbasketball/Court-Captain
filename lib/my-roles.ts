@@ -8,6 +8,7 @@ import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { orgFeatures } from "./features";
 import { AREAS, type Area } from "./org-admin";
+import { staffTitles } from "./staff-roles";
 import { unpublishedEvents } from "./org-metrics";
 import { isOrgSlug } from "./orgs";
 import { rosterTeams } from "./roster-done";
@@ -185,7 +186,7 @@ export async function myRoles(deps: { pool: Q; now: () => Date }, viewer: Sessio
       const owner = x.roles.includes("Owner");
       const admin = owner || x.roles.includes("Admin");
       const areas = admin ? AREAS.map((a) => a.key) : AREAS.filter((a) => x.areas.includes(a.key)).map((a) => a.key);
-      const roles = admin ? [owner ? "Owner" : "Admin"] : areas.length ? areas.map((k) => `Director of ${AREAS.find((a) => a.key === k)!.name}`) : ["Director"];
+      const roles = admin ? [owner ? "Owner" : "Admin"] : areas.length ? staffTitles(areas, AREAS.map((a) => a.key)) : ["Director"];
       const [regs, ...each] = await Promise.all([owner ? newRegistrations(deps.pool, viewer.coachId, x.org, now) : null, ...areas.map((a) => areaItems(deps.pool, viewer, x.org, a, now))]);
       const items = each.flat();
       if (regs?.n)

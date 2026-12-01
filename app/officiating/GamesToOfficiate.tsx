@@ -30,7 +30,7 @@ const decode = (s: string): Moving | null => {
   return { officialId, from: gameId ? { gameId, position: Number(position) } : null };
 };
 
-// Games to officiate (an Officials Group's Admins and Officials Assigners): a card per day with games (open referee spots
+// Games to officiate (an Officials Group's Admins and Directors of Officials): a card per day with games (open referee spots
 // flash it), a card per gym inside. A gym card opens to its Available officials (Recruits aren't listed) and each game's
 // 2 referee spots: drag an official into a spot (on a phone, press and hold, then slide), or tap an official then a spot.
 // Drag one from a spot back to Available officials (or tap ✕) to take them off. An official already on a game then

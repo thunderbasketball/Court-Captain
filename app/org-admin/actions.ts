@@ -61,7 +61,7 @@ export async function addPerson(org: string, input: { first: string; last: strin
   }
 }
 
-// Admins: make someone an Officials Assigner or a Director of Scores, or not (the Admin role is re-read inside lib/org-admin).
+// Admins: make someone a Director of Officials or a Scorer, or not (the Admin role is re-read inside lib/org-admin).
 export async function setAssigner(org: string, coachId: string, on: boolean, area: string = "officials") {
   const user = await currentUser();
   if (!user) return { ok: false as const, message: "Please log in again." };

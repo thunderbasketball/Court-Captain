@@ -189,7 +189,7 @@ async function HomeCards({
       isOrgAdmin(db, user.coachId, org),
       area("teams"),
       area("players"),
-      area("events"),
+      area("practices"), // Development: open gyms, tryouts & trainings too
       area("programs"),
       area("practices"),
       area("uniforms"),
@@ -223,17 +223,17 @@ async function HomeCards({
     practiceOn ? practiceMetrics(db, now) : null,
     seesHostDocuments(db, user, org),
     leagueFacilities ? gymsWithoutOfficials(db, org) : 0,
-    // Officials groups asking to officiate its games (a League's Admins and Directors of Scheduling or Programs).
+    // Officials groups asking to officiate its games (a League's Admins and Schedulers or Programs).
     has("hosting-partners") ? officiatingRequests({ pool: db }, user, org) : null,
     (await officiatesGames(db, org)) ? officiatingSummary({ pool: db, now: () => now }, user, org) : null,
     assignerCount(db, org),
     // People asking to join (Admins), as kept for a League.
     admin ? db.query<{ n: number }>("select count(*)::int as n from access_requests where org = $1", [org]).then((r) => r.rows[0].n) : 0,
   ]);
-  // Coaches check-in: its gate staff (Gate Workers, Directors of Facilities, Admins), on a day its gyms have League games.
+  // Coaches check-in: its gate staff (Gate Staff, Directors of Events, Admins), on a day its gyms have League games.
   const gate = user.actingBy ? null : await gateList(db, user, org, now);
   const gateToday = gate && (gate.length > 0 || (await gamesAtGymsToday(db, org, now)) > 0) ? gate : null;
-  // Scores: games at its gyms (or of its own Leagues) up to today, for its Directors of Scores, Owners and Admins.
+  // Scores: games at its gyms (or of its own Leagues) up to today, for its Scorers, Owners and Admins.
   const scoreList = user.actingBy ? null : await scoreGames(db, user, org, now);
   const scoresLeft = scoreList?.filter((g) => g.homeScore === null && !g.forfeit).length ?? 0;
   const officiatingWait = officiating?.filter((r) => r.status === "pending").length ?? 0;
@@ -293,7 +293,7 @@ async function HomeCards({
           facilitiesArea ? (
             <FacilitiesContent embedded />
           ) : (
-            // A Director of Practices (no Facilities area): Gyms, Team Practice Facilities and Blackouts.
+            // A Director of Programs (no Facilities area): Gyms, Team Practice Facilities and Blackouts.
             <>
               <SubCard title="Gyms" action={<GymToolIcons org={org} />}>
                 <GymToolPanels org={org} />
@@ -352,7 +352,7 @@ async function HomeCards({
           },
         ]
       : []),
-    // Home: uniform requests (Directors of Uniforms), the metrics (Owners and Admins), the schedule analysis (Scheduler).
+    // Home: uniform requests (Directors of Programs), the metrics (Owners and Admins), the schedule analysis (Scheduler).
     ...(metrics || requests || scheduler || pastDue.length
       ? [
           {
@@ -377,7 +377,7 @@ async function HomeCards({
           {
             key: "teams",
             title: "Teams",
-            // The League's teams for its Directors of Teams; a coach's own teams for a coach.
+            // The League's teams for its Directors of Programs; a coach's own teams for a coach.
             count:
               leagueTeams && teamsArea
                 ? await eventTeamsCount(db, org, now) // an organization that runs events: its events' teams
@@ -391,7 +391,7 @@ async function HomeCards({
       : []),
     // Game Days: each coming Game Day of the Leagues it plays in or hosts for, or runs: the
     // rules, scoresheets to print from the Friday before, the schedule at its gyms and its teams' games by grade.
-    // The League itself (it runs programs): every game of its Leagues, for its Directors of Programs or Scheduling and Admins.
+    // The League itself (it runs programs): every game of its Leagues, for its Directors of Events or Schedulers and Admins.
     ...((has("programs") ? programsArea || schedulingArea : (teamsArea || facilitiesArea) && (clubTeams || hostsGames))
       ? [
           {
@@ -435,7 +435,7 @@ async function HomeCards({
         ]
       : []),
     // Programs: seasons players register for (CourtPlayers) and Leagues, Circuits and Tournaments teams register for.
-    // A Scenic City League's Registrations (Owners) and Scheduler (Directors of Scheduling) are cards inside it.
+    // A Scenic City League's Registrations (Owners) and Scheduler (Schedulers) are cards inside it.
     ...((has("player-registration") || has("team-registration") || has("programs")) &&
     (admin || eventsArea || programsArea || leagueMember || scheduler || (owner && scenicTeamRegs))
       ? [
@@ -499,7 +499,7 @@ async function HomeCards({
             key: "uniforms",
             title: "Uniforms",
             alert: !!alerts?.uniforms,
-            // 🔍 search (current and past orders) and ⚙ the vendor's email and Cc (Directors of Uniforms), opened in the card.
+            // 🔍 search (current and past orders) and ⚙ the vendor's email and Cc (Directors of Programs), opened in the card.
             action: hasArea(user, "uniforms") ? (
               <span className="flex items-center gap-2">
                 <UniformSearchIcon />
@@ -602,7 +602,7 @@ async function leagueTeamsMissing(now: Date): Promise<boolean> {
   return !!r.rowCount;
 }
 
-// The schedule analysis (Admins and Directors of Scheduling; checked in the lib).
+// The schedule analysis (Admins and Schedulers; checked in the lib).
 async function Analysis({ user }: { user: SessionUser }) {
   const days = await scheduleAnalysis({ pool: db, now: () => new Date() }, user);
   return days ? <ScheduleAnalysis days={days} /> : <p className="text-sm text-zinc-500">No upcoming Game Days.</p>;

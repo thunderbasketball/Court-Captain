@@ -85,7 +85,7 @@ const CLOSE_MODES: { key: CloseMode; label: string }[] = [
   { key: "days", label: "Days before" },
 ];
 
-// Directors of Programs: new program, or edit its details. Divisions are set up on the program page.
+// Directors of Events: new program, or edit its details. Divisions are set up on the program page.
 // `round`: a round + (on the Home Programs card's title line); a new program then stays on Home instead of opening its page.
 // `inline`: the form right where it's put (the Home Programs card's +), no button or pop-up; `inline` runs when it's
 // saved or closed.
@@ -351,7 +351,7 @@ export function ProgramLogo({ src, className = "size-12" }: { src: string | null
   return <img src={src} alt="" className={`${className} shrink-0 rounded-xl object-contain`} />;
 }
 
-// Directors of Programs: add, change or remove the program's logo (PNG, JPEG or WebP, up to 512 KB), right in the gear's
+// Directors of Events: add, change or remove the program's logo (PNG, JPEG or WebP, up to 512 KB), right in the gear's
 // Logo card.
 export function ProgramLogoEditor({ id, logo }: { id: string; logo: string | null }) {
   const router = useRouter();
@@ -421,7 +421,7 @@ export function ProgramLogoEditor({ id, logo }: { id: string; logo: string | nul
   );
 }
 
-// A League's rules PDF (Directors of Programs): upload or replace it, or remove it. Hosting organizations open it from
+// A League's rules PDF (Directors of Events): upload or replace it, or remove it. Hosting organizations open it from
 // their Home's Documents card.
 export function ProgramRulesEditor({ id, rules }: { id: string; rules: { name: string | null; url: string | null; page?: string | null } | null }) {
   const router = useRouter();
@@ -669,7 +669,7 @@ export function RegisterTeam({
   );
 }
 
-// Admins and Directors of Scheduling: take a team out of a Game Day, the Brackets or the whole program (asks first), or
+// Admins and Schedulers: take a team out of a Game Day, the Brackets or the whole program (asks first), or
 // restore it. It stays listed, crossed out.
 export function TeamOffButton({
   programId,
@@ -721,7 +721,7 @@ export function TeamOffButton({
   );
 }
 
-// Directors of Programs: add a division (gender, grades from–to, and its levels). Each grade gets a group per level
+// Directors of Events: add a division (gender, grades from–to, and its levels). Each grade gets a group per level
 // (e.g. K REC, 2nd COMP), each with Pool A.
 // `others`: programs with divisions to copy from.
 export function AddDivision({
@@ -907,7 +907,7 @@ export function AddDivision({
   );
 }
 
-// Directors of Programs: a K-and-up division switched between Boys, Girls and Coed (Coed takes Boys and Girls teams); its teams stay.
+// Directors of Events: a K-and-up division switched between Boys, Girls and Coed (Coed takes Boys and Girls teams); its teams stay.
 export function DivisionGender({ id, gender }: { id: string; gender: string }) {
   const router = useRouter();
   const [busy, start] = useTransition();
@@ -967,7 +967,7 @@ export function RemoveDivision({ id, label }: { id: string; label: string }) {
   );
 }
 
-// Directors of Programs: the next pool for a grade group (Pool B, Pool C…).
+// Directors of Events: the next pool for a grade group (Pool B, Pool C…).
 export function AddPool({ groupId }: { groupId: string }) {
   const router = useRouter();
   const [busy, start] = useTransition();
@@ -1019,7 +1019,7 @@ export function RemovePool({ id, name }: { id: string; name: string }) {
   );
 }
 
-// Directors of Programs: move a team to another pool in its grade group.
+// Directors of Events: move a team to another pool in its grade group.
 export function MoveTeam({
   programId,
   teamId,
@@ -1065,8 +1065,8 @@ export function MoveTeam({
 const menuItem =
   "block w-full rounded-xl px-3 py-2.5 text-left text-sm hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800";
 
-// A registered team's "⋯" menu on the program page: Sit out / Back in (Admins and Directors of Scheduling: stays listed,
-// crossed out, not scheduled) and Withdraw (Directors of Programs, or the team's own coach while registration is open:
+// A registered team's "⋯" menu on the program page: Sit out / Back in (Admins and Schedulers: stays listed,
+// crossed out, not scheduled) and Withdraw (Directors of Events, or the team's own coach while registration is open:
 // its registration is deleted). Each asks first; the server checks the role again.
 export function TeamMenu({
   programId,
@@ -1083,7 +1083,7 @@ export function TeamMenu({
   canSitOut: boolean;
   out: boolean; // sitting out now
   canWithdraw: boolean;
-  paid: boolean | null; // Directors of Programs, when the program charges: Mark paid / Mark unpaid (null: not shown)
+  paid: boolean | null; // Directors of Events, when the program charges: Mark paid / Mark unpaid (null: not shown)
 }) {
   const router = useRouter();
   // Where the menu shows (drawn on top of the page, under the ⋯ button, or above it near the bottom of the screen); null: closed.
@@ -1214,7 +1214,7 @@ export function TeamMenu({
   );
 }
 
-// A Game Day's (or the Brackets') REC or COMP Publish toggle (Directors of Programs or Scheduling) on the Scheduler: on, its games show
+// A Game Day's (or the Brackets') REC or COMP Publish toggle (Directors of Events or Schedulers) on the Scheduler: on, its games show
 // on the public League page, its teams' pages and to families; off, they're taken back. Asks first. (It sits in the card's
 // title line, so tapping it doesn't open the card.)
 export function PublishToggle({ programId, day, level, label, on, left }: { programId: string; day: string; level: "REC" | "COMP"; label: string; on: boolean; left: string | null }) {
@@ -1269,7 +1269,7 @@ export function PublishToggle({ programId, day, level, label, on, left }: { prog
 export type GradeChip = { grade: number; on: boolean; teams: number };
 export type GradeRow = { gender: "Boys" | "Girls" | "Coed"; level: "REC" | "COMP"; grades: GradeChip[] };
 
-// Directors of Programs: which grades the program accepts in REC and in COMP, Boys and Girls separately. Each chip is a
+// Directors of Events: which grades the program accepts in REC and in COMP, Boys and Girls separately. Each chip is a
 // grade in one of the gender's divisions; tap to turn it on or off (off is refused while teams are in it).
 export function GradesAccepted({ programId, rows }: { programId: string; rows: GradeRow[] }) {
   const router = useRouter();
@@ -1324,7 +1324,7 @@ export function GradesAccepted({ programId, rows }: { programId: string; rows: G
   );
 }
 
-// Directors of Programs: the program's gear (top right of its card) opens its settings right under the card's title as
+// Directors of Events: the program's gear (top right of its card) opens its settings right under the card's title as
 // cards (no pop-ups): Edit (type, name, dates, registration and options), Logo, Rules (a League), Grades accepted,
 // Grade requirements, REC open to, and Delete (with no teams registered). Tap the gear again to close.
 export const programSettingsPanel = (id: string) => `program-settings-${id}`;
@@ -1383,7 +1383,7 @@ export function ProgramSettings({
 }
 
 
-// Directors of Programs: the Registrations card's gear (top right of it, inside the program) opens how teams register
+// Directors of Events: the Registrations card's gear (top right of it, inside the program) opens how teams register
 // right at the top of that card: Registration (dates, options and their prices), Grades accepted, Grade requirements and
 // REC open to. Tap the gear again to close.
 export const registrationSettingsPanel = (id: string) => `registration-settings-${id}`;
@@ -1470,7 +1470,7 @@ export type RecLimitView = {
   choices: { id: string; name: string }[];
 };
 
-// Directors of Programs: REC open to everyone, or only the organizations picked. COMP stays open to all; stand-alone
+// Directors of Events: REC open to everyone, or only the organizations picked. COMP stays open to all; stand-alone
 // teams can't register REC while it's limited. Teams already registered stay.
 function RecLimitEditor({ programId, rec, onSaved }: { programId: string; rec: RecLimitView; onSaved: () => void }) {
   const router = useRouter();

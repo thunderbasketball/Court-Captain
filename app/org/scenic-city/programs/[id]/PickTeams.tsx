@@ -1,7 +1,7 @@
 "use client";
 
 // Check boxes by a program's teams, then one action for all of them: Sit out (or Back in), for Admins
-// and Directors of Scheduling; Withdraw, for Directors of Programs. The server checks the role and every team again.
+// and Schedulers; Withdraw, for Directors of Events. The server checks the role and every team again.
 import { createContext, useContext, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { setTeamsOff, withdrawTeams } from "../../actions";

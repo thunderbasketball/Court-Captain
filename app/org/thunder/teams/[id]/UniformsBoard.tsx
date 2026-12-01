@@ -12,9 +12,9 @@ const field =
   "rounded-lg border-0 bg-white px-2 py-1.5 text-base ring-1 ring-zinc-950/10 outline-none focus:ring-2 focus:ring-thunder-blue dark:bg-zinc-900 dark:ring-white/15";
 
 // Uniforms tab: a number for every rostered player, and a size for those who need a uniform. A player whose family didn't
-// order one gets a "Needs a uniform" box: ticking it brings the size, and lists them on Home for the Director of Uniforms
+// order one gets a "Needs a uniform" box: ticking it brings the size, and lists them on Home for the Director of Programs
 // to add to the TeamSnap order. Each change saves at once. A player who has their uniform (sent to the vendor, or a number
-// with no new uniform ordered) is shown locked until a team coach, Admin, Director of Uniforms or Owner unlocks it.
+// with no new uniform ordered) is shown locked until a team coach, Admin, Director of Programs or Owner unlocks it.
 export default function UniformsBoard({
   teamId,
   rows: initial,

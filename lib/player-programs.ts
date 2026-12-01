@@ -1,5 +1,5 @@
 // Player programs (CourtPlayers; SPEC.md section 14, step 2c): a Season players register for. Its Owners, Admins and
-// Directors of Events add and change them: name, registration dates, payment dates, and season dates typed in or taken
+// Directors of Programs add and change them: name, registration dates, payment dates, and season dates typed in or taken
 // from a team program (a League, Circuit or Tournament its teams play in).
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
@@ -115,7 +115,7 @@ const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
 
 // Who may add and change an organization's player programs.
 export async function managesPlayerPrograms(q: Pick<Queryable, "query">, viewer: SessionUser, org: string): Promise<boolean> {
-  return (await hasFeature(q, org, "player-registration")) && (await orgHasArea(q, viewer.coachId, org, "events"));
+  return (await hasFeature(q, org, "player-registration")) && (await orgHasArea(q, viewer.coachId, org, "practices"));
 }
 
 // The team programs a season can take its dates from: Leagues, Circuits and Tournaments not ended yet, soonest first.
@@ -157,7 +157,7 @@ export async function savePlayerProgram(
   input: PlayerProgramInput,
 ): Promise<Result<{ id: string }>> {
   if (!(await managesPlayerPrograms(deps.pool, viewer, org)))
-    return { ok: false, message: "Only an Admin or a Director of Events of this organization can change its programs." };
+    return { ok: false, message: "Only an Admin or a Director of Programs of this organization can change its programs." };
   if (id !== null && !isId(id)) return { ok: false, message: "That program no longer exists." };
   const name = typeof input.name === "string" ? input.name.trim().replace(/\s+/g, " ") : "";
   if (!name || name.length > 80) return { ok: false, message: "Give the program a name (up to 80 letters)." };
@@ -299,7 +299,7 @@ export async function savePlayerProgram(
 // Delete a player program, only while it's empty: no registrations and no Sessions.
 export async function deletePlayerProgram(deps: Deps, viewer: SessionUser, org: string, id: unknown): Promise<Result> {
   if (!(await managesPlayerPrograms(deps.pool, viewer, org)))
-    return { ok: false, message: "Only an Admin or a Director of Events of this organization can change its programs." };
+    return { ok: false, message: "Only an Admin or a Director of Programs of this organization can change its programs." };
   if (!isId(id)) return { ok: false, message: "That program no longer exists." };
   const r = await deps.pool.query(
     `delete from player_programs p where p.id = $1 and p.org = $2

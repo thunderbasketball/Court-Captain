@@ -41,7 +41,7 @@ export async function lastBatches(q: Pick<Queryable, "query">, org: string): Pro
 }
 
 // Who may undo: the same people who may Register all for those teams (Scenic City's own: whoever did it), and a Scenic
-// City Director of Programs.
+// City Director of Events.
 async function mayUndo(q: Queryable, viewer: SessionUser, org: string, doneById: string): Promise<boolean> {
   if (await isProgramsDirector(q, viewer)) return true;
   if (org === "thunder") return hasArea(viewer, "teams");
@@ -50,7 +50,7 @@ async function mayUndo(q: Queryable, viewer: SessionUser, org: string, doneById:
 }
 
 // Undo a Register all: its teams come out of the program (as Withdraw does), except any marked paid since. While the
-// program's registration is open (a Director of Programs any time).
+// program's registration is open (a Director of Events any time).
 export async function undoRegisterAll(
   deps: Deps,
   viewer: SessionUser,
@@ -70,7 +70,7 @@ export async function undoRegisterAll(
     if (b.undone_at) return { ok: false as const, message: "That Register all was already undone." };
     const status = await programRegStatus(q, b.program_id, deps.now());
     if (status !== "open" && !(await isProgramsDirector(q, viewer)))
-      return { ok: false as const, message: "Registration is closed. Ask a Scenic City Director of Programs." };
+      return { ok: false as const, message: "Registration is closed. Ask a Scenic City Director of Events." };
     // Kept: teams marked Paid since, and teams already on the schedule (they request removal instead).
     const onSchedule = `exists (select 1 from scenic_matchups m where m.program_id = r.program_id and r.team_id in (m.team_a, m.team_b))`;
     const kept = await q.query<{ name: string }>(

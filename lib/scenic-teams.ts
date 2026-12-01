@@ -1,5 +1,5 @@
 // Scenic City teams (SPEC.md section 13, build step 6: Team Registrations). Kept apart from Thunder's teams.
-// A partner's contacts make its teams; a Solo coach makes their own. Directors of Teams (and Admins) see and edit all.
+// A partner's contacts make its teams; a Solo coach makes their own. Directors of Programs (and Admins) see and edit all.
 // Each team names a coach by cell: that cell is their login (made if new), and they get the Scenic City Coach role.
 import { AskFirst } from "./scenic-replace";
 import { easternDate } from "./time";
@@ -74,7 +74,7 @@ async function isContactOf(q: Queryable, viewer: SessionUser, partnerId: string)
 const hasRole = async (q: Queryable, coachId: string, role: ScenicRole) =>
   (await q.query<{ ok: boolean }>("select acts_as($1, 'scenic-city', $2) as ok", [coachId, role])).rows[0].ok;
 
-// May this person change this team? A Director of Teams, a contact of its partner, or its Solo owner.
+// May this person change this team? A Director of Programs, a contact of its partner, or its Solo owner.
 async function canEdit(q: Queryable, viewer: SessionUser, t: { partner_id: string | null; owner_coach_id: string | null }) {
   if (await isTeamsDirector(q, viewer)) return true;
   if (t.partner_id) return isContactOf(q, viewer, t.partner_id);
@@ -112,7 +112,7 @@ export type ScenicTeam = {
   canChange: boolean; // an organization's or Thunder's team: League staff change its gender, grade or level
 };
 
-// Who a new team can be for: a partner (its contacts, or a Director of Teams) or "solo" (a Solo coach's own).
+// Who a new team can be for: a partner (its contacts, or a Director of Programs) or "solo" (a Solo coach's own).
 export type TeamOwnerChoice = { value: string; label: string };
 
 // A program to pick on the Teams page: current and upcoming first (soonest first), then past ones (latest first).
@@ -306,7 +306,7 @@ export async function createScenicTeam(
         );
         if (!p.rowCount) throw new TeamError("That partner doesn't register teams.");
         if (!(await isTeamsDirector(q, viewer)) && !(await isContactOf(q, viewer, forWhom)))
-          throw new TeamError("Only this partner's contacts or a Scenic City Director of Teams can add its teams.");
+          throw new TeamError("Only this partner's contacts or a Scenic City Director of Programs can add its teams.");
       }
       const coach = await coachFor(q, f, viewer, deps.now());
       const t = await q.query<{ id: string }>(
@@ -424,7 +424,7 @@ export async function deleteScenicTeam(deps: Deps, viewer: SessionUser, id: unkn
 }
 
 // The teams this person can manage (register into programs, edit): every Scenic City team (outside clubs', CourtSolo;
-// never an organization's, which it registers itself) for a Director of Teams, else their
+// never an organization's, which it registers itself) for a Director of Programs, else their
 // partners' teams (as a Partner) and their own Solo teams. Sorted Boys then Girls, by grade, then name.
 export async function teamsICanManage(
   q: Queryable,

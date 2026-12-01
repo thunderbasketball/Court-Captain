@@ -6,6 +6,7 @@ import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { FEATURES } from "./features";
 import { AREAS } from "./org-admin";
+import { staffTitles } from "./staff-roles";
 import { isPlatformAdmin } from "./platform";
 import { withTx, type Queryable } from "./sql";
 
@@ -27,7 +28,7 @@ export type Person = {
 };
 
 const ROLE_NAME: Record<string, string> = { Owner: "Owner", Admin: "Admin", Director: "Director", Coach: "Coach", Family: "Family", Request: "Asked to join" };
-const AREA_NAME = new Map<string, string>(AREAS.map((a) => [a.key, a.name]));
+const ALL_AREAS = AREAS.map((a) => a.key);
 const FEATURE_NAME = new Map<string, string>(FEATURES.map((f) => [f.key, f.name]));
 const STAFF_ROLE: Record<string, string> = { HeadCoach: "Head Coach", AsstCoach: "Assistant Coach", Manager: "Team Manager", TeamParent: "Team Parent" };
 const RANK = ["Staff", "Owner", "Admin", "Director", "Coach", "Official", "Parent", "Family", "Login only"];
@@ -111,10 +112,10 @@ export async function people(q: Q, viewer: SessionUser): Promise<Person[] | null
   };
   for (const r of roles.rows) if (r.role !== "Director") add(r.id, r.org, ROLE_NAME[r.role] ?? r.role);
   const dirAreas = new Map<string, string[]>();
-  for (const a of areas.rows) dirAreas.set(`${a.id} ${a.org}`, [...(dirAreas.get(`${a.id} ${a.org}`) ?? []), AREA_NAME.get(a.area) ?? a.area]);
+  for (const a of areas.rows) dirAreas.set(`${a.id} ${a.org}`, [...(dirAreas.get(`${a.id} ${a.org}`) ?? []), a.area]);
   for (const r of roles.rows.filter((x) => x.role === "Director")) {
     const list = dirAreas.get(`${r.id} ${r.org}`);
-    add(r.id, r.org, list?.length ? `Director of ${list.join(", ")}` : "Director");
+    add(r.id, r.org, list?.length ? staffTitles(list, ALL_AREAS).join(", ") || "Director" : "Director");
   }
   for (const r of thunderStaff.rows) add(r.id, "thunder", `${STAFF_ROLE[r.role] ?? r.role} · ${r.team}`);
   for (const r of league.rows) add(r.id, r.org, `${r.role === "Owner" ? "Team owner" : (STAFF_ROLE[r.role] ?? r.role)} · ${r.team}`);

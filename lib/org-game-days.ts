@@ -1,6 +1,6 @@
 // An organization's Game Days card (SPEC.md section 14): each coming Game Day of the Leagues it plays in or hosts for, with the
 // games at its gyms and its own teams' games (published ones; the rest are counted), the gyms to print scoresheets for, and the
-// Leagues' rules. For its Owners, Admins and Directors of Teams or Facilities (the caller checks).
+// Leagues' rules. For its Owners, Admins and Directors of Programs or Events (the caller checks).
 import { PLACE_SQL } from "./scenic-games";
 import { gradeLabel, gradeRange } from "./scenic-teams";
 import type { Queryable } from "./sql";

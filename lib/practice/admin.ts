@@ -22,7 +22,7 @@ async function run<T extends object>(fn: () => Promise<T>): Promise<Result<T>> {
     throw e;
   }
 }
-const directorOnly = { ok: false as const, message: "Only a Director of Facilities can change gyms and practice slots." };
+const directorOnly = { ok: false as const, message: "Only a Director of Events can change gyms and practice slots." };
 const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
 
 export const SLOT_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]; // 8 AM – 9 PM starts

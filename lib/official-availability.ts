@@ -5,7 +5,7 @@
 // level. Who set it is kept. Checked here, on the server.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
-import { managesOfficials } from "./officials";
+import { managesOfficials, schedulesOfficials } from "./officials";
 import { easternDate } from "./time";
 
 type Deps = { pool: Pool; now: () => Date };
@@ -23,9 +23,9 @@ export async function myAvailability(q: Pick<Pool, "query">, viewer: SessionUser
   return daysOf(q, org, viewer.coachId, now);
 }
 
-// The group's staff (Admins and Officials Assigners): every official's upcoming Game Days, by official.
+// The group's staff (Admins and Directors of Officials): every official's upcoming Game Days, by official.
 export async function officialsAvailability(q: Pick<Pool, "query">, viewer: SessionUser, org: string, now: Date): Promise<Record<string, DayAvailability[]> | null> {
-  if (!(await managesOfficials(q, viewer, org))) return null;
+  if (!(await schedulesOfficials(q, viewer, org))) return null; // Schedulers see it too (they assign by it)
   // One query: every official with a level × every upcoming League Game Day, with what was said.
   const r = await q.query<{ id: string; date: string; all_day: boolean | null; hours: number[] | null; set_at: Date | null; set_by: string | null }>(
     `select o.coach_id as id, g.day::text as date, a.all_day, a.hours, a.set_at, a.set_by
@@ -55,7 +55,7 @@ async function daysOf(q: Pick<Pool, "query">, org: string, coachId: string, now:
 }
 
 // Save one Game Day: All day (every hour), or the hours picked (none: not available that day).
-// `coachId`: for another official (the group's Admins and Officials Assigners only); left out, for the viewer.
+// `coachId`: for another official (the group's Admins and Directors of Officials only); left out, for the viewer.
 export async function setAvailability(
   deps: Deps,
   viewer: SessionUser,
@@ -71,7 +71,7 @@ export async function setAvailability(
   if (input.coachId != null && typeof input.coachId !== "string") return { ok: false, message: "That official wasn't found." };
   const coachId = forOther ? (input.coachId as string) : viewer.coachId;
   if (forOther && !(await managesOfficials(deps.pool, viewer, org)))
-    return { ok: false, message: "Only this group's Admins and Officials Assigners set an official's availability." };
+    return { ok: false, message: "Only this group's Admins and Directors of Officials set an official's availability." };
   if (!(await isOfficial(deps.pool, coachId, org)))
     return { ok: false, message: forOther ? "That official isn't on this group's list." : "Only this group's officials set availability here." };
   if (date < easternDate(deps.now())) return { ok: false, message: "That Game Day has passed." };

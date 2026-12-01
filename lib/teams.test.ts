@@ -177,7 +177,7 @@ describe("teams", () => {
 
   it("only the Director can create or list teams", async () => {
     const r = await createTeam(deps(), coach, { gender: "Girls", grades: ["4"], level: "REC", headCoach: "user:9913694" });
-    expect(r).toEqual({ ok: false, message: "Only a Director of Teams can create teams." });
+    expect(r).toEqual({ ok: false, message: "Only a Director of Programs can create teams." });
     await expect(listTeams(deps(), coach)).rejects.toThrow("Director only");
     await expect(personOptions(deps(), coach)).rejects.toThrow("Director only");
   });
@@ -199,7 +199,7 @@ describe("teams", () => {
     ]);
   });
 
-  it("a Director of Teams deletes a team: its staff go and its booked practice times open up; others can't", async () => {
+  it("a Director of Programs deletes a team: its staff go and its booked practice times open up; others can't", async () => {
     const r = (await createTeam(deps(), director, {
       gender: "Girls",
       grades: ["4"],
@@ -214,7 +214,7 @@ describe("teams", () => {
       "insert into slots (court_id, starts_at, team_id, booked_by, booked_at, created_by) values ($1, '2026-11-10T23:00:00Z', $2, 'Earl Epps', now(), 'x')",
       [c.rows[0].id, r.id],
     );
-    expect(await deleteTeam(deps(), coach, r.id)).toEqual({ ok: false, message: "Only a Director of Teams can delete a team." });
+    expect(await deleteTeam(deps(), coach, r.id)).toEqual({ ok: false, message: "Only a Director of Programs can delete a team." });
     expect(await deleteTeam(deps(), { ...director, thunderAreas: ["facilities"] }, r.id)).toMatchObject({ ok: false });
 
     expect(await deleteTeam(deps(), director, r.id)).toEqual({ ok: true });

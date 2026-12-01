@@ -16,7 +16,7 @@ import { TZ } from "@/lib/time";
 
 // The Registrations card's list (rows from lib/registrations-list): a program (when there's more than one) and a view:
 // Latest activity first, By division, By organization, or Unpaid. Each team one line; tap it for its details and Mark paid /
-// Mark unpaid (Directors of Programs; checked again on the server, who did it recorded).
+// Mark unpaid (Directors of Events; checked again on the server, who did it recorded).
 const VIEWS = [
   { key: "newest", label: "Latest activity" },
   { key: "division", label: "By division" },
@@ -323,7 +323,7 @@ function Rows({
   );
 }
 
-// Mark paid / Mark unpaid on one registration (the server checks it's a Director of Programs, and records who).
+// Mark paid / Mark unpaid on one registration (the server checks it's a Director of Events, and records who).
 // `inline`: on the closed line (a tap there doesn't open the row; an error shows as the button's tooltip).
 function PaidButton({
   r,

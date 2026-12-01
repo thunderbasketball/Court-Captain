@@ -1,4 +1,4 @@
-// Schedule requests (SPEC.md section 13). A League turns them on for chosen Game Days (Directors of Programs or
+// Schedule requests (SPEC.md section 13). A League turns them on for chosen Game Days (Directors of Events or
 // Scheduling, on the program's Game & Bracket Days). A registered team's Head or Assistant Coach then blocks up to 2 of
 // the day's 4 time blocks; the team must be free for the others. Requests close (REC: 2 weeks before the League's first
 // Game Day; COMP: the Sunday before the Game Day) and none are taken after. The Scheduler's Grid never places a game in
@@ -36,12 +36,12 @@ export async function requestSettings(q: Pick<Queryable, "query">, programId: st
   return settingsOf(r.rows[0]?.s ?? null);
 }
 
-// Set the League's blocks, how many a team can check, and when requests close. Directors of Programs or Scheduling; who did it recorded.
+// Set the League's blocks, how many a team can check, and when requests close. Directors of Events or Schedulers; who did it recorded.
 // Requests already made keep only blocks that still exist (a removed block no longer counts).
 export async function saveRequestSettings(deps: Deps, viewer: SessionUser, programId: unknown, input: unknown): Promise<Result> {
   if (!isId(programId)) return { ok: false, message: "Pick a League." };
   if (!(await isProgramsDirector(deps.pool, viewer)) && !(await isScheduler(deps.pool, viewer)))
-    return { ok: false, message: "Only a Director of Programs or Scheduling can change this." };
+    return { ok: false, message: "Only a Director of Events or a Scheduler can change this." };
   const s = parseSettings(input);
   if (!s.ok) return s;
   const p = await deps.pool.query("select 1 from scenic_programs where id = $1 and kind = 'League'", [programId]);
@@ -74,11 +74,11 @@ export async function requestDays(q: Pick<Queryable, "query">, programId: string
   return Object.fromEntries(r.rows.map((x) => [x.day, x.by]));
 }
 
-// Turn requests on or off for one of the League's Game Days. Directors of Programs or Scheduling.
+// Turn requests on or off for one of the League's Game Days. Directors of Events or Schedulers.
 export async function setRequestDay(deps: Deps, viewer: SessionUser, programId: unknown, day: unknown, on: boolean): Promise<Result> {
   if (!isId(programId) || !isDate(day)) return { ok: false, message: "Pick a Game Day." };
   if (!(await isProgramsDirector(deps.pool, viewer)) && !(await isScheduler(deps.pool, viewer)))
-    return { ok: false, message: "Only a Director of Programs or Scheduling can change this." };
+    return { ok: false, message: "Only a Director of Events or a Scheduler can change this." };
   const r = await deps.pool.query(
     `update program_game_days d set requests_by = $3, requests_at = $4
        from game_days g where g.id = d.game_day_id and d.program_id = $1 and g.day = $2::date and d.kind = 'game'`,
@@ -88,16 +88,16 @@ export async function setRequestDay(deps: Deps, viewer: SessionUser, programId: 
   return { ok: true };
 }
 
-// The team's Head or Assistant Coach (any coach the Scheduler links to it); the Owners, Admins and Directors of Teams of
+// The team's Head or Assistant Coach (any coach the Scheduler links to it); the Owners, Admins and Directors of Programs of
 // the organization it belongs to (an organization's team: that organization; Thunder's: Thunder) and of Scenic City (the
-// League); or a Scenic City Director of Scheduling. Read straight from the roles (it runs inside transactions too).
+// League); or a Scenic City Scheduler. Read straight from the roles (it runs inside transactions too).
 export async function mayRequest(q: Pick<Queryable, "query">, viewer: SessionUser, teamId: string): Promise<boolean> {
   const w = await whoForTeam(q, viewer, teamId);
   return w.coach || w.director;
 }
 
 // Whether the viewer is one of the team's coaches, and whether they're one of its directors (its organization's or
-// Scenic City's Owners, Admins and Directors of Teams, or the Scheduler). Read straight from the roles.
+// Scenic City's Owners, Admins and Directors of Programs, or the Scheduler). Read straight from the roles.
 export async function whoForTeam(
   q: Pick<Queryable, "query">,
   viewer: SessionUser,
@@ -134,7 +134,7 @@ export type RequestDay = {
   setBy: string | null;
   off: "team" | "league" | null; // sitting out: the team chose it, or the League took it out
   offBy: string | null;
-  // The League's own blocks that day, by the hour (its Owners, Admins and Directors of Scheduling only; null for anyone else
+  // The League's own blocks that day, by the hour (its Owners, Admins and Schedulers only; null for anyone else
   // and for the Brackets): the hours blocked, the hours it can block, who set them.
   league: { hours: number[]; options: number[]; setBy: string | null } | null;
 };
@@ -178,7 +178,7 @@ export async function teamRequests(deps: Deps, viewer: SessionUser, teamId: stri
     [teamId, today],
   );
   const out: RequestDay[] = [];
-  const staff = await isScheduler(deps.pool, viewer); // the League's own blocks: its Owners, Admins and Directors of Scheduling
+  const staff = await isScheduler(deps.pool, viewer); // the League's own blocks: its Owners, Admins and Schedulers
   for (const x of r.rows) {
     const { entry } = await leagueEntry(deps.pool, x.program_id, teamId);
     if (!entry) continue;
@@ -262,7 +262,7 @@ export async function setSitOut(
       return { ok: true as const };
     }
     if (d.off === "league")
-      return { ok: false as const, message: "The League took the team out of that date. Ask its Director of Scheduling." };
+      return { ok: false as const, message: "The League took the team out of that date. Ask its Scheduler." };
     await q.query("delete from scenic_team_off where program_id = $1 and team_id = $2 and off = $3", [programId, teamId, what]);
     return { ok: true as const };
   });
@@ -313,7 +313,7 @@ export async function saveRequest(
 }
 
 // The League blocks a team by the hour on one of its Game Days (an empty list: none), apart from the team's own requests
-// and their limit and close days. Its Owners, Admins and Directors of Scheduling only; the hours its time blocks cover.
+// and their limit and close days. Its Owners, Admins and Schedulers only; the hours its time blocks cover.
 export async function saveLeagueBlock(
   deps: Deps,
   viewer: SessionUser,
@@ -326,7 +326,7 @@ export async function saveLeagueBlock(
   if (!Array.isArray(hours) || hours.length > 24 || hours.some((h) => !Number.isInteger(h))) return { ok: false, message: "Pick from the hours." };
   return withTx(deps.pool, async (q) => {
     if (!(await isScheduler(q, viewer)))
-      return { ok: false as const, message: "Only the League's Owners, Admins and Directors of Scheduling can block hours." };
+      return { ok: false as const, message: "Only the League's Owners, Admins and Schedulers can block hours." };
     await q.query("select pg_advisory_xact_lock(hashtext('sched-req:' || $1 || ':' || $2))", [teamId, day]);
     const d = ((await teamRequests(deps, viewer, teamId)) ?? []).find((x) => x.programId === programId && x.day === day);
     if (!d?.league) return { ok: false as const, message: "The team isn't playing that Game Day." };

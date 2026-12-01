@@ -16,7 +16,7 @@ describe("scrimmages", () => {
   const deps = () => ({ pool: db.pool, now: () => now });
   const person = (coachId: string, extra: object = {}) =>
     ({ coachId, firstName: "P", lastName: coachId, isDirector: false, thunderAreas: [], ...extra }) as never;
-  const director = person("5550001", { isDirector: true, thunderAreas: ["events"] });
+  const director = person("5550001", { isDirector: true, thunderAreas: ["practices"] });
   const head = person("5550002"); // Head Coach of 4G A
   const parent = person("5550003"); // Team Parent of 4G A
   let program = "";
@@ -55,7 +55,7 @@ describe("scrimmages", () => {
     );
   });
 
-  it("Directors of Teams or Events add one at a gym: that court time is blocked, and freed when it's removed", async () => {
+  it("Directors of Programs or Events add one at a gym: that court time is blocked, and freed when it's removed", async () => {
     expect(await addsScrimmages(db.pool, director, "thunder")).toBe(true);
     expect(await addsScrimmages(db.pool, head, "thunder")).toBe(false); // the program card's + is for Directors
     expect((await scrimmageChoices(deps(), "thunder")).teams.map((t) => t.name)).toEqual(["4G A", "4G B"]);
@@ -124,7 +124,7 @@ describe("scrimmages", () => {
     expect(await teamScrimmages({ pool: db.pool, now: () => new Date("2026-11-20T12:00:00Z") }, "thunder", [a, b])).toEqual({});
   });
 
-  it("schedules officials from an Officials Group: shows on that group's page for its Officials Assigners", async () => {
+  it("schedules officials from an Officials Group: shows on that group's page for its Directors of Officials", async () => {
     const ORG = "sc-officials";
     await db.pool.query(`delete from org_role_types where org = '${ORG}'; delete from organizations where slug = '${ORG}'`);
     await db.pool.query(`insert into organizations (slug, name, short_name, kind) values ('${ORG}', 'Scenic City Officials', 'SCO', 'Officials')`);

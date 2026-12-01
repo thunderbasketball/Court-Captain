@@ -16,11 +16,11 @@ const STEPS: { who: string; what: string }[] = [
   },
   {
     who: "Director orders",
-    what: "Director of Uniforms emails the order to the vendor (order #20261121). Every player on it locks 🔒 and shows Ordered · #number.",
+    what: "Director of Programs emails the order to the vendor (order #20261121). Every player on it locks 🔒 and shows Ordered · #number.",
   },
   {
     who: "Fixing a mistake",
-    what: "A team's Head or Assistant Coach, an Admin, the Director of Uniforms or an Owner taps Unlock. A changed player goes in the next order. A bad order can be cancelled; its players unlock.",
+    what: "A team's Head or Assistant Coach, an Admin, the Director of Programs or an Owner taps Unlock. A changed player goes in the next order. A bad order can be cancelled; its players unlock.",
   },
 ];
 

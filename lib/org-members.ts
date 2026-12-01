@@ -1,5 +1,5 @@
 // A registered organization's Members (SPEC.md section 14), listed like Thunder's: everyone with a role there (a request
-// too) or a place on one of its teams, by last name. Its Admins see them all (Staff); Directors of Teams see the coaches.
+// too) or a place on one of its teams, by last name. Its Admins see them all (Staff); Directors of Programs see the coaches.
 import type { SessionUser } from "./auth/service";
 import { isOrgAdmin, orgHasArea } from "./org-admin";
 import { isOrgSlug } from "./orgs";

@@ -20,10 +20,10 @@ const person = (coachId: string, firstName: string): SessionUser => ({
   requestPending: false,
   hasThunderRole: false,
 });
-const dee = person("9913694", "Dee"); // Scenic City Director of Teams
+const dee = person("9913694", "Dee"); // Scenic City Director of Programs
 const pat = person("5550001", "Pat"); // Partner, contact for Baylor
 const sam = person("5550002", "Sam"); // Solo
-const fay = person("5550004", "Fay"); // Scenic City Director of Facilities only
+const fay = person("5550004", "Fay"); // Scenic City Director of Events only
 
 describe("Scenic City teams", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -93,7 +93,7 @@ describe("Scenic City teams", () => {
     );
     expect(coach.rows[0]).toEqual({ first_name: "Cy", cell: "4235550003", pin_hash: null, email: null, coach: true });
 
-    // (Partner is retired: the team shows in a Director of Teams' list.)
+    // (Partner is retired: the team shows in a Director of Programs' list.)
     const list = await listScenicTeams(deps(), dee, "Director", "none");
     expect(list!.teams).toMatchObject([
       {
@@ -119,7 +119,7 @@ describe("Scenic City teams", () => {
     expect(await createScenicTeam(deps(), sam, { ...team({ name: "Other" }), for: baylor })).toMatchObject({ ok: false });
   });
 
-  it("Solo coaches add and see their own teams; Directors of Teams see every team, Boys then Girls, by grade", async () => {
+  it("Solo coaches add and see their own teams; Directors of Programs see every team, Boys then Girls, by grade", async () => {
     await createScenicTeam(deps(), pat, { ...team(), for: baylor });
     expect(
       await createScenicTeam(deps(), sam, {

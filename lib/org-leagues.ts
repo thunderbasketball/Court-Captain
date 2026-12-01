@@ -1,5 +1,5 @@
 // An organization's teams in a league's programs (SPEC.md section 14). No approval needed: the organization's Admins and
-// Directors of Teams (with Team Management) register its teams into the league's open programs, one at a time or all
+// Directors of Programs (with Team Management) register its teams into the league's open programs, one at a time or all
 // unregistered ones at once. Each team gets a copy in Scenic City (under the organization's partner record, made on its
 // first registration; read-only there), placed in the smallest pool of its matching grade group, like any Scenic City
 // team. Programs are Scenic City's (the only league so far).
@@ -154,7 +154,7 @@ export type TeamProgram = {
   entry: Entry | null;
 };
 
-// Who may register a team, or add to its registration: the organization's Admins and Directors of Teams (any of its
+// Who may register a team, or add to its registration: the organization's Admins and Directors of Programs (any of its
 // teams, first registration too), or the team's own Head or Assistant Coach (adding dates or a 2nd Game to a
 // registration it already has; a COMP team only: a REC team's dates are its directors'). Read from the roles each time;
 // null for anyone else.
@@ -295,7 +295,7 @@ export async function registerOrgTeam(
 ): Promise<Result<{ division: string | null; entry: Entry | null }>> {
   if (!isId(orgTeamId) || !isId(programId)) return { ok: false, message: "Pick a team and a program." };
   const who = await teamRegistrar(deps.pool, viewer, org, orgTeamId);
-  if (!who) return { ok: false, message: "Only an Admin, a Director of Teams or the team's coach can register teams." };
+  if (!who) return { ok: false, message: "Only an Admin, a Director of Programs or the team's coach can register teams." };
   const o = who.org;
   return withTx(deps.pool, async (q) => {
     if (!who.manager && !(await alreadyIn(q, orgTeamId, programId)))
@@ -329,7 +329,7 @@ export async function registerAllOrgTeams(
 ): Promise<Result<BatchResult>> {
   if (!isId(programId)) return { ok: false, message: "Pick a program." };
   const o = await teamsManagerOf(deps.pool, viewer, org);
-  if (!o) return { ok: false, message: "Only an Admin or Director of Teams can register teams." };
+  if (!o) return { ok: false, message: "Only an Admin or Director of Programs can register teams." };
   return previewTx(
     deps.pool,
     async (q) => {
@@ -371,7 +371,7 @@ export async function setOrgTeamDayOff(
   const isDay = typeof what === "string" && /^\d{4}-\d{2}-\d{2}$/.test(what);
   if (what !== "brackets" && !isDay) return { ok: false, message: "Pick a date." };
   const o = await teamsManagerOf(deps.pool, viewer, org);
-  if (!o) return { ok: false, message: "Only an Admin or Director of Teams can change this." };
+  if (!o) return { ok: false, message: "Only an Admin or Director of Programs can change this." };
   return withTx(deps.pool, async (q) => {
     const st = await q.query<{ id: string }>(
       `select st.id::text from scenic_teams st join org_teams t on t.id = st.org_team_id
@@ -401,14 +401,14 @@ export async function setOrgTeamDayOff(
     if (now.rows[0] && !now.rows[0].by_team)
       return {
         ok: false as const,
-        message: `${await orgShort(q, LEAGUE)} took the team out of that date. Ask a ${await orgShort(q, LEAGUE)} Director of Scheduling.`,
+        message: `${await orgShort(q, LEAGUE)} took the team out of that date. Ask a ${await orgShort(q, LEAGUE)} Scheduler.`,
       };
     await q.query("delete from scenic_team_off where program_id = $1 and team_id = $2 and off = $3", [programId, teamId, what]);
     return { ok: true as const };
   });
 }
 
-// Take the team out while registration is open (after that, the league's Directors of Programs can).
+// Take the team out while registration is open (after that, the league's Directors of Events can).
 export async function withdrawOrgTeam(
   deps: Deps,
   viewer: SessionUser,
@@ -418,12 +418,12 @@ export async function withdrawOrgTeam(
 ): Promise<Result> {
   if (!isId(orgTeamId) || !isId(programId)) return { ok: false, message: "Pick a team and a program." };
   const o = await teamsManagerOf(deps.pool, viewer, org);
-  if (!o) return { ok: false, message: "Only an Admin or Director of Teams can withdraw teams." };
+  if (!o) return { ok: false, message: "Only an Admin or Director of Programs can withdraw teams." };
   return withTx(deps.pool, async (q) => {
     const status = await programRegStatus(q, programId, deps.now());
     if (!status) return { ok: false as const, message: "That program no longer exists." };
     if (status !== "open")
-      return { ok: false as const, message: `Registration is closed. Ask a ${await orgShort(q, LEAGUE)} Director of Programs.` };
+      return { ok: false as const, message: `Registration is closed. Ask a ${await orgShort(q, LEAGUE)} Director of Events.` };
     const reg = await q.query<{ team_id: string }>(
       `select r.team_id::text from scenic_registrations r join scenic_teams st on st.id = r.team_id
          join org_teams t on t.id = st.org_team_id

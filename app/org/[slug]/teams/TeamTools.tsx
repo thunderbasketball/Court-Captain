@@ -215,7 +215,7 @@ export function RemoveCoachButton({
   );
 }
 
-// Edit on the team's card (Admins and Directors of Teams): its gender, grades, level (REC or COMP) and Alternate name,
+// Edit on the team's card (Admins and Directors of Programs): its gender, grades, level (REC or COMP) and Alternate name,
 // right there (no pop-up). The name follows the rule; a team in a League program that hasn't ended is withdrawn first
 // (the server says so).
 export function TeamEditButton({

@@ -13,8 +13,8 @@ const person = (coachId: string, firstName: string): SessionUser => ({
   requestPending: false,
   hasThunderRole: false,
 });
-const dee = person("9913694", "Dee"); // Scenic City Director of Teams
-const fay = person("5550004", "Fay"); // Scenic City Director of Facilities only
+const dee = person("9913694", "Dee"); // Scenic City Director of Programs
+const fay = person("5550004", "Fay"); // Scenic City Director of Events only
 
 describe("FastBreak page", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -71,7 +71,7 @@ describe("FastBreak page", () => {
     );
   });
 
-  it("only a Director of Teams sees it, picks clubs and syncs; a pick brings the teams in at the next sync", async () => {
+  it("only a Director of Programs sees it, picks clubs and syncs; a pick brings the teams in at the next sync", async () => {
     expect(await fastbreakPage(deps(), fay)).toBeNull();
     expect(await syncFastbreakNow({ ...deps(), client: () => client }, fay)).toMatchObject({ ok: false });
     expect(

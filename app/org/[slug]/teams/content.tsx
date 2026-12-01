@@ -30,7 +30,7 @@ import { recAllowed } from "@/lib/rec-orgs";
 import { PageFrame } from "../../../ui";
 import { currentRegistrations } from "@/lib/current-registrations";
 
-// A registered organization's teams (Team Management): Boys then Girls, by grade. Admins and Directors of Teams see all
+// A registered organization's teams (Team Management): Boys then Girls, by grade. Admins and Directors of Programs see all
 // and add teams; a coach sees their own.
 export async function OrgTeamsContent({
   params,

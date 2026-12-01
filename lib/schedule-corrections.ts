@@ -1,6 +1,6 @@
 // Games to correct (SPEC.md section 13): games still to be played whose teams don't belong together any more, because a team's grade,
 // level or gender changed after they were made: a team now in another division, or REC against COMP (not a fill-in). Read live, so
-// it's right however the team was changed, and gone once corrected. The League's Admins and Directors of Scheduling put TBD in a
+// it's right however the team was changed, and gone once corrected. The League's Admins and Schedulers put TBD in a
 // team's place or remove the game (once its level is unpublished that day).
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
@@ -80,7 +80,7 @@ export async function gamesToCorrect(q: Pick<Queryable, "query">, which: { org: 
 // TBD in a team's place, or (no team) the game removed. Only a game that's to be corrected.
 export async function correctGame(deps: Deps, viewer: SessionUser, matchupId: unknown, teamId: unknown): Promise<Result> {
   if (typeof matchupId !== "string" || !/^\d{1,18}$/.test(matchupId) || (teamId !== null && (typeof teamId !== "string" || !/^\d{1,18}$/.test(teamId)))) return { ok: false, message: "Pick a game." };
-  if (!(await isScheduler(deps.pool, viewer))) return { ok: false, message: "Only a Scenic City Admin or Director of Scheduling can do that." };
+  if (!(await isScheduler(deps.pool, viewer))) return { ok: false, message: "Only a Scenic City Admin or Scheduler can do that." };
   return withTx(deps.pool, async (q) => {
     const m = await q.query<{ program: string }>("select program_id::text as program from scenic_matchups where id = $1", [matchupId]);
     const gone = { ok: false as const, message: "That game was changed. Reload the page." };

@@ -1,7 +1,7 @@
 // Players added in the app (SPEC.md section 14): a side registration next to TeamSnap's, for a player who didn't register
 // there (a scholarship, a late add). They're stored with TeamSnap's registrations, so they show everywhere those do
 // (Players, Families, rosters, uniforms, Home metrics), marked "Added in app"; the sheet sync never removes them.
-// Owners, Admins and Directors of Players add them, and may waive their fees.
+// Owners, Admins and Directors of Programs add them, and may waive their fees.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { cleanEmail, cleanName } from "./auth/validate";
@@ -30,7 +30,7 @@ export type AddedPlayerInput = {
   notes: unknown; // optional
 };
 
-const NOT_ALLOWED = "Only an Owner, Admin or Director of Players can add players.";
+const NOT_ALLOWED = "Only an Owner, Admin or Director of Programs can add players.";
 const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
 const mayAdd = async (deps: Deps, viewer: SessionUser) =>
   hasArea(viewer, "players") && (await hasFeature(deps.pool, "thunder", "player-registration"));

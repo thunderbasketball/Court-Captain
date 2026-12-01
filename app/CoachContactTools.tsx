@@ -28,7 +28,7 @@ const actions = (org: string, teamId: string) =>
         saveEmail: (email: string) => orgs.saveHeadCoachEmail(org, teamId, email),
       };
 
-// A Head Coach named without a cell yet (Directors of Teams): add their cell (and email), which makes their login and
+// A Head Coach named without a cell yet (Directors of Programs): add their cell (and email), which makes their login and
 // the Head Coach; or fix the name; or remove them (the team is TBD again).
 export function WaitingCoachButton({
   org,
@@ -148,7 +148,7 @@ export function WaitingCoachButton({
   );
 }
 
-// The Head Coach has no email yet (Directors of Teams): add it. They confirm it with a code at their next login.
+// The Head Coach has no email yet (Directors of Programs): add it. They confirm it with a code at their next login.
 export function HeadCoachEmailButton({ org, teamId, name }: { org: string; teamId: string; name: string }) {
   const router = useRouter();
   const [email, setEmail] = useState("");

@@ -8,7 +8,7 @@ import CorrectButtons from "./CorrectButtons";
 
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
-// Games to correct (Directors of Scheduling): a team's grade, level or gender changed after its games were made. Flashes until each
+// Games to correct (Schedulers): a team's grade, level or gender changed after its games were made. Flashes until each
 // is corrected: TBD in the team's place, or the game removed.
 export default async function GamesToCorrect({ programId }: { programId: string }) {
   const user = await currentUser();

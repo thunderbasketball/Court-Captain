@@ -69,7 +69,7 @@ describe("spares", () => {
     },
   });
 
-  it("Directors of Uniforms add them to the next order and take them off; shorts of a size add up", async () => {
+  it("Directors of Programs add them to the next order and take them off; shorts of a size add up", async () => {
     expect(await addSpares(deps(), teamsOnly, mix)).toMatchObject({ ok: false });
     expect(await addSpares(deps(), { ...earl, actingBy: "x" } as unknown as SessionUser, mix)).toMatchObject({ ok: false });
     expect(await addSpares(deps(), earl, [])).toMatchObject({ ok: false });

@@ -1,4 +1,4 @@
-// Scheduling officials (SPEC.md section 14, step 4c-4): an Officials Group's Admins and Officials Assigners put its
+// Scheduling officials (SPEC.md section 14, step 4c-4): an Officials Group's Admins and Directors of Officials put its
 // officials on the games organizations scheduled with it, by dragging them into each game's 2 referee spots: scrimmages
 // that picked the group, and League games placed on the Scheduler's Grid at gyms the group officiates (gym_officials).
 // Both come from the `officiated_games` view, each named by a key ('s12' a scrimmage, 'm34' a League game). Shown as a
@@ -7,7 +7,7 @@
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
 import { canOfficiate, type OfficialLevel } from "./official-levels";
-import { managesOfficials } from "./officials";
+import { schedulesOfficials } from "./officials";
 import { withTx } from "./sql";
 import { seasonOf } from "./official-seasons";
 import { easternDate } from "./time";
@@ -47,7 +47,7 @@ const LIVE = `game_officials x join officiated_games g on g.key = x.game_key and
 // The board: the group's officials who can be scheduled (not Recruits), by last name; its coming games by day and gym.
 // Null for anyone who doesn't schedule its officials.
 export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsOrg: string): Promise<OfficialsBoard | null> {
-  if (!(await managesOfficials(deps.pool, viewer, officialsOrg))) return null;
+  if (!(await schedulesOfficials(deps.pool, viewer, officialsOrg))) return null;
   const [officials, games] = await Promise.all([
     deps.pool.query<BoardOfficial>(
       `select u.coach_id as id, u.first_name as first, u.last_name as last, o.level
@@ -165,8 +165,8 @@ export async function assignOfficial(
   officialsOrg: unknown,
   input: { gameId: unknown; position: unknown; officialId: unknown; from?: { gameId: unknown; position: unknown } | null },
 ): Promise<Result> {
-  if (typeof officialsOrg !== "string" || !(await managesOfficials(deps.pool, viewer, officialsOrg)))
-    return { ok: false, message: "Only an Admin or Officials Assigner can schedule officials." };
+  if (typeof officialsOrg !== "string" || !(await schedulesOfficials(deps.pool, viewer, officialsOrg)))
+    return { ok: false, message: "Only a Director of Officials or Scheduler can schedule officials." };
   const { position, officialId, from } = input;
   const gameId = String(input.gameId ?? "");
   if (!GAME.test(gameId) || !isSpot(position)) return { ok: false, message: "That game wasn't found." };
@@ -254,8 +254,8 @@ export async function removeOfficialFrom(
   officialId: unknown,
   gameIds: unknown,
 ): Promise<{ ok: true; removed: number } | { ok: false; message: string }> {
-  if (typeof officialsOrg !== "string" || !(await managesOfficials(deps.pool, viewer, officialsOrg)))
-    return { ok: false, message: "Only an Admin or Officials Assigner can schedule officials." };
+  if (typeof officialsOrg !== "string" || !(await schedulesOfficials(deps.pool, viewer, officialsOrg)))
+    return { ok: false, message: "Only a Director of Officials or Scheduler can schedule officials." };
   if (!COACH.test(String(officialId ?? "")) || !Array.isArray(gameIds) || !gameIds.length || gameIds.length > 50 || !gameIds.every((g) => GAME.test(String(g))))
     return { ok: false, message: "That game wasn't found." };
   return withTx(deps.pool, async (q) => {
@@ -359,7 +359,7 @@ export async function answerGame(deps: Deps, viewer: SessionUser, input: { gameI
 // For the Games to officiate card's title (without building the board): how many coming games the group has, and how
 // many referee spots are still open on those that haven't started. Null for anyone but its Admins and Assigners.
 export async function officiatingSummary(deps: Deps, viewer: SessionUser, officialsOrg: string): Promise<{ games: number; open: number } | null> {
-  if (!(await managesOfficials(deps.pool, viewer, officialsOrg))) return null;
+  if (!(await schedulesOfficials(deps.pool, viewer, officialsOrg))) return null;
   const r = await deps.pool.query<{ games: number; open: number }>(
     `select count(*)::int as games,
             coalesce(sum(case when g.starts_at > $2 then g.spots - (select count(*) from game_officials x

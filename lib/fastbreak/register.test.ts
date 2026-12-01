@@ -17,7 +17,7 @@ const team = (id: number, org: string, grade: number, coach: [string, string, st
 });
 const person = (coachId: string, firstName: string): SessionUser =>
   ({ coachId, firstName, lastName: "X", isDirector: false, isCoach: false, requestPending: false, hasThunderRole: false }) as SessionUser;
-const dee = person("9913694", "Dee"); // Scenic City Director of Teams
+const dee = person("9913694", "Dee"); // Scenic City Director of Programs
 const sam = person("5550002", "Sam"); // no role
 
 describe("FastBreak list: register FastBreak's teams into Scenic City", () => {
@@ -97,7 +97,7 @@ describe("FastBreak list: register FastBreak's teams into Scenic City", () => {
     ).rows.map((r) => `${r.day} ${r.kind}`);
 
   it("one list (not in Scenic City first); Register adds a Solo team or links, with its weeks (1GG / 2GG) and the Brackets", async () => {
-    expect(await fastbreakList(deps(), sam)).toBeNull(); // Directors of Teams only
+    expect(await fastbreakList(deps(), sam)).toBeNull(); // Directors of Programs only
     const list = await fastbreakList(deps(), dee);
     if (!list?.ok) throw new Error(JSON.stringify(list));
     // Not in Scenic City first; Val's (same coach, not registered yet); Bea's (same coach, registered) last.
@@ -131,7 +131,7 @@ describe("FastBreak list: register FastBreak's teams into Scenic City", () => {
     expect((await db.pool.query("select bracket_by from scenic_registrations where team_id = $1", [t10.id])).rows[0].bracket_by).toBe("Dee X");
     expect((await leagueEntry(db.pool, prog, t10.id)).entry).toMatchObject({ bracket: true, perDate: { "2026-12-05": 1, "2026-12-12": 2 } });
 
-    // REC limited to the organizations Scenic City picked: the FastBreak list (a Director of Teams) registers REC anyway.
+    // REC limited to the organizations Scenic City picked: the FastBreak list (a Director of Programs) registers REC anyway.
     await db.pool.query("update scenic_programs set rec_limited_by = 'Dee X', rec_limited_at = now()");
     // Val's backlog team: linked and registered now (no duplicate), at the level picked (REC; it wasn't registered yet).
     expect(await registerFastbreakTeam(deps(), dee, 13, { level: "REC" })).toEqual({ ok: true, how: "linked", name: "5B Valor Reed" });

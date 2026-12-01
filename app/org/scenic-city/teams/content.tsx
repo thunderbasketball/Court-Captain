@@ -276,7 +276,7 @@ export async function ScenicTeamsContent({
           menus={
             director
               ? [
-                  // FastBreak (Directors of Teams): its teams, grouped by FastBreak organization, opened right here.
+                  // FastBreak (Directors of Programs): its teams, grouped by FastBreak organization, opened right here.
                   ...(imports
                     ? [
                         {

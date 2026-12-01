@@ -11,7 +11,7 @@ const field = "w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-2 py
 const day = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-// A team page's League rosters (inside its card): locked at the team's 1st game. The League's Directors of Teams fix one:
+// A team page's League rosters (inside its card): locked at the team's 1st game. The League's Directors of Programs fix one:
 // + Add player, Take off, Put back. Who did it shows to Owners and Admins (`who`).
 export default function LeagueRosterCards({ rosters, teamId, who }: { rosters: LeagueRoster[]; teamId: string; who: boolean }) {
   return (

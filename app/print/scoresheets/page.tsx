@@ -99,7 +99,7 @@ async function Sheets({ searchParams }: { searchParams: PageProps<"/print/scores
   }
   const data = await gymScoresheets({ pool: db }, user, sp.day, sp.gym);
   if (!data)
-    return <p className="p-6 text-sm">Scoresheets are for the Scheduler, and for the gym&apos;s own Admins and Directors of Facilities.</p>;
+    return <p className="p-6 text-sm">Scoresheets are for the Scheduler, and for the gym&apos;s own Admins and Directors of Events.</p>;
   return (
     <div className="scoresheets bg-zinc-100 text-black print:bg-white">
       <style>{PRINT_CSS}</style>

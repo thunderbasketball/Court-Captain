@@ -54,8 +54,8 @@ describe("players added in the app", () => {
       )
     ).rows[0];
 
-  it("Owners, Admins and Directors of Players add a player with fees waived (or a fee); checked; no duplicates", async () => {
-    expect(await addPlayer(deps(), director(["teams"]), input())).toMatchObject({ ok: false }); // Director of Teams: no
+  it("Owners, Admins and Directors of Programs add a player with fees waived (or a fee); checked; no duplicates", async () => {
+    expect(await addPlayer(deps(), director(["teams"]), input())).toMatchObject({ ok: false }); // Director of Programs: no
     expect(await addPlayer(deps(), { ...playersDirector, isDirector: false }, input())).toMatchObject({ ok: false });
     expect(await addPlayer(deps(), playersDirector, input({ first: "=cmd" }))).toMatchObject({ ok: false });
     expect(await addPlayer(deps(), playersDirector, input({ grade: "13" }))).toMatchObject({ ok: false });

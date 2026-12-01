@@ -1,7 +1,7 @@
 // Standard emails (SPEC.md section 13): an organization that runs Leagues and events (CourtEvents) emails
 // - the Season Guide to everyone associated with its Leagues: how to use CourtCaptain for a good season;
 // - the Hosting Guide to its hosting sites' staff: gyms, game days, scoresheets and scores.
-// Its Owners, Admins and Directors of Teams (or, for the Hosting Guide, of Facilities); they see the email and every
+// Its Owners, Admins and Directors of Programs (or, for the Hosting Guide, of Facilities); they see the email and every
 // address first, then confirm. Live site: one email To whoever sends it, Cc and Bcc as below; Bcc goes in groups (an
 // email each), Cc on the first. Season: Cc the staff (Owners, Admins, Directors) of the League, of the organizations with
 // teams in its current events, of those approved to host its games and of its officials groups; Bcc every team's staff,
@@ -27,7 +27,7 @@ const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
 const BCC_GROUP = 45; // staff per email (email services cap recipients per message)
 const isEmail = (v: string | null | undefined): v is string => !!v && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
-// Its Owners, Admins (CourtCaptain staff too) and Directors of Teams (Hosting Guide: or of Facilities), read straight from the roles (actions run it).
+// Its Owners, Admins (CourtCaptain staff too) and Directors of Programs (Hosting Guide: or of Facilities), read straight from the roles (actions run it).
 async function mayGuide(q: Pick<Queryable, "query">, viewer: SessionUser, org: string, kind: GuideKind): Promise<boolean> {
   const r = await q.query<{ ok: boolean }>(
     `select acts_as($1, $2, 'Admin')
@@ -474,7 +474,7 @@ async function hostingGuide(q: Pick<Queryable, "query">, org: string, base: stri
     step("Put it on your phone (like an app)", ...ON_YOUR_PHONE),
     step(
       "Set your gyms' availability",
-      "Owners, Admins and Directors of Facilities: on your Home, open Facilities, then your gym.",
+      "Owners, Admins and Directors of Events: on your Home, open Facilities, then your gym.",
       "Tap each Game Day on its calendar, choose the League's games, set the hours your gym is open, and save.",
       "Do this for every Game Day you can host. The League schedules games from the hours you set.",
     ),
@@ -485,7 +485,7 @@ async function hostingGuide(q: Pick<Queryable, "query">, org: string, base: stri
     ),
     step(
       "Enter scores",
-      "Give your scorekeeper or site director the Director of Scores role (Home → Members → Staff).",
+      "Give your scorekeeper or site director the Scorer role (Home → Members → Staff).",
       "On Game Day, open Scores on your Home: type each game's final score (or who forfeited) and tap Save. Standings update right away.",
     ),
     step("Share the schedule", `${site}/login/${org}`, "Anyone can see the teams, standings and games there without logging in, once the schedule is posted."),
@@ -511,7 +511,7 @@ export type GuidePreview = {
 async function prepare(deps: Deps, viewer: SessionUser, org: unknown, base: string, kind: GuideKind) {
   if (typeof org !== "string" || !(await hasFeature(deps.pool, org, "programs"))) return { ok: false as const, message: "This organization doesn't run events." };
   if (!(await mayGuide(deps.pool, viewer, org, kind)))
-    return { ok: false as const, message: "Only an Owner, Admin or Director of Teams can send this." };
+    return { ok: false as const, message: "Only an Owner, Admin or Director of Programs can send this." };
   const me = (await deps.pool.query<{ email: string | null }>("select coalesce(verified_email, email) as email from users where coach_id = $1", [viewer.coachId])).rows[0]
     ?.email;
   if (!isEmail(me)) return { ok: false as const, message: "Add your email to your login first: the guide is sent To you." };

@@ -109,11 +109,11 @@ export async function setProgramLogo(id: string, form: FormData) {
     return programs.setProgramLogo(deps, u, id, logo);
   }, "programs");
 }
-// A League's rules PDF (checked again in lib/scenic-programs: Directors of Programs, a real PDF, 4 MB at most).
+// A League's rules PDF (checked again in lib/scenic-programs: Directors of Events, a real PDF, 4 MB at most).
 export async function setProgramRulesUrl(id: string, url: string) {
   return guarded((u) => programs.setProgramRulesUrl(deps, u, id, url), "programs");
 }
-// A League's rules page: read its Google Doc again (Directors of Programs, checked in lib/scenic-programs).
+// A League's rules page: read its Google Doc again (Directors of Events, checked in lib/scenic-programs).
 export async function refreshProgramRules(id: string) {
   return guarded((u) => programs.refreshProgramRules(deps, u, id), "programs");
 }
@@ -179,7 +179,7 @@ export async function addDivision(programId: string, input: programs.DivisionInp
 export async function removeDivision(id: string) {
   return guarded((u) => programs.removeDivision(deps, u, id), "programs");
 }
-// Directors of Programs (checked in lib/grade-rules): a program's grade requirements.
+// Directors of Events (checked in lib/grade-rules): a program's grade requirements.
 export async function setProgramGradeRules(programId: string, rules: unknown) {
   return guarded((u) => saveProgramGradeRules(deps, u, programId, rules), "programs");
 }
@@ -202,7 +202,7 @@ export async function saveProgramDates(programId: string, input: { add: string[]
   return guarded((u) => programs.saveProgramDates(deps, u, programId, input), "programs");
 }
 
-// Outside clubs' teams (Directors of Teams; checked in lib/scenic-club-teams).
+// Outside clubs' teams (Directors of Programs; checked in lib/scenic-club-teams).
 export async function addClubTeam(input: clubs.ClubTeamInput) {
   return guarded((u) => clubs.addClubTeam(deps, u, input), "team-registration");
 }
@@ -216,7 +216,7 @@ export async function undoClubImport(id: string) {
   return guarded((u) => clubs.undoClubImport(deps, u, id), "team-registration");
 }
 
-// FastBreak page (Directors of Teams; checked in lib/fastbreak/orgs).
+// FastBreak page (Directors of Programs; checked in lib/fastbreak/orgs).
 export async function setFastbreakOrg(fbOrgId: string, pick: unknown) {
   return guarded((u) => fastbreak.setFastbreakOrg(deps, u, fbOrgId, pick), "team-registration");
 }
@@ -224,7 +224,7 @@ export async function syncFastbreakNow() {
   return guarded((u) => fastbreak.syncFastbreakNow({ ...deps, client: fastbreakClient }, u), "team-registration");
 }
 
-// The FastBreak list on Teams (the pill; Directors of Teams, checked in lib/fastbreak/register): FastBreak's teams, and
+// The FastBreak list on Teams (the pill; Directors of Programs, checked in lib/fastbreak/register): FastBreak's teams, and
 // Register one into Scenic City.
 const fbClient = () => {
   try {
@@ -237,7 +237,7 @@ export async function loadFastbreakList() {
   return guarded(async (u) => {
     const client = fbClient();
     if (!client) return { ok: false as const, message: "FastBreak isn't set up on this server (its API key is missing)." };
-    return (await fbRegister.fastbreakList({ ...deps, client }, u)) ?? { ok: false as const, message: "Only a Scenic City Director of Teams can do that." };
+    return (await fbRegister.fastbreakList({ ...deps, client }, u)) ?? { ok: false as const, message: "Only a Scenic City Director of Programs can do that." };
   }, "team-registration");
 }
 export async function registerFromFastbreak(fbId: number, opts: { part?: string; level?: "COMP" | "REC"; twoGames?: string[] }) {
@@ -248,7 +248,7 @@ export async function registerFromFastbreak(fbId: number, opts: { part?: string;
   }, "team-registration");
 }
 
-// Scheduler: create (or create again) one division's matchups on a Game Day (Admins and Directors of Scheduling).
+// Scheduler: create (or create again) one division's matchups on a Game Day (Admins and Schedulers).
 export async function createMatchups(programId: string, day: string, divisionId: string, level: string) {
   return guarded((u) => matchups.createMatchups(deps, u, programId, day, divisionId, [], level), "programs");
 }
@@ -283,7 +283,7 @@ export async function fillTbd(matchupId: string, teamId: string | null) {
 export async function saveMatchups(programId: string, day: string, divisionId: string, games: [string, string | null][]) {
   return guarded((u) => matchups.saveMatchups(deps, u, programId, day, divisionId, games), "programs");
 }
-// Scheduler Grid: a Game Day's game length in minutes (Admins and Directors of Scheduling).
+// Scheduler Grid: a Game Day's game length in minutes (Admins and Schedulers).
 export async function setGameLength(day: string, minutes: number) {
   return guarded((u) => grid.setGameLength(deps, u, day, minutes), "programs");
 }
@@ -313,7 +313,7 @@ export async function setCourtDivisions(courtKey: string, divisionIds: string[])
   return guarded((u) => courts.setCourtDivisions(deps, u, courtKey, divisionIds), "hosting-partners");
 }
 
-// Scheduler → Bindings: bind teams by hand (or undo one). Admins and Directors of Scheduling (checked in the lib).
+// Scheduler → Bindings: bind teams by hand (or undo one). Admins and Schedulers (checked in the lib).
 export async function bindTeams(teamIds: string[], reason: string) {
   return guarded((u) => bindings.bindTeams(deps, u, teamIds, reason), "programs");
 }
@@ -327,7 +327,7 @@ export async function decideScheduleRemoval(id: string, approve: boolean) {
   return guarded((u) => removals.decideRemoval(deps, u, id, approve === true));
 }
 
-// A League's named price groups (Directors of Programs; checked in lib/scenic-programs): add or change one (`id` null:
+// A League's named price groups (Directors of Events; checked in lib/scenic-programs): add or change one (`id` null:
 // new), delete one (its organizations back to the standard price), or tag organizations with one (`groupId` null: none).
 export async function savePriceGroup(programId: string, id: string | null, input: { name: string; allSeason: string; payLater: boolean }) {
   return guarded((u) => programs.savePriceGroup(deps, u, programId, id, input), "programs");

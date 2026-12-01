@@ -37,7 +37,7 @@ async function allFamilies(): Promise<Family[]> {
   return buildFamilies(r.rows, new Map(logins.rows.map((u) => [u.cell, u.name])));
 }
 
-// Members → Families (Directors of Players or Teams, Admins).
+// Members → Families (Directors of Programs, Admins).
 export async function listFamilies(viewer: SessionUser): Promise<Family[]> {
   if (!hasArea(viewer, "players", "teams")) throw new Error("Director only");
   return allFamilies();

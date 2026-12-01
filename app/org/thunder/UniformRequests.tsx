@@ -8,7 +8,7 @@ import { Toast } from "../../client-ui";
 import { card } from "../../ui";
 import { markUniformAdded } from "./teams/actions";
 
-// Home, Directors of Uniforms: players whose coaches say they need a uniform, to add to the TeamSnap order. Added takes
+// Home, Directors of Programs: players whose coaches say they need a uniform, to add to the TeamSnap order. Added takes
 // one off the list (their team's Uniforms tab then shows "Ordered a uniform"). The server checks again.
 export default function UniformRequests({ list }: { list: UniformRequest[] }) {
   const router = useRouter();

@@ -16,7 +16,7 @@ import { followRename } from "@/lib/org-rename";
 import { PageFrame } from "../../../ui";
 
 
-// A registered organization's Facilities (SPEC.md section 14, step 2), for its Admins and Directors of Facilities: its
+// A registered organization's Facilities (SPEC.md section 14, step 2), for its Admins and Directors of Events: its
 // gyms and courts, each gym's availability by date (a league's games once it approves it), and asking leagues to
 // host their games.
 export async function OrgFacilitiesContent({

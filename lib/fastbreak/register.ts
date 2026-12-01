@@ -2,7 +2,7 @@
 // later"): every team registered in FastBreak Compete for a current League, one list, the ones not in Scenic City first.
 // A team is in Scenic City when it was added from FastBreak before (linked by its FastBreak id), or a Scenic City team has
 // the FastBreak Head Coach's cell with the same grade and gender (registered in the League, or one not registered yet).
-// Register (a Director of Teams): links a matched team, or adds it to the FastBreak club (FastBreak is treated like an
+// Register (a Director of Programs): links a matched team, or adds it to the FastBreak club (FastBreak is treated like an
 // organization here) with its Head Coach (their cell is their login), named "5B <Team Name> Gray" (the Team Name filled in from FastBreak, editable),
 // COMP or REC; then registers each week it signed up for in FastBreak as 1GG or 2GG (picked on the list), and puts it in
 // the League's Brackets when it's in FastBreak's Championship. Who did it: the Director. Only teams and their staff are
@@ -24,7 +24,7 @@ import { eventUse, type League } from "./sync";
 type Deps = { pool: Pool; now: () => Date; client: FastbreakClient };
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
-const notDirector = "Only a Scenic City Director of Teams can do that.";
+const notDirector = "Only a Scenic City Director of Programs can do that.";
 
 export type FbListTeam = {
   fbId: number;
@@ -122,7 +122,7 @@ async function matchOf(q: Pick<PoolClient, "query">, t: FbTeam, programIds: stri
 // Not in Scenic City first, then in it but not registered yet, then registered.
 const rank = (t: FbListTeam) => (!t.here ? 0 : !t.here.registered ? 1 : 2);
 
-// The list, or null when the viewer isn't a Director of Teams: not in Scenic City first, then by grade and name.
+// The list, or null when the viewer isn't a Director of Programs: not in Scenic City first, then by grade and name.
 export async function fastbreakList(deps: Deps, viewer: SessionUser): Promise<Result<{ teams: FbListTeam[] }> | null> {
   if (!(await orgHasArea(deps.pool, viewer.coachId, "scenic-city", "teams"))) return null;
   let read;
@@ -224,12 +224,12 @@ async function registerWeeks(q: PoolClient, now: Date, teamId: string, u: Use, t
     who,
     now,
     false, // registered in FastBreak: options' own closes don't apply
-    true, // picked here by a Director of Teams: "REC open to" doesn't apply
+    true, // picked here by a Director of Programs: "REC open to" doesn't apply
   );
   if ("error" in r) throw new TeamError(r.error);
 }
 
-// Register one FastBreak team in Scenic City (a Director of Teams): link the matched team or add it to the FastBreak club, then
+// Register one FastBreak team in Scenic City (a Director of Programs): link the matched team or add it to the FastBreak club, then
 // register the weeks it signed up for in FastBreak that aren't registered yet (`twoGames`: the dates picked as 2GG; the
 // rest 1GG), and put it in the Brackets when it's in FastBreak's Championship. One at a time (a lock); all or nothing.
 // `part`: the middle of a new team's name ("5B <part> Gray"; up to 30 letters). `level`: COMP to start, or REC.

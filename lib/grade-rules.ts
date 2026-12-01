@@ -88,12 +88,12 @@ export async function setOrgGradeRules(
   return { ok: true };
 }
 
-// Directors of Programs: a League program's requirements.
+// Directors of Events: a League program's requirements.
 export async function setProgramGradeRules(deps: Deps, viewer: SessionUser, programId: unknown, input: unknown): Promise<Result> {
   if (typeof programId !== "string" || !/^\d{1,18}$/.test(programId)) return { ok: false, message: "That program no longer exists." };
   const rules = cleanRules(input);
   if (!rules) return { ok: false, message: "Check the control date and ages." };
-  if (!(await isProgramsDirector(deps.pool, viewer))) return { ok: false, message: "Only a Director of Programs can do that." };
+  if (!(await isProgramsDirector(deps.pool, viewer))) return { ok: false, message: "Only a Director of Events can do that." };
   const r = await deps.pool.query(
     "update scenic_programs set grade_rules = $2, grade_rules_by = $3, grade_rules_at = $4 where id = $1",
     [programId, JSON.stringify(rules), `${viewer.firstName} ${viewer.lastName}`, deps.now()],

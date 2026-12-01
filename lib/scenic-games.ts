@@ -18,7 +18,7 @@ export type ScheduledGame = {
   map: string | null; // Directions (the Scheduler's pin, else the host's pin or Google place)
   starts: string | null; // "HH:MM" Eastern
   extra?: boolean; // an extra game for this team: it filled in for a TBD
-  published: boolean; // its League's schedule is published (a Director of Programs or Scheduling did)
+  published: boolean; // its League's schedule is published (a Director of Events or a Scheduler did)
 };
 
 // Where a game slot is: a partner's court ("123"), or an organization's gym court ("o39-12") or whole gym ("o39-gym").

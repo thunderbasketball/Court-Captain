@@ -21,7 +21,7 @@ const STATUS = {
   declined: ["Declined", "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"],
 } as const;
 
-// A host's Leagues (CourtSync Host; its Admins and Directors of Facilities): every League looking for hosting sites, with
+// A host's Leagues (CourtSync Host; its Admins and Directors of Events): every League looking for hosting sites, with
 // where things stand; Ask to host, and once approved, 🗨️ the CourtSync chat with its schedulers.
 export async function HostingLeagues({ org, user }: { org: OrgSlug; user: SessionUser }) {
   const offers = (await hostingOffers({ pool: db, now: () => new Date() }, user, org)) ?? [];
@@ -65,9 +65,9 @@ export async function HostingLeagues({ org, user }: { org: OrgSlug; user: Sessio
 // a host's Leagues and Documents; a League's Game days, Courts, Hosting Organizations (with their contacts) and Officials
 // Groups asking to officiate; an Officials Group's Leagues to officiate.
 export type CourtSyncParts = {
-  host: boolean; // its gyms host leagues' games (CourtSync Host; Admins and Directors of Facilities)
+  host: boolean; // its gyms host leagues' games (CourtSync Host; Admins and Directors of Events)
   documents: boolean; // a host's Documents (the Leagues' rules, scoresheets)
-  league: boolean; // a League's game days, courts and hosting organizations (Directors of Facilities)
+  league: boolean; // a League's game days, courts and hosting organizations (Directors of Events)
   noOfficials: number; // hosting gyms without officials (a League)
   officiating: unknown[] | null; // Officials Groups asking to officiate its games (a League)
   officiatingWait: number;

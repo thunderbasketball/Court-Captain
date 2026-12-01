@@ -17,7 +17,7 @@ const ageOn = (birth: string, today: string) => {
   return ty - by - (tm < bm || (tm === bm && td < bd) ? 1 : 0);
 };
 
-// Members → Families (Directors of Players or Teams): families built from registrations (siblings, and registrations
+// Members → Families (Directors of Programs): families built from registrations (siblings, and registrations
 // sharing a parent's cell or email), each with its parents and guardians (and who has a login), address, children
 // (grade, age, team, uniform) and fees. Connected when a guardian has a login with their cell.
 export default async function FamiliesPart({ user }: { user: SessionUser }) {

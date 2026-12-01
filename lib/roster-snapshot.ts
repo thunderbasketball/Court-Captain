@@ -1,7 +1,7 @@
 // League rosters (SPEC.md section 13): when a team plays its 1st game in a League (a forfeit counts), the League takes a
 // snapshot of its roster: its League roster for the rest of the season, whatever changes on its team page after. The
 // database saves it (184: just before the first roster change after the game's start, or here when it's first looked
-// at). The League's Owners, Admins and Directors of Teams fix one (add or take out a player); who did it is recorded.
+// at). The League's Owners, Admins and Directors of Programs fix one (add or take out a player); who did it is recorded.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { cleanName } from "./auth/validate";
@@ -64,7 +64,7 @@ export async function mayFixSnapshot(q: Pick<Queryable, "query">, viewer: Sessio
   return r.rows[0]?.may === true;
 }
 
-const notAllowed = { ok: false as const, message: "Only the League's Owners, Admins and Directors of Teams can fix a League roster." };
+const notAllowed = { ok: false as const, message: "Only the League's Owners, Admins and Directors of Programs can fix a League roster." };
 
 export async function addSnapshotPlayer(
   deps: Deps,

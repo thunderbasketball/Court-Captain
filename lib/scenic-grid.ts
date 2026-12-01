@@ -73,7 +73,7 @@ export function gridBlocks(starts: string, ends: string, minutes: number): [stri
   return out;
 }
 
-// The Grid for one Game Day. Admins and Directors of Scheduling only (null for anyone else, or not a Game Day).
+// The Grid for one Game Day. Admins and Schedulers only (null for anyone else, or not a Game Day).
 // While a page is being built, the first Game Day asked for loads every Game Day's grid in one go and the rest come from
 // that (a page shows many: the Scheduler's day cards, each with its length and grid). Saving a change reads fresh.
 export async function dayGrid(deps: Deps, viewer: SessionUser, day: unknown): Promise<DayGrid | null> {
@@ -84,7 +84,7 @@ export async function dayGrid(deps: Deps, viewer: SessionUser, day: unknown): Pr
 }
 
 // The Grids for several Game Days at once (the schedule analysis): three queries in all, not three a day. Days that
-// aren't Game Days are left out; an empty map for anyone but Admins and Directors of Scheduling.
+// aren't Game Days are left out; an empty map for anyone but Admins and Schedulers.
 // `days` null: every Game Day.
 export async function dayGrids(deps: Deps, viewer: SessionUser, days: string[] | null): Promise<Map<string, DayGrid>> {
   const out = new Map<string, DayGrid>();
@@ -172,13 +172,13 @@ export async function dayGrids(deps: Deps, viewer: SessionUser, days: string[] |
 
 const isMinutes = (m: unknown): m is number => typeof m === "number" && Number.isInteger(m) && m >= 20 && m <= 180;
 const MINUTES_MESSAGE = "Game length must be 20 to 180 minutes.";
-const schedulerOnly = { ok: false as const, message: "Only a Scenic City Admin or Director of Scheduling can do that." };
+const schedulerOnly = { ok: false as const, message: "Only a Scenic City Admin or Scheduler can do that." };
 type Retimed = Result<{ moved: number; off: string[] }>;
 
 // Change a Game Day's times (its override, or its program's game length) and move its placed games with their blocks:
 // each keeps its block number at its gym (the 3rd game of the day stays the 3rd) at the new time. A game with no such
 // block any more, that no longer fits its court's hours, or that would overlap another game of one of its teams comes
-// off the grid; their names come back to say so. Admins and Directors of Scheduling only.
+// off the grid; their names come back to say so. Admins and Schedulers only.
 async function retime(deps: Deps, viewer: SessionUser, day: unknown, change: (q: Queryable) => Promise<void>): Promise<Retimed> {
   if (!isDate(day)) return { ok: false, message: "Pick a Game Day." };
   const before = await dayGrid(deps, viewer, day); // null: not a Scheduler, or not a Game Day
@@ -340,7 +340,7 @@ export async function clearDayOverride(deps: Deps, viewer: SessionUser, day: unk
 }
 
 // A program's game length (20–180 minutes), for each of its Game Days without an override; placed games on those days
-// move with their blocks. Admins and Directors of Scheduling only.
+// move with their blocks. Admins and Schedulers only.
 export async function setProgramGameLength(
   deps: Deps,
   viewer: SessionUser,
@@ -394,7 +394,7 @@ const isTime = (v: unknown): v is string => typeof v === "string" && /^([01]\d|2
 const isMatchupId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
 
 // Place a matchup in a game slot (a court open that Game Day, at a start time when a whole game fits in the court's
-// hours), move it, or take it off the grid (`slot` null). Admins and Directors of Scheduling only. The slot must be
+// hours), move it, or take it off the grid (`slot` null). Admins and Schedulers only. The slot must be
 // free, and neither team can be playing another game then (games overlap within the day's game length). A published game
 // with a slot stays there (one published without a slot can still get one).
 export async function placeGame(
@@ -410,7 +410,7 @@ export async function placeGame(
   )
     return { ok: false, message: "Pick a game slot." };
   if (!(await isScheduler(deps.pool, viewer)))
-    return { ok: false, message: "Only a Scenic City Admin or Director of Scheduling can do that." };
+    return { ok: false, message: "Only a Scenic City Admin or Scheduler can do that." };
   const m = await deps.pool.query<{ day: string; a: string; b: string | null; division: string; locked: boolean; level: string }>(
     `select m.day::text, m.team_a::text as a, m.team_b::text as b, m.division_id::text as division, t.level,
             m.court_key is not null and scenic_game_published(m.program_id, m.day, m.team_a) as locked
@@ -554,11 +554,11 @@ export async function fillClash(deps: Deps, viewer: SessionUser, q: Pick<Queryab
 }
 
 // Unschedule all games at a gym that day: this program's games there come off the grid (the matchups stay). Published and
-// scored games stay where they are. Admins and Directors of Scheduling only.
+// scored games stay where they are. Admins and Schedulers only.
 export async function unscheduleGym(deps: Deps, viewer: SessionUser, day: unknown, gymKey: unknown, programId: unknown): Promise<Result<{ off: number; kept: number }>> {
   if (!isDate(day) || typeof gymKey !== "string" || !isMatchupId(programId)) return { ok: false, message: "Pick a gym." };
   if (!(await isScheduler(deps.pool, viewer)))
-    return { ok: false, message: "Only a Scenic City Admin or Director of Scheduling can do that." };
+    return { ok: false, message: "Only a Scenic City Admin or Scheduler can do that." };
   const gym = (await dayGrid(deps, viewer, day))?.gyms.find((g) => g.key === gymKey);
   if (!gym) return { ok: false, message: "That gym isn't open for games that day." };
   return withTx(deps.pool, async (q) => {
@@ -575,9 +575,9 @@ export async function unscheduleGym(deps: Deps, viewer: SessionUser, day: unknow
   });
 }
 
-// A Game Day's game length and who set it (for the day's header). Admins and Directors of Scheduling only.
+// A Game Day's game length and who set it (for the day's header). Admins and Schedulers only.
 // The day's times for its gear: game length (and whose), override, time slots, its program's length, and the block
-// start times in use (every gym's, in order). Admins and Directors of Scheduling only.
+// start times in use (every gym's, in order). Admins and Schedulers only.
 export async function gameLength(
   deps: Deps,
   viewer: SessionUser,
@@ -594,7 +594,7 @@ export async function gameLength(
   return { ...rest, opens, closes };
 }
 
-// A program's game length and who set it (the program gear). Admins and Directors of Scheduling only.
+// A program's game length and who set it (the program gear). Admins and Schedulers only.
 export async function programGameLength(
   deps: Deps,
   viewer: SessionUser,

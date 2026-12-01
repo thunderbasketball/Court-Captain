@@ -29,7 +29,7 @@ export default async function OfficialsCard({ org, user, inCard = false }: { org
   const season = seasonOf(easternDate(new Date())); // the season being scheduled now (Winter November–February…)
   if (!officials) return null;
   const who = await seesWho(db, user, org); // Owners and Admins see who added them
-  // Each official's availability for the coming Game Days: their group's Admins and Officials Assigners set it for them.
+  // Each official's availability for the coming Game Days: their group's Admins and Directors of Officials set it for them.
   const today = easternDate(new Date());
   const availability = (await officialsAvailability(db, user, org, new Date())) ?? {};
   // Where Apply to officiate shows: its own login page, and (an Officials Group) the login pages of the leagues it

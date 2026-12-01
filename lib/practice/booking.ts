@@ -100,7 +100,7 @@ export async function bookSlot(
       // One booking request per team at a time, so counts can't race.
       await q.query("select pg_advisory_xact_lock(hashtext('team-book:' || $1))", [teamId]);
       if (!(await canBookFor(q, viewer, teamId)))
-        throw new UserError("Only a Director of Facilities or this team's coaches and manager can book its practices.");
+        throw new UserError("Only a Director of Events or this team's coaches and manager can book its practices.");
 
       const first = await lockSlot(q, slotId);
       if (!first) throw new UserError("That practice slot no longer exists.");
@@ -179,7 +179,7 @@ export async function releaseSlot(
       const teamId = first.team_id;
       await q.query("select pg_advisory_xact_lock(hashtext('team-book:' || $1))", [teamId]);
       if (!(await canBookFor(q, viewer, teamId)))
-        throw new UserError("Only a Director of Facilities or this team's coaches and manager can release its practices.");
+        throw new UserError("Only a Director of Events or this team's coaches and manager can release its practices.");
       if (first.starts_at <= now) throw new UserError("That practice has already started.");
 
       const ids = [first.id, ...(input.everyWeek === true ? await sameSlotLaterWeeks(q, first) : [])];

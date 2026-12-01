@@ -1,6 +1,6 @@
 // Importing Thunder teams (SPEC.md section 14): rows of Gender, Grade, Level and Head Coach (first, last, cell), pasted
 // or from a CSV. Each team is named by Thunder's rule from its grade, gender and Head Coach ("4G Epps"). A preview
-// first, then the new ones are added in one go (as a batch that can be undone). Directors of Teams only.
+// first, then the new ones are added in one go (as a batch that can be undone). Directors of Programs only.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { hasArea } from "./org-admin";
@@ -14,7 +14,7 @@ type Deps = { pool: Pool; now: () => Date };
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
 const isId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
-const directorsOnly = { ok: false as const, message: "Only a Director of Teams can do that." };
+const directorsOnly = { ok: false as const, message: "Only a Director of Programs can do that." };
 
 // "3-4" → ["3", "4"]; "0" → ["K"].
 const gradesOf = (g: string) => g.split("-").map((x) => (x === "0" ? "K" : x));

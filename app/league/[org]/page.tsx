@@ -46,7 +46,7 @@ const HomeIcon = () => (
 );
 
 // The public League page (SPEC.md section 13): no login, no contact information. Scenic City's Leagues, each with
-// its Teams and, once published by a Director of Programs, its Schedule, as cards that open in place (an old ?tab= link
+// its Teams and, once published by a Director of Events, its Schedule, as cards that open in place (an old ?tab= link
 // opens that card). Share sends the League's link.
 async function League({
   params,

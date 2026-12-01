@@ -46,13 +46,13 @@ export async function PartnersContent({
   const { partners: all, isDirector } = await listPartners(deps, user, scenic.role === "Director");
   // Hosting Organizations: only those hosting games (a club that only registers teams isn't one).
   const partners = all.filter((p) => p.hostsGames);
-  // Organizations asking to host Scenic City's games (Admins and Directors of Facilities, on the Director chip).
+  // Organizations asking to host Scenic City's games (Admins and Directors of Events, on the Director chip).
   const requests = isDirector ? ((await hostingRequests(deps, user, "scenic-city")) ?? []) : [];
   const waiting = requests.filter((r) => r.status === "pending");
   // Each site's availability (its courts' hours on every upcoming game day), shown when its card is opened.
   const avail = await partnersHours(deps, user, partners.map((p) => p.id)); // all at once
   const hm = (t: string) => timeLabel(t).replace(":00 ", " ");
-  // Officials: which approved officials group schedules officials at each gym (Admins and Directors of Scheduling,
+  // Officials: which approved officials group schedules officials at each gym (Admins and Schedulers,
   // Programs or Facilities pick it).
   const [canAssign, groups, officiating, who, staff] = await Promise.all([
     assignsGymOfficials(db, user, "scenic-city"),

@@ -8,7 +8,8 @@ import { currentScenic } from "@/lib/contexts-server";
 import { listScenicPeople } from "@/lib/scenic";
 import AppHeader from "../../../AppHeader";
 import { MembersNav } from "../ScenicNav";
-import { AddMenu, DirectorButtons, DirectorRole } from "../../../DirectorTools";
+import { DirectorRole, STAFF_ADD, StaffAddForm } from "../../../DirectorTools";
+import { AddIcon, CardPanel } from "../../../CardIcons";
 import { ResetLoginButton } from "../../../ResetLoginButton";
 import { ViewAsButton } from "../../../ViewAsButton";
 import { Chip, EmailLink, GroupCard, PageTitle, PersonRow, PhoneLink, Stats } from "../../../ui";
@@ -67,21 +68,20 @@ export async function ScenicUsersContent({
         {!embedded && <MembersNav user={user} current="staff" />}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <PageTitle title="Scenic City Users" subtitle="Join requests, then everyone with a Scenic City role, by last name" />
-          {panel && (
-            <AddMenu>
-              <DirectorButtons
-                org="scenic-city"
-                areas={panel.areas}
-                options={panel.options}
-                directorsOn={panel.directorsOn}
-                canManageAdmins={panel.canManageAdmins}
-                adminOptions={panel.adminOptions}
-                ownerOptions={panel.ownerOptions}
-                staff={panel.directors}
-              />
-            </AddMenu>
-          )}
+          {panel && <AddIcon id={STAFF_ADD} label="Add staff" />}
         </div>
+        {panel && (
+          <CardPanel id={STAFF_ADD} className="mb-3 rounded-xl bg-zinc-50 p-3 dark:bg-white/5">
+            <StaffAddForm
+              org="scenic-city"
+              areas={panel.areas}
+              options={panel.options}
+              ownerOptions={panel.ownerOptions}
+              canAddOwners={panel.canManageAdmins}
+              directorsOn={panel.directorsOn}
+            />
+          </CardPanel>
+        )}
         <Stats
           items={[
             { label: "Requests", value: requests.length, tone: requests.length ? "text-amber-600 dark:text-amber-400" : "" },

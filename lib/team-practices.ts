@@ -3,7 +3,7 @@
 // (same weekday and time) until a date the coach picks; those weeks share a series so they can be removed together.
 // Thunder's teams (teams) and every organization's teams (org_teams). Who adds or removes them: Thunder's Directors of
 // Practices or Teams and the team's Head Coach, Assistant Coaches and Manager; another organization's Admins and
-// Directors of Teams and the team's coaches. Part of CourtFacility: an organization without it has none (nothing
+// Directors of Programs and the team's coaches. Part of CourtFacility: an organization without it has none (nothing
 // listed, nothing added or removed). Checked here, on the server.
 import type { Pool, PoolClient } from "pg";
 import { randomUUID } from "node:crypto";

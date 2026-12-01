@@ -1,7 +1,7 @@
 // Fixing a player's birthday in the app (SPEC.md section 14, To remove later: until registrations are taken here).
 // Registrations come from the sheet and are replaced on every sync, so a fix is kept in birthdate_fixes and put back
 // after each sync (applyBirthdateFixes). Once the sheet says the same date, the fix is dropped. Thunder's Owners,
-// Admins and Directors of Players.
+// Admins and Directors of Programs.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { hasArea } from "./org-admin";
@@ -45,7 +45,7 @@ export async function fixBirthdate(
   registrantId: unknown,
   date: unknown,
 ): Promise<Result> {
-  if (!hasArea(viewer, "players")) return { ok: false, message: "Only an Admin or Director of Players can fix birthdays." };
+  if (!hasArea(viewer, "players")) return { ok: false, message: "Only an Admin or Director of Programs can fix birthdays." };
   if (typeof registrantId !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(registrantId))
     return { ok: false, message: "That player isn't registered." };
   let day: string | null = null;

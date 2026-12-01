@@ -11,7 +11,7 @@ import PageOutline from "@/app/PageOutline";
 const dayChip = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
-// The Officials Scheduler View (an officials group's Admins and Officials Assigners; `officialsBoard` decides, on the
+// The Officials Scheduler View (an officials group's Admins and Directors of Officials; `officialsBoard` decides, on the
 // server): the whole screen for one Game Day, officials down the left, every gym's games and open spots in the middle.
 async function View({ params, searchParams }: PageProps<"/org/[slug]/officials-scheduler">) {
   const user = await currentUser();

@@ -78,7 +78,7 @@ describe("uniform vendor", () => {
     }
   });
 
-  it("only Directors of Uniforms set the vendor; emails are checked, Cc de-duplicated", async () => {
+  it("only Directors of Programs set the vendor; emails are checked, Cc de-duplicated", async () => {
     expect(await saveVendor(deps(), coach, "a@b.com", "")).toMatchObject({ ok: false });
     expect(await saveVendor(deps(), teamsOnly, "a@b.com", "")).toMatchObject({ ok: false });
     expect(await vendorView(deps(), teamsOnly)).toBeNull();

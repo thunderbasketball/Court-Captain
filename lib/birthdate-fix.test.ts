@@ -23,7 +23,7 @@ describe("fixing a birthday in the app", () => {
   const born = async () =>
     (await db.pool.query("select to_char(birthdate, 'YYYY-MM-DD') as d from registrations where registrant_id = '1'")).rows[0].d;
 
-  it("stays fixed through sheet syncs, until TeamSnap says the same; only Directors of Players; checks the date", async () => {
+  it("stays fixed through sheet syncs, until TeamSnap says the same; only Directors of Programs; checks the date", async () => {
     await sync(sheet("08-07-1997 8:00:00 PM")); // TeamSnap's evening time: the next day
     expect(await born()).toBe("1997-08-08");
     expect(await fixBirthdate(deps(), teamsOnly, "1", "2017-08-08")).toMatchObject({ ok: false });

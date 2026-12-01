@@ -26,8 +26,8 @@ import { ordinal } from "@/lib/grades";
 import type { ReactNode } from "react";
 
 const ROLE_NEEDED = {
-  scores: { name: "Director of Scores", why: "You host games, so you need at least one Director of Scores to enter the scores played at your gyms." },
-  scheduling: { name: "Director of Scheduling", why: "You run events, so you need at least one Director of Scheduling to make and publish the game schedule." },
+  scores: { name: "Scorer", why: "You host games, so you need at least one Scorer to enter the scores played at your gyms." },
+  scheduling: { name: "Scheduler", why: "You run events, so you need at least one Scheduler to make and publish the game schedule." },
 } as const;
 
 // The To Do items that need someone (each flashes red, and so do To Do and the Home card): players not on a team,

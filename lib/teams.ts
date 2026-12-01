@@ -333,9 +333,9 @@ function cleanAltName(v: unknown): string | null {
   return s;
 }
 
-// Directors of Teams: change a team's Alternate name (blank removes it).
+// Directors of Programs: change a team's Alternate name (blank removes it).
 export async function setTeamAltName(deps: Deps, viewer: SessionUser, id: string, alt: unknown): Promise<Result> {
-  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Teams can do that." };
+  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Programs can do that." };
   return run(async () => {
     const r = await deps.pool.query("update teams set alt_name = $2 where id = $1", [id, cleanAltName(alt)]);
     if (!r.rowCount) throw new UserError("That team no longer exists.");
@@ -432,7 +432,7 @@ export type CreateTeamInput = { gender: unknown; grades: unknown; level: unknown
 export type CreateTeamResult = Result<{ id: string; name: string }>;
 
 export async function createTeam(deps: Deps, viewer: SessionUser, input: CreateTeamInput): Promise<CreateTeamResult> {
-  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Teams can create teams." };
+  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Programs can create teams." };
   const now = deps.now();
   const by = byOf(viewer);
   return run(async () => {
@@ -474,7 +474,7 @@ export async function updateTeam(
   id: string,
   input: UpdateTeamInput,
 ): Promise<Result<{ name: string }>> {
-  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Teams can edit a team." };
+  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Programs can edit a team." };
   return run(async () => {
     const f = cleanTeamFields(input);
     const locations = cleanLocations(input.practiceLocations);
@@ -499,10 +499,10 @@ export async function updateTeam(
   });
 }
 
-// Directors of Teams: delete a team. Its staff, roster, evaluations, uniforms and practice attendance go with it;
+// Directors of Programs: delete a team. Its staff, roster, evaluations, uniforms and practice attendance go with it;
 // its booked practice times (past and future) open up again.
 export async function deleteTeam(deps: Deps, viewer: SessionUser, id: string): Promise<Result> {
-  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Teams can delete a team." };
+  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Programs can delete a team." };
   if (!/^\d{1,18}$/.test(id)) return { ok: false, message: "That team no longer exists." };
   return run(() =>
     withTx(deps.pool, async (q) => {
@@ -532,9 +532,9 @@ async function lockTeamForStaff(q: PoolClient, viewer: SessionUser, teamId: stri
   const helper = role === "Manager" || role === "TeamParent";
   if (!mine.includes("HeadCoach") && !(helper && mine.includes("AsstCoach")))
     throw new UserError(
-      helper ? "Only a Director of Teams or this team's coaches can change this." : "Only a Director of Teams or this team's head coach can change staff.",
+      helper ? "Only a Director of Programs or this team's coaches can change this." : "Only a Director of Programs or this team's head coach can change staff.",
     );
-  if (role === "HeadCoach") throw new UserError("Only a Director of Teams can change the head coach.");
+  if (role === "HeadCoach") throw new UserError("Only a Director of Programs can change the head coach.");
 }
 
 export type AddStaffResult = Result<{ who: string; newLogin: boolean; name: string }>;
@@ -589,7 +589,7 @@ export async function addStaff(
 
 // ---- A Head Coach named without a cell yet ----
 
-// Directors of Teams: fix the waiting coach's name, or remove them (null: the team is "TBD" again). Only while the team
+// Directors of Programs: fix the waiting coach's name, or remove them (null: the team is "TBD" again). Only while the team
 // has no Head Coach; adding their cell (addStaff, Head Coach, a new person) makes them the Head Coach.
 export async function setWaitingCoach(
   deps: Deps,
@@ -597,7 +597,7 @@ export async function setWaitingCoach(
   teamId: string,
   input: { first: unknown; last: unknown } | null,
 ): Promise<Result<{ name: string }>> {
-  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Teams can change the Head Coach." };
+  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Programs can change the Head Coach." };
   if (!/^\d{1,18}$/.test(teamId)) return { ok: false, message: "That team no longer exists." };
   return run(() =>
     withTx(deps.pool, async (q) => {
@@ -631,9 +631,9 @@ async function renameTbd(q: PoolClient, teamId: string): Promise<string> {
   return name;
 }
 
-// Directors of Teams: the Head Coach's email when they have none yet (they confirm it with a code at their next login).
+// Directors of Programs: the Head Coach's email when they have none yet (they confirm it with a code at their next login).
 export async function setHeadCoachEmail(deps: Deps, viewer: SessionUser, teamId: string, email: unknown): Promise<Result> {
-  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Teams can do that." };
+  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Programs can do that." };
   if (!/^\d{1,18}$/.test(teamId)) return { ok: false, message: "That team no longer exists." };
   const e = cleanEmail(email);
   if (!e) return { ok: false, message: "Enter a real email address." };

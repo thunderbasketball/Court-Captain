@@ -8,7 +8,7 @@ import type { SessionUser } from "@/lib/auth/service";
 
 // Members → Staff card (a registered organization's Admins), like Thunder's: its Owners, Admins and
 // Directors with their areas, cell, email and View as; then other logins. The + Add menu: Directors; Owners also add
-// Admins and Owners. Directors of Teams go to Coaches.
+// Admins and Owners. Directors of Programs go to Coaches.
 export default async function OrgStaffPart({ user, slug }: { user: SessionUser; slug: string }) {
   const o = await orgInfo(db, slug);
   if (!o || slug === "thunder" || slug === "scenic-city") return null;

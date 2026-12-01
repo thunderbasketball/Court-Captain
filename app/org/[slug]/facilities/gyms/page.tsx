@@ -21,7 +21,7 @@ export default function OrgGymsPage({ params }: PageProps<"/org/[slug]/facilitie
   );
 }
 
-// Facilities → Gyms (a registered organization's Admins and Directors of Facilities): its gyms and courts; + Add and
+// Facilities → Gyms (a registered organization's Admins and Directors of Events): its gyms and courts; + Add and
 // Remove (asks first).
 async function OrgGymsTab({ params }: { params: PageProps<"/org/[slug]/facilities/gyms">["params"] }) {
   const user = await currentUser();

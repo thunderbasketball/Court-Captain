@@ -49,7 +49,7 @@ describe("CourtPlaybook: each team's plays", () => {
     E = { org: "east-ridge", teamId: e };
   });
 
-  it("the team's coaches and Directors of Teams use it; a Team Parent or another team's coach can't; off without CourtPlaybook", async () => {
+  it("the team's coaches and Directors of Programs use it; a Team Parent or another team's coach can't; off without CourtPlaybook", async () => {
     expect(await canUsePlaybook(db.pool, coach, T)).toBe(true);
     expect(await canUsePlaybook(db.pool, director, T)).toBe(true);
     expect(await canUsePlaybook(db.pool, parent, T)).toBe(false);
@@ -152,7 +152,7 @@ describe("CourtPlaybook: each team's plays", () => {
       ["Secret", "private", true],
       ["Box", "team", true],
     ]);
-    // Private: the other coach and the Director of Teams don't see, change or delete it.
+    // Private: the other coach and the Director of Programs don't see, change or delete it.
     expect((await listPlays(deps(), asst, T))!.map((x) => [x.name, x.mine])).toEqual([["Box", false]]);
     expect((await listPlays(deps(), director, T))!.map((x) => x.name)).toEqual(["Box"]);
     expect(await changePlay(deps(), asst, T, p.id, { name: "Secret", kind: "Offense", visibility: "public" })).toMatchObject({ ok: false });

@@ -44,7 +44,7 @@ export async function EventsContent({
   const deps = { pool: db, now: () => new Date() };
   const showPractices = (await searchParams).practices !== "off";
   const [events, practices, { active }] = await Promise.all([listEvents(deps, user), listPractices(deps, user), currentContexts(user)]);
-  if (!hasArea(user, "events") && !events.length && !practices.length) {
+  if (!hasArea(user, "practices") && !events.length && !practices.length) {
     if (embedded) return null;
     redirect("/");
   }
@@ -90,10 +90,10 @@ export async function EventsContent({
           <PageTitle
             title="Events"
             subtitle={
-              hasArea(user, "events") ? "Events and team practices with player check-in" : "Your team practices and the events you run check-in for"
+              hasArea(user, "practices") ? "Events and team practices with player check-in" : "Your team practices and the events you run check-in for"
             }
           />
-          {hasArea(user, "events") && (
+          {hasArea(user, "practices") && (
             <Link
               href="/events/new"
               className="shrink-0 rounded-full bg-thunder-blue px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-thunder-blue-dark"
@@ -117,7 +117,7 @@ export async function EventsContent({
           </span>
           Show practices ({practices.length})
         </Link>
-        {!items.length && <p className="text-zinc-500">Nothing here yet.{hasArea(user, "events") && " Tap “+ New event” to create one."}</p>}
+        {!items.length && <p className="text-zinc-500">Nothing here yet.{hasArea(user, "practices") && " Tap “+ New event” to create one."}</p>}
         <div className="space-y-3">
           {upcoming.map((e) => (
             <ItemCard key={e.key} e={e} />

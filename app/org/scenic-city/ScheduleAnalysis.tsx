@@ -1,4 +1,4 @@
-// Scenic City Home → Schedule analysis (Admins and Directors of Scheduling): a card per upcoming Game Day, collapsed to
+// Scenic City Home → Schedule analysis (Admins and Schedulers): a card per upcoming Game Day, collapsed to
 // its key numbers; open it for what the numbers say and each organization's teams and game slots.
 import Link from "next/link";
 import type { DayAnalysis, LevelDay } from "@/lib/scenic-analysis";

@@ -6,7 +6,7 @@ import { saveTeamLogo } from "./team-logo/actions";
 import { Alert } from "./client-ui";
 import { fieldLabel, primaryBtn } from "./ui";
 
-// A team's logo, on its team page (its Head Coach or Team Manager, or its organization's Directors of Teams): a small
+// A team's logo, on its team page (its Head Coach or Team Manager, or its organization's Directors of Programs): a small
 // "Team logo" button that opens the form right there (PNG, JPEG or WebP, up to 512 KB). It's drawn on the team's Game Day
 // pictures in place of its organization's logo.
 export default function TeamLogoEditor({ kind, id, logo }: { kind: "thunder" | "org" | "league"; id: string; logo: string | null }) {

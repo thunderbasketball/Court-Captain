@@ -44,7 +44,7 @@ export async function answerGameAction(gameId: string, answer: "yes" | "no" | nu
   return guarded((u) => answerGame({ pool: db, now: () => new Date() }, u, { gameId, answer }));
 }
 // An official's own availability on a Game Day (lib/official-availability checks who and what).
-// `coachId`: an official's availability set by the group's Admins and Officials Assigners (checked in lib).
+// `coachId`: an official's availability set by the group's Admins and Directors of Officials (checked in lib).
 export async function setAvailabilityAction(org: string, date: string, allDay: boolean, hours: number[], coachId?: string) {
   return guarded((u) => setAvailability({ pool: db, now: () => new Date() }, u, { org, date, allDay, hours, coachId }));
 }

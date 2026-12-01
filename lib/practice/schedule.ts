@@ -307,7 +307,7 @@ export async function teamGymChoices(
       weekGrid(deps, viewer, weekOf(new Date(thisWeek.getTime() + 8 * 86_400_000)).start, { teamId }),
     ]);
   } catch {
-    return null; // not on this team (and not a Director of Facilities)
+    return null; // not on this team (and not a Director of Events)
   }
   const gyms = new Map<string, GymChoice>();
   for (const w of weeks)

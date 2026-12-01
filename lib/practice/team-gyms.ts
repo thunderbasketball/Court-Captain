@@ -74,7 +74,7 @@ export async function setTeamGym(
   viewer: SessionUser,
   input: { teamId: unknown; gym: unknown; on: unknown },
 ): Promise<Result> {
-  if (!canSetTeamGyms(viewer)) return { ok: false, message: "Only a Director of Facilities or Practices can set this." };
+  if (!canSetTeamGyms(viewer)) return { ok: false, message: "Only a Director of Events or Programs can set this." };
   const teamId = String(input.teamId ?? "");
   const gym = typeof input.gym === "string" ? input.gym.trim() : "";
   if (!/^\d{1,18}$/.test(teamId) || !gym || gym.length > 80 || typeof input.on !== "boolean")

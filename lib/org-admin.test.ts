@@ -66,11 +66,10 @@ describe("Admins and Director areas", () => {
       "players",
       "uniforms",
       "facilities",
-      "practices",
-      "events",
+      "practices", // Development: open gyms, tryouts & trainings too
       "support",
       "scores", // Scores: an organization with gyms (practice) or Leagues
-      "gate", // Gate Worker: the same
+      "gate", // Gate Staff: the same
     ]);
     expect((await orgAreas(db.pool, "scenic-city")).map((a) => a.key)).toEqual([
       "teams",
@@ -92,14 +91,13 @@ describe("Admins and Director areas", () => {
       "uniforms",
       "facilities",
       "practices",
-      "events",
       "support",
       "scores",
       "gate",
     ]);
     expect(await directorAreas(db.pool, bo.coachId, "thunder")).toEqual([]);
-    expect(await setDirectorAreas(deps(), ada, "thunder", bo.coachId, ["events", "players", "players"])).toEqual({ ok: true });
-    expect(await directorAreas(db.pool, bo.coachId, "thunder")).toEqual(["players", "events"]);
+    expect(await setDirectorAreas(deps(), ada, "thunder", bo.coachId, ["practices", "players", "players"])).toEqual({ ok: true });
+    expect(await directorAreas(db.pool, bo.coachId, "thunder")).toEqual(["players", "practices"]);
   });
 
   it("an Admin adds a Director with areas (clears their Request), changes them, and removes them", async () => {
@@ -157,7 +155,7 @@ describe("Admins and Director areas", () => {
     expect(await setDirectorAreas(deps(), ada, "scenic-city", cy.coachId, ["teams"])).toMatchObject({ ok: false });
     expect(await setDirectorAreas(deps(), ada, "thunder", ada.coachId, [])).toEqual({
       ok: false,
-      message: "Admins have every area.",
+      message: "Owners have every role.",
     });
     expect(await setDirectorAreas(deps(), ada, "thunder", cy.coachId, ["officials"])).toEqual({
       ok: false,
@@ -189,10 +187,10 @@ describe("Admins and Director areas", () => {
       "uniforms",
       "facilities",
       "practices",
-      "events",
       "programs",
       "scheduling",
       "officials",
+      "assign",
       "support",
       "scores",
       "gate",
@@ -210,33 +208,31 @@ describe("Admins and Director areas", () => {
     expect(await addGym(deps(), boNow, { name: "North Gym", courts: ["A", "B"] })).toMatchObject({ ok: true });
     expect(await addPlayers(deps(), boNow, "1", ["r1"])).toEqual({
       ok: false,
-      message: "Only a Director of Teams can change rosters.",
+      message: "Only a Director of Programs can change rosters.",
     });
     expect(await addGym(deps(), await session("t-ada"), { name: "South Gym", courts: ["A"] })).toMatchObject({ ok: true });
   });
 
-  it("Owners add and remove Admins; Admins can't, and an Owner's Admin stays", async () => {
+  it("no new Admins (Owners, then Directors and staff roles); an Owner removes a leftover Admin; an Owner's Admin stays", async () => {
     await grant(db.pool, "5550001 thunder Owner");
     expect(await setAdmin(deps(), bo, "thunder", cy.coachId, true)).toEqual({
       ok: false,
       message: "Only a Thunder Owner can do that.",
     });
-    await grant(db.pool, "5550002 thunder Admin");
-    expect(await setAdmin(deps(), bo, "thunder", cy.coachId, true)).toMatchObject({ ok: false }); // an Admin isn't enough
-
-    expect(await setAdmin(deps(), ada, "thunder", cy.coachId, true)).toEqual({ ok: true });
+    expect(await setAdmin(deps(), ada, "thunder", cy.coachId, true)).toMatchObject({ ok: false, message: expect.stringContaining("Admin is gone") });
+    await grant(db.pool, "5550003 thunder Admin", "5550003 thunder Director");
     const roles = async () =>
       (
         await db.pool.query<{ role: string }>(
           "select role from org_roles where coach_id = '5550003' and org = 'thunder' order by role",
         )
       ).rows.map((r) => r.role);
-    expect(await roles()).toEqual(["Admin", "Director"]); // Request cleared
     expect((await directorsPanel(deps(), ada, "thunder"))!.canManageAdmins).toBe(true);
-    expect((await directorsPanel(deps(), bo, "thunder"))!.canManageAdmins).toBe(false);
+    expect(await directorsPanel(deps(), bo, "thunder")).toBeNull(); // not an Owner: no staff tools
 
     expect(await setAdmin(deps(), ada, "thunder", cy.coachId, false)).toEqual({ ok: true });
-    expect(await roles()).toEqual(["Director"]);
+    expect(await roles()).not.toContain("Admin");
+    expect(await roles()).toContain("Director");
     expect(await setAdmin(deps(), ada, "thunder", ada.coachId, false)).toEqual({
       ok: false,
       message: "Owners are always Admins.",
@@ -286,7 +282,7 @@ describe("Admins and Director areas", () => {
     expect(await roles("5550001")).toContain("Owner");
     expect(mail[1]).toMatchObject({ to: "5550003@example.com", subject: expect.stringContaining("declined") });
 
-    // Asked again and cancelled: it can't be answered. Asked again and approved: they stay an Admin.
+    // Asked again and cancelled: it can't be answered. Asked again and approved: Admin goes with Owner (Director stays).
     expect(await ask(cy, ada.coachId)).toMatchObject({ ok: true });
     const [w2] = await myOwnerRemovals(db.pool, ada.coachId);
     expect(await cancelOwnerRemoval(deps(), cy, w2.id)).toEqual({ ok: true });
@@ -294,7 +290,7 @@ describe("Admins and Director areas", () => {
     expect(await ask(cy, ada.coachId)).toMatchObject({ ok: true });
     const [w3] = await myOwnerRemovals(db.pool, ada.coachId);
     expect(await decideOwnerRemoval(d, ada, w3.id, true)).toEqual({ ok: true });
-    expect(await roles("5550001")).toEqual(["Admin", "Director"]);
+    expect(await roles("5550001")).toEqual(["Director"]);
     expect(await myOwnerRemovals(db.pool, ada.coachId)).toEqual([]);
 
     // The last Owner can't go.
@@ -327,7 +323,7 @@ describe("Admins and Director areas", () => {
     const groups = (await directorRoles(db.pool, ada, "thunder"))!;
     expect(groups.map((g) => [g.feature, g.roles.map((r) => r.key)])).toContainEqual(["Every organization", ["support"]]);
     expect(groups.flatMap((g) => g.roles.map((r) => r.key)).sort()).toEqual(
-      ["events", "facilities", "gate", "players", "practices", "scores", "support", "teams", "uniforms"].sort(),
+      ["facilities", "gate", "players", "practices", "scores", "support", "teams", "uniforms"].sort(),
     );
     expect(await directorRoles(db.pool, bo, "thunder")).toBeNull(); // Admins only
     await setDirectorAreas(deps(), ada, "thunder", bo.coachId, ["players", "uniforms"]);
@@ -340,12 +336,12 @@ describe("Admins and Director areas", () => {
     expect(await directorAreas(db.pool, bo.coachId, "thunder")).toEqual(["players"]);
     expect(await setDirectorAreas(deps(), ada, "thunder", bo.coachId, ["uniforms"])).toMatchObject({ ok: false }); // not offered
     // Editing Bo's roles keeps the switched-off one on record.
-    expect(await setDirectorAreas(deps(), ada, "thunder", bo.coachId, ["players", "events"])).toEqual({ ok: true });
+    expect(await setDirectorAreas(deps(), ada, "thunder", bo.coachId, ["players", "practices"])).toEqual({ ok: true });
     expect((await directorRoles(db.pool, ada, "thunder"))!.flatMap((g) => g.roles).find((r) => r.key === "uniforms")).toMatchObject({
       active: false,
       holders: 1,
     });
     expect(await setDirectorRoleActive(deps(), ada, "thunder", "uniforms", true)).toEqual({ ok: true });
-    expect(await directorAreas(db.pool, bo.coachId, "thunder")).toEqual(["players", "uniforms", "events"]);
+    expect(await directorAreas(db.pool, bo.coachId, "thunder")).toEqual(["players", "uniforms", "practices"]);
   });
 });

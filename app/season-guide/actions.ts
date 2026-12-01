@@ -8,7 +8,7 @@ import { actionBase } from "../stripe/deps";
 
 const deps = () => ({ pool: db, now: () => new Date() });
 
-// Session checked here; who may (its Owners, Admins, Directors of Teams) in lib/season-guide. On the live site it goes
+// Session checked here; who may (its Owners, Admins, Directors of Programs) in lib/season-guide. On the live site it goes
 // to everyone; anywhere else (test mode) only to whoever sends it, listing the addresses.
 async function guarded<T>(fn: (user: NonNullable<Awaited<ReturnType<typeof currentUser>>>) => Promise<T>) {
   const user = await currentUser();

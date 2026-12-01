@@ -1,5 +1,5 @@
 // Teams for any registered organization (SPEC.md section 14, Team Management). Each team belongs to its organization.
-// Its Admins and Directors of Teams add and remove teams and coaches; a coach sees their own teams. A coach is named by
+// Its Admins and Directors of Programs add and remove teams and coaches; a coach sees their own teams. A coach is named by
 // cell: that cell is their login (made if new), and they get the organization's Coach role.
 import { SOLO_KIND, leagueNameSql } from "./solo-names";
 import type { Pool, PoolClient } from "pg";
@@ -118,7 +118,7 @@ async function teams(q: Pick<Queryable, "query">, org: string, onlyFor: string |
   }));
 }
 
-// The teams this person sees: all of them for Admins and Directors of Teams, else the ones they coach. Null: none to see.
+// The teams this person sees: all of them for Admins and Directors of Programs, else the ones they coach. Null: none to see.
 export async function listOrgTeams(
   deps: Deps,
   viewer: SessionUser,
@@ -173,7 +173,7 @@ async function run<T extends object>(fn: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
-// The organization when this person manages its teams (Admin or Director of Teams, with Team Management), else null.
+// The organization when this person manages its teams (Admin or Director of Programs, with Team Management), else null.
 export async function teamsManagerOf(q: Pick<Queryable, "query">, viewer: SessionUser, org: unknown): Promise<OrgSlug | null> {
   const o = await usable(q, org);
   return o && (await canManageTeams(q, viewer, o)) ? o : null;
@@ -181,11 +181,11 @@ export async function teamsManagerOf(q: Pick<Queryable, "query">, viewer: Sessio
 
 async function mustManage(q: Pick<Queryable, "query">, viewer: SessionUser, org: unknown): Promise<OrgSlug> {
   const o = await teamsManagerOf(q, viewer, org);
-  if (!o) throw new TeamError("Only an Admin or Director of Teams can change teams.");
+  if (!o) throw new TeamError("Only an Admin or Director of Programs can change teams.");
   return o;
 }
 
-// Who may change this staff spot: the organization's Admins and Directors of Teams (any); the team's own Head Coach (its
+// Who may change this staff spot: the organization's Admins and Directors of Programs (any); the team's own Head Coach (its
 // Assistant Coaches, Team Managers and Team Parents) and its Assistant Coaches (Team Managers and Team Parents), the
 // same on every organization's teams.
 async function mustChangeStaff(q: Pick<Queryable, "query">, viewer: SessionUser, org: unknown, teamId: string, role: string): Promise<OrgSlug> {
@@ -201,7 +201,7 @@ async function mustChangeStaff(q: Pick<Queryable, "query">, viewer: SessionUser,
     ).rows.map((r) => r.role);
     if (mine.includes("HeadCoach") || (mine.includes("AsstCoach") && (role === "Manager" || role === "TeamParent"))) return usableOrg;
   }
-  throw new TeamError("Only an Admin, a Director of Teams or the team's coaches can change this.");
+  throw new TeamError("Only an Admin, a Director of Programs or the team's coaches can change this.");
 }
 
 // Adding a team: gender, grades (one, or two in a row, as "K" … "12"), level, its Head Coach ("none", "user:<id>" of an
@@ -413,7 +413,7 @@ export async function createOrgTeam(
   });
 }
 
-// Change a team's gender, grades or level (Admins and Directors of Teams). Its name follows the rule again, and so does
+// Change a team's gender, grades or level (Admins and Directors of Programs). Its name follows the rule again, and so does
 // its copy in a League. A REC team needs REC open to the organization. Registered in a League, its division there stays: only the
 // League moves it (Play in another division, lib/league-team-change).
 export async function updateOrgTeam(

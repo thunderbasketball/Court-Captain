@@ -57,7 +57,7 @@ export async function programCount(org: string) {
 }
 
 // A player program's inside: its dates and Sessions (each opening its check-in); `add`: + Session's form (opened right
-// here by + Session, for Directors of Events).
+// here by + Session, for Directors of Programs).
 function PlayerProgram({
   p,
   add,
@@ -69,7 +69,7 @@ function PlayerProgram({
   p: Program;
   add: React.ReactNode;
   scrimmages: Scrimmage[] | null; // null: the organization has no scrimmages (CourtPlayers)
-  addScrimmage: React.ReactNode; // + Scrimmage's form (Directors of Teams or Events)
+  addScrimmage: React.ReactNode; // + Scrimmage's form (Directors of Programs or Events)
   scrimChoices: ScrimmageChoices | null; // the same people: Edit and Remove on each
   org: string;
 }) {
@@ -236,7 +236,7 @@ function forSeason(choices: ScrimmageChoices, settings: Program["settings"]): Sc
 // shows its dates and Sessions, with a gear (top right) to change it; a team program opens all of it (its own gear,
 // divisions, teams, schedule), loading in the background.
 // Inside each Scenic City League, under its own details (its Registrations card comes with them): Scheduler
-// (Directors of Scheduling), holding only that program's.
+// (Schedulers), holding only that program's.
 export default async function ProgramsCard({
   org,
   user,
@@ -265,7 +265,7 @@ export default async function ProgramsCard({
     : new Map<string, number>();
   // And its games to correct (a team changed grade or level after they were made).
   if (scheduler) for (const g of await gamesToCorrect(db, { org }, now)) removals.set(g.programId, (removals.get(g.programId) ?? 0) + 1);
-  // Team programs are made in Scenic City for now (its Directors of Programs); every organization later (step 5).
+  // Team programs are made in Scenic City for now (its Directors of Events); every organization later (step 5).
   const teams = teamsOn && org === "scenic-city" && teamsDirector;
   const sources = players ? await seasonSources(db, now) : [];
   const fields = players
@@ -276,8 +276,8 @@ export default async function ProgramsCard({
       )
     : new Map();
   const addId = `new-program-${org}`;
-  // + Session (Thunder's sessions have check-in from its registrations; Directors of Events).
-  const sessions = players && org === "thunder" && hasArea(user, "events");
+  // + Session (Thunder's sessions have check-in from its registrations; Directors of Programs).
+  const sessions = players && org === "thunder" && hasArea(user, "practices");
   const deps = { pool: db, now: () => now };
   const [people, gyms, types] = sessions
     ? await Promise.all([staffChoices(deps, user), listGyms(deps), listEventTypes(deps)])
@@ -286,7 +286,7 @@ export default async function ProgramsCard({
   const facilities = players
     ? (await db.query<{ name: string }>("select name from gyms where org = $1 and active order by lower(name)", [org])).rows.map((g) => g.name)
     : [];
-  // Scrimmages (CourtPlayers): each player program's coming ones; + Scrimmage for Directors of Teams or Events.
+  // Scrimmages (CourtPlayers): each player program's coming ones; + Scrimmage for Directors of Programs or Events.
   const [scrimOn, scrimAdds] = await Promise.all([scrimmagesOn(db, org), addsScrimmages(db, user, org)]);
   const choices = scrimAdds ? await scrimmageChoices(deps, org) : null;
   const scrims = new Map(
@@ -315,7 +315,7 @@ export default async function ProgramsCard({
         const who = p.takes === "players" ? "player" : "team";
         const gearId = `program-gear-${p.takes}-${p.id}`;
         const f = fields.get(p.id);
-        // A Scenic City League's gear (Directors of Programs): on its title line by the arrow while it's open.
+        // A Scenic City League's gear (Directors of Events): on its title line by the arrow while it's open.
         const leagueGear = p.takes === "teams" && org === "scenic-city" && teamsDirector;
         return (
           <div key={`${p.takes}-${p.id}`} className="relative">

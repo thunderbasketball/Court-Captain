@@ -4,7 +4,7 @@ import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import { saveScore } from "@/lib/scores";
 
-// A game's final score, a forfeit, or clearing it. Session checked here; who may (a Director of Scores of the gym's
+// A game's final score, a forfeit, or clearing it. Session checked here; who may (a Scorer of the gym's
 // organization or the League's) in lib/scores.
 export async function saveGameScore(matchupId: string, input: { home: string; away: string; forfeit: "" | "home" | "away" }) {
   const user = await currentUser();

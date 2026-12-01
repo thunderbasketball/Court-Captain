@@ -1,6 +1,6 @@
-// A hosting organization's Documents card (SPEC.md section 14): the Leagues' rules (PDFs their Directors of Programs
+// A hosting organization's Documents card (SPEC.md section 14): the Leagues' rules (PDFs their Directors of Events
 // add), a blank scoresheet, and scoresheets for each coming Game Day with games placed at its gyms. For its Owners,
-// Admins and Directors of Facilities, when it hosts games (Hosting available).
+// Admins and Directors of Events, when it hosts games (Hosting available).
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { canHost } from "./facilities";

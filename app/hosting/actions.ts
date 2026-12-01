@@ -6,7 +6,7 @@ import * as hosting from "@/lib/org-partnerships";
 
 const deps = { pool: db, now: () => new Date() };
 
-// Session checked here; each side's Admin / Director of Facilities role and features are checked in lib/org-partnerships.
+// Session checked here; each side's Admin / Director of Events role and features are checked in lib/org-partnerships.
 async function guarded(
   fn: (user: NonNullable<Awaited<ReturnType<typeof currentUser>>>) => Promise<{ ok: true } | { ok: false; message: string }>,
 ) {

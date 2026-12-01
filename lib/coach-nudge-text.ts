@@ -10,7 +10,7 @@ export type Recipient = {
   cell: string | null;
   email: string | null;
   teams: { name: string; missing: string[] }[];
-  cc: string[]; // copied: their teams' whole staff and their teams' organizations' Owners, Admins and Directors of Teams
+  cc: string[]; // copied: their teams' whole staff and their teams' organizations' Owners, Admins and Directors of Programs
   last: { channel: "email" | "text"; by: string; at: string } | null; // the last reminder of this kind
 };
 export type NudgeContext = { org: string; orgName: string; link: string; sender: string; next: string | null; today: string };

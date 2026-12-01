@@ -376,7 +376,7 @@ export function AddStaffPanel({
   );
 }
 
-// Directors of Teams: delete this team, after an "Are you sure?" that says what goes with it.
+// Directors of Programs: delete this team, after an "Are you sure?" that says what goes with it.
 export function DeleteTeamButton({
   teamId,
   name,

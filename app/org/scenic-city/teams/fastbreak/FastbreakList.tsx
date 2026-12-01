@@ -10,7 +10,7 @@ import { Toast } from "../../../../client-ui";
 const short = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
 const grade = (g: number) => (g === 0 ? "K" : `${g}${g === 1 ? "st" : g === 2 ? "nd" : g === 3 ? "rd" : "th"}`);
 
-// The FastBreak pill on Scenic City's Teams (Directors of Teams): FastBreak's teams in the current League, one list, the
+// The FastBreak pill on Scenic City's Teams (Directors of Programs): FastBreak's teams in the current League, one list, the
 // ones not in Scenic City first. Each new team shows its Scenic City name (the Team Name filled in from FastBreak,
 // editable), COMP or REC, and its weeks as chips (tap one: 1GG ⇄ 2GG). Register adds it to the FastBreak club (or links the team
 // its coach already has here) and registers those weeks, and the Brackets when it's in FastBreak's Championship.

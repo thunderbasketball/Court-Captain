@@ -8,7 +8,7 @@ import { fixBirthdateAction } from "./actions";
 const show = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
-// On a player's opened card (Admins and Directors of Players): "Fix birthday" opens a date right here. A fixed one says so,
+// On a player's opened card (Admins and Directors of Programs): "Fix birthday" opens a date right here. A fixed one says so,
 // with what TeamSnap says and "Use TeamSnap's". The fix stays through every sheet sync until TeamSnap says the same.
 export default function BirthdateFix({
   registrantId,

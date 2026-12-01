@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { hasFeature } from "@/lib/features";
 import { hasArea } from "@/lib/org-admin";
 
-// Schedule (Thunder): Practice and Season (Directors of Facilities, with Practice Management), Events (Directors of
+// Schedule (Thunder): Practice and Season (Directors of Events, with Practice Management), Events (Directors of
 // Programs, with Event Management). Admins see all three.
 export async function scheduleLinks(user: SessionUser) {
   // Events moved into Programs (Home → Programs → a program's Sessions).

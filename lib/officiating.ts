@@ -1,6 +1,6 @@
 // CourtSync officiating (SPEC.md section 14, step 4c): an Officials Group (CourtOfficials + CourtSync) asks a league (a
 // CourtSync Scheduler: CourtEvents + CourtSync) to officiate its games. The group's Admins and Directors of Officials ask;
-// the league's Admins and Directors of Scheduling or Programs approve or decline. Next: the league assigns an approved
+// the league's Admins and Schedulers or Programs approve or decline. Next: the league assigns an approved
 // group to each gym of a program.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
@@ -102,7 +102,7 @@ export async function decideOfficiating(deps: Deps, viewer: SessionUser, id: unk
     const p = r.rows[0];
     if (!p) return { ok: false as const, message: "That request no longer exists." };
     if (!(await leagueSide(q, viewer, p.for_org)))
-      return { ok: false as const, message: `Only a ${await orgShort(q, p.for_org)} Admin or Director of Scheduling or Programs can do that.` };
+      return { ok: false as const, message: `Only a ${await orgShort(q, p.for_org)} Admin or Scheduler or Programs can do that.` };
     if (p.status !== "pending") return { ok: false as const, message: "That request was already answered." };
     await q.query("update officiating_partnerships set status = $2, decided_by = $3, decided_at = $4 where id = $1", [
       id,
@@ -120,7 +120,7 @@ const GYM_KEY = /^[op]\d{1,18}$/;
 const assigns = (q: Pick<Queryable, "query">, viewer: SessionUser, org: OrgSlug) =>
   orgHasArea(q, viewer.coachId, org, "scheduling", "programs", "facilities");
 
-// May this person pick a gym's officials group (Admins and Directors of Scheduling, Programs or Facilities)?
+// May this person pick a gym's officials group (Admins and Schedulers, Programs or Facilities)?
 export async function assignsGymOfficials(q: Pick<Queryable, "query">, viewer: SessionUser, org: OrgSlug): Promise<boolean> {
   return (await isLeague(q, org)) && (await assigns(q, viewer, org));
 }
@@ -148,7 +148,7 @@ export async function gymOfficials(q: Pick<Queryable, "query">, org: OrgSlug): P
 // Set (an approved group) or clear (null) the officials group for one of the league's hosting gyms.
 export async function setGymOfficials(deps: Deps, viewer: SessionUser, org: unknown, gymKey: unknown, officialsOrg: unknown): Promise<Result> {
   if (!isOrgSlug(org) || !(await assignsGymOfficials(deps.pool, viewer, org)))
-    return { ok: false, message: "Only an Admin or Director of Scheduling, Programs or Facilities can do that." };
+    return { ok: false, message: "Only an Admin or Scheduler, Programs or Facilities can do that." };
   if (typeof gymKey !== "string" || !GYM_KEY.test(gymKey)) return { ok: false, message: "That gym no longer exists." };
   const id = gymKey.slice(1);
   const gym = gymKey.startsWith("o")

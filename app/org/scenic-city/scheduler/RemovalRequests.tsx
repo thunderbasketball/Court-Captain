@@ -7,7 +7,7 @@ import { RemovalDecision } from "./RemovalDecision";
 
 const when = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
 
-// Teams asking to come off this League's schedule (Directors of Scheduling): flashes while any wait. Approve puts TBD in
+// Teams asking to come off this League's schedule (Schedulers): flashes while any wait. Approve puts TBD in
 // each of its games and withdraws it; Decline leaves it on.
 export default async function RemovalRequests({ programId }: { programId: string }) {
   const user = await currentUser();

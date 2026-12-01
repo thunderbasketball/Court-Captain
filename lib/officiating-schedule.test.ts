@@ -16,8 +16,8 @@ describe("scheduling officials on games", () => {
   const deps = () => ({ pool: db.pool, now: () => now });
   const person = (coachId: string, extra: object = {}) =>
     ({ coachId, firstName: "P", lastName: coachId, isDirector: false, thunderAreas: [], ...extra }) as never;
-  const director = person("5550001", { isDirector: true, thunderAreas: ["events"] });
-  const otto = person("5550008"); // the group's Officials Assigner
+  const director = person("5550001", { isDirector: true, thunderAreas: ["practices"] });
+  const otto = person("5550008"); // the group's Director of Officials
   let program = "";
   let a = "";
   let g1 = ""; // 10 AM Nov 14, 90 minutes

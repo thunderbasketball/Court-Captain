@@ -30,7 +30,7 @@ const day = (d: string) =>
 const teams = (n: number) => `${n} team${n === 1 ? "" : "s"}`;
 
 // FastBreak (SPEC.md section 13): outside clubs' teams registered in FastBreak Compete come into Scenic City's League.
-// Directors of Teams and Admins: pick each Fastbreak organization's club, Sync now, and see the teams that came in.
+// Directors of Programs and Admins: pick each Fastbreak organization's club, Sync now, and see the teams that came in.
 async function Fastbreak() {
   const user = await currentUser();
   if (!user) redirect(devBypass ? "/dev-login" : "/login");

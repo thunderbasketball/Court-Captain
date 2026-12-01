@@ -160,7 +160,7 @@ async function TeamBody({
     myPlayers(db, user, ref), // shown while viewing as them too (view only)
     Promise.all([hasFeature(db, "thunder", "uniforms"), hasFeature(db, "thunder", "chat")]),
     uniformsMissing(deps, team.id), // Uniforms: its title flashes red while anything is missing
-    // Its playbook (CourtPlaybook): its coaches and the Directors of Teams; null for anyone else.
+    // Its playbook (CourtPlaybook): its coaches and the Directors of Programs; null for anyone else.
     listPlays(deps, user, ref),
     takesAttendance(db, user, ref),
     canBook ? teamGymChoices(deps, user, team.id) : null,

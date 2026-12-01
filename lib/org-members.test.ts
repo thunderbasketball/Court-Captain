@@ -47,7 +47,7 @@ describe("a registered organization's Members", () => {
     ]);
   });
 
-  it("lists its people like Thunder's (role, coach, teams); Admins and Directors of Teams only; Admins view as them", async () => {
+  it("lists its people like Thunder's (role, coach, teams); Admins and Directors of Programs only; Admins view as them", async () => {
     const t = await createOrgTeam(deps(), owner, org, {
       gender: "Girls",
       grades: ["5"],
@@ -71,7 +71,7 @@ describe("a registered organization's Members", () => {
     expect(await listOrgMembers(db.pool, outsider, org)).toBeNull();
     expect(await listOrgMembers(db.pool, owner, "thunder")).toBeNull();
 
-    // View as: the Owner (an Admin) sees the coach and the Director; a Director of Teams doesn't; no one outside it.
+    // View as: the Owner (an Admin) sees the coach and the Director; a Director of Programs doesn't; no one outside it.
     expect(await adminCanSee(db.pool, owner.coachId, "5550009")).toBe(true);
     expect(await adminCanSee(db.pool, owner.coachId, teamsDirector.coachId)).toBe(true);
     expect(await adminCanSee(db.pool, teamsDirector.coachId, "5550009")).toBe(false);

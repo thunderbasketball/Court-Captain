@@ -9,7 +9,7 @@ type Row = { id: number; start: string; end: string };
 const field =
   "w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm tabular-nums dark:border-white/15 dark:bg-zinc-900";
 
-// The League's schedule request settings (its Schedule requests gear; Directors of Programs or Scheduling), opened in
+// The League's schedule request settings (its Schedule requests gear; Directors of Events or Schedulers), opened in
 // place: each time block's start and end (× removes it, + Add block), how many a team can check, and when requests close
 // (COMP: days before each Game Day; REC: days before the first; blank: the standard rule). Checked again on
 // the server; who saved it is recorded.

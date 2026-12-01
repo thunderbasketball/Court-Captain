@@ -52,7 +52,7 @@ export async function requestHosting(deps: Deps, viewer: SessionUser, hostOrg: u
   if (!isOrgSlug(hostOrg) || !isOrgSlug(forOrg) || hostOrg === forOrg) return { ok: false, message: "Pick an organization." };
   return withTx(deps.pool, async (q) => {
     if (!(await facilities(q, viewer, hostOrg)))
-      return { ok: false as const, message: `Only a ${await orgShort(q, hostOrg)} Admin or Director of Facilities can do that.` };
+      return { ok: false as const, message: `Only a ${await orgShort(q, hostOrg)} Admin or Director of Events can do that.` };
     if (!(await canHost(q, hostOrg)))
       return { ok: false as const, message: `${await orgName(q, hostOrg)} doesn't have CourtSync Host.` };
     if (!(await hasFeature(q, forOrg, "hosting-partners")))
@@ -104,7 +104,7 @@ export async function decideHosting(deps: Deps, viewer: SessionUser, id: unknown
     if (!(await facilities(q, viewer, p.for_org)))
       return {
         ok: false as const,
-        message: `Only a ${await orgShort(q, p.for_org)} Admin or Director of Facilities can do that.`,
+        message: `Only a ${await orgShort(q, p.for_org)} Admin or Director of Events can do that.`,
       };
     if (p.status !== "pending") return { ok: false as const, message: "That request was already answered." };
     let partnerId: string | null = null;

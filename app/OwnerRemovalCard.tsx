@@ -24,7 +24,7 @@ export default function OwnerRemovalCard({ list }: { list: { id: string; orgName
         <div key={x.id} className="space-y-2 text-sm">
           <p>
             <strong>{x.requestedBy}</strong> asked to remove you as an Owner of <strong>{x.orgName}</strong>. Nothing changes unless you approve it. You&apos;d
-            stay an Admin.
+            keep only your Director or staff roles.
           </p>
           <div className="flex flex-wrap gap-2">
             <button

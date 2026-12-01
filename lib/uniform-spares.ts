@@ -1,4 +1,4 @@
-// Order Spares (Thunder's Uniforms card, Directors of Uniforms; SPEC.md section 15): spare uniform sets, jerseys and shooting
+// Order Spares (Thunder's Uniforms card, Directors of Programs; SPEC.md section 15): spare uniform sets, jerseys and shooting
 // shirts (a number and size each) and shorts (how many of each size). They're added to the next order to the vendor (no names),
 // wait there until it's sent (lib/uniform-vendor), and can be taken off until then. Who added them is recorded. No player is on
 // one, so they never change who's been ordered for.
@@ -10,7 +10,7 @@ import { withTx, type Queryable } from "./sql";
 
 type Deps = { pool: Pool; now: () => Date };
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
-const no = { ok: false as const, message: "Only a Director of Uniforms can order spares." };
+const no = { ok: false as const, message: "Only a Director of Programs can order spares." };
 const may = (viewer: SessionUser) => hasArea(viewer, "uniforms") && !viewer.actingBy;
 const LOCK = "select pg_advisory_xact_lock(hashtext('uniform-vendor:thunder'))"; // one change to the next order at a time
 

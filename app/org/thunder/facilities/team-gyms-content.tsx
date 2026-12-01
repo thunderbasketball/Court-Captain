@@ -4,7 +4,7 @@ import { seesWho } from "@/lib/org-admin";
 import { teamGyms } from "@/lib/practice/team-gyms";
 import TeamGyms from "./TeamGyms";
 
-// The Team Practice Facilities card's inside (Facilities, for Directors of Facilities or Practices).
+// The Team Practice Facilities card's inside (Facilities, for Directors of Events or Programs).
 export async function TeamGymsContent() {
   const user = await currentUser();
   if (!user) return null;

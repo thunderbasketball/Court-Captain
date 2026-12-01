@@ -15,7 +15,7 @@ const ABOUT = {
 } as const;
 const dob = (d: string | null) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8))}/${d.slice(0, 4)}` : "no birthdate");
 
-// A League program's Roster conflicts card (its Owners, Admins and Directors of Programs): players who look like they're on
+// A League program's Roster conflicts card (its Owners, Admins and Directors of Events): players who look like they're on
 // two of its teams against the rules, by how sure it is. Each is marked as different players or allowed (who did is kept).
 export default function RosterConflicts({ programId, report: r, canAct }: { programId: string; report: RosterReport; canAct: boolean }) {
   const list = (items: RosterConflict[]) => <ConflictList programId={programId} items={items} canAct={canAct} />;

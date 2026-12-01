@@ -1,4 +1,4 @@
-// Scheduler → Bindings (SPEC.md section 13): teams an Admin or Director of Scheduling binds by hand. A binding links its
+// Scheduler → Bindings (SPEC.md section 13): teams an Admin or Scheduler binds by hand. A binding links its
 // teams like a shared coach (lib/coach-groups): all home or all away, one badge, never two games at once. It's a
 // "coach" on each of its teams in TEAM_COACHES (key "b:<id>", named by its reason).
 import type { Pool } from "pg";
@@ -14,7 +14,7 @@ export type Binding = { id: string; reason: string | null; setBy: string; setAt:
 const MAX_TEAMS = 10;
 const REASON_MAX = 80;
 const isId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
-const refuse = { ok: false as const, message: "Only a Scenic City Admin or Director of Scheduling can do that." };
+const refuse = { ok: false as const, message: "Only a Scenic City Admin or Scheduler can do that." };
 
 // Every binding made by hand, newest first, each with its teams by name. Null for anyone else.
 export async function listBindings(deps: Deps, viewer: SessionUser): Promise<Binding[] | null> {

@@ -77,7 +77,7 @@ export async function requestOwnerRemoval(deps: Deps, viewer: SessionUser, org: 
           `Hi ${r.u.first},`,
           "",
           `${by(viewer)} asked to remove you as an Owner of ${r.name} on CourtCaptain.`,
-          "Nothing changes unless you approve it. If you do, you stay an Admin.",
+          "Nothing changes unless you approve it. If you do, you keep only the Director or staff roles you hold.",
           "",
           `To approve or decline, log in and open Owner removal on your Home: ${base.replace(/\/+$/, "")}/switch?org=${org}`,
           "",
@@ -91,7 +91,7 @@ export async function requestOwnerRemoval(deps: Deps, viewer: SessionUser, org: 
   return { ok: true, emailed };
 }
 
-// The Owner's own answer. Approved: they stop being an Owner (they stay an Admin). Whoever asked is emailed.
+// The Owner's own answer. Approved: they stop being an Owner (they keep only their Director or staff roles). Whoever asked is emailed.
 export async function decideOwnerRemoval(deps: Deps, viewer: SessionUser, id: unknown, approve: unknown): Promise<Result> {
   if (!isId(id)) return { ok: false, message: "That request wasn't found." };
   const yes = approve === true;
@@ -108,7 +108,7 @@ export async function decideOwnerRemoval(deps: Deps, viewer: SessionUser, id: un
     if (!x) return { ok: false as const, message: "That was already answered." };
     const name = await orgName(q, x.org);
     if (yes && (await otherOwners(q, x.org, viewer.coachId)) === 0) return { ok: false as const, message: `${name} needs at least one Owner.` };
-    if (yes) await q.query("select set_role($1, $2, 'Owner', false, $3)", [viewer.coachId, x.org, by(viewer)]);
+    if (yes) await q.query("select set_role($1, $2, 'Owner', false, $3), set_role($1, $2, 'Admin', false, $3)", [viewer.coachId, x.org, by(viewer)]);
     await q.query("update owner_removals set decision = $2, decided_by = $3, decided_at = $4 where id = $1", [
       id,
       yes ? "approved" : "declined",
@@ -124,7 +124,7 @@ export async function decideOwnerRemoval(deps: Deps, viewer: SessionUser, id: un
       .sendEmail(
         r.to,
         `${r.name}: ${by(viewer)} ${yes ? "approved" : "declined"} being removed as an Owner`,
-        `${by(viewer)} ${yes ? `is no longer an Owner of ${r.name}. They stay an Admin.` : `declined: they're still an Owner of ${r.name}.`}\n\nThis is an automatic email. Replies aren't read.`,
+        `${by(viewer)} ${yes ? `is no longer an Owner of ${r.name}. They keep only their Director or staff roles.` : `declined: they're still an Owner of ${r.name}.`}\n\nThis is an automatic email. Replies aren't read.`,
       )
       .catch((e) => console.error("Owner removal answer email failed:", e));
   return { ok: true };

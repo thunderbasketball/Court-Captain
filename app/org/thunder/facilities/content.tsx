@@ -20,7 +20,7 @@ import FacilityCalendar from "./FacilityCalendar";
 import { PageFrame } from "../../../ui";
 
 
-// Thunder Facilities (SPEC.md section 14), Admins and Directors of Facilities: each gym's availability by date
+// Thunder Facilities (SPEC.md section 14), Admins and Directors of Events: each gym's availability by date
 // (Practice Slots, league games, In-House Games, as Thunder's features allow) and hosting other organizations' games.
 export async function FacilitiesContent({
   embedded = false,
@@ -31,7 +31,7 @@ export async function FacilitiesContent({
   if (!user) redirect(devBypass ? "/dev-login" : "/login");
   const deps = { pool: db, now: () => new Date() };
   const view = await facilitiesView(deps, user);
-  // A Director of Practices only (no Facilities): Gyms and Blackouts.
+  // A Director of Programs only (no Facilities): Gyms and Blackouts.
   if (!view) {
     if (embedded) return null;
     redirect(hasArea(user, "practices") ? "/org/thunder/facilities/gyms" : "/");

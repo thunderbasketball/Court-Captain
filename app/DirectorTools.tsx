@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { addPerson, cancelOwnerRemoval, setAdmin, setAssigner, setDirectorAreas, setOwner } from "./org-admin/actions";
+import { addPerson, cancelOwnerRemoval, setAssigner, setDirectorAreas, setOwner } from "./org-admin/actions";
 import { PopUp, useConfirm } from "./client-ui";
 import { inputCls } from "./ui";
-import { iconBtn } from "./CardIcons";
+import { closeCardPanel, iconBtn } from "./CardIcons";
 import { GearIcon } from "./OrgSettings";
+import { STAFF_GROUPS, groupAreas, staffTitles } from "@/lib/staff-roles";
 
 const AREAS_NOTE =
-  "Each Director manages only their areas. Admins have every area and choose Directors; Owners also choose Admins.";
+  "A Director covers every staff role under them; or give someone just one staff role (like Scorer). Owners have everything and choose everyone's roles.";
 
 type AreaOption = { key: string; name: string; covers: string };
 export type Director = { id: string; name: string; owner: boolean; admin: boolean; areas: string[]; removal?: string | null; me?: boolean };
@@ -17,128 +18,15 @@ type Person = { id: string; name: string; me?: boolean }; // me: the person look
 // Given by name to anyone on staff, Owners and Admins too.
 const NAMED_ROLES = ["officials", "scores", "scheduling"] as const;
 export type NamedRole = (typeof NAMED_ROLES)[number];
-const NAMED_ROLE: Record<NamedRole, string> = { officials: "Officials Assigner", scores: "Director of Scores", scheduling: "Director of Scheduling" };
-const NAMED_ABOUT: Record<NamedRole, string> = { officials: "assigns officials to games", scores: "enters game scores", scheduling: "makes the game schedule" };
-const a = (n: NamedRole) => (n === "officials" ? "an" : "a");
+const NAMED_ROLE: Record<NamedRole, string> = { officials: "Director of Officials", scores: "Scorer", scheduling: "Scheduler" };
 
 // On an organization's Users page (SPEC.md section 14): Admins add Directors and change their areas; Owners also add and
 // remove Admins (the CourtCaptain page manages Owners). The people are listed with everyone else on that page; these are
 // the buttons beside the title and the role line in each Director's row.
 
-// The Users page's one "+ Add" button: a menu of what can be added (a new user, a Director, an Admin). The items stay
-// mounted while the menu is hidden, so the pop-up an item opens stays open.
-export const menuItem =
-  "block w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-zinc-800 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800";
-
-export function AddMenu({ children, round = false }: { children: ReactNode; round?: boolean }) {
-  const [open, setOpen] = useState(false);
-  // Placed on the screen under the button (fixed), so a card that trims its edges can't cut the menu off.
-  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const close = (e: Event) => !box.current?.contains(e.target as Node) && setOpen(false); // not when the menu itself scrolls
-    document.addEventListener("pointerdown", away);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
-  return (
-    <div ref={box} className="relative shrink-0">
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        ref={button}
-        onClick={() => {
-          const r = button.current?.getBoundingClientRect();
-          if (r) setAt({ top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right) });
-          setOpen((o) => !o);
-        }}
-        aria-label="Add"
-        title="Add"
-        className={
-          round
-            ? "inline-flex size-9 items-center justify-center rounded-full bg-thunder-blue text-2xl leading-none font-light text-white shadow-sm hover:bg-thunder-blue-dark"
-            : "rounded-full bg-thunder-blue px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-thunder-blue-dark"
-        }
-      >
-        {round ? "+" : "+ Add"}
-      </button>
-      <div
-        role="menu"
-        onClick={() => setOpen(false)}
-        style={at ? { top: at.top, right: at.right } : undefined}
-        className={`fixed z-50 max-h-[70vh] w-60 overflow-y-auto rounded-2xl bg-white p-1.5 shadow-lg ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/15 ${open ? "" : "hidden"}`}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
-// "Director" and (Owners) "Admin" and "Owner" items for the "+ Add" menu, each opening a pop-up.
-export function DirectorButtons({
-  org,
-  areas,
-  options,
-  canManageAdmins,
-  adminOptions,
-  ownerOptions = [],
-  directorsOn = true,
-  staff = [],
-}: {
-  org: string;
-  areas: AreaOption[];
-  options: Person[];
-  directorsOn?: boolean; // CourtPlayers or CourtEvents: the organization has Directors
-  canManageAdmins: boolean;
-  adminOptions: Person[];
-  ownerOptions?: Person[]; // Owners: who can be made another Owner
-  staff?: Director[]; // its Owners, Admins and Directors (any of them can be the Officials Assigner)
-}) {
-  // The Officials Assigner and Directors of Scores and Scheduling: only its staff who aren't one yet, yourself first
-  // (someone else is a New person).
-  const namedOptions = (area: NamedRole) =>
-    staff
-      .filter((d) => !d.areas.includes(area))
-      .map((d) => ({ id: d.id, name: d.name, me: d.me }))
-      .sort((a, b) => Number(b.me ?? false) - Number(a.me ?? false));
-  return (
-    <>
-      {NAMED_ROLES.filter((n) => areas.some((a) => a.key === n)).map((n) => (
-        <PopUp key={n} label={`${NAMED_ROLE[n]} (${NAMED_ABOUT[n]})`} title={`Add ${a(n)} ${NAMED_ROLE[n]}`} className={menuItem} note={AREAS_NOTE}>
-          {(close) => <AssignerForm org={org} options={namedOptions(n)} area={n} onDone={close} />}
-        </PopUp>
-      ))}
-      {directorsOn && (
-        <PopUp label="Director (choose their areas)" title="Add a Director" className={menuItem} note={AREAS_NOTE}>
-          {(close) => <DirectorForm org={org} areas={areas} options={options} onDone={close} />}
-        </PopUp>
-      )}
-      {canManageAdmins && (
-        <PopUp label="Admin (every area)" title="Add an Admin" className={menuItem} note={AREAS_NOTE}>
-          {(close) => <AdminForm org={org} options={adminOptions} onDone={close} />}
-        </PopUp>
-      )}
-      {canManageAdmins && (
-        <PopUp label="Owner (also Admin, every area)" title="Add an Owner" className={menuItem} note={AREAS_NOTE}>
-          {(close) => <AdminForm org={org} options={ownerOptions} onDone={close} owner />}
-        </PopUp>
-      )}
-    </>
-  );
-}
-
-// A Director's role in their row: "Owner · every area", "Admin · every area" or "Director of Players · …", with Edit
+// A Director's role in their row: "Owner · every area", "Admin · every area" or "Director of Programs · …", with Edit
 // areas for Directors, and a gear at the top right with Remove Owner / Remove Admin (Owners only) and Make / Remove
-// Officials Assigner (Admins; CourtOfficials), each removal asking right there.
+// Director of Officials (Admins; CourtOfficials), each removal asking right there.
 export function DirectorRole({
   org,
   orgName,
@@ -153,7 +41,7 @@ export function DirectorRole({
   canManageAdmins: boolean;
 }) {
   const names = Object.fromEntries(areas.map((a) => [a.key, a.name]));
-  // The Officials Assigner and Director of Scores can be given to Owners and Admins too, by name.
+  // The Director of Officials and Scorer can be given to Owners and Admins too, by name.
   const offered = NAMED_ROLES.filter((n) => areas.some((a) => a.key === n));
   const named = offered.filter((n) => person.areas.includes(n)).map((n) => ` · ${NAMED_ROLE[n]}`).join("");
   const label = person.owner
@@ -161,9 +49,9 @@ export function DirectorRole({
     : person.admin
       ? `Admin · every area${named}`
       : person.areas.length
-        ? person.areas.map((a) => (a === "officials" ? "Officials Assigner" : `Director of ${names[a] ?? a}`)).join(" · ")
+        ? staffTitles(person.areas, Object.keys(names)).join(" · ") || "Director · no areas yet"
         : "Director · no areas yet";
-  // The row's gear (top right): Remove Owner, Remove Admin, Make / Remove Officials Assigner, each asking right there.
+  // The row's gear (top right): Remove Owner, Remove Admin, Make / Remove Director of Officials, each asking right there.
   const actions: RoleAction[] = [
     ...(person.owner && canManageAdmins
       ? [
@@ -175,21 +63,10 @@ export function DirectorRole({
                   label: "Remove Owner",
                   danger: true,
                   ask: person.me
-                    ? `Step down as Owner of ${orgName}? You stay an Admin.`
-                    : `Ask ${person.name} to be removed as Owner of ${orgName}? They're emailed, and stay an Owner until they approve it. Then they stay an Admin.`,
+                    ? `Step down as Owner of ${orgName}? You keep any Director or staff roles you hold.`
+                    : `Ask ${person.name} to be removed as Owner of ${orgName}? They're emailed, and stay an Owner until they approve it. Then they keep only the Director or staff roles they hold.`,
                   run: () => setOwner(org, person.id, false),
                 }),
-          },
-        ]
-      : []),
-    ...(person.admin && !person.owner && canManageAdmins
-      ? [
-          {
-            key: "admin",
-            label: "Remove Admin",
-            danger: true,
-            ask: `Remove ${person.name} as Admin of ${orgName}? They stay a Director with no areas until an Admin gives them some.`,
-            run: () => setAdmin(org, person.id, false),
           },
         ]
       : []),
@@ -202,7 +79,7 @@ export function DirectorRole({
                 danger: true,
                 ask:
                   n === "officials"
-                    ? `Remove ${person.name} as Officials Assigner? They won't schedule officials any more.`
+                    ? `Remove ${person.name} as Director of Officials? They won't manage or schedule officials any more.`
                     : `Remove ${person.name} as ${NAMED_ROLE[n]}? As an ${person.owner ? "Owner" : "Admin"} they can still ${n === "scores" ? "enter scores" : "make the schedule"}.`,
                 run: () => setAssigner(org, person.id, false, n),
               }
@@ -305,7 +182,7 @@ function RoleGear({ name, actions }: { name: string; actions: RoleAction[] }) {
 }
 
 
-// Admins: pick a person (yourself, its staff, or someone new by name and cell) to make an Officials Assigner or Director of
+// Admins: pick a person (yourself, its staff, or someone new by name and cell) to make a Director of Officials or Director of
 // Scores.
 export function AssignerForm({ org, options, area, onDone }: { org: string; options: Person[]; area: NamedRole; onDone?: () => void }) {
   const router = useRouter();
@@ -335,7 +212,7 @@ export function AssignerForm({ org, options, area, onDone }: { org: string; opti
         setPick={setPick}
         person={person}
         setPerson={setPerson}
-        prompt={`Pick a person to make ${a(area)} ${NAMED_ROLE[area]}…`}
+        prompt={`Pick a person to make a ${NAMED_ROLE[area]}…`}
       />
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex items-center gap-3">
@@ -356,53 +233,6 @@ export function AssignerForm({ org, options, area, onDone }: { org: string; opti
   );
 }
 
-// Owners: pick a person to make an Admin (every area), or (`owner`) another Owner.
-function AdminForm({ org, options, onDone, owner }: { org: string; options: Person[]; onDone: () => void; owner?: boolean }) {
-  const router = useRouter();
-  const [pick, setPick] = useState("");
-  const [person, setPerson] = useState({ first: "", last: "", cell: "" });
-  const [error, setError] = useState<string | null>(null);
-  const [busy, start] = useTransition();
-  return (
-    <form
-      className="grid gap-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        start(async () => {
-          setError(null);
-          const id = await chosenId(org, pick, person, setError);
-          if (!id) return;
-          const r = owner ? await setOwner(org, id, true) : await setAdmin(org, id, true);
-          if (!r.ok) return setError(r.message);
-          onDone();
-          router.refresh();
-        });
-      }}
-    >
-      <PersonPicker
-        options={options}
-        pick={pick}
-        setPick={setPick}
-        person={person}
-        setPerson={setPerson}
-        prompt={`Pick a person to make ${owner ? "an Owner" : "an Admin"}…`}
-      />
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={busy || !pick}
-          className="rounded-full bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900"
-        >
-          {owner ? "Make Owner" : "Make Admin"}
-        </button>
-        <button type="button" onClick={onDone} className="text-sm text-zinc-500">
-          Cancel
-        </button>
-      </div>
-    </form>
-  );
-}
 
 
 
@@ -459,22 +289,7 @@ function DirectorForm({
           prompt="Pick a person…"
         />
       )}
-      <fieldset className="grid gap-1.5">
-        <legend className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">Director of</legend>
-        {areas.map((a) => (
-          <label key={a.key} className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-0.5 size-4"
-              checked={chosen.includes(a.key)}
-              onChange={(e) => setChosen((c) => (e.target.checked ? [...c, a.key] : c.filter((x) => x !== a.key)))}
-            />
-            <span>
-              <span className="font-medium">{a.name}</span> <span className="text-zinc-500">({a.covers})</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <StaffRolePicker areas={areas} chosen={chosen} setChosen={setChosen} />
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <button
@@ -581,4 +396,120 @@ async function chosenId(org: string, pick: string, person: NewPerson, onError: (
     return null;
   }
   return r.coachId;
+}
+
+// The roles, by Director (lib/staff-roles.ts): ticking a Director ticks every staff role under them; or tick just one.
+// Only what the organization offers.
+function StaffRolePicker({ areas, chosen, setChosen }: { areas: AreaOption[]; chosen: string[]; setChosen: (f: (c: string[]) => string[]) => void }) {
+  const offered = new Set(areas.map((a) => a.key));
+  const covers = (k: string) => areas.find((a) => a.key === k)?.covers;
+  const toggle = (keys: string[], on: boolean) => setChosen((c) => (on ? [...new Set([...c, ...keys])] : c.filter((x) => !keys.includes(x))));
+  return (
+    <fieldset className="grid gap-2.5">
+      <legend className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">Roles</legend>
+      {STAFF_GROUPS.map((g) => {
+        const keys = groupAreas(g).filter((k) => offered.has(k));
+        if (!keys.length) return null;
+        const roles = g.roles.map((r) => ({ ...r, keys: r.areas.filter((k) => offered.has(k)) })).filter((r) => r.keys.length);
+        return (
+          <div key={g.key} className="grid gap-1">
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4" checked={keys.every((k) => chosen.includes(k))} onChange={(e) => toggle(keys, e.target.checked)} />
+              <span>
+                <span className="font-semibold">{g.director}</span>{" "}
+                <span className="text-zinc-500">({roles.length ? "everything below" : covers(keys[0])})</span>
+              </span>
+            </label>
+            {roles.length > 0 && (
+              <div className="ml-2 grid gap-1 border-l border-zinc-200 pl-4 dark:border-white/10">
+                {roles.map((r) => (
+                  <label key={r.key} className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-0.5 size-4" checked={r.keys.every((k) => chosen.includes(k))} onChange={(e) => toggle(r.keys, e.target.checked)} />
+                    <span>
+                      <span className="font-medium">{r.name}</span> <span className="text-zinc-500">({covers(r.keys[0])})</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+// The Staff card's + (SPEC.md section 2, Staff roles): opens right in the card. Pick a person (or a new one), then Owner
+// (Owners only: everything, choosing Owners too) or the Directors and staff roles to give them. No Admin any more.
+export const STAFF_ADD = "staff-add";
+export function StaffAddForm({
+  org,
+  areas,
+  options,
+  ownerOptions,
+  canAddOwners,
+  directorsOn = true,
+  extra,
+}: {
+  org: string;
+  areas: AreaOption[];
+  options: Person[]; // who can be given roles (not its Owners)
+  ownerOptions: Person[]; // who can be made an Owner
+  canAddOwners: boolean;
+  directorsOn?: boolean;
+  extra?: ReactNode; // Thunder: New user (login only)
+}) {
+  const router = useRouter();
+  const [owner, setOwnerOn] = useState(false);
+  const [pick, setPick] = useState("");
+  const [newPerson, setNewPerson] = useState({ first: "", last: "", cell: "" });
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+  const people = owner ? ownerOptions : options;
+  return (
+    <form
+      className="grid gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          setError(null);
+          const id = await chosenId(org, pick, newPerson, setError);
+          if (!id) return;
+          const r = owner ? await setOwner(org, id, true) : await setDirectorAreas(org, id, chosen);
+          if (!r.ok) return setError(r.message);
+          setPick("");
+          setChosen([]);
+          setOwnerOn(false);
+          closeCardPanel(STAFF_ADD);
+          router.refresh();
+        });
+      }}
+    >
+      <PersonPicker options={people} pick={pick} setPick={setPick} person={newPerson} setPerson={setNewPerson} prompt="Pick a person…" />
+      {canAddOwners && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4" checked={owner} onChange={(e) => setOwnerOn(e.target.checked)} />
+          <span>
+            <span className="font-semibold">Owner</span> <span className="text-zinc-500">(everything, including choosing Owners)</span>
+          </span>
+        </label>
+      )}
+      {!owner && directorsOn && <StaffRolePicker areas={areas} chosen={chosen} setChosen={setChosen} />}
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={busy || !pick || (!owner && !chosen.length)}
+          className="rounded-full bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900"
+        >
+          Save
+        </button>
+        <button type="button" onClick={() => closeCardPanel(STAFF_ADD)} className="text-sm text-zinc-500">
+          Cancel
+        </button>
+        {extra && <span className="ml-auto">{extra}</span>}
+      </div>
+    </form>
+  );
 }

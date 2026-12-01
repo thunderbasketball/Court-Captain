@@ -2,7 +2,7 @@
 // player programs. Each side one of its teams (same gender, a grade apart; the same team on both sides is an intrasquad
 // scrimmage), TBD, or an outside team typed in; at one of its gyms
 // (the whole gym: every goal's open practice slots in that time are blocked, noted "Scrimmage", freed when it's removed),
-// or at any place typed in. Who adds and removes them: the organization's Admins and Directors of Teams or Events, and
+// or at any place typed in. Who adds and removes them: the organization's Admins and Directors of Programs or Events, and
 // the Head Coach of one of its teams playing. Checked here, on the server.
 import { programSettings } from "./player-programs";
 import { gradesFor } from "./program-kinds";
@@ -67,9 +67,9 @@ const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
 // Scrimmages come with CourtPlayers.
 export const scrimmagesOn = (q: Q, org: string) => hasFeature(q, org as OrgSlug, "player-registration");
 
-// The organization's Admins and Directors of Teams or Events (Thunder's Directors from the session, re-read per request).
+// The organization's Admins and Directors of Programs or Events (Thunder's Directors from the session, re-read per request).
 async function directs(q: Q, viewer: SessionUser, org: string): Promise<boolean> {
-  return thunder(org) ? hasArea(viewer, "teams", "events") : orgHasArea(q, viewer.coachId, org as OrgSlug, "teams", "events");
+  return thunder(org) ? hasArea(viewer, "teams", "practices") : orgHasArea(q, viewer.coachId, org as OrgSlug, "teams", "practices");
 }
 
 // Is this person the Head Coach of any of these teams of the organization?
@@ -88,7 +88,7 @@ async function headCoachOf(q: Q, viewer: SessionUser, org: string, teamIds: stri
   return !!r.rowCount;
 }
 
-// The program's card shows + Scrimmage to the organization's Admins and Directors of Teams or Events.
+// The program's card shows + Scrimmage to the organization's Admins and Directors of Programs or Events.
 export async function addsScrimmages(q: Q, viewer: SessionUser, org: string): Promise<boolean> {
   return (await scrimmagesOn(q, org)) && directs(q, viewer, org);
 }
@@ -478,7 +478,7 @@ export type GameToOfficiate = {
   address: string | null;
 };
 
-// For an Officials Group's page (its Admins and Officials Assigners): the scrimmages that picked it and haven't ended,
+// For an Officials Group's page (its Admins and Directors of Officials): the scrimmages that picked it and haven't ended,
 // soonest first. Null for anyone else.
 export async function gamesToOfficiate(deps: Deps, viewer: SessionUser, officialsOrg: string): Promise<GameToOfficiate[] | null> {
   if (!(await managesOfficials(deps.pool, viewer, officialsOrg))) return null;

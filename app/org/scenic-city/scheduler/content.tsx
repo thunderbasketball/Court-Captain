@@ -56,7 +56,7 @@ const VIEWS = [
 ] as const;
 type View = (typeof VIEWS)[number]["key"];
 
-// Scenic City's Scheduler (Admins and Directors of Scheduling, on the Director chip; SPEC.md section 13, step 7).
+// Scenic City's Scheduler (Admins and Schedulers, on the Director chip; SPEC.md section 13, step 7).
 // A tab for each upcoming Game Day (the next one first picked), and inside it Teams, Matchups, Grid and Bindings.
 export async function SchedulerContent({
   searchParams = Promise.resolve({}),
@@ -85,7 +85,7 @@ export async function SchedulerContent({
     redirect("/org/scenic-city");
   }
   const who = await seesWho(db, user, "scenic-city"); // Owners and Admins see who did it
-  // Only Directors of Scheduling change the schedule; Admins and Owners see it, view only (the server refuses changes too).
+  // Only Schedulers change the schedule; Admins and Owners see it, view only (the server refuses changes too).
   const canEdit = !user.actingBy && (await isScheduler(db, user));
   const q = await searchParams;
   // Only a listed Game Day or view is used; anything else falls back to the next Game Day's Teams.
@@ -108,7 +108,7 @@ export async function SchedulerContent({
     })
     .filter((d) => d.programs.length);
   const programLength = program ? await programGameLength({ pool: db, now: () => new Date() }, user, program.id) : null;
-  // Each Game Day (and the Brackets) publishes REC and COMP each on its own (Directors of Programs or Scheduling).
+  // Each Game Day (and the Brackets) publishes REC and COMP each on its own (Directors of Events or Schedulers).
   const [mayPublish, published] = program ? await Promise.all([canPublish(db, user), publishedLevels(db, program.id)]) : [false, new Map<string, string>()];
   // Games to correct: a team's grade, level or gender changed after they were made (id → why).
   const wrong: Wrong = new Map((program ? await gamesToCorrect(db, { programId: program.id }, new Date()) : []).map((g) => [g.id, g.why.join("; ")]));
@@ -165,7 +165,7 @@ export async function SchedulerContent({
               </div>
             </div>
           )}
-          {/* Teams asking to come off this League's schedule (Directors of Scheduling; flashes while any wait). */}
+          {/* Teams asking to come off this League's schedule (Schedulers; flashes while any wait). */}
           {program && (
             <Suspense fallback={null}>
               <GamesToCorrect programId={program.id} />
@@ -174,7 +174,7 @@ export async function SchedulerContent({
           )}
           {!day ? (
             <p className={`${card} px-4 py-3 text-sm text-zinc-500`}>
-              No upcoming Game Days. A Director of Programs adds them on each League&apos;s page.
+              No upcoming Game Days. A Director of Events adds them on each League&apos;s page.
             </p>
           ) : (
             <>
@@ -290,7 +290,7 @@ export async function SchedulerContent({
   );
 }
 
-// Scheduler View (Directors of Scheduling; the link by their name): one Game Day on the whole screen. A slim bar (League, Game
+// Scheduler View (Schedulers; the link by their name): one Game Day on the whole screen. A slim bar (League, Game
 // Days, each level's numbers and Publish), then the day's lists at the left, which fold away, and every gym's courts side by
 // side. A phone stacks them. The same rules, checks and saves as the Scheduler.
 export async function SchedulerView({ searchParams }: { searchParams: PageProps<"/org/scenic-city/scheduler-view">["searchParams"] }) {
@@ -298,10 +298,10 @@ export async function SchedulerView({ searchParams }: { searchParams: PageProps<
   if (!user) redirect(devBypass ? "/dev-login" : "/login");
   await requireFeature("scenic-city", "programs");
   const stamp = await schedulerStamp(db, user, new Date()); // before the schedule (app/LiveRefresh.tsx)
-  const s = await gameDaySchedule({ pool: db, now: () => new Date() }, user); // null: not a Director of Scheduling (or Admin)
+  const s = await gameDaySchedule({ pool: db, now: () => new Date() }, user); // null: not a Scheduler (or Admin)
   if (!s) redirect("/org/scenic-city");
   const [who, q, scheduler] = await Promise.all([seesWho(db, user, "scenic-city"), searchParams, isScheduler(db, user)]);
-  const canEdit = !user.actingBy && scheduler; // Directors of Scheduling; Admins and Owners view only
+  const canEdit = !user.actingBy && scheduler; // Schedulers; Admins and Owners view only
   const programs = [...new Map(s.days.flatMap((d) => d.programs.map((p) => [p.programId, { id: p.programId, name: p.programName }] as const))).values()];
   const program = programs.find((p) => p.id === q.program) ?? programs[0];
   const days = s.days
@@ -394,7 +394,7 @@ export async function SchedulerView({ searchParams }: { searchParams: PageProps<
         )}
       </header>
       {!day ? (
-        <p className="p-4 text-sm text-zinc-500">No upcoming Game Days. A Director of Programs adds them on each League&apos;s page.</p>
+        <p className="p-4 text-sm text-zinc-500">No upcoming Game Days. A Director of Events adds them on each League&apos;s page.</p>
       ) : (
         <main className="flex flex-col gap-3 p-3 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[auto_minmax(0,1fr)]">
           <details open className="group/list min-w-0 lg:min-h-0 lg:overflow-y-auto lg:open:w-[26rem]">
@@ -435,11 +435,11 @@ export async function SchedulerView({ searchParams }: { searchParams: PageProps<
   );
 }
 
-// Admins and Owners on the scheduling pages: they see everything, but only Directors of Scheduling change it.
+// Admins and Owners on the scheduling pages: they see everything, but only Schedulers change it.
 function ViewOnly() {
   return (
     <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-600/25 dark:bg-amber-500/10 dark:text-amber-200">
-      <span className="font-semibold">View only.</span> Only Directors of Scheduling change the schedule.
+      <span className="font-semibold">View only.</span> Only Schedulers change the schedule.
     </p>
   );
 }

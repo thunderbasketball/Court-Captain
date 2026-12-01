@@ -73,7 +73,7 @@ describe("duplicate uniform numbers", () => {
     expect(list((await orgMetrics(deps, dee, "scenic-city"))!.duplicates)).toEqual(league);
   }, 60_000);
 
-  it("CourtEvents needs a Director of Scheduling by name: warned to its Owners and Admins until there is one", async () => {
+  it("CourtEvents needs a Scheduler by name: warned to its Owners and Admins until there is one", async () => {
     const needed = async () => (await orgMetrics(deps, dee, "scenic-city"))!.missingRoles.map((r) => r.area);
     expect(await scorerCount(db.pool, "scenic-city")).toBeNull(); // it hosts no games
     expect(await schedulerCount(db.pool, "club")).toBeNull(); // no CourtEvents

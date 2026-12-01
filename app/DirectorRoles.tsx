@@ -3,7 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { DirectorRole } from "@/lib/org-admin";
+import { placeOf } from "@/lib/staff-roles";
 import { setDirectorRoleActive } from "./org-admin/actions";
+
+// A role with its Director: "Scorer (Director of Programs)", or the Director's own ("Director of Support").
+const title = (key: string, name: string) => {
+  const p = placeOf(key);
+  return p?.role ? `${name} (${p.group.director})` : name;
+};
 
 // Director roles, by feature (the organization's gear, Admins): each role a feature brings, with an Active switch.
 // Off: it isn't offered for new Directors, and Directors who hold it lose that access until it's back on (Admins still
@@ -30,7 +37,7 @@ export default function DirectorRoles({ org, groups, who }: { org: string; group
   return (
     <div className="space-y-3">
       <p className="text-sm text-zinc-500">
-        Each feature brings its Director roles. Switch off the ones your organization doesn&apos;t use: they won&apos;t be offered for new Directors,
+        Each feature brings its staff roles. Switch off the ones your organization doesn&apos;t use: they won&apos;t be offered for new Directors,
         and Directors who hold one lose that access until it&apos;s back on. Admins always cover every role.
       </p>
       {groups.map((g) => (
@@ -43,7 +50,7 @@ export default function DirectorRoles({ org, groups, who }: { org: string; group
                 <li key={r.key} className="px-3 py-2">
                   <div className="flex items-center justify-between gap-3">
                     <span className="min-w-0 text-sm">
-                      <span className={`font-medium ${active ? "" : "text-zinc-400 line-through"}`}>Director of {r.name.replace(/^Officials Assigner$/, "Officials (Assigner)")}</span>
+                      <span className={`font-medium ${active ? "" : "text-zinc-400 line-through"}`}>{title(r.key, r.name)}</span>
                       <span className="block text-xs text-zinc-500">
                         {r.covers}
                         {r.holders > 0 && ` · ${r.holders} Director${r.holders === 1 ? "" : "s"}`}
@@ -54,7 +61,7 @@ export default function DirectorRoles({ org, groups, who }: { org: string; group
                       type="button"
                       role="switch"
                       aria-checked={active}
-                      aria-label={`Director of ${r.name}: ${active ? "Active" : "Off"}`}
+                      aria-label={`${title(r.key, r.name)}: ${active ? "Active" : "Off"}`}
                       onClick={() => flip(r.key, !active)}
                       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${active ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-600"}`}
                     >

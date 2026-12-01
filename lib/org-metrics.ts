@@ -65,7 +65,7 @@ export type OrgMetrics = {
   // Its own teams' conflicts in someone else's Leagues (warned; the League decides).
   teamConflicts: LeagueConflicts[];
   // Required Director roles nobody holds by name, each with who could (its staff only, the viewer first) and whether it's switched off:
-  // Director of Scores (it hosts games and has gyms) and Director of Scheduling (CourtEvents).
+  // Scorer (it hosts games and has gyms) and Scheduler (CourtEvents).
   missingRoles: { area: "scores" | "scheduling"; options: { id: string; name: string; me?: boolean }[]; off: boolean }[];
   // Teams with two players sharing a number: its own, and (its Leagues') the ones registered.
   duplicates: { id: string; name: string; numbers: string[] }[];

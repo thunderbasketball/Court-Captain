@@ -23,8 +23,8 @@ const NOT_SET_UP = "Location search isn't set up yet.";
 const key = () => process.env.GOOGLE_PLACES_API_KEY ?? "";
 export const placesOn = () => !!key();
 
-// Who may set an organization's gym locations: Thunder's Directors of Facilities or Practices; another organization's
-// Admins and Directors of Facilities.
+// Who may set an organization's gym locations: Thunder's Directors of Events or Programs; another organization's
+// Admins and Directors of Events.
 export async function managesGyms(q: Pick<Queryable, "query">, viewer: SessionUser, org: string): Promise<boolean> {
   if (!isOrgSlug(org)) return false;
   return org === "thunder" ? hasArea(viewer, "facilities", "practices") : orgHasArea(q, viewer.coachId, org, "facilities");
@@ -101,7 +101,7 @@ export async function setGymPlace(
   session: unknown = null,
 ): Promise<Result<{ address: string | null }>> {
   if (typeof org !== "string" || !(await managesGyms(deps.pool, viewer, org)))
-    return { ok: false, message: "Only an Admin or Director of Facilities can set gym locations." };
+    return { ok: false, message: "Only an Admin or Director of Events can set gym locations." };
   if (typeof gymId !== "string" || !/^\d{1,18}$/.test(gymId)) return { ok: false, message: "That gym no longer exists." };
   const by = `${viewer.firstName} ${viewer.lastName}`;
   if (placeId === null) {
@@ -182,7 +182,7 @@ export async function setGymPin(
   input: { pin: unknown; address: unknown } | null,
 ): Promise<Result<{ address: string | null }>> {
   if (typeof org !== "string" || !(await managesGyms(deps.pool, viewer, org)))
-    return { ok: false, message: "Only an Admin or Director of Facilities can set gym locations." };
+    return { ok: false, message: "Only an Admin or Director of Events can set gym locations." };
   if (typeof gymId !== "string" || !/^\d{1,18}$/.test(gymId)) return { ok: false, message: "That gym no longer exists." };
   if (input === null) {
     const r = await deps.pool.query(
@@ -213,7 +213,7 @@ export async function setGymPin(
 const GYM_KEY = /^[op]\d{1,18}$/;
 
 // Set (input) or remove (null) the Scheduler's pin for a host's gym ('o<id>') or a gym it typed in ('p<id>'): its own
-// schedules' Directions go there instead of the host's location. The Scheduler's Admins and Directors of Facilities.
+// schedules' Directions go there instead of the host's location. The Scheduler's Admins and Directors of Events.
 export async function setSchedulerPin(
   deps: { pool: Pool; now: () => Date; fetch?: Fetch },
   viewer: SessionUser,
@@ -222,7 +222,7 @@ export async function setSchedulerPin(
   input: { pin: unknown; label: unknown } | null,
 ): Promise<Result<{ label: string | null }>> {
   if (!isOrgSlug(org) || !(await orgHasArea(deps.pool, viewer.coachId, org, "facilities")))
-    return { ok: false, message: "Only an Admin or Director of Facilities can set pins." };
+    return { ok: false, message: "Only an Admin or Director of Events can set pins." };
   if (typeof gymKey !== "string" || !GYM_KEY.test(gymKey)) return { ok: false, message: "That gym no longer exists." };
   const id = gymKey.slice(1);
   const there = await deps.pool.query(
@@ -254,7 +254,7 @@ export async function setSchedulerPin(
 
 // Add a facility found by its location (a tryout's Place: "+ Add a facility…"): the place's name becomes the gym's name,
 // with one court (Main), its address and pin set. One already named that is picked instead. The organization's Admins
-// and Directors of Facilities.
+// and Directors of Events.
 export async function addGymAtPlace(
   deps: { pool: Pool; now: () => Date; fetch?: Fetch },
   viewer: SessionUser,
@@ -263,7 +263,7 @@ export async function addGymAtPlace(
   session: unknown = null,
 ): Promise<Result<{ name: string }>> {
   if (typeof org !== "string" || !(await managesGyms(deps.pool, viewer, org)))
-    return { ok: false, message: "Only an Admin or Director of Facilities can add facilities." };
+    return { ok: false, message: "Only an Admin or Director of Events can add facilities." };
   if (typeof placeId !== "string" || !PLACE_ID.test(placeId)) return { ok: false, message: "Pick a place from the list." };
   if (!placesOn()) return { ok: false, message: NOT_SET_UP };
   const p = await placeDetails(placeId, typeof session === "string" ? session : null, deps.fetch ?? fetch);

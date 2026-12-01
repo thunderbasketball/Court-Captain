@@ -144,7 +144,7 @@ describe("uniforms", () => {
     expect(await uniformsMissing(deps(), team)).toBe(3); // now Bea needs a size too
     expect((await listUniformOrders(deps(), director)).map((o) => o.lastName)).toContain("Young");
 
-    // Home: Directors of Uniforms only. Added needs a size first.
+    // Home: Directors of Programs only. Added needs a size first.
     expect(await uniformRequests(deps(), parent)).toBeNull();
     expect((await uniformRequests(deps(), director))!.map((r) => [r.firstName, r.team, r.size, r.neededBy])).toEqual([
       ["Bea", "4G A", null, "Tess X"],
@@ -156,7 +156,7 @@ describe("uniforms", () => {
     expect(await uniformRequests(deps(), director)).toEqual([]);
     expect(await bea()).toMatchObject({ ordered: true, addedBy: "Earl X", size: "YL" });
 
-    // Once on the order, only a Director of Uniforms can untick it; unticking clears the size.
+    // Once on the order, only a Director of Programs can untick it; unticking clears the size.
     expect(await setNeedsUniform(deps(), parent, team, "r2", false)).toMatchObject({
       ok: false,
       message: /already on the TeamSnap order/,
@@ -176,7 +176,7 @@ describe("uniforms", () => {
     expect((await listUniformOrders(deps(), director)).map((o) => [o.lastName, o.late])).toContainEqual(["Young", true]);
     expect((await listUniformOrders(deps(), director)).map((o) => [o.lastName, o.late])).toContainEqual(["Zed", false]);
   });
-  it("a player who has their uniform is locked until a coach, Admin, Director of Uniforms or Owner unlocks it", async () => {
+  it("a player who has their uniform is locked until a coach, Admin, Director of Programs or Owner unlocks it", async () => {
     await saveUniform(deps(), parent, team, "r1", { number: "9", size: "YM" });
     await saveUniform(deps(), parent, team, "r2", { number: "12" }); // Bea didn't order one: a number means she has hers
     const send = await db.pool.query<{ id: string }>(

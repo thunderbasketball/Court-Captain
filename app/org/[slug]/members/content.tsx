@@ -55,8 +55,8 @@ export async function OrgMembersContent({
       <>
         {noAssigner && (
           <p className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300">
-            No Officials Assigner yet. CourtOfficials needs at least one: tap + → Officials Assigner, or Make
-            Officials Assigner on an Owner or Admin below.
+            No Director of Officials yet. CourtOfficials needs at least one: tap + → Director of Officials, or Make
+            Director of Officials on an Owner or Admin below.
           </p>
         )}
         <OrgStaffPart user={user} slug={slug} />
@@ -78,7 +78,7 @@ export async function OrgMembersContent({
     alert: p.key === "staff" && noAssigner,
     count:
       p.key === "staff" && noAssigner
-        ? "No Officials Assigner"
+        ? "No Director of Officials"
         : p.key === "staff" && members
         ? staffCount(members.users)
         : p.key === "coaches" && members
