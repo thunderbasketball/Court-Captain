@@ -32,7 +32,7 @@ const ROLE_LABEL: Record<Role, string> = {
 export async function userContexts(pool: Pick<Pool, "query">, viewer: SessionUser): Promise<RoleContext[]> {
   const out: RoleContext[] = [];
   // Everything is read side by side (this runs on every page); each piece is explained where it's used.
-  const [staff, admins, r, sc, onStaff, others, refs] = await Promise.all([
+  const [staff, admins, r, sc, onStaff, others, refs, league] = await Promise.all([
     // CourtCaptain staff: Owner-level access to every organization, in the background (a way into each one).
     isPlatformAdmin(pool, viewer.coachId),
     // Owners and Admins (who also hold the Director role) see "Owner" or "Admin" on their Director chip.
@@ -69,6 +69,19 @@ export async function userContexts(pool: Pick<Pool, "query">, viewer: SessionUse
         where o.coach_id = $1 and o.level is not null order by lower(g.short_name)`,
       [viewer.coachId],
     ),
+    // League teams kept in Scenic City (Solo and outside clubs' teams) they're on the staff of: Head Coach, Assistant
+    // Coach, Manager or Team Parent (the highest), like an organization's team.
+    pool.query<{ id: string; name: string; role: Role }>(
+      `select distinct on (x.id) x.id::text, x.name, x.role from (
+         select t.id, t.name, 'HeadCoach' as role from scenic_teams t where t.coach_id = $1
+         union all
+         select t.id, t.name, case when s.role = 'AsstCoach2' then 'AsstCoach' else s.role end
+           from scenic_team_staff s join scenic_teams t on t.id = s.team_id where s.coach_id = $1) x
+       join scenic_teams t on t.id = x.id
+      where t.org_team_id is null and t.thunder_team_id is null and t.name not like '%(DEV)'
+      order by x.id, array_position(array['HeadCoach','AsstCoach','Manager','TeamParent'], x.role)`,
+      [viewer.coachId],
+    ),
   ]);
   const top = (org: string) =>
     staff || admins.rows.some((r) => r.org === org && r.role === "Owner")
@@ -93,13 +106,25 @@ export async function userContexts(pool: Pick<Pool, "query">, viewer: SessionUse
   // One Scenic City chip per role (Director, Partner, Solo, Coach): each shows Scenic City as that role sees it.
   const scenicRoles = sc.rows.map((r) => r.role);
   if (staff && !scenicRoles.includes("Director")) scenicRoles.unshift("Director");
-  for (const role of scenicRoles)
+  // A League coach's way in is their team chips (below), so no separate Coach chip once they have one.
+  for (const role of scenicRoles.filter((r) => r !== "Coach" || !league.rows.length))
     out.push({
       key: `scenic:${role}`,
       org: "scenic-city",
       label: role === "Director" ? top("scenic-city") : role,
       href: "/org/scenic-city",
       role,
+    });
+  // Scenic City's League teams: one chip per team (its page), showing their role there.
+  for (const t of league.rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })))
+    out.push({
+      key: `orgteam:scenic-city:${t.id}`,
+      org: "scenic-city",
+      label: `${t.name} · ${ROLE_LABEL[t.role] ?? "Team staff"}`,
+      href: `/org/scenic-city/teams/${t.id}`,
+      teamId: t.id,
+      teamName: t.name,
+      role: t.role,
     });
   // Registered organizations' team staff: one chip per team (its page), showing their highest role there, like Thunder's.
   const staffTeams = onStaff.rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));

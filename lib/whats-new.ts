@@ -24,6 +24,32 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.14.1",
+    kind: "minor",
+    date: "2026-12-01",
+    title: "Log in as your team role on League teams; Gate Worker",
+    items: [
+      {
+        key: "league-team-roles",
+        title: "League teams: log in as your role on the team",
+        purpose: "Everyone on a League team's staff sees their team, as their role there: Head Coach, Asst Coach, Manager or Team Parent.",
+        how: [
+          "Log in with the cell number the team has for you. Each team you're on is its own role, named with the team (like 4G Avengers · Manager).",
+          "Managers and Team Parents now get a login when a coach adds them, and see the team's page.",
+          "On a phone, swipe left or right to switch between your teams.",
+        ],
+        who: ["coach", "staff"],
+      },
+      {
+        key: "gate-worker",
+        title: "Gate Staff is now Gate Worker",
+        purpose: "The name for the people who check coaches in at your gym's gate on Game Days.",
+        how: ["Admins: Members → Staff, add the person and pick Gate Worker. Every hosting site has it."],
+        who: managers,
+      },
+    ],
+  },
+  {
     version: "1.7.13.1",
     kind: "minor",
     date: "2026-11-30",

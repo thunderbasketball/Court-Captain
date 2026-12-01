@@ -18,6 +18,8 @@ export async function currentContexts(user: SessionUser): Promise<{ contexts: Ro
 // Null when they hold no Scenic City role. Only ever narrows what the server already allows for that person.
 export async function currentScenic(user: SessionUser): Promise<{ key: string; role: ScenicRole } | null> {
   const { contexts, active } = await currentContexts(user);
-  const c = active?.org === "scenic-city" ? active : contexts.find((x) => x.org === "scenic-city");
-  return c && "role" in c && c.org === "scenic-city" ? { key: c.key, role: c.role as ScenicRole } : null;
+  // Its role chips only (a League team's chip is that team's, not a Scenic City role).
+  const role = (x: RoleContext | null | undefined) => !!x && x.key.startsWith("scenic:");
+  const c = role(active) ? active : contexts.find(role);
+  return c && "role" in c ? { key: c.key, role: c.role as ScenicRole } : null;
 }

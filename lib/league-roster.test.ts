@@ -126,7 +126,8 @@ describe("a League team's roster and staff", () => {
     expect(await setLeagueBirthdate(deps(), mo, team, eli.id, "5/3/2016")).toEqual({ ok: true });
     expect((await leagueRoster(db.pool, team)).find((p) => p.first === "Eli")!.birthdate).toBe("2016-05-03");
 
-    // The coach adds an Assistant Coach: a login with that cell, the Coach role, this team; a Manager is contact only.
+    // The coach adds an Assistant Coach: a login with that cell, the Coach role, this team; a Manager a login too (no
+    // Coach role) that sees the team, but can't change it.
     const coachRole = async (cell: string) =>
       (await db.pool.query("select 1 from org_roles r join users u on u.coach_id = r.coach_id where u.cell = $1 and r.org = 'scenic-city' and r.role = 'Coach'", [cell])).rowCount;
     expect(await saveLeagueStaff(deps(), mo, team, { role: "AsstCoach", first: "Al", last: "Ash", cell: "4235550303", email: "al@example.com" })).toEqual({ ok: true });
@@ -140,8 +141,12 @@ describe("a League team's roster and staff", () => {
     expect((await leagueStaff(db.pool, [team]))[team].map((m) => [m.role, m.first, m.coachId])).toEqual([
       ["HeadCoach", "Mo", "5550101"],
       ["AsstCoach", "Al", "5550303"],
-      ["Manager", "Meg", null],
+      ["Manager", "Meg", "5550505"],
     ]);
+    const meg = person("5550505", "Meg");
+    expect(await leagueTeamPage(db.pool, meg, team)).not.toBeNull();
+    expect(await mayManageLeagueTeam(db.pool, meg, team)).toBe(false);
+    expect((await myLeagueTeams(db.pool, "5550505")).map((t) => t.id)).toEqual([team]);
     // An Assistant Coach changes the Manager and Team Parent, never the Assistant Coach.
     expect(await saveLeagueStaff(deps(), al, team, { role: "TeamParent", first: "Pat", last: "Poe", cell: "4235550606" })).toEqual({ ok: true });
     expect(await removeLeagueStaff(deps(), al, team, "TeamParent")).toEqual({ ok: true });

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { HeaderOutline, TeamOutline } from "../../../../PageOutline";
 import { redirect } from "next/navigation";
 import { currentUser, devBypass } from "@/lib/auth/server";
-import { currentScenic } from "@/lib/contexts-server";
+import { currentContexts, currentScenic } from "@/lib/contexts-server";
 import AppHeader from "../../../../AppHeader";
 import { LeagueTeamView } from "./view";
 
@@ -20,11 +20,14 @@ export default function LeagueTeamRoute(props: Props) {
 async function LeagueTeam({ params, searchParams }: Props) {
   const user = await currentUser();
   if (!user) redirect(devBypass ? "/dev-login" : "/login");
-  const [{ id }, sp, scenic] = await Promise.all([params, searchParams, currentScenic(user)]);
+  const [{ id }, sp, scenic, { contexts }] = await Promise.all([params, searchParams, currentScenic(user), currentContexts(user)]);
+  // Its team chip when they're on its staff (Head or Assistant Coach, Manager, Team Parent), else their Scenic City role.
+  const chip = `orgteam:scenic-city:${id}`;
+  const context = contexts.some((c) => c.key === chip) ? chip : (scenic?.key ?? "scenic:Coach");
   return (
     <>
       <Suspense fallback={<HeaderOutline />}>
-        <AppHeader user={user} context={scenic?.key ?? "scenic:Coach"} tab="scenic-teams" />
+        <AppHeader user={user} context={context} tab="scenic-teams" />
       </Suspense>
       <Suspense fallback={<TeamOutline />}>
         <LeagueTeamView id={id} opened={typeof sp.tab === "string" ? sp.tab : ""} />

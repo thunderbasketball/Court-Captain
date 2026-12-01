@@ -207,15 +207,14 @@ export async function saveLeagueStaff(
       else key = held.rows.some((x) => x.role === "AsstCoach") ? "AsstCoach2" : "AsstCoach";
     }
     const was = (await q.query<{ coach_id: string | null }>("select coach_id from scenic_team_staff where team_id = $1 and role = $2", [teamId, key])).rows[0];
-    // An Assistant Coach logs in with this cell, like an organization's (the League's Coach role).
-    let coachId: string | null = null;
-    if (role.key === "AsstCoach") {
-      const m = await matchOrCreateUser(q, { first, last, cell, email }, deps.now());
-      if ("error" in m) return { ok: false as const, message: m.error };
-      coachId = m.coachId;
-      if (email) await q.query("update users set email = $2 where coach_id = $1 and email is null", [coachId, email]);
+    // Everyone on its staff logs in with this cell and sees the team as their role there (Assistant Coach, Manager, Team
+    // Parent), like an organization's team; an Assistant Coach also holds the League's Coach role.
+    const m = await matchOrCreateUser(q, { first, last, cell, email }, deps.now());
+    if ("error" in m) return { ok: false as const, message: m.error };
+    const coachId: string = m.coachId;
+    if (email) await q.query("update users set email = $2 where coach_id = $1 and email is null", [coachId, email]);
+    if (role.key === "AsstCoach")
       await q.query("select set_role($1, $2, 'Coach', true, $3), set_role($1, $2, 'Request', false, $3)", [coachId, ORG, by(viewer)]);
-    }
     await q.query(
       `insert into scenic_team_staff (team_id, role, first_name, last_name, cell, email, added_by, added_at, coach_id)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9)

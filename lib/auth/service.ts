@@ -302,6 +302,15 @@ export async function startSession(deps: Deps, q: PoolClient | Pool, coachId: st
         and not exists (select 1 from team_staff s where s.coach_id = u.coach_id)`,
     [coachId],
   );
+  // A League team's staff spot (Assistant Coach, Manager, Team Parent) with this person's cell, not yet tied to a login:
+  // now theirs, so they see the team as their role there (an Assistant Coach also gets the League's Coach role).
+  const linked = await q.query<{ role: string }>(
+    `update scenic_team_staff s set coach_id = u.coach_id from users u
+      where u.coach_id = $1 and s.coach_id is null and s.cell = u.cell returning s.role`,
+    [coachId],
+  );
+  if (linked.rows.some((r) => r.role === "AsstCoach" || r.role === "AsstCoach2"))
+    await q.query("select set_role($1, 'scenic-city', 'Coach', true, 'team staff'), set_role($1, 'scenic-city', 'Request', false, 'team staff')", [coachId]);
   return { step: "loggedIn", token, expiresAt };
 }
 

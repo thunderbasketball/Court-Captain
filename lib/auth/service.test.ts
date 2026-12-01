@@ -483,6 +483,32 @@ describe("PIN step", () => {
     });
   });
 
+  it("logging in ties League team staff spots with their cell to them (an Assistant Coach also gets the League's Coach role)", async () => {
+    await addUser({ coach: false });
+    const team = async (name: string) =>
+      (
+        await db.pool.query<{ id: string }>(
+          `insert into scenic_teams (name, gender, grade_low, grade, level, owner_coach_id, created_by, updated_by)
+           values ($1, 'Girls', 4, 4, 'REC', '5559999', 't', 't') returning id::text`,
+          [name],
+        )
+      ).rows[0].id;
+    await db.pool.query("insert into users (coach_id, first_name, last_name, cell) values ('5559999', 'Owen', 'Own', '4235559999')");
+    const [a, b] = [await team("4G One"), await team("8B Two")];
+    await db.pool.query(
+      `insert into scenic_team_staff (team_id, role, first_name, last_name, cell, added_by) values
+         ($1, 'Manager', 'Earl', 'Epps', '4235551234', 't'), ($2, 'AsstCoach', 'Earl', 'Epps', '4235551234', 't'), ($2, 'TeamParent', 'Bo', 'Bee', '4235550000', 't')`,
+      [a, b],
+    );
+    token(await auth.submitPin(deps, CELL, "5678"));
+    expect((await db.pool.query("select role, coach_id from scenic_team_staff order by role")).rows).toEqual([
+      { role: "AsstCoach", coach_id: "5551234" },
+      { role: "Manager", coach_id: "5551234" },
+      { role: "TeamParent", coach_id: null }, // someone else's cell
+    ]);
+    expect((await db.pool.query("select role from org_roles where coach_id = '5551234' and org = 'scenic-city'")).rows).toEqual([{ role: "Coach" }]);
+  });
+
   it("counts down wrong tries, locks for 15 minutes on the 5th", async () => {
     await addUser({});
     for (let left = 4; left >= 1; left--) {

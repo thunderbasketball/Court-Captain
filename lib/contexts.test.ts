@@ -87,6 +87,35 @@ describe("userContexts", () => {
     await db.pool.query("delete from organizations where slug = 'east-ridge'");
   });
 
+  it("a League team's staff get a chip per team with their role there (its page); no separate Coach chip then", async () => {
+    await grant(db.pool, "5550001 scenic-city Coach");
+    const team = async (name: string, coach: string | null) =>
+      (
+        await db.pool.query<{ id: string }>(
+          `insert into scenic_teams (name, gender, grade_low, grade, level, coach_id, owner_coach_id, created_by, updated_by)
+           values ($1, 'Girls', 4, 4, 'REC', $2, '5550001', 't', 't') returning id::text`,
+          [name, coach],
+        )
+      ).rows[0].id;
+    const [head, asst, mgr] = [await team("4G Head", "5550001"), await team("4G Asst", null), await team("4G Mgr", null)];
+    await db.pool.query(
+      `insert into scenic_team_staff (team_id, role, first_name, last_name, cell, added_by, coach_id) values
+         ($1, 'AsstCoach2', 'Pat', 'Test', '4235550001', 't', '5550001'), ($2, 'Manager', 'Pat', 'Test', '4235550001', 't', '5550001'),
+         ($3, 'TeamParent', 'Pat', 'Test', '4235550001', 't', '5550001')`,
+      [asst, mgr, head],
+    );
+    const sc = (await userContexts(db.pool, base)).filter((x) => x.org === "scenic-city");
+    expect(sc.map((x) => [x.key, x.label])).toEqual([
+      [`orgteam:scenic-city:${asst}`, "4G Asst · Asst Coach"],
+      [`orgteam:scenic-city:${head}`, "4G Head · Head Coach"], // its highest role there
+      [`orgteam:scenic-city:${mgr}`, "4G Mgr · Manager"],
+    ]);
+    expect(sc[2].href).toBe(`/org/scenic-city/teams/${mgr}`);
+    await db.pool.query("delete from scenic_team_staff");
+    await db.pool.query("delete from scenic_teams");
+    expect((await userContexts(db.pool, base)).filter((x) => x.org === "scenic-city").map((x) => x.key)).toEqual(["scenic:Coach"]);
+  });
+
   it("a referee on an officials group's list gets its Home, shown as their level (Certified … Recruit); none without a level", async () => {
     await db.pool.query("insert into organizations (slug, name, short_name, kind) values ('refs', 'City Refs', 'Refs', 'Officials')");
     await db.pool.query("insert into org_officials (org, coach_id, added_by, level) values ('refs', '5550001', 'x', 'Student')");

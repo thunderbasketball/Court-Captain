@@ -85,11 +85,13 @@ export async function leagueTeamPage(q: Pick<Queryable, "query">, viewer: Sessio
     created_by: string;
     coach: boolean; // the viewer is one of its coaches
     contact: boolean; // the viewer is a contact of its club
+    staff: boolean; // the viewer is on its staff here (Assistant Coach, Manager, Team Parent)
   }>(
     `select t.id::text, t.name, t.alt_name, t.gender, t.grade_low, t.grade, t.level, t.partner_id::text, p.name as club,
             o.first_name || ' ' || o.last_name as owner, t.owner_coach_id as owner_id, t.created_by,
             exists (select 1 from json_array_elements(${TEAM_COACHES}) x(c) where x.c->>'key' = 'u:' || $2) as coach,
-            (t.partner_id is not null and exists (select 1 from partner_contacts pc where pc.partner_id = t.partner_id and pc.coach_id = $2)) as contact
+            (t.partner_id is not null and exists (select 1 from partner_contacts pc where pc.partner_id = t.partner_id and pc.coach_id = $2)) as contact,
+            exists (select 1 from scenic_team_staff s where s.team_id = t.id and s.coach_id = $2) as staff
        from scenic_teams t left join partners p on p.id = t.partner_id left join users o on o.coach_id = t.owner_coach_id
       where t.id = $1`,
     [id, viewer.coachId],
@@ -97,7 +99,7 @@ export async function leagueTeamPage(q: Pick<Queryable, "query">, viewer: Sessio
   const t = r.rows[0];
   if (!t) return null;
   const manage = (await orgHasArea(q, viewer.coachId, ORG, "teams")) || (await isOrgAdmin(q, viewer.coachId, ORG));
-  if (!manage && !t.coach && !t.contact && t.owner_id !== viewer.coachId) return null;
+  if (!manage && !t.coach && !t.contact && !t.staff && t.owner_id !== viewer.coachId) return null;
 
   const [head, staff, programs] = await Promise.all([
     q.query<NonNullable<LeagueTeamPage["head"]>>(
@@ -173,12 +175,12 @@ export async function leagueStaff(q: Pick<Queryable, "query">, ids: string[]): P
   return out;
 }
 
-// A Scenic City coach's own League teams (Head Coach of, or Solo owner), by name: their Home is the first one's page.
+// A Scenic City coach's own League teams (Head Coach of, Solo owner, or on its staff), by name: their Home is the first one's page.
 export async function myLeagueTeams(q: Pick<Queryable, "query">, coachId: string): Promise<{ id: string; name: string }[]> {
   const r = await q.query<{ id: string; name: string }>(
     `select id::text, name from scenic_teams
       where (coach_id = $1 or owner_coach_id = $1
-             or exists (select 1 from scenic_team_staff s where s.team_id = scenic_teams.id and s.coach_id = $1 and s.role in ('AsstCoach', 'AsstCoach2')))
+             or exists (select 1 from scenic_team_staff s where s.team_id = scenic_teams.id and s.coach_id = $1))
         and org_team_id is null and thunder_team_id is null and name not like '%(DEV)'
       order by lower(name)`,
     [coachId],

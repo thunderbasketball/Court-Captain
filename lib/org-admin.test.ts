@@ -70,7 +70,7 @@ describe("Admins and Director areas", () => {
       "events",
       "support",
       "scores", // Scores: an organization with gyms (practice) or Leagues
-      "gate", // Gate Staff: the same
+      "gate", // Gate Worker: the same
     ]);
     expect((await orgAreas(db.pool, "scenic-city")).map((a) => a.key)).toEqual([
       "teams",

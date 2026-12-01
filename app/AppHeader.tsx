@@ -176,7 +176,15 @@ export default async function AppHeader({
   // Scenic City: Home and Game days for everyone there, Partners for Partners and Directors of Facilities, Teams for
   // everyone but Directors without the Teams area, Users for Admins.
   const scenicContext = contexts.find((c) => c.key === context);
-  const scenicRole = scenicContext?.key.startsWith("scenic:") && "role" in scenicContext ? scenicContext.role : undefined;
+  // A League team's chip: its Head and Assistant Coaches get a coach's tabs; its Manager and Team Parent just the team.
+  const scenicRole =
+    scenicContext && "role" in scenicContext
+      ? scenicContext.key.startsWith("scenic:")
+        ? scenicContext.role
+        : scenicContext.org === "scenic-city" && (scenicContext.role === "HeadCoach" || scenicContext.role === "AsstCoach")
+          ? "Coach"
+          : undefined
+      : undefined;
   // The tab rows only show on a team's pages (`teamTab`); everywhere else Home is a stack of cards, so the reads below
   // that only decide tabs are skipped.
   const withTabs = !!teamTab;

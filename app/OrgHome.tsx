@@ -119,6 +119,7 @@ export default async function OrgHome({
        union select 'Director' where acts_as($1, $2, 'Director')
        union select 'Staff' where exists (select 1 from org_team_coaches c join org_teams t on t.id = c.team_id
                                            where c.coach_id = $1 and t.org = $2 and t.archived_at is null)
+       union select 'Staff' where $2 = 'scenic-city' and exists (select 1 from scenic_team_staff s where s.coach_id = $1)
        union select 'Official:' || level from org_officials where coach_id = $1 and org = $2 and level is not null`,
       [user.coachId, org],
     )
@@ -229,7 +230,7 @@ async function HomeCards({
     // People asking to join (Admins), as kept for a League.
     admin ? db.query<{ n: number }>("select count(*)::int as n from access_requests where org = $1", [org]).then((r) => r.rows[0].n) : 0,
   ]);
-  // Coaches check-in: its gate staff (Gate Staff, Directors of Facilities, Admins), on a day its gyms have League games.
+  // Coaches check-in: its gate staff (Gate Workers, Directors of Facilities, Admins), on a day its gyms have League games.
   const gate = user.actingBy ? null : await gateList(db, user, org, now);
   const gateToday = gate && (gate.length > 0 || (await gamesAtGymsToday(db, org, now)) > 0) ? gate : null;
   // Scores: games at its gyms (or of its own Leagues) up to today, for its Directors of Scores, Owners and Admins.
