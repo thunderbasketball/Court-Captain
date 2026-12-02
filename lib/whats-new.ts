@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.22.1",
+    kind: "minor",
+    date: "2026-12-02",
+    title: "Job Aids for coaches",
+    items: [
+      {
+        key: "job-aids",
+        title: "Job Aids on the team page",
+        purpose: "For coaches: short how-tos right where you work, starting with checking in on Game Day.",
+        how: [
+          "Open your team page and tap 🧰 Job Aids, under the team's name beside the League's rules and standings.",
+          "Confirming your games for the week: the games pop-up, what a Changed game looks like, and what the green, yellow and red checks mean.",
+          "Checking in on Game Day: what to set up before, the steps at the gate with pictures of what you'll see, and what to do if something goes wrong.",
+        ],
+        who: ["coach", "staff", "director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.21.1",
     kind: "minor",
     date: "2026-12-02",

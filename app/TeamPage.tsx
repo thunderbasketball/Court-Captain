@@ -19,6 +19,8 @@ import { VerifiedCheck } from "./Contacts";
 import RulesLinks from "./RulesLinks";
 import type { TeamLeague } from "@/lib/league-rules";
 import LeagueInfo from "./LeagueInfo";
+import JobAids, { jobAidCount } from "./JobAids";
+import JobAidsButton from "./JobAidsButton";
 
 const roleTone = { HeadCoach: "green", AsstCoach: "amber", Manager: "blue", TeamParent: "zinc" } as const;
 const roleNames: Record<string, string> = { HeadCoach: "Head Coach", AsstCoach: "Assistant Coach", Manager: "Manager", TeamParent: "Team Parent" };
@@ -156,8 +158,13 @@ export default function TeamPage(p: {
             </Suspense>
           </div>
         </div>
-        {/* The whole League and its rules, opened right here in the team's own card. */}
-        <LeagueLinks leagues={p.leagues} className="mt-3" />
+        {/* The whole League and its rules, and the coaches' Job Aids, opened right here in the team's own card. */}
+        <div className="mt-3 space-y-2">
+          <LeagueLinks leagues={p.leagues} className="" />
+          <JobAidsButton count={jobAidCount()}>
+            <JobAids />
+          </JobAidsButton>
+        </div>
         {p.logo?.canSet && <TeamLogoEditor kind={p.logo.kind} id={p.logo.id} logo={p.logo.url} />}
         {p.edit}
         {/* Delete team sits with Edit team, in the team's own card. */}
