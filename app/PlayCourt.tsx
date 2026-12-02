@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { useFrameMotion } from "./play-motion";
 import { Court3D, START_VIEW, clampPitch, clampZoom, useTeamLook, type PlayersLook, type View } from "./PlayCourt3D";
 import {
@@ -294,92 +295,167 @@ export function PlayViewer({ frames, name }: { frames: Frame[]; name: string }) 
     setSeen(i);
     setForward(i === seen + 1);
   }
+  // Full screen: the court as big as the screen allows, keeping its shape (the width or the height, whichever runs out
+  // first; turn a phone sideways for more), the controls floating at the bottom. The browser's own full screen where it
+  // has one (and a phone held sideways where it allows), else the page covered; ✕ or Esc closes it.
+  const [full, setFull] = useState(false);
+  const native = useRef(false);
+  useEffect(() => {
+    if (!full) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    const left = () => native.current && !document.fullscreenElement && ((native.current = false), setFull(false));
+    const scroll = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", key);
+    document.addEventListener("fullscreenchange", left);
+    return () => {
+      document.body.style.overflow = scroll;
+      window.removeEventListener("keydown", key);
+      document.removeEventListener("fullscreenchange", left);
+    };
+  }, [full]);
+  const enter = () => {
+    setFull(true);
+    const el = document.documentElement;
+    if (el.requestFullscreen)
+      el.requestFullscreen()
+        .then(() => {
+          native.current = true;
+          (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.("landscape").catch(() => {});
+        })
+        .catch(() => {});
+  };
+  const leave = () => {
+    setFull(false);
+    if (native.current && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    native.current = false;
+  };
   if (!frames.length) return null;
   const at = Math.min(i, frames.length - 1);
+  const ratio = view === "3d" ? 1000 / 620 : 500 / 420;
+  const lookRow = (
+    <>
+      {view === "3d" &&
+        (["Boys", "Girls"] as const).map((g) => (
+          <button key={g} type="button" onClick={() => setLook(g)} className={chip((look ?? teamLook) === g)}>
+            {g}
+          </button>
+        ))}
+      <button type="button" onClick={() => setView(view === "3d" ? "diagram" : "3d")} className={chip(false)}>
+        {view === "3d" ? "Diagram" : "3D"}
+      </button>
+    </>
+  );
+  // Turn the court (or drag across it), raise or lower the camera, zoom (or pinch), or back to the start.
+  const camRow = (
+    <>
+      <button type="button" aria-label="Turn left" className={chip(false)} onClick={() => setCam((v) => ({ ...v, yaw: v.yaw + 30 }))}>
+        ⟲
+      </button>
+      <button type="button" aria-label="Turn right" className={chip(false)} onClick={() => setCam((v) => ({ ...v, yaw: v.yaw - 30 }))}>
+        ⟳
+      </button>
+      <button type="button" aria-label="Higher" className={chip(false)} onClick={() => setCam((v) => ({ ...v, pitch: clampPitch(v.pitch + 12) }))}>
+        ⤒
+      </button>
+      <button type="button" aria-label="Lower" className={chip(false)} onClick={() => setCam((v) => ({ ...v, pitch: clampPitch(v.pitch - 12) }))}>
+        ⤓
+      </button>
+      <button type="button" aria-label="Zoom in" className={chip(false)} onClick={() => setCam((v) => ({ ...v, zoom: clampZoom((v.zoom ?? 1) * 1.3) }))}>
+        ＋
+      </button>
+      <button type="button" aria-label="Zoom out" className={chip(false)} onClick={() => setCam((v) => ({ ...v, zoom: clampZoom((v.zoom ?? 1) / 1.3) }))}>
+        −
+      </button>
+      <button type="button" className={chip(false)} onClick={() => setCam(START_VIEW)}>
+        Reset
+      </button>
+    </>
+  );
+  const frameRow = (
+    <>
+      <div className="flex items-center gap-1">
+        <button type="button" aria-label="Back a frame" disabled={at === 0} onClick={() => setI(at - 1)} className={`${chip(false)} disabled:opacity-40`}>
+          ‹
+        </button>
+        <span className="w-20 text-center text-zinc-500">
+          Frame {at + 1} of {frames.length}
+        </span>
+        <button type="button" aria-label="Next frame" disabled={at === frames.length - 1} onClick={() => setI(at + 1)} className={`${chip(false)} disabled:opacity-40`}>
+          ›
+        </button>
+      </div>
+      {frames.length > 1 && (
+        <button
+          type="button"
+          onClick={() => {
+            if (playing) return setPlaying(false);
+            if (at === frames.length - 1) setI(0);
+            setPlaying(true);
+          }}
+          className={chip(playing)}
+        >
+          {playing ? "❚❚ Pause" : "▶ Play"}
+        </button>
+      )}
+    </>
+  );
+  const court =
+    view === "3d" ? (
+      <Court3D
+        frame={frames[at]}
+        prev={forward && at > 0 ? frames[at - 1] : null}
+        look={look ?? teamLook}
+        label={`${name}, frame ${at + 1} of ${frames.length}, 3D`}
+        view={cam}
+        onView={setCam}
+      />
+    ) : (
+      <Court frame={frames[at]} prev={forward && at > 0 ? frames[at - 1] : null} moving label={`${name}, frame ${at + 1} of ${frames.length}`} />
+    );
+  // Shown over the whole page (attached to it, so no card around the viewer can box it in).
+  const overlay = full && (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-950">
+        {/* As big as fits, its shape kept: the screen's width or height, whichever is smaller for it. */}
+        <div style={{ width: `min(100vw, calc(100dvh * ${ratio}))` }}>{court}</div>
+        <button
+          type="button"
+          aria-label="Close full screen"
+          onClick={leave}
+          className="absolute top-3 right-3 flex size-10 items-center justify-center rounded-full bg-white/90 text-lg font-semibold text-zinc-800 shadow"
+        >
+          ✕
+        </button>
+        <div className="absolute inset-x-2 bottom-2 flex flex-wrap items-center justify-center gap-1.5 rounded-xl bg-white/85 px-2 py-1.5 text-sm shadow backdrop-blur dark:bg-zinc-900/85">
+          {frameRow}
+          {view === "3d" && camRow}
+          {lookRow}
+        </div>
+      </div>
+  );
   return (
     <div className="space-y-2">
+      {overlay && createPortal(overlay, document.body)}
       <div className="flex flex-wrap items-center justify-end gap-1.5 text-sm">
-        {view === "3d" &&
-          (["Boys", "Girls"] as const).map((g) => (
-            <button key={g} type="button" onClick={() => setLook(g)} className={chip((look ?? teamLook) === g)}>
-              {g}
-            </button>
-          ))}
-        <button type="button" onClick={() => setView(view === "3d" ? "diagram" : "3d")} className={chip(false)}>
-          {view === "3d" ? "Diagram" : "3D"}
+        {lookRow}
+        <button type="button" onClick={enter} className={chip(false)} aria-label="Full screen">
+          ⛶ Full screen
         </button>
       </div>
       {view === "3d" ? (
         <div className="space-y-1.5">
-          <Court3D
-            frame={frames[at]}
-            prev={forward && at > 0 ? frames[at - 1] : null}
-            look={look ?? teamLook}
-            label={`${name}, frame ${at + 1} of ${frames.length}, 3D`}
-            view={cam}
-            onView={setCam}
-          />
-          {/* Turn the court (or drag across it), raise or lower the camera, zoom (or pinch), or back to the start. */}
+          {full ? <div className="rounded-xl bg-zinc-950" style={{ aspectRatio: ratio }} /> : court}
           <div className="flex flex-wrap items-center justify-center gap-1.5 text-sm">
-            <button type="button" aria-label="Turn left" className={chip(false)} onClick={() => setCam((v) => ({ ...v, yaw: v.yaw + 30 }))}>
-              ⟲
-            </button>
-            <button type="button" aria-label="Turn right" className={chip(false)} onClick={() => setCam((v) => ({ ...v, yaw: v.yaw - 30 }))}>
-              ⟳
-            </button>
-            <button type="button" aria-label="Higher" className={chip(false)} onClick={() => setCam((v) => ({ ...v, pitch: clampPitch(v.pitch + 12) }))}>
-              ⤒
-            </button>
-            <button type="button" aria-label="Lower" className={chip(false)} onClick={() => setCam((v) => ({ ...v, pitch: clampPitch(v.pitch - 12) }))}>
-              ⤓
-            </button>
-            <button type="button" aria-label="Zoom in" className={chip(false)} onClick={() => setCam((v) => ({ ...v, zoom: clampZoom((v.zoom ?? 1) * 1.3) }))}>
-              ＋
-            </button>
-            <button type="button" aria-label="Zoom out" className={chip(false)} onClick={() => setCam((v) => ({ ...v, zoom: clampZoom((v.zoom ?? 1) / 1.3) }))}>
-              −
-            </button>
-            <button type="button" className={chip(false)} onClick={() => setCam(START_VIEW)}>
-              Reset
-            </button>
+            {camRow}
             <span className="text-xs text-zinc-500">or drag (pinch or scroll to zoom)</span>
           </div>
         </div>
+      ) : full ? (
+        <div className="rounded-xl bg-zinc-950" style={{ aspectRatio: ratio }} />
       ) : (
-        <Court frame={frames[at]} prev={forward && at > 0 ? frames[at - 1] : null} moving label={`${name}, frame ${at + 1} of ${frames.length}`} />
+        court
       )}
-      <div className="flex items-center justify-between gap-2 text-sm">
-        <div className="flex items-center gap-1">
-          <button type="button" aria-label="Back a frame" disabled={at === 0} onClick={() => setI(at - 1)} className={`${chip(false)} disabled:opacity-40`}>
-            ‹
-          </button>
-          <span className="w-20 text-center text-zinc-500">
-            Frame {at + 1} of {frames.length}
-          </span>
-          <button
-            type="button"
-            aria-label="Next frame"
-            disabled={at === frames.length - 1}
-            onClick={() => setI(at + 1)}
-            className={`${chip(false)} disabled:opacity-40`}
-          >
-            ›
-          </button>
-        </div>
-        {frames.length > 1 && (
-          <button
-            type="button"
-            onClick={() => {
-              if (playing) return setPlaying(false);
-              if (at === frames.length - 1) setI(0);
-              setPlaying(true);
-            }}
-            className={chip(playing)}
-          >
-            {playing ? "❚❚ Pause" : "▶ Play"}
-          </button>
-        )}
-      </div>
+      <div className="flex items-center justify-between gap-2 text-sm">{frameRow}</div>
     </div>
   );
 }

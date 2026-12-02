@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.18.1",
+    kind: "minor",
+    date: "2026-12-02",
+    title: "Plays full screen",
+    items: [
+      {
+        key: "play-fullscreen",
+        title: "Watch a play full screen",
+        purpose: "For coaches: show a play big, on a phone, tablet or a computer hooked to a TV.",
+        how: [
+          "Open a play in the Playbook and tap ⛶ Full screen: the court gets as big as the screen allows, keeping its shape.",
+          "On a phone, turn it sideways for a bigger court. ▶ Play, ‹ ›, turn and zoom float at the bottom.",
+          "✕ (top right) or Esc closes it.",
+        ],
+        who: ["coach", "director", "owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.17.1",
     kind: "minor",
     date: "2026-12-01",
