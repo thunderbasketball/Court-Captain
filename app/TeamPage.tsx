@@ -156,6 +156,8 @@ export default function TeamPage(p: {
             </Suspense>
           </div>
         </div>
+        {/* The whole League and its rules, opened right here in the team's own card. */}
+        <LeagueLinks leagues={p.leagues} className="mt-3" />
         {p.logo?.canSet && <TeamLogoEditor kind={p.logo.kind} id={p.logo.id} logo={p.logo.url} />}
         {p.edit}
         {/* Delete team sits with Edit team, in the team's own card. */}
@@ -186,7 +188,7 @@ export default function TeamPage(p: {
 
       {p.programs && (
         <CollapseCard title={p.programs.title} count={p.programs.count} open={p.opened === "programs"}>
-          {/* The whole League and its rules, opened right here. */}
+          {/* The whole League and its rules here too (also in the team's own card). */}
           <LeagueLinks leagues={p.leagues} className="px-4 pb-3" />
           {p.programs.body}
         </CollapseCard>
@@ -393,8 +395,9 @@ export default function TeamPage(p: {
   );
 }
 
-// 📖 League rules and 🏆 League standings & schedule for the Leagues the team plays in, each opening in place: in Current
-// Registrations (or, without it, at the top of Games).
+// 📖 League rules and 🏆 League standings & schedule for the Leagues the team plays in, each opening in place: in the
+// team's own card (under its name), and in Current Registrations (or, without it, at the top of Games), on every
+// organization's team page.
 function LeagueLinks({ leagues, className }: { leagues: TeamLeague[] | undefined; className: string }) {
   if (!leagues?.length) return null;
   return (

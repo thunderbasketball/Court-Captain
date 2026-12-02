@@ -13,6 +13,7 @@ import type { Queryable } from "./sql";
 import { TZ, easternDate, weekOf } from "./time";
 import { coachUse, type CoachUse } from "./coach-use";
 import { weekConfirmed, type WeekConfirmed } from "./game-confirm";
+import { rulesReadMetric, type RulesReadMetric } from "./rules-read";
 import { rostersDone } from "./roster-done";
 import { gamesToCorrect, type GameToCorrect } from "./schedule-corrections";
 import { openConflicts, orgConflicts, type LeagueConflicts } from "./roster-conflicts";
@@ -73,6 +74,8 @@ export type OrgMetrics = {
   busy: BusyCoach[]; // coaches on more than 2 of its teams
   // Coaches whose team plays in the next 96 hours who confirmed their week's games (lib/game-confirm).
   weekGames: WeekConfirmed | null;
+  // Team staff who read their Leagues' rules (the one-time pop-up; lib/rules-read).
+  rulesRead: RulesReadMetric | null;
 };
 
 const count = async (q: Pick<Queryable, "query">, sql: string, params: unknown[] = []) =>
@@ -85,7 +88,7 @@ export async function orgMetrics(deps: Deps, viewer: SessionUser, org: string): 
   const has = await orgFeatures(q, org);
   const thunder = org === "thunder";
   const teamsOn = has.has("team-building");
-  const [registrations, teams, notOnTeam, missing, uniforms, practices, coaches, waiting, teamUse, unpublished, rosterConflicts, missingRoles, duplicates, teamConflicts, corrections, use, busy, rosters, weekGames] = await Promise.all([
+  const [registrations, teams, notOnTeam, missing, uniforms, practices, coaches, waiting, teamUse, unpublished, rosterConflicts, missingRoles, duplicates, teamConflicts, corrections, use, busy, rosters, weekGames, rulesRead] = await Promise.all([
     thunder && has.has("player-registration") ? registrationMetrics(q, now) : null,
     teamsOn ? teamCounts(q, org) : null,
     thunder && has.has("player-registration") ? notOnTeamMetrics(q) : null,
@@ -113,8 +116,14 @@ export async function orgMetrics(deps: Deps, viewer: SessionUser, org: string): 
           return null;
         })
       : null,
+    teamsOn || has.has("programs")
+      ? rulesReadMetric(q, org, now).catch((e) => {
+          console.error("Rules read metric failed:", e);
+          return null;
+        })
+      : null,
   ]);
-  return { registrations, teams, notOnTeam, missing, uniforms, practices, coaches, waiting, teamUse, unpublished, rosterConflicts, missingRoles, duplicates, teamConflicts, corrections, coachUse: use, busy, rosters, weekGames };
+  return { registrations, teams, notOnTeam, missing, uniforms, practices, coaches, waiting, teamUse, unpublished, rosterConflicts, missingRoles, duplicates, teamConflicts, corrections, coachUse: use, busy, rosters, weekGames, rulesRead };
 }
 
 async function rolesNeeded(deps: Deps, viewer: SessionUser, org: string): Promise<OrgMetrics["missingRoles"]> {

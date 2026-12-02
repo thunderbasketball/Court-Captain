@@ -145,6 +145,20 @@ export default async function OrgMetrics({
           }
         />
       )}
+      {m.rulesRead && (
+        <CoachUseTile
+          use={m.rulesRead}
+          label="of team staff have read the League rules"
+          note="read first. Each person checks I have read the rules once, at the bottom of the rules pop-up."
+          action={
+            m.rulesRead.waiting.length > 0 && (
+              <p className="mb-2 text-sm">
+                <span className="font-medium">Not yet:</span> {m.rulesRead.waiting.map((c) => `${c.name} (${c.teams.join(", ")})`).join(" · ")}
+              </p>
+            )
+          }
+        />
+      )}
       {m.registrations && (
         <SubCard title="Registrations" count={m.registrations.total}>
           <p className="mb-2 text-xs text-zinc-500">

@@ -23,6 +23,8 @@ import { syncIfStale } from "@/lib/teamsnap/scheduler";
 import { stopActing } from "./act-as/actions";
 import AnnouncementPopup from "./AnnouncementPopup";
 import WeekGamesPopup from "./WeekGamesPopup";
+import RulesReadPopup from "./RulesReadPopup";
+import { rulesToRead } from "@/lib/rules-read";
 import { weekToConfirm } from "@/lib/game-confirm";
 import OrgSwitcher from "./OrgSwitcher";
 import { OrgSearchButton } from "./OrgSearch";
@@ -93,7 +95,7 @@ export default async function AppHeader({
   const thunder = !platform && org === "thunder" && user.hasThunderRole;
   // Alerts first: the pop-ups are only read when something is unread.
   const unreading = platform ? Promise.resolve(0) : unreadCount(deps, user); // alerts from every organization
-  const [orgs, here, { contexts }, features, unread, myEvents, popups, chatUnread, featureRows, week] = await Promise.all([
+  const [orgs, here, { contexts }, features, unread, myEvents, popups, chatUnread, featureRows, week, rules] = await Promise.all([
     listOrgs(db),
     platform ? null : orgInfo(db, org),
     currentContexts(user),
@@ -111,6 +113,13 @@ export default async function AppHeader({
       ? null
       : weekToConfirm(db, user, new Date()).catch((e) => {
           console.error("Week's games pop-up failed:", e);
+          return null;
+        }),
+    // Team staff: a League's rules to read once (not while viewed as); a problem never breaks the page.
+    user.actingBy || platform
+      ? null
+      : rulesToRead(db, user, new Date()).catch((e) => {
+          console.error("Rules pop-up failed:", e);
           return null;
         }),
   ]);
@@ -539,7 +548,9 @@ export default async function AppHeader({
         </Suspense>
       )}
       {popups.length > 0 && <AnnouncementPopup items={popups} />}
-      {popups.length === 0 && week && <WeekGamesPopup games={week.games} />}
+      {/* One pop-up at a time: announcements, then the League's rules, then the week's games. */}
+      {popups.length === 0 && rules && <RulesReadPopup {...rules} />}
+      {popups.length === 0 && !rules && week && <WeekGamesPopup games={week.games} />}
 
       {/* Phones: a tab bar along the bottom, every tab visible, within thumb reach. Kept outside the header,
         whose blur effect would otherwise pin it to the header instead of the screen. */}

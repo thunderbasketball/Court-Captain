@@ -117,6 +117,16 @@ export async function setProgramRulesUrl(id: string, url: string) {
 export async function refreshProgramRules(id: string) {
   return guarded((u) => programs.refreshProgramRules(deps, u, id), "programs");
 }
+// A League's rules page text, edited in the app (Directors of Events, checked in lib/scenic-programs).
+export async function loadProgramRulesText(id: string) {
+  return guarded(async (u) => {
+    const r = await programs.programRulesText(deps, u, id);
+    return r ? { ok: true as const, ...r } : { ok: false as const, message: "Only a Scenic City Director of Events can do that." };
+  }, "programs");
+}
+export async function saveProgramRulesText(id: string, text: string) {
+  return guarded((u) => programs.setProgramRulesText(deps, u, id, text), "programs");
+}
 export async function setProgramRules(id: string, form: FormData) {
   return guarded(async (u) => {
     const f = form.get("rules");

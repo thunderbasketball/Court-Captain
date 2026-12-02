@@ -103,6 +103,31 @@ export async function readRules(q: Pick<Queryable, "query">, id: unknown): Promi
 type Deps = { pool: Pool; now: () => Date; fetch?: typeof fetch; key?: () => ServiceAccount };
 export type RefreshResult = { ok: true; sections: number } | { ok: false; message: string };
 
+// The rules page's text to edit in the app (who may: checked by the caller). Null: no such program.
+export async function rulesText(q: Pick<Queryable, "query">, id: string): Promise<{ text: string; url: string | null } | null> {
+  if (!isId(id)) return null;
+  const r = await q.query<{ md: string | null; url: string | null }>("select rules_md as md, rules_url as url from scenic_programs where id = $1 and kind = 'League'", [id]);
+  return r.rows[0] ? { text: r.rows[0].md ?? "", url: r.rows[0].url } : null;
+}
+
+// Save the rules page's text typed in the app (# a heading, - a list item, a blank line between paragraphs); blank
+// removes the page. Who may is checked by the caller (Directors of Events). Who and when, kept. Team staff are asked to
+// read them again when they change (lib/rules-read).
+export async function saveRulesText(deps: Deps, viewer: SessionUser, id: string, text: unknown): Promise<RefreshResult> {
+  if (!isId(id) || typeof text !== "string") return { ok: false, message: "That program no longer exists." };
+  const md = text.replace(/\r\n?/g, "\n").trim();
+  if (md.length > MAX) return { ok: false, message: "The rules are too long (300,000 characters at most)." };
+  const sections = md ? parseRules(md) : [];
+  if (md && !sections.length) return { ok: false, message: "Type the rules first." };
+  const r = await deps.pool.query("update scenic_programs set rules_md = $2, rules_md_by = $3, rules_md_at = $4 where id = $1 and kind = 'League'", [
+    id,
+    md || null,
+    `${viewer.firstName} ${viewer.lastName}`,
+    deps.now(),
+  ]);
+  return r.rowCount ? { ok: true, sections: sections.length } : { ok: false, message: "That program no longer exists." };
+}
+
 // Read the program's rules link (a Google Doc) as Markdown and keep it. Who may is checked by the caller (Directors of
 // Programs); this only reads the Doc and saves its text.
 export async function refreshRules(deps: Deps, viewer: SessionUser, id: string): Promise<RefreshResult> {

@@ -1,6 +1,7 @@
 // A program's public Teams and Schedule (no login, no contact information): on the public League page and opened in
 // place on the organization's login page. No hooks, so server and client pages both use them.
 import type { PublicDay, PublicGroup } from "@/lib/public-league";
+import ConfirmCheck from "./ConfirmCheck";
 import { timeLabel } from "@/lib/time";
 import GameShare from "./GameShare";
 import GameItem from "./GameDetails";
@@ -101,9 +102,11 @@ export function ProgramSchedule({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block">
-                    <span className="font-medium">{g.away}</span>{" "}
+                    <span className="font-medium">{g.away}</span>
+                    {g.confirmed?.away && <ConfirmCheck tone="green" team={g.away} />}{" "}
                     <span className="text-zinc-500">at</span>{" "}
                     <span className="font-medium">{g.home}</span>
+                    {g.confirmed?.home && <ConfirmCheck tone="green" team={g.home} />}
                   </span>
                   <span className="block text-xs text-zinc-500">
                     {g.group}

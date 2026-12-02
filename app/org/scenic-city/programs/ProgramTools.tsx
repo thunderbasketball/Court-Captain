@@ -23,7 +23,8 @@ import {
   setProgramLogo,
   setProgramRules,
   setProgramRulesUrl,
-  refreshProgramRules,
+  loadProgramRulesText,
+  saveProgramRulesText,
   setTeamOff,
   withdrawTeam,
 } from "../actions";
@@ -423,115 +424,100 @@ export function ProgramLogoEditor({ id, logo }: { id: string; logo: string | nul
 
 // A League's rules PDF (Directors of Events): upload or replace it, or remove it. Hosting organizations open it from
 // their Home's Documents card.
-export function ProgramRulesEditor({ id, rules }: { id: string; rules: { name: string | null; url: string | null; page?: string | null } | null }) {
+// ✏️ Edit rules: the rules page's text, edited right here (# a heading, - a list item, a blank line between paragraphs).
+// Saved, it's the rules page, and team staff are asked to read the changes (lib/rules-read).
+function RulesTextEditor({ id }: { id: string }) {
   const router = useRouter();
+  const [text, setText] = useState<string | null>(null); // null: closed
   const [busy, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
-  const save = (form: FormData) =>
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const open = () =>
     start(async () => {
-      setError(null);
-      setDone(null);
-      const r = await setProgramRules(id, form);
-      if (!r.ok) return setError(r.message);
-      setDone(form.get("remove") === "1" ? "Removed." : "Saved.");
+      setNote(null);
+      const r = await loadProgramRulesText(id);
+      if (!r.ok) return setNote({ ok: false, text: r.message });
+      setText(r.text);
+    });
+  const save = () =>
+    start(async () => {
+      const r = await saveProgramRulesText(id, text ?? "");
+      if (!r.ok) return setNote({ ok: false, text: r.message });
+      setNote({ ok: true, text: r.sections ? `Rules saved (${r.sections} sections). Team staff will be asked to read the changes.` : "Rules page removed." });
+      setText(null);
       router.refresh();
     });
-  return (
-    <form
-      className="space-y-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save(new FormData(e.currentTarget));
-      }}
-    >
-      {rules?.name && (
-        <p className="text-sm">
-          Now:{" "}
-          <a href={`/program-rules/${id}`} target="_blank" rel="noopener" className="font-medium text-thunder-blue hover:underline dark:text-blue-400">
-            {rules.name}
-          </a>
-        </p>
-      )}
-      <span className={fieldLabel}>PDF, up to 4 MB</span>
-      <input name="rules" type="file" accept="application/pdf,.pdf" required className="block w-full min-w-0 text-sm" />
-      {error && <Alert tone="red">{error}</Alert>}
-      {done && <Alert tone="green">{done}</Alert>}
-      <button type="submit" disabled={busy} className={`${navyBtn} w-full`}>
-        {busy ? "Saving…" : rules?.name ? "Replace rules" : "Save rules"}
-      </button>
-      {rules?.name && (
-        <button
-          type="button"
-          disabled={busy}
-          className="w-full text-sm text-red-600 hover:underline"
-          onClick={() => {
-            const f = new FormData();
-            f.set("remove", "1");
-            save(f);
-          }}
-        >
-          Remove rules
+  if (text === null)
+    return (
+      <div className="space-y-1.5">
+        <button type="button" disabled={busy} onClick={open} className={`${navyBtn} w-full`}>
+          {busy ? "Opening…" : "✏️ Edit rules"}
         </button>
-      )}
-      <RulesLink id={id} url={rules?.url ?? null} page={rules?.page ?? null} />
-    </form>
+        {note && <Alert tone={note.ok ? "green" : "red"}>{note.text}</Alert>}
+      </div>
+    );
+  return (
+    <div className="space-y-1.5">
+      <span className={fieldLabel}>The rules</span>
+      <p className="text-xs text-zinc-500"># at the start of a line makes a heading, - a list item; leave a blank line between paragraphs.</p>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={18} className={`${inputCls} font-mono text-sm`} aria-label="The rules" />
+      <div className="flex items-center gap-3">
+        <button type="button" disabled={busy} onClick={save} className={`${navyBtn} flex-1`}>
+          {busy ? "Saving…" : "Save rules"}
+        </button>
+        <button type="button" disabled={busy} onClick={() => (setText(null), setNote(null))} className="text-sm text-zinc-500">
+          Cancel
+        </button>
+      </div>
+      {note && <Alert tone={note.ok ? "green" : "red"}>{note.text}</Alert>}
+    </div>
   );
 }
 
-// Or a link to the rules (a Google Doc shared to anyone with the link shows inside pages and prints as a PDF).
-function RulesLink({ id, url, page }: { id: string; url: string | null; page: string | null }) {
+// The League's rules: ✏️ Edit rules (the rules page, typed in the app). A PDF or Google Doc link from before can only be
+// removed here (the rules are kept in the app now).
+export function ProgramRulesEditor({ id, rules }: { id: string; rules: { name: string | null; url: string | null; page?: string | null } | null }) {
   const router = useRouter();
-  const [value, setValue] = useState(url ?? "");
   const [busy, start] = useTransition();
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  // Saving a Google Doc link reads it into the rules page too.
-  const save = (v: string) =>
+  const removePdf = () =>
     start(async () => {
-      const r = await setProgramRulesUrl(id, v);
-      if (!r.ok) return setNote({ ok: false, text: r.message });
-      if (!v) {
-        setNote({ ok: true, text: "Link removed." });
-        return router.refresh();
-      }
-      const f = await refreshProgramRules(id);
-      setNote(f.ok ? { ok: true, text: `Link saved. The rules page has ${f.sections} sections.` } : { ok: false, text: `Link saved, but the rules page wasn't updated: ${f.message}` });
-      router.refresh();
+      const f = new FormData();
+      f.set("remove", "1");
+      const r = await setProgramRules(id, f);
+      setNote(r.ok ? { ok: true, text: "The old PDF was removed." } : { ok: false, text: r.message });
+      if (r.ok) router.refresh();
     });
-  const refresh = () =>
+  const removeLink = () =>
     start(async () => {
-      const f = await refreshProgramRules(id);
-      setNote(f.ok ? { ok: true, text: `Rules page updated (${f.sections} sections).` } : { ok: false, text: f.message });
-      if (f.ok) router.refresh();
+      const r = await setProgramRulesUrl(id, "");
+      setNote(r.ok ? { ok: true, text: "The Google Doc link was removed." } : { ok: false, text: r.message });
+      if (r.ok) router.refresh();
     });
   return (
-    <div className="space-y-1.5 border-t border-zinc-200 pt-3 dark:border-white/10">
-      <span className={fieldLabel}>Or a link to the rules (Google Doc)</span>
-      <input value={value} onChange={(e) => setValue(e.target.value)} inputMode="url" placeholder="https://docs.google.com/document/d/…" className={inputCls} />
-      <div className="flex items-center gap-3">
-        <button type="button" disabled={busy} onClick={() => save(value.trim())} className={`${navyBtn} flex-1`}>
-          {busy ? "Saving…" : "Save link"}
-        </button>
-        {url && (
-          <button type="button" disabled={busy} onClick={() => (setValue(""), save(""))} className="text-sm text-red-600 hover:underline">
-            Remove link
-          </button>
-        )}
-      </div>
-      {/* The rules page (/rules/<program>, with a search) is the Doc's text as of its last refresh. */}
-      {url && (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <button type="button" disabled={busy} onClick={refresh} className="font-medium text-thunder-blue hover:underline dark:text-blue-400">
-            ↻ Update the rules page from the Doc
-          </button>
-          {page && (
-            <a href={`/rules/${id}`} target="_blank" rel="noopener" className="font-medium text-thunder-blue hover:underline dark:text-blue-400">
-              Open the rules page
-            </a>
+    <div className="space-y-2">
+      <RulesTextEditor id={id} />
+      {rules?.page && (
+        <p className="flex flex-wrap items-center gap-x-3 text-xs text-zinc-500">
+          <span>Rules page last updated {rules.page}.</span>
+          <a href={`/rules/${id}`} target="_blank" rel="noopener" className="font-medium text-thunder-blue hover:underline dark:text-blue-400">
+            Open the rules page
+          </a>
+        </p>
+      )}
+      {(rules?.name || rules?.url) && (
+        <div className="flex flex-wrap gap-3 border-t border-zinc-200 pt-2 text-sm dark:border-white/10">
+          {rules?.name && (
+            <button type="button" disabled={busy} onClick={removePdf} className="text-red-600 hover:underline">
+              Remove the old PDF ({rules.name})
+            </button>
+          )}
+          {rules?.url && (
+            <button type="button" disabled={busy} onClick={removeLink} className="text-red-600 hover:underline">
+              Remove the Google Doc link
+            </button>
           )}
         </div>
       )}
-      {page && <p className="text-xs text-zinc-500">Rules page last updated {page}. Update it after changing the Doc.</p>}
       {note && <Alert tone={note.ok ? "green" : "red"}>{note.text}</Alert>}
     </div>
   );
@@ -1366,7 +1352,7 @@ export function ProgramSettings({
       </SubCard>
       {program.kind === "League" && (
         <SubCard title={rules ? "Rules" : "Rules (not added yet)"}>
-          {note(`${rules ? rules.name : "Not added yet"} · on hosts' Documents`)}
+          {note(`${rules?.page ? "Rules page" : (rules?.name ?? (rules?.url ? "Google Doc" : "Not added yet"))} · on hosts' Documents`)}
           <ProgramRulesEditor id={program.id} rules={rules} />
         </SubCard>
       )}

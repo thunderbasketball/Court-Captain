@@ -3,6 +3,7 @@
 // published says it will be soon. No contact information: team names, grades, levels, organizations' abbreviations,
 // game dates, times, gyms and courts only. Simulated (DEV) teams and teams sitting out are left out.
 import { programRules } from "./league-rules";
+import { confirmedSides } from "./game-confirm-sides";
 import { takeSnapshot } from "./schedule-snapshots";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
@@ -76,6 +77,8 @@ export type PublicGame = {
   final: PublicFinal | null; // once its score is entered
   hype: string | null; // a published game with both teams and a time, not played yet: its Game Day picture (/game/<id>)
   details: string | null; // a published game with both teams: its id, to open its Game details
+  // Not played yet: whether each team's coaches confirmed it (a green check; the public never sees who hasn't).
+  confirmed?: { home: boolean; away: boolean };
 };
 export type PublicDay = { date: string; games: PublicGame[]; soon: string[] }; // soon: levels not published yet that day
 
@@ -190,6 +193,7 @@ export async function programSchedule(q: Pick<Queryable, "query">, id: string, p
       order by m.day, m.starts nulls last, lower(place.gym), lower(place.court), g.grade, lower(ta.name)`,
     [id],
   );
+  const seen = publishedOnly ? await confirmedSides(q, games.rows.filter((m) => m.score_a === null && !m.forfeit).map((m) => m.id)) : new Set<string>();
   const schedule: PublicDay[] = [];
   for (const m of games.rows) {
     let day = schedule.at(-1);
@@ -209,6 +213,14 @@ export async function programSchedule(q: Pick<Queryable, "query">, id: string, p
       final: m.b === null ? null : finalOf(m, now),
       hype: publishedOnly && m.b !== null && m.starts && m.score_a === null && !m.forfeit ? m.id : null,
       details: publishedOnly && m.b !== null ? m.id : null,
+      ...(publishedOnly && m.score_a === null && !m.forfeit
+        ? {
+            confirmed: {
+              home: seen.has(`${m.id}:${aHome ? m.a_id : m.b_id}`),
+              away: seen.has(`${m.id}:${aHome ? m.b_id : m.a_id}`),
+            },
+          }
+        : {}),
     });
   }
   return schedule;

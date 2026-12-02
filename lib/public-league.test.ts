@@ -104,6 +104,7 @@ describe("public League page (no login)", () => {
             final: null, // no score yet
             hype: null, // no time yet: nothing to share
             details: expect.any(String), // its Game details
+            confirmed: { home: false, away: false }, // neither team's coaches confirmed it yet (green checks once they do)
           },
         ],
       },

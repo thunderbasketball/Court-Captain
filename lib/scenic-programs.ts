@@ -31,7 +31,7 @@ import { LEVELS, gradeLabel, gradeRange, teamsICanManage, type Level } from "./s
 import { memo } from "./request-memo";
 import { withTx, type Queryable } from "./sql";
 import { easternDate } from "./time";
-import { refreshRules, type RefreshResult } from "./rules-doc";
+import { refreshRules, rulesText, saveRulesText, type RefreshResult } from "./rules-doc";
 import { scheduledGames, type ScheduledGame } from "./scenic-games";
 import { isScheduled, SCHEDULED_REFUSAL } from "./team-guards";
 
@@ -808,6 +808,18 @@ export async function refreshProgramRules(deps: Deps, viewer: SessionUser, id: u
   if (!isId(id)) return { ok: false, message: "That program no longer exists." };
   if (!(await isProgramsDirector(deps.pool, viewer))) return { ok: false, message: programsOnly };
   return refreshRules(deps, viewer, id);
+}
+
+// A League's rules page text, to edit in the app (Directors of Events).
+export async function programRulesText(deps: Deps, viewer: SessionUser, id: unknown): Promise<{ text: string; url: string | null } | null> {
+  if (!isId(id) || !(await isProgramsDirector(deps.pool, viewer))) return null;
+  return rulesText(deps.pool, id);
+}
+// Save it (Directors of Events; lib/rules-doc).
+export async function setProgramRulesText(deps: Deps, viewer: SessionUser, id: unknown, text: unknown): Promise<RefreshResult> {
+  if (!isId(id)) return { ok: false, message: "That program no longer exists." };
+  if (!(await isProgramsDirector(deps.pool, viewer))) return { ok: false, message: programsOnly };
+  return saveRulesText(deps, viewer, id, text);
 }
 
 // ---- Game dates (Directors of Events) ----

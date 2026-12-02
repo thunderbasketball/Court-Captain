@@ -24,6 +24,57 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.21.1",
+    kind: "minor",
+    date: "2026-12-02",
+    title: "League rules read once, confirmed teams on the public schedule, League links on the team card",
+    items: [
+      {
+        key: "public-confirm-checks",
+        title: "A green check for teams that confirmed",
+        purpose: "For everyone following the League: see which teams have confirmed their game times.",
+        how: ["On the League's public page, each Schedule game shows a green check beside a team whose coaches confirmed it (games not played yet)."],
+        who: ["public", "parent", "coach", "director", "admin", "owner"],
+      },
+      {
+        key: "rules-read",
+        title: "Read the League rules once",
+        purpose: "For team staff (coaches, Team Managers, Team Parents): everyone on a team knows the League's rules.",
+        how: [
+          "The first time you open the app after your team is in a League, its rules pop up.",
+          "Scroll to the bottom, then check I have read the rules. It won't ask again for that League unless its rules change.",
+          "When the rules change, they pop up again: what's new is highlighted in yellow and what was taken out is listed first, crossed out.",
+        ],
+        who: ["coach", "staff"],
+      },
+      {
+        key: "rules-edit",
+        title: "Edit the League rules in the app",
+        purpose: "For Directors of Events: change the rules without a Google Doc.",
+        how: [
+          "Open the League → gear → Rules → ✏️ Edit rules: the rules open right there to change.",
+          "# at the start of a line makes a heading, - a list item; leave a blank line between paragraphs. Save rules.",
+          "Team staff are then asked to read the changes, highlighted. (The PDF upload and Google Doc link are gone from the card: the rules are kept in the app.)",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "rules-read-metric",
+        title: "See who has read the League rules",
+        purpose: "For Owners and Admins: know which team staff have read the rules.",
+        how: ["Home → Metrics: the % of team staff who have read the League rules, by team. Tap it for who hasn't yet."],
+        who: ["admin", "owner"],
+      },
+      {
+        key: "league-links-team-card",
+        title: "League rules and standings on the team's card",
+        purpose: "For coaches and staff: the League's rules and its standings & schedule right where the team is.",
+        how: ["On a team page, 📖 League rules and 🏆 League standings & schedule are now also in the team's own card, under its name (still in Current Registrations too)."],
+        who: ["coach", "staff", "director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.20.1",
     kind: "minor",
     date: "2026-12-02",
