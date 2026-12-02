@@ -22,23 +22,25 @@ type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 const ORG = "scenic-city";
 const isId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
 const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
-const notAllowed = "Only the team's coach or a Scenic City Director of Programs can change this.";
+const notAllowed = "Only the team's coaches, its Team Manager or a Scenic City Director of Teams can change this.";
 
 export type LeaguePlayer = { id: string; first: string; last: string; grade: number | null; jersey: string | null; birthdate: string | null; addedBy: string };
 
-// Whether this team's roster and staff are kept here and the viewer may change them.
-export async function mayManageLeagueTeam(q: Pick<Queryable, "query">, viewer: SessionUser, teamId: string): Promise<boolean> {
+// Whether this team's roster and staff are kept here and the viewer may change them: its coaches and Team Manager (as on
+// an organization's team), Scenic City's Directors of Teams and Admins. `removing` a player: not the Team Manager.
+export async function mayManageLeagueTeam(q: Pick<Queryable, "query">, viewer: SessionUser, teamId: string, removing = false): Promise<boolean> {
   if (!isId(teamId)) return false;
-  const r = await q.query<{ kept: boolean; coach: boolean }>(
+  const r = await q.query<{ kept: boolean; coach: boolean; manager: boolean }>(
     `select (t.org_team_id is null and t.thunder_team_id is null) as kept,
             (t.coach_id = $2 or t.owner_coach_id = $2
-             or exists (select 1 from json_array_elements(${TEAM_COACHES}) x(c) where x.c->>'key' = 'u:' || $2)) as coach
+             or exists (select 1 from json_array_elements(${TEAM_COACHES}) x(c) where x.c->>'key' = 'u:' || $2)) as coach,
+            exists (select 1 from scenic_team_staff s where s.team_id = t.id and s.role = 'Manager' and s.coach_id = $2) as manager
        from scenic_teams t where t.id = $1`,
     [teamId, viewer.coachId],
   );
   const t = r.rows[0];
   if (!t?.kept) return false;
-  return t.coach || (await orgHasArea(q, viewer.coachId, ORG, "teams")) || (await isOrgAdmin(q, viewer.coachId, ORG));
+  return t.coach || (t.manager && !removing) || (await orgHasArea(q, viewer.coachId, ORG, "teams")) || (await isOrgAdmin(q, viewer.coachId, ORG));
 }
 
 // Who may change this staff spot (the same on every organization's teams): Scenic City's Owners, Admins and Directors of
@@ -168,7 +170,8 @@ export async function removeLeaguePlayer(deps: Deps, viewer: SessionUser, player
   if (!isId(playerId)) return { ok: false, message: "That player wasn't found." };
   const p = await deps.pool.query<{ team: string }>("select team_id::text as team from scenic_team_players where id = $1", [playerId]);
   if (!p.rows[0]) return { ok: true }; // already gone
-  if (!(await mayManageLeagueTeam(deps.pool, viewer, p.rows[0].team))) return { ok: false, message: notAllowed };
+  if (!(await mayManageLeagueTeam(deps.pool, viewer, p.rows[0].team, true)))
+    return { ok: false, message: "Only the team's coaches or a Scenic City Director of Teams can remove a player." };
   await deps.pool.query("delete from scenic_team_players where id = $1", [playerId]);
   return { ok: true };
 }
@@ -240,6 +243,113 @@ export async function removeLeagueStaff(deps: Deps, viewer: SessionUser, teamId:
           )
         : await q.query<{ coach_id: string | null }>("delete from scenic_team_staff where team_id = $1 and role = $2 returning coach_id", [teamId, role]);
     await dropScenicCoachIfIdle(q, d.rows[0]?.coach_id ?? null, by(viewer)); // not coaching here any more
+    return { ok: true as const };
+  });
+}
+
+// Scenic City's own staff: its Owners and Admins and Directors of Teams (they correct anyone on a League team's staff).
+const leagueStaffer = async (q: Pick<Queryable, "query">, viewer: SessionUser) =>
+  (await orgHasArea(q, viewer.coachId, ORG, "teams")) || (await isOrgAdmin(q, viewer.coachId, ORG));
+
+// Correct one person on a League team's staff (wrong name, cell or email). `role` and `cell` say who it is now (an
+// Assistant Coach by their cell). The same cell: the same person, their details fixed (League staff also fix the name on
+// their login, which is their phone's); a new cell: someone else in that spot (their login made if new). The Head Coach:
+// League staff, or the Solo owner, only. Who changed it is kept.
+export async function editLeagueStaff(
+  deps: Deps,
+  viewer: SessionUser,
+  teamId: unknown,
+  who: { role?: unknown; cell?: unknown },
+  input: { first?: unknown; last?: unknown; cell?: unknown; email?: unknown },
+): Promise<Result> {
+  if (!isId(teamId)) return { ok: false, message: "That team wasn't found." };
+  const role = who.role === "HeadCoach" ? "HeadCoach" : STAFF_ROLES.find((r) => r.key === who.role)?.key;
+  if (!role) return { ok: false, message: "That staff member wasn't found." };
+  const label = role === "HeadCoach" ? "Head Coach" : STAFF_ROLES.find((r) => r.key === role)!.label;
+  const first = cleanName(input.first);
+  const last = cleanName(input.last);
+  if (!first || !last) return { ok: false, message: `${label}: enter a first and last name (letters only).` };
+  const cell = typeof input.cell === "string" ? normalizeCell(input.cell) : null;
+  if (!cell) return { ok: false, message: `${label}: enter a 10-digit cell number.` };
+  const email = typeof input.email === "string" && input.email.trim() ? cleanEmail(input.email) : null;
+  if (typeof input.email === "string" && input.email.trim() && !email) return { ok: false, message: `${label}: check the email.` };
+  const staffer = await leagueStaffer(deps.pool, viewer);
+  if (role === "HeadCoach") {
+    const own = await deps.pool.query("select 1 from scenic_teams where id = $1 and owner_coach_id = $2", [teamId, viewer.coachId]);
+    if (!(await mayManageLeagueTeam(deps.pool, viewer, teamId)) || !(staffer || own.rowCount))
+      return { ok: false, message: "Only Scenic City's staff can change a team's Head Coach." };
+  } else if (!(await mayChangeStaff(deps.pool, viewer, teamId, role))) return { ok: false, message: notAllowed };
+  return withTx(deps.pool, async (q) => {
+    // The login it is now, and the cell it has.
+    let was: { coach_id: string | null; cell: string | null; key: string } | undefined;
+    if (role === "HeadCoach") {
+      const t = (await q.query<{ coach_id: string | null; cell: string | null }>(
+        "select t.coach_id, u.cell from scenic_teams t left join users u on u.coach_id = t.coach_id where t.id = $1 for update of t",
+        [teamId],
+      )).rows[0];
+      if (t) was = { ...t, key: "HeadCoach" };
+    } else {
+      const held = await q.query<{ coach_id: string | null; cell: string; role: string }>(
+        "select coach_id, cell, role from scenic_team_staff where team_id = $1 and (role = $2 or ($2 = 'AsstCoach' and role = 'AsstCoach2')) for update",
+        [teamId, role],
+      );
+      const old = typeof who.cell === "string" ? normalizeCell(who.cell) : null;
+      const row = held.rows.find((x) => x.cell === old) ?? (held.rows.length === 1 ? held.rows[0] : undefined);
+      if (row) was = { coach_id: row.coach_id, cell: row.cell, key: row.role };
+    }
+    if (!was) return { ok: false as const, message: "That staff member wasn't found." };
+    const same = was.cell === cell;
+    // The login with that cell (a staff row may not be tied to it yet).
+    const login = same ? ((await q.query<{ coach_id: string }>("select coach_id from users where cell = $1", [cell])).rows[0]?.coach_id ?? was.coach_id) : null;
+    let coachId: string;
+    if (same && login && staffer) {
+      // The same phone: fix the name (and email) on its login; a new email is confirmed again at their next login.
+      await q.query(
+        `update users set first_name = $2, last_name = $3, email = coalesce($4, email), updated_at = $5, updated_by = $6 where coach_id = $1`,
+        [login, first, last, email, deps.now(), by(viewer)],
+      );
+      coachId = login;
+    } else {
+      const m = await matchOrCreateUser(q, { first, last, cell, email }, deps.now());
+      if ("error" in m) return { ok: false as const, message: m.error };
+      coachId = m.coachId;
+      if (email) await q.query("update users set email = $2 where coach_id = $1 and email is null", [coachId, email]);
+    }
+    if (role === "HeadCoach" || role === "AsstCoach")
+      await q.query("select set_role($1, $2, 'Coach', true, $3), set_role($1, $2, 'Request', false, $3)", [coachId, ORG, by(viewer)]);
+    if (role === "HeadCoach")
+      await q.query("update scenic_teams set coach_id = $2, coach_first = null, coach_last = null, updated_by = $3, updated_at = $4 where id = $1", [
+        teamId,
+        coachId,
+        by(viewer),
+        deps.now(),
+      ]);
+    else
+      await q.query(
+        `update scenic_team_staff set first_name = $3, last_name = $4, cell = $5, email = $6, coach_id = $7, added_by = $8, added_at = $9
+          where team_id = $1 and role = $2`,
+        [teamId, was.key, first, last, cell, email, coachId, by(viewer), deps.now()],
+      );
+    if (was.coach_id && was.coach_id !== coachId) await dropScenicCoachIfIdle(q, was.coach_id, by(viewer));
+    return { ok: true as const };
+  });
+}
+
+// Take a League team's Head Coach off it (Scenic City's staff only): the team shows COACH INFO MUST BE ENTERED until
+// one is added (Edit team). Their login stays.
+export async function removeLeagueHeadCoach(deps: Deps, viewer: SessionUser, teamId: unknown): Promise<Result> {
+  if (!isId(teamId)) return { ok: false, message: "That team wasn't found." };
+  if (!(await mayManageLeagueTeam(deps.pool, viewer, teamId)) || !(await leagueStaffer(deps.pool, viewer)))
+    return { ok: false, message: "Only Scenic City's staff can remove a team's Head Coach." };
+  return withTx(deps.pool, async (q) => {
+    const t = (await q.query<{ coach_id: string | null }>("select coach_id from scenic_teams where id = $1 for update", [teamId])).rows[0];
+    if (!t?.coach_id) return { ok: true as const };
+    await q.query("update scenic_teams set coach_id = null, coach_first = null, coach_last = null, updated_by = $2, updated_at = $3 where id = $1", [
+      teamId,
+      by(viewer),
+      deps.now(),
+    ]);
+    await dropScenicCoachIfIdle(q, t.coach_id, by(viewer));
     return { ok: true as const };
   });
 }

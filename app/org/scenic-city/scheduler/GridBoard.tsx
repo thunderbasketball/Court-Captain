@@ -1,6 +1,7 @@
 "use client";
 
 import { CoachBadge, LevelTag, TeamName, type CoachTag } from "../../../ui";
+import { UnusedCheckbox } from "./UnusedGyms";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { onGameChanges, onShowTeam } from "./board-events";
 import { useRouter } from "next/navigation";
@@ -193,6 +194,15 @@ export function GridBoard({
   const sharesTeam = (x: GridGame, y: GridGame) => ids(x).some((n) => ids(y).includes(n));
   const sharesCoach = (x: GridGame, y: GridGame) => people(x).some((n) => people(y).includes(n));
   const shares = (x: GridGame, y: GridGame) => sharesTeam(x, y) || sharesCoach(x, y);
+  // A placed game whose team or coach (Head or Assistant, or a bound team) has another game at the same time (as Matchups
+  // warns): red on the Grid, with who's in both.
+  const clashOf = (x: GridGame) => {
+    if (!onGrid(x)) return null;
+    const y = games.find((o) => o.id !== x.id && onGrid(o) && overlaps(o.starts!, x.starts!) && shares(x, o));
+    if (!y) return null;
+    const names = (g: GridGame) => [g.home, g.away].flatMap((t) => (t ? [t.name] : [])).join(" vs ");
+    return `Same time as ${names(y)} (${courts.get(y.court!)?.gym.name ?? "another gym"}): ${sharesTeam(x, y) ? "a team" : "a coach"} plays in both`;
+  };
   // Why the game being moved can't start then: one of its teams, or one of its coaches (Head or Assistant), already
   // has a game within a game length of this time.
   // Two games at different gyms: the time between them (the end of one to the start of the other), in games of length
@@ -457,6 +467,7 @@ export function GridBoard({
 
   function card(x: GridGame, hostId?: string, full = false, small = false) {
     const on = active === x.id || selected.includes(x.id);
+    const clash = clashOf(x);
     const lit = !on && !!shown && ids(x).includes(shown.team); // the team tapped in Matchups plays in it
     const tbd = { ...(x.home ?? x.away)!, name: "TBD" };
     const [h, v] = [x.home ?? tbd, x.away ?? tbd];
@@ -491,7 +502,7 @@ export function GridBoard({
         }}
         onDragEnd={() => setDragging(null)}
         {...(x.locked || readOnly ? {} : touch.source(selected.includes(x.id) && selected.length > 1 ? selected.join(",") : x.id, `${h.name} vs ${v.name}`))}
-        title={`${x.wrong ? `To correct: ${x.wrong} · ` : ""}${x.locked ? "Published: can't be moved · " : ""}${h.name} vs ${v.name} · ${h.division} · ${h.group === v.group ? h.group : `${h.group}/${v.group}`}`}
+        title={`${clash ? `⚠ ${clash} · ` : ""}${x.wrong ? `To correct: ${x.wrong} · ` : ""}${x.locked ? "Published: can't be moved · " : ""}${h.name} vs ${v.name} · ${h.division} · ${h.group === v.group ? h.group : `${h.group}/${v.group}`}`}
         onClick={(e) => {
           e.stopPropagation();
           if (touch.justDropped()) return;
@@ -511,7 +522,7 @@ export function GridBoard({
             ? "bg-scenic-navy text-white ring-scenic-navy"
             : lit
               ? "bg-yellow-300 text-zinc-950 ring-4 ring-orange-500 dark:bg-yellow-400"
-              : x.wrong ? "bg-red-100 ring-2 ring-red-600 dark:bg-red-500/25" : genderCls(x)
+              : x.wrong || clash ? "bg-red-100 ring-2 ring-red-600 dark:bg-red-500/25" : genderCls(x)
         } ${lit ? "animate-pulse" : link ? "outline-3 outline-offset-[-3px] outline-fuchsia-600" : !x.home || !x.away ? "outline-2 outline-offset-[-2px] outline-amber-500 outline-dashed" : ""}`}
       >
         {full ? (
@@ -519,7 +530,7 @@ export function GridBoard({
           <>
             <span className="block truncate">
               <GameLevel x={x} /> {linkTag}
-              {x.wrong && <span aria-label="To correct">⚠ </span>}
+              {(x.wrong || clash) && <span aria-label={clash ?? "To correct"}>⚠ </span>}
               {x.locked && <span aria-label="Published">🔒 </span>}
               {name(x.home, h.name)} <CoachBadge tag={x.home?.coach} />
               {home}
@@ -535,7 +546,7 @@ export function GridBoard({
           <>
             <span className="block">
               {linkTag}
-              {x.wrong && <span aria-label="To correct">⚠ </span>}
+              {(x.wrong || clash) && <span aria-label={clash ?? "To correct"}>⚠ </span>}
               {x.locked && <span aria-label="Published">🔒 </span>}
               <GameLevel x={x} /> {name(x.home, h.name)} <CoachBadge tag={x.home?.coach} />
               {home}
@@ -566,6 +577,8 @@ export function GridBoard({
   // Which of its host's gyms each game still to place is listed under: one whose courts take its division, the one with
   // the most open slots left, so a host's games spread over its gyms. Games come sorted: REC youngest first, then COMP.
   const listedAt = new Map<string, string>(); // game id → gym key
+  // A home game still to place shows under every gym of its host whose courts take its division (listedAt: the best one).
+  const homeAt = new Map<string, Set<string>>(); // game id → gym keys
   const suggested = new Map<string, string>(); // a game with no home gym listed at a gym → why there
   {
     const room = new Map(
@@ -580,6 +593,7 @@ export function GridBoard({
       const takes = gyms.filter((g) => g.hostId === x.home!.partnerId && g.courts.some((c) => fits(x, c.id)));
       const best = takes.reduce((a, b) => (room.get(b.key)! > room.get(a.key)! ? b : a));
       listedAt.set(x.id, best.key);
+      homeAt.set(x.id, new Set(takes.map((g) => g.key)));
       room.set(best.key, room.get(best.key)! - 1);
     }
     // A game with no home gym (or whose host's courts don't take its division): suggested at one gym whose courts do (none:
@@ -618,6 +632,23 @@ export function GridBoard({
     <div ref={root} className="space-y-3" data-live-busy={picked || selected.length || dragging ? "" : undefined}>
       {touch.ghost}
       {dialog}
+      {/* Games where a team or coach plays twice at once (as Matchups warns), so they can be found on the Grid. */}
+      {(() => {
+        const both = games.filter((x) => clashOf(x));
+        if (!both.length) return null;
+        const line = (x: GridGame) =>
+          `${x.starts ? label(x.starts) : ""} ${courts.get(x.court!)?.gym.name ?? ""}: ${[x.home, x.away].flatMap((t) => (t ? [t.name] : [])).join(" vs ")}`;
+        return (
+          <Alert tone="red">
+            <span className="block font-semibold">⚠ {both.length} games at the same time as another of their team&apos;s or coach&apos;s (red below)</span>
+            {both.map((x) => (
+              <span key={x.id} className="block text-xs">
+                {line(x)}
+              </span>
+            ))}
+          </Alert>
+        );
+      })()}
       {/* Shown where it's seen, wherever the game was dropped. */}
       {hint && !error && (
         <div role="status" className="fixed inset-x-3 bottom-4 z-50 mx-auto max-w-lg shadow-lg">
@@ -699,11 +730,10 @@ export function GridBoard({
         const slots = g.blocks.reduce((n, b) => n + g.courts.filter((c) => open(c, b)).length, 0);
         const placed = games.filter((x) => onGrid(x) && courts.get(x.court!)?.gym.key === g.key).length;
         const free = games.filter((x) => onGrid(x) && !x.locked && courts.get(x.court!)?.gym.key === g.key).length;
-        const here = games.filter((x) => listedAt.get(x.id) === g.key);
-        const home = here.filter((x) => !suggested.has(x.id));
-        const extra = here.filter((x) => suggested.has(x.id)); // no home gym: suggested here
+        const home = games.filter((x) => homeAt.get(x.id)?.has(g.key));
+        const extra = games.filter((x) => listedAt.get(x.id) === g.key && suggested.has(x.id)); // no home gym: suggested here
         const hostHas = games.some((x) => isHome(x, g.hostId) && !onGrid(x));
-        const pool = here;
+        const pool = [...home, ...extra];
         return (
           <details
             key={g.key}
@@ -731,11 +761,15 @@ export function GridBoard({
                   {g.address && ` · ${g.address}`}
                 </span>
               </span>
-              <span className="shrink-0 text-right text-xs text-zinc-500">
-                {label(g.opens)} – {label(g.closes)}
-                <span className="block">
-                  {g.courts.length} court{g.courts.length === 1 ? "" : "s"} · {placed}/{slots} slots filled
+              <span className="flex shrink-0 items-start gap-3">
+                <span className="text-right text-xs text-zinc-500">
+                  {label(g.opens)} – {label(g.closes)}
+                  <span className="block">
+                    {g.courts.length} court{g.courts.length === 1 ? "" : "s"} · {placed}/{slots} slots filled
+                  </span>
                 </span>
+                {/* No games here: switch it off the Grid for this day (Unused gyms brings it back). */}
+                {!readOnly && placed === 0 && <UnusedCheckbox day={day} gymKey={g.key} name={g.name} />}
               </span>
             </summary>
             {placed > 0 && (
@@ -856,7 +890,7 @@ export function GridBoard({
                 <div className={`mt-1.5 grid grid-cols-2 gap-1.5 ${wide ? "" : "sm:grid-cols-3"}`}>{home.map((x) => card(x, g.hostId))}</div>
               ) : (
                 <p className="mt-1 text-xs text-zinc-400">
-                  {hostHas ? `${g.host}'s games are listed at its other gym, where they fit best.` : `No ${g.host} games left to place.`}
+                  {hostHas ? `${g.host}'s games left to place are for divisions this gym's courts don't take.` : `No ${g.host} games left to place.`}
                 </p>
               )}
               {extra.length > 0 && (

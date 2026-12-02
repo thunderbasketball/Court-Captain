@@ -7,8 +7,10 @@ import { redirect } from "next/navigation";
 import { currentUser, devBypass } from "@/lib/auth/server";
 import { currentScenic } from "@/lib/contexts-server";
 import { db } from "@/lib/db";
+import { resetIds } from "@/lib/login-reset";
 import { isOrgAdmin, seesWho } from "@/lib/org-admin";
 import { ViewAsButton } from "../../../ViewAsButton";
+import { ResetLoginButton } from "../../../ResetLoginButton";
 import { requireFeature } from "@/lib/features-server";
 import TeamRow, { OrgRosterList } from "../../../TeamRow";
 import { ContactChip, GroupTextButton } from "../../../Contacts";
@@ -124,6 +126,7 @@ export async function ScenicTeamsContent({
     teams.map((t) => t.id),
   );
   const director = scenic.role === "Director";
+  const resets = await resetIds(db, user, "scenic-city", Object.values(staff).flat().map((s) => s.coachId)); // Reset (a login)
   const who = await seesWho(db, user, "scenic-city"); // Owners and Admins see who did it
   // Admins (not while viewing as someone): View as each coach (the server checks it again).
   const viewAs = !user.actingBy && (await isOrgAdmin(db, user.coachId, "scenic-city"));
@@ -210,7 +213,14 @@ export async function ScenicTeamsContent({
             key={`${s.role}-${s.coachId ?? s.last}`}
             person={{ role: s.role, email: s.email, first: s.first, last: s.last, cell: s.cell, verified: s.verified }}
             about={t.name}
-            extra={viewAs && s.coachId ? <ViewAsButton coachId={s.coachId} name={`${s.first} ${s.last}`} /> : undefined}
+            extra={
+              s.coachId ? (
+                <>
+                  {viewAs && <ViewAsButton coachId={s.coachId} name={`${s.first} ${s.last}`} />}
+                  {resets.has(s.coachId) && <ResetLoginButton org="scenic-city" coachId={s.coachId} name={`${s.first} ${s.last}`} />}
+                </>
+              ) : undefined
+            }
           />
         ))}
       />

@@ -4,9 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { resetMemberLogin } from "./reset-login/actions";
 import { Toast, useConfirm } from "./client-ui";
-import { eyeBtn } from "./ViewAsButton";
 
-// 🔑 Reset login (asks first): PIN back to 1234, email cleared, logged out everywhere. Shown only to people who may
+// Reset (a yellow pill, beside Remove where there is one) resets a login (asks first): PIN back to 1234, email cleared, logged out everywhere. Shown only to people who may
 // reset this person (lib/login-reset.ts); the server checks again.
 export function ResetLoginButton({ org, coachId, name }: { org: string; coachId: string; name: string }) {
   const router = useRouter();
@@ -20,7 +19,7 @@ export function ResetLoginButton({ org, coachId, name }: { org: string; coachId:
         disabled={busy}
         aria-label={`Reset ${name}'s login (PIN 1234, clear email)`}
         title={`Reset ${name}'s login (PIN 1234, clear email)`}
-        className={eyeBtn}
+        className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900 ring-1 ring-amber-300 hover:bg-amber-200 disabled:opacity-50 dark:bg-amber-500/20 dark:text-amber-200 dark:ring-amber-400/40"
         onClick={async () => {
           const ok = await confirm({
             title: `Reset ${name}'s login?`,
@@ -44,13 +43,7 @@ export function ResetLoginButton({ org, coachId, name }: { org: string; coachId:
           });
         }}
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden className="size-4">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M15.75 5.25a3 3 0 0 1 3 3m3 0a6 6 0 0 1-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1 1 21.75 8.25Z"
-          />
-        </svg>
+        {busy ? "Resetting…" : "Reset"}
       </button>
       {msg && <Toast key={msg} message={msg} />}
       {dialog}

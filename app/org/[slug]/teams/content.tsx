@@ -5,8 +5,10 @@ import { currentUser, devBypass } from "@/lib/auth/server";
 import type { SessionUser } from "@/lib/auth/service";
 import type { ReactNode } from "react";
 import { db } from "@/lib/db";
+import { resetIds } from "@/lib/login-reset";
 import { isOrgAdmin, seesWho } from "@/lib/org-admin";
 import { ViewAsButton } from "../../../ViewAsButton";
+import { ResetLoginButton } from "../../../ResetLoginButton";
 import { listOrgCoaches, listOrgTeams, listTeamImports, type OrgTeam } from "@/lib/org-teams";
 import { orgInfo } from "@/lib/org-registry";
 import AppHeader from "../../../AppHeader";
@@ -54,6 +56,7 @@ export async function loadOrgTeams(user: SessionUser, slug: string, sp: Record<s
   const admin = await isOrgAdmin(db, user.coachId, slug);
   // Each team's 📅 (published League games, own-gym practices, scrimmages) and 👥 roster, on its row.
   const ids = list.teams.map((t) => t.id);
+  const resets = await resetIds(db, user, slug, list.teams.flatMap((t) => t.coaches.map((c) => c.id))); // 🔑 Reset login
   const today = easternDate(new Date());
   const copies = (
     await db.query<{ id: string; team: string }>("select id::text, org_team_id::text as team from scenic_teams where org_team_id = any($1::bigint[])", [ids])
@@ -135,7 +138,12 @@ export async function loadOrgTeams(user: SessionUser, slug: string, sp: Record<s
             person={{ role: c.role, email: c.email, first, last: rest.join(" "), cell: c.cell, verified: c.verified }}
             about={t.name}
             chatKey={chatter && c.id !== user.coachId ? dmKey(user.coachId, c.id, slug) : undefined}
-            extra={admin && c.id !== user.coachId && <ViewAsButton coachId={c.id} name={c.name} />}
+            extra={
+              <>
+                {admin && c.id !== user.coachId && <ViewAsButton coachId={c.id} name={c.name} />}
+                {resets.has(c.id) && <ResetLoginButton org={slug} coachId={c.id} name={c.name} />}
+              </>
+            }
           />
         );
       })}

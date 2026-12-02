@@ -12,6 +12,7 @@ import { notFound, redirect } from "next/navigation";
 import { currentUser, devBypass } from "@/lib/auth/server";
 import { seesWho } from "@/lib/org-admin";
 import { db } from "@/lib/db";
+import { resetIds } from "@/lib/login-reset";
 import { teamLeagues } from "@/lib/league-rules";
 import { teamPrograms } from "@/lib/org-leagues";
 import { scheduledGames } from "@/lib/scenic-games";
@@ -374,6 +375,7 @@ async function TeamBody({
               <StaffEdit org={slug} teamId={t.id} coachId={c.coachId} role={c.role} first={c.first} last={c.last} cell={c.cell} email={c.email} />
             ),
           viewAs: who && !user.actingBy,
+          reset: { org: slug, ids: [...(await resetIds(db, user, slug, t.coaches.map((c) => c.id)))] },
           me: user.coachId,
         }}
         roster={{

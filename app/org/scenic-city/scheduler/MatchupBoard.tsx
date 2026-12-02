@@ -90,7 +90,7 @@ export function MatchupBoard({
   const [working, setWorking] = useState<string | null>(null); // the button pressed ("create REC", "clear COMP"): only it says Working…
   const [confirm, dialog] = useConfirm();
   const team = new Map([...everyone, ...teams].map((t) => [t.id, t]));
-  const [manual, setManual] = useState(false); // a TBD in the New game box: picking both teams
+  const [manual, setManual] = useState<string | null>(null); // a TBD in a level's New game box: picking both teams
   const locked = (id: string | null | undefined) => !!id && published.includes(team.get(id)?.level ?? "");
   // A game's level is its teams' (a fill-in's game: the team it fills in for).
   const gameLocked = (g: Game | undefined) => !!g && (g.fill ? locked(g.a === g.fill ? g.b : g.a) : locked(g.a) || locked(g.b));
@@ -105,7 +105,10 @@ export function MatchupBoard({
   );
 
   // Move the picked team to a game's side, the Sandbox, or a new game. A team already there swaps into its place.
-  function move(p: Picked, to: string) {
+  function move(p: Picked, dropped: string) {
+    // Each level has its own New game box ("new-REC", "new-COMP"); either starts a new game.
+    const newLevel = dropped.startsWith("new-") ? dropped.slice(4) : null;
+    const to = newLevel ? "new" : dropped;
     setPicked(null);
     setNote(null);
     if (p.from === to) return;
@@ -113,7 +116,7 @@ export function MatchupBoard({
       // TBD: into the New game box it makes a game by hand; onto a team it takes its place.
       if (to === "new") {
         if (dirty) return setNote({ tone: "red", lines: ["Save or undo your changes first."] });
-        return setManual(true);
+        return setManual(newLevel);
       }
       const [k, side] = to.split(":") as [string, Side];
       const g = games.find((x) => x.key === k);
@@ -579,42 +582,13 @@ export function MatchupBoard({
           )}
         </div>
       )}
-      </section>
-        );
-      })}
-      <div
-        {...dropProps("new")}
-        className={`rounded-xl border border-dashed border-zinc-300 p-2 text-center text-xs text-zinc-500 dark:border-white/20 ${ring("new")}`}
-      >
-        {manual ? (
-          <NewGame
-            teams={teams}
-            everyone={everyone}
-            division={division}
-            published={published}
-            fills={fills}
-            games={games}
-            otherDays={otherDays}
-            busy={busy}
-            onCancel={() => setManual(false)}
-            onAdd={(a, b) =>
-              start(async () => {
-                setNote(null);
-                const r = await addGame(programId, day, divisionId, a, b);
-                if (!r.ok) return setNote({ tone: "red", lines: [r.message] });
-                setManual(false);
-                router.refresh();
-              })
-            }
-          />
-        ) : (
-          "+ Drop a team, or TBD, here to start a new game"
-        )}
-      </div>
+      {/* This level's Sandbox: its teams not in a matchup (REC and COMP are scheduled apart; nothing stops mixing them). */}
       <section {...dropProps("sandbox")} className={`rounded-xl p-2 ${ring("sandbox")} bg-amber-50/50 dark:bg-amber-500/5`}>
-        <h4 className="mb-1.5 flex items-baseline justify-between text-sm font-semibold">
-          Sandbox
-          <span className="text-xs font-normal text-zinc-500">Teams not in a matchup</span>
+        <h4 className="mb-1.5 flex items-baseline justify-between gap-2 text-sm font-semibold">
+          <span className="flex items-center gap-1.5">
+            <LevelTag level={level} /> Sandbox
+          </span>
+          <span className="text-xs font-normal text-zinc-500">{level} teams not in a matchup</span>
         </h4>
         {/* TBD: drag it into the New game box for a game across levels, grades or divisions. */}
         <button
@@ -627,23 +601,54 @@ export function MatchupBoard({
         >
           TBD
         </button>
-        {sandbox.length ? (
-          <div className="space-y-2">
-          {has.filter((l) => sandbox.some((x) => x.level === l)).map((l) => (
-          <div key={l} className="flex flex-wrap gap-1.5">
-            {sandbox.filter((x) => x.level === l).map((t) => (
-              <div key={t.id} className="flex max-w-full min-w-0 items-center gap-1">
-                {chip(t.id, "sandbox")}
-                {t.need - placed(t.id) > 1 && <span className="text-[11px] text-zinc-500">×{t.need - placed(t.id)}</span>}
-              </div>
-            ))}
-          </div>
-          ))}
+        {sandbox.some((x) => x.level === level) ? (
+          <div className="flex flex-wrap gap-1.5">
+            {sandbox
+              .filter((x) => x.level === level)
+              .map((t) => (
+                <div key={t.id} className="flex max-w-full min-w-0 items-center gap-1">
+                  {chip(t.id, "sandbox")}
+                  {t.need - placed(t.id) > 1 && <span className="text-[11px] text-zinc-500">×{t.need - placed(t.id)}</span>}
+                </div>
+              ))}
           </div>
         ) : (
-          <p className="text-xs text-zinc-400">Every team has its games. Drop a team here to take it out of a game.</p>
+          <p className="text-xs text-zinc-400">Every {level} team has its games. Drop a team here to take it out of a game.</p>
         )}
       </section>
+      {/* This level's New game box, under its Sandbox. */}
+      <div
+        {...dropProps(`new-${level}`)}
+        className={`rounded-xl border border-dashed border-zinc-300 p-2 text-center text-xs text-zinc-500 dark:border-white/20 ${ring(`new-${level}`)}`}
+      >
+        {manual === level ? (
+          <NewGame
+            teams={teams}
+            everyone={everyone}
+            division={division}
+            published={published}
+            fills={fills}
+            games={games}
+            otherDays={otherDays}
+            busy={busy}
+            onCancel={() => setManual(null)}
+            onAdd={(a, b) =>
+              start(async () => {
+                setNote(null);
+                const r = await addGame(programId, day, divisionId, a, b);
+                if (!r.ok) return setNote({ tone: "red", lines: [r.message] });
+                setManual(null);
+                router.refresh();
+              })
+            }
+          />
+        ) : (
+          `+ Drop a ${level} team, or TBD, here to start a new game`
+        )}
+      </div>
+      </section>
+        );
+      })}
       {note && (
         <Alert tone={note.tone}>
           {note.lines.map((l) => (

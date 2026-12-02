@@ -24,6 +24,63 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.19.1",
+    kind: "minor",
+    date: "2026-12-02",
+    title: "Camera follows the ball, coaches confirm their week's games",
+    items: [
+      {
+        key: "play-follow-ball",
+        title: "A camera that follows the ball",
+        purpose: "For coaches: keep the action in view while a 3D play runs.",
+        how: [
+          "Open a play in the Playbook: the camera starts in close and stays on the ball as it's dribbled and passed (🏀 Follow ball is lit).",
+          "Turn, raise, lower and zoom still work while it follows. Tap 🏀 Follow ball to see the whole half court instead; tap it again (or Reset) to follow again.",
+        ],
+        who: ["coach", "director", "owner"],
+      },
+      {
+        key: "week-games-confirm",
+        title: "Confirm your games for the week",
+        purpose: "For Head and Assistant Coaches: know where and when you play before Game Day, with nothing missed when a game changes.",
+        how: [
+          "Within 96 hours of your next game, your games this week pop up when you open the app: each team's day, time, gym, court, opponent and Home or Away, with Directions.",
+          "Check them, then tap the green ✓. It won't pop up again unless a game changes (that game is marked Changed) or a new one is added.",
+        ],
+        who: ["coach"],
+      },
+      {
+        key: "week-games-metric",
+        title: "See which coaches confirmed their games",
+        purpose: "For Owners and Admins: know which coaches have seen this week's schedule.",
+        how: [
+          "Home → Metrics: the % of coaches playing in the next 96 hours who confirmed their week's games, by team.",
+          "Tap it to see who hasn't yet.",
+        ],
+        who: ["admin", "owner"],
+      },
+      {
+        key: "matchup-warnings-by-level",
+        title: "Matchup warnings and Sandboxes split into REC and COMP",
+        purpose: "For Schedulers: REC and COMP are separate schedules, so each warning says which one it's about.",
+        how: [
+          "Scheduler (or Scheduler View) → Matchups: each division's warnings (short of their games, TBD, same time, to correct) now start with a REC or COMP badge.",
+          "Each level has its own Sandbox under its matchups (REC Sandbox, COMP Sandbox), each with its own box below to drop a team or TBD to start a new game, so it's clear where each team belongs.",
+          "A host with several gyms: its home games still to place show under each of its gyms (whose courts take that division), so you can drag them to whichever gym suits.",
+          "Games where a team or coach plays twice at the same time are red with ⚠ on the Grid too, listed in a red box above the gyms.",
+          "Reset (a yellow pill) on every list of people Owners see: team staff (next to Remove), the Teams lists, Centers, Officials and Home's Coaches' use of the app. It puts their PIN back to 1234 and clears their email; at their next login they confirm an email and pick a new PIN. Scenic City's Owners can now reset people who are only on one of its League teams' staff.",
+          "League teams: the Team Manager now adds and fixes players (birthdates, numbers, import) and adds or fixes the Manager and Team Parent, like on an organization's team; removing a player stays with the coaches. Owners and Admins have 👁 View As on each staff member there too.",
+          "League teams: each staff member has Edit (name, cell, email) next to Remove, Head Coach too for Scenic City's staff. The same cell fixes that person's details and their login's name; a new cell puts someone else in that spot with their own login.",
+          "Filling a TBD by dragging a team onto it in Matchups keeps the game where it is on the Grid (unless the team you added already plays within an hour of it).",
+          "Scheduler View: each date shows a REC and a COMP badge, green with ✓ once that level is published, red until then; flashing red when that level has warnings to fix (TBD, short of games, to correct, two games at once…), published or not.",
+          "A gym you won't use on a Game Day: check Unused on its title line (only while it has no games) to hide it from that day's Grid. It's listed under Unused gyms in the lists on the left; uncheck it there to bring it back.",
+          "Schedule requests never close for League staff (Owners, Admins, Schedulers): after a team's close day you can still change its requests; the card says it's closed to the team but open to you.",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.18.1",
     kind: "minor",
     date: "2026-12-02",

@@ -8,7 +8,7 @@ import { addLabel, addable, type Choice, type ChoiceResult, type ProgramOption }
 import RegisterChoices from "../../programs/RegisterChoices";
 import StripeInPage, { payInPage } from "../../../../StripeInPage";
 import { addCartItem } from "../../../../cart/actions";
-import { addDatesToLeagueTeam, addPlayerToLeagueTeam, removeLeagueTeamStaff, removePlayerFromLeagueTeam, saveLeagueTeamStaff } from "./actions";
+import { addDatesToLeagueTeam, addPlayerToLeagueTeam, editLeagueTeamStaff, removeLeagueTeamHeadCoach, removeLeagueTeamStaff, removePlayerFromLeagueTeam, saveLeagueTeamStaff } from "./actions";
 
 const field =
   "w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm dark:border-white/15 dark:bg-zinc-900";
@@ -168,6 +168,104 @@ export function AddLeagueStaff({ teamId }: { teamId: string }) {
         </button>
       </div>
     </form>
+  );
+}
+
+// Edit one person on the staff (a wrong name, cell or email): opens right here, filled in. The same cell fixes that
+// person; a new cell puts someone else in the spot. Remove (Head Coach too, for Scenic City's staff) is beside it.
+export function EditLeagueStaff({
+  teamId,
+  role,
+  first,
+  last,
+  cell,
+  email,
+  canRemove,
+}: {
+  teamId: string;
+  role: string;
+  first: string;
+  last: string;
+  cell: string | null;
+  email: string | null;
+  canRemove: boolean;
+}) {
+  const router = useRouter();
+  const start0 = { first, last, cell: cell ?? "", email: email ?? "" };
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState(start0);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+  const set = (k: keyof typeof start0) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const name = `${first} ${last}`;
+  if (!open)
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => (setF(start0), setOpen(true))} className={quiet}>
+          Edit
+        </button>
+        {canRemove &&
+          (role === "HeadCoach" ? <RemoveLeagueHeadCoach teamId={teamId} name={name} /> : <RemoveLeagueStaff teamId={teamId} role={role} name={name} cell={cell ?? undefined} />)}
+      </span>
+    );
+  return (
+    <form
+      className="mt-2 w-full space-y-2 rounded-xl bg-zinc-50 p-3 text-left dark:bg-white/5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          setError(null);
+          const r = await editLeagueTeamStaff(teamId, { role, cell: cell ?? undefined }, f);
+          if (!r.ok) return setError(r.message);
+          setOpen(false);
+          router.refresh();
+        });
+      }}
+    >
+      <div className="grid grid-cols-2 gap-2">
+        <input className={field} placeholder="First name" autoComplete="off" value={f.first} onChange={set("first")} />
+        <input className={field} placeholder="Last name" autoComplete="off" value={f.last} onChange={set("last")} />
+        <input className={field} placeholder="Cell" type="tel" inputMode="tel" value={f.cell} onChange={set("cell")} />
+        <input className={field} placeholder="Email (optional)" type="email" value={f.email} onChange={set("email")} />
+      </div>
+      <p className="text-xs text-zinc-500">Same cell: fixes this person&apos;s details. A different cell: someone else takes this spot (their own login).</p>
+      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+      <div className="flex gap-2">
+        <button disabled={busy} className={primary}>
+          {busy ? "Saving…" : "Save"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="text-sm text-zinc-500">
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function RemoveLeagueHeadCoach({ teamId, name }: { teamId: string; name: string }) {
+  const router = useRouter();
+  const [sure, setSure] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+  return (
+    <span className="inline-flex items-center gap-2">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          if (!sure) return setSure(true);
+          start(async () => {
+            const r = await removeLeagueTeamHeadCoach(teamId);
+            if (!r.ok) return setError(r.message);
+            router.refresh();
+          });
+        }}
+        className={quiet}
+      >
+        {busy ? "Removing…" : sure ? `Yes, remove ${name} as Head Coach` : "Remove"}
+      </button>
+      {error && <span className="text-xs text-red-600">{error}</span>}
+    </span>
   );
 }
 

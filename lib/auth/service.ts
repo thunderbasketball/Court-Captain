@@ -340,7 +340,8 @@ export async function getSessionUser(deps: Deps, token: string | undefined): Pro
 // anyone on one of its teams' staff (Thunder's, or another organization's Team Managers and Team Parents too), its
 // Centers' Directors, Scorers and Gate Staff (CourtCenters), and, for
 // an organization that runs events (CourtEvents, like Scenic City), the Head and Assistant Coaches of any team registered
-// in one of its events that hasn't ended (another organization's, Thunder's, a club's or a Solo team). CourtCaptain staff
+// in one of its events that hasn't ended (another organization's, Thunder's, a club's or a Solo team), and the whole staff
+// kept on a club's or Solo team (Assistant Coaches, Team Managers, Team Parents). CourtCaptain staff
 // (support for every organization) may view as anyone. SQL condition on the two coach ids.
 // (Wrapped in parentheses: it's combined with `and` in queries.)
 const CAN_VIEW_AS = (admin: string, target: string) => `(exists (select 1 from platform_admins p where p.coach_id = ${admin})
@@ -362,7 +363,8 @@ const CAN_VIEW_AS = (admin: string, target: string) => `(exists (select 1 from p
                             or exists (select 1 from team_staff ts where ts.team_id = st.thunder_team_id
                                         and ts.coach_id = ${target} and ts.role in ('HeadCoach', 'AsstCoach'))
                             or exists (select 1 from org_team_coaches oc where oc.team_id = st.org_team_id
-                                        and oc.coach_id = ${target} and oc.role in ('HeadCoach', 'AsstCoach')))))))`;
+                                        and oc.coach_id = ${target} and oc.role in ('HeadCoach', 'AsstCoach'))
+                            or exists (select 1 from scenic_team_staff ss where ss.team_id = st.id and ss.coach_id = ${target}))))))`;
 
 // Can this Admin see this person (View as, their dashboard)? Anyone in an organization they're an Admin of.
 export async function adminCanSee(q: Pick<Queryable, "query">, adminId: string, targetId: string): Promise<boolean> {

@@ -45,6 +45,7 @@ import { listCourts, setCourtDivisions } from "./scenic-courts";
 import { scheduledGames } from "./scenic-games";
 import { createScenicTeam } from "./scenic-teams";
 import { createTestDb, grant } from "./testing/db";
+import { setGymUnused, unusedGyms } from "./unused-gyms";
 
 const person = (coachId: string, firstName: string): SessionUser => ({
   coachId,
@@ -943,6 +944,11 @@ describe("Scenic City programs", () => {
     now = new Date("2027-01-04T15:00:00Z");
     expect((await teamRequests(deps(), cy, b1))![0].open).toBe(false);
     expect(await saveRequest(deps(), cy, b1, id, "2027-01-09", [])).toMatchObject({ ok: false, message: /closed/ });
+    // Never closed to League staff (its Schedulers): still open to them, saying so, and they may change it.
+    expect((await teamRequests(deps(), fay, b1))![0]).toMatchObject({ open: true, staffOnly: true });
+    expect((await teamRequests(deps(), cy, b1))![0].staffOnly).toBe(false);
+    const kept = (await teamRequests(deps(), fay, b1))![0].blocks;
+    expect(await saveRequest(deps(), fay, b1, id, "2027-01-09", kept)).toMatchObject({ ok: true });
     // Turning the day off: the request no longer counts.
     expect(await setRequestDay(deps(), dee, id, "2027-01-09", false)).toEqual({ ok: true });
     expect(await placeGame(deps(), fay, game, { court, starts: "09:00" })).toEqual({ ok: true });
@@ -1346,5 +1352,78 @@ describe("Scenic City programs", () => {
     const r = await setGameLength(deps(), fay, "2027-01-09", 120);
     expect(r).toMatchObject({ ok: true, moved: 1 });
     expect(await times()).toEqual({ [h2]: "09:00", [h1]: null });
+  }, 60_000);
+
+  it("Unused gyms: a Scheduler switches a gym with no games off the Grid for a day, and on again", async () => {
+    const id = await newLeague();
+    await saveProgramDates(deps(), dee, id, { add: ["2027-01-09"], addBrackets: [], remove: [] });
+    await div(id, "Boys", 3, 4, ["COMP"]);
+    const divisionId = (await getProgram(deps(), dee, id))!.divisionList[0].id;
+    for (const [who, forWhom, name] of [
+      [pat, baylor, "Baylor A"],
+      [sam, "solo", "Sam A"],
+    ] as const) {
+      const t = await team(who, forWhom, name, "Boys", "4", "COMP");
+      expect(await registerTeam(deps(), who, id, t, ALL)).toMatchObject({ ok: true });
+    }
+    await db.pool.query("insert into director_areas (coach_id, org, area, granted_by) values ('5550004', 'scenic-city', 'scheduling', 'test')");
+    expect(await createMatchups(deps(), fay, id, "2027-01-09", divisionId)).toMatchObject({ ok: true, created: 1 });
+    const gym = async (name: string) => {
+      const g = (await db.pool.query<{ id: string }>("insert into partner_gyms (partner_id, name, created_by) values ($1, $2, 't') returning id::text", [baylor, name])).rows[0].id;
+      const c = (await db.pool.query<{ id: string }>("insert into partner_courts (gym_id, name, created_by) values ($1, 'Court 1', 't') returning id::text", [g])).rows[0].id;
+      await db.pool.query(
+        "insert into court_hours (court_id, game_day_id, starts, ends, set_by) select $1, g.id, '09:00', '18:00', 't' from game_days g where g.day = '2027-01-09'",
+        [c],
+      );
+      return { key: `p${g}`, court: c };
+    };
+    const [main, annex] = [await gym("Main Gym"), await gym("Annex")];
+    const game = (await gameDaySchedule(deps(), fay))!.days.find((d) => d.date === "2027-01-09")!.programs[0].matchups[0].id;
+    expect(await placeGame(deps(), fay, game, { court: main.court, starts: "09:00" })).toEqual({ ok: true });
+
+    // Not a Scheduler (a Director of Events only): refused. A gym with a game placed: refused.
+    expect(await setGymUnused(deps(), dee, "2027-01-09", annex.key, true)).toMatchObject({ ok: false });
+    expect(await setGymUnused(deps(), fay, "2027-01-09", main.key, true)).toMatchObject({ ok: false, message: /games placed/ });
+    expect(await setGymUnused(deps(), fay, "2027-01-09", "p999999", true)).toMatchObject({ ok: false });
+    // The Annex (no games): off the Grid that day, with who did it; then back on.
+    expect(await setGymUnused(deps(), fay, "2027-01-09", annex.key, true)).toEqual({ ok: true });
+    expect(await unusedGyms(db.pool, fay, "2027-01-09")).toMatchObject([{ key: annex.key, by: "Fay X" }]);
+    expect(await unusedGyms(db.pool, pat, "2027-01-09")).toEqual([]); // not someone who sees the schedule
+    expect(await setGymUnused(deps(), fay, "2027-01-09", annex.key, false)).toEqual({ ok: true });
+    expect(await unusedGyms(db.pool, fay, "2027-01-09")).toEqual([]);
+  }, 60_000);
+
+  it("filling a placed game's TBD on the Matchups board keeps it on the Grid", async () => {
+    const id = await newLeague();
+    await saveProgramDates(deps(), dee, id, { add: ["2027-01-09"], addBrackets: [], remove: [] });
+    await div(id, "Boys", 3, 4, ["COMP"]);
+    const divisionId = (await getProgram(deps(), dee, id))!.divisionList[0].id;
+    const ids: string[] = [];
+    for (const [who, forWhom, name] of [
+      [pat, baylor, "Baylor A"],
+      [sam, "solo", "Sam A"],
+    ] as const) {
+      const t = await team(who, forWhom, name, "Boys", "4", "COMP");
+      expect(await registerTeam(deps(), who, id, t, ALL)).toMatchObject({ ok: true });
+      ids.push(t);
+    }
+    await db.pool.query("insert into director_areas (coach_id, org, area, granted_by) values ('5550004', 'scenic-city', 'scheduling', 'test')");
+    const [a, c] = ids;
+    expect(await saveMatchups(deps(), fay, id, "2027-01-09", divisionId, [[a, null]])).toMatchObject({ ok: true });
+    const g = (await db.pool.query<{ id: string }>("insert into partner_gyms (partner_id, name, created_by) values ($1, 'Main Gym', 't') returning id::text", [baylor])).rows[0].id;
+    const court = (await db.pool.query<{ id: string }>("insert into partner_courts (gym_id, name, created_by) values ($1, 'Court 1', 't') returning id::text", [g])).rows[0].id;
+    await db.pool.query(
+      "insert into court_hours (court_id, game_day_id, starts, ends, set_by) select $1, g.id, '09:00', '18:00', 't' from game_days g where g.day = '2027-01-09'",
+      [court],
+    );
+    const tbd = (await db.pool.query<{ id: string }>("select id::text from scenic_matchups where team_a = $1 and team_b is null", [a])).rows[0].id;
+    expect(await placeGame(deps(), fay, tbd, { court, starts: "10:00" })).toEqual({ ok: true });
+    // Sam A dragged onto the TBD side: Baylor A vs Sam A, still at 10:00 on Court 1.
+    expect(await saveMatchups(deps(), fay, id, "2027-01-09", divisionId, [[a, c]])).toMatchObject({ ok: true });
+    const rows = (await db.pool.query<{ b: string | null; court: string | null; starts: string | null }>(
+      "select team_b::text as b, court_key as court, to_char(starts, 'HH24:MI') as starts from scenic_matchups where program_id = $1",
+      [id],
+    )).rows;
+    expect(rows).toEqual([{ b: String(Math.max(Number(a), Number(c))), court, starts: "10:00" }]);
   }, 60_000);
 });

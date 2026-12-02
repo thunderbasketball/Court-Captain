@@ -127,7 +127,8 @@ export type RequestDay = {
   games: number | null; // games guaranteed that day
   requests: boolean; // the League takes time requests that day (never during the Brackets)
   closes: string; // the last day to change time requests
-  open: boolean; // time requests still open
+  open: boolean; // time requests can still be changed (by the team until they close; by League staff always)
+  staffOnly: boolean; // closed to the team, still open to the viewer as League staff (its Owners, Admins and Schedulers)
   blocks: string[]; // the blocks checked (can't play)
   options: Block[]; // the League's blocks
   max: number; // how many can be checked
@@ -198,7 +199,9 @@ export async function teamRequests(deps: Deps, viewer: SessionUser, teamId: stri
         games: entry.perDate[day],
         requests: x.req_days.includes(day),
         closes,
-        open: today <= closes,
+        // Closed to the team after its close day; never closed to League staff (until the day itself).
+        open: today <= closes || staff,
+        staffOnly: today > closes && staff,
         blocks: (req?.blocks ?? []).filter((k) => keys.has(k)), // a block the League removed no longer counts
         options,
         max,
@@ -219,6 +222,7 @@ export async function teamRequests(deps: Deps, viewer: SessionUser, teamId: stri
         requests: false,
         closes: x.bracket_days[0] ?? "",
         open: false,
+        staffOnly: false,
         blocks: [],
         options,
         max,

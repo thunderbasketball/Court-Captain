@@ -71,6 +71,6 @@ export async function setOrgNumbers(deps: Deps, viewer: SessionUser, org: unknow
 // A League team's roster kept by Scenic City (its coach, or Scenic City's Directors of Programs, Owners and Admins).
 export async function setLeagueNumbers(deps: Deps, viewer: SessionUser, teamId: unknown, input: unknown): Promise<Result> {
   if (!isId(teamId) || !(await mayManageLeagueTeam(deps.pool, viewer, teamId)))
-    return { ok: false, message: "Only the team's coach or a Scenic City Director of Programs can change this." };
+    return { ok: false, message: "Only the team's coaches, its Team Manager or a Scenic City Director of Teams can change this." };
   return save(deps, viewer, { table: "scenic_team_players", lock: "select 1 from scenic_teams where id = $1 for update", lockParams: [teamId], teamId }, input);
 }

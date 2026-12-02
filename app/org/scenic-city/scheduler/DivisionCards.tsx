@@ -63,7 +63,15 @@ export default function DivisionCards({ cards }: { cards: DivisionCard[] }) {
 }
 
 // "Extra REC game: 8B EHYA James" with the level as the badge the games carry (REC outlined, COMP black).
+// "⚠ COMP: 1 TBD": the warning with its level's badge.
 function Note({ text }: { text: string }) {
+  const w = /^⚠ (REC|COMP): (.*)$/.exec(text);
+  if (w)
+    return (
+      <>
+        ⚠ <LevelTag level={w[1]} className="mx-0.5 align-[1px]" /> {w[2]}
+      </>
+    );
   const m = /^Extra (REC|COMP) game: (.*)$/.exec(text);
   if (!m) return text;
   return (

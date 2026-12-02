@@ -36,6 +36,8 @@ import { schedulerStamp } from "@/lib/scheduler-stamp";
 import LiveRefresh from "../../../LiveRefresh";
 import { checkScheduler } from "./actions";
 import Snapshots from "./Snapshots";
+import { unusedGyms } from "@/lib/unused-gyms";
+import { UnusedGymsList, type UnusedGymRow } from "./UnusedGyms";
 
 const weekday = (iso: string, long = false) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
@@ -369,6 +371,28 @@ export async function SchedulerView({ searchParams }: { searchParams: PageProps<
               >
                 {weekday(d.date)}
                 {d.programs.some((p) => p.bracket) && " · Brackets"}
+                {/* REC and COMP are published apart: each level's own status (✓ green once published). */}
+                {ls.map((l) => {
+                  const on = published.has(`${d.date} ${l}`);
+                  // Something to fix at that level (TBD, short, to correct, two at once…): flashing red, published or not.
+                  const issues = levelIssues(d, l, wrong);
+                  return (
+                    <span
+                      key={l}
+                      title={`${l} ${on ? "published" : "not published yet"}${issues ? " · has warnings to fix" : ""}`}
+                      className={`ml-1 rounded px-1 py-px text-[10px] leading-none font-bold ${
+                        issues
+                          ? "animate-pulse bg-red-600 text-white"
+                          : on
+                            ? "bg-emerald-600 text-white"
+                            : "bg-white text-red-700 ring-1 ring-red-300 dark:bg-transparent dark:text-red-300"
+                      }`}
+                    >
+                      {on ? "✓ " : ""}
+                      {l}
+                    </span>
+                  );
+                })}
               </Link>
             );
           })}
@@ -420,6 +444,9 @@ export async function SchedulerView({ searchParams }: { searchParams: PageProps<
                   <DayBindings user={user} day={day} coaches={coaches} who={who} />
                 </Suspense>
               </SubCard>
+              <Suspense fallback={null}>
+                <UnusedGymsCard user={user} date={day.date} readOnly={!canEdit} />
+              </Suspense>
               {program && <Snapshots programId={program.id} day={day.date} stamp={stamp} />}
             </div>
           </details>
@@ -487,6 +514,30 @@ function dayMetrics(d: ScheduleDay, level: string, wrong: Wrong): { chips: { tex
   return { chips, left: left.length ? left.join(", and ") : null };
 }
 
+// Whether a level has anything to fix that day, once its matchups are started (as Matchups and its numbers warn): matchups or games still missing, a
+// TBD, a game to correct, a team short of its games, or a team or coach in two games at once.
+function levelIssues(d: ScheduleDay, level: string, wrong: Wrong): boolean {
+  if (d.programs.every((p) => p.bracket)) return false;
+  // Not started yet (no matchups at that level): nothing to flash; the badge just says it isn't published.
+  const lv = new Set(d.programs.flatMap((p) => p.teams.filter((t) => t.level === level).map((t) => t.teamId)));
+  if (!d.programs.some((p) => p.matchups.some((m) => lv.has(m.a)))) return false;
+  if (dayMetrics(d, level, wrong).chips.some((c) => c.tone === "todo" || c.tone === "bad")) return true;
+  const leagues = d.programs.filter((p) => !p.bracket);
+  const people = new Map(leagues.flatMap((p) => p.teams.map((t) => [t.teamId, [t.teamId, ...t.coaches.map((c) => c.key)]] as const)));
+  const who = (m: { a: string; b: string | null }) => [...(people.get(m.a) ?? []), ...(m.b ? (people.get(m.b) ?? []) : [])];
+  const placed = leagues.flatMap((p) => p.matchups).filter((m) => m.court && m.starts);
+  for (const p of leagues) {
+    const mine = p.teams.filter((t) => t.level === level && !t.removedBy && !t.out);
+    const ids = new Set(mine.map((t) => t.teamId));
+    const games = p.matchups.filter((m) => ids.has(m.a) || (m.b !== null && ids.has(m.b)));
+    if (games.length && mine.some((t) => games.filter((m) => (m.a === t.teamId || m.b === t.teamId) && m.fill !== t.teamId).length < Number(t.entry?.perDate[p.date] ?? 0)))
+      return true;
+    if (games.some((m) => m.court && m.starts && ids.has(m.a) && placed.some((y) => y.id !== m.id && y.starts === m.starts && who(y).some((k) => who(m).includes(k)))))
+      return true;
+  }
+  return false;
+}
+
 // A League's teams that day, grouped by division in the League's order (Boys then Girls, youngest first).
 // A Game Day card's game length and its gear (loads with the day).
 async function DayLength({ user, date, label, who }: { user: SessionUser; date: string; label: string; who: boolean }) {
@@ -516,11 +567,30 @@ async function DayLength({ user, date, label, who }: { user: SessionUser; date: 
 
 // A Game Day's grid, loaded in the background.
 async function DayGridCard({ user, day, coaches, published, wrong, wide = false, readOnly = false }: { user: SessionUser; day: ScheduleDay; coaches: Map<string, CoachTag>; published: string[]; wrong: Wrong; wide?: boolean; readOnly?: boolean }) {
-  const [grid, off] = await Promise.all([dayGrid({ pool: db, now: () => new Date() }, user, day.date), requestsOff(db, day.date)]);
+  const [grid, off, unused] = await Promise.all([dayGrid({ pool: db, now: () => new Date() }, user, day.date), requestsOff(db, day.date), unusedRows(user, day.date)]);
   return grid ? (
-    <Grid day={day} grid={grid} coaches={coaches} published={published} wrong={wrong} wide={wide} off={off} readOnly={readOnly} />
+    <Grid day={day} grid={grid} coaches={coaches} published={published} wrong={wrong} wide={wide} off={off} readOnly={readOnly} unused={unused} />
   ) : (
     <p className="py-6 text-center text-sm text-zinc-500">This Game Day&apos;s grid isn&apos;t available.</p>
+  );
+}
+
+// A Game Day's unused gyms, with their names (a gym no longer open that day is left out).
+async function unusedRows(user: SessionUser, date: string): Promise<UnusedGymRow[]> {
+  const [grid, list] = await Promise.all([dayGrid({ pool: db, now: () => new Date() }, user, date), unusedGyms(db, user, date)]);
+  return list.flatMap((u) => {
+    const g = grid?.gyms.find((x) => x.key === u.key);
+    return g ? [{ key: u.key, name: g.name, host: g.host, by: u.by }] : [];
+  });
+}
+
+// Scheduler View's lists: Unused gyms that day, each to switch back on.
+async function UnusedGymsCard({ user, date, readOnly }: { user: SessionUser; date: string; readOnly: boolean }) {
+  const rows = await unusedRows(user, date);
+  return (
+    <SubCard title="Unused gyms" count={rows.length || undefined}>
+      <UnusedGymsList day={date} gyms={rows} readOnly={readOnly} />
+    </SubCard>
   );
 }
 
@@ -808,9 +878,23 @@ function Matchups({ day, coaches, who, published, wrong, readOnly = false }: { d
                   const playing = teams.filter((t) => !t.removedBy && !t.out);
                   const count = (id: string) => games.filter((m) => (m.a === id || m.b === id) && m.fill !== id).length; // a fill-in game is an extra one
                   const short = games.length ? playing.filter((t) => count(t.teamId) < t.entry!.perDate[p.date]) : [];
-                  const tbd = games.filter((m) => !m.b).length;
-                  const fix = games.filter((m) => wrong.has(m.id)).length;
-                  const clash = games.filter((m) => m.court && m.starts && clashes(m)).length;
+                  // REC and COMP are scheduled apart: each warning is told by level. A game's level is its team's (an
+                  // extra game: the team it was made for, the other side).
+                  const gameLevel = (m: (typeof games)[number]) =>
+                    (m.fill ? anywhere.get(m.fill === m.a ? (m.b ?? "") : m.a)?.level : undefined) ?? m.ta?.level ?? m.tb?.level ?? "";
+                  const levelWarnings = (["REC", "COMP"] as const).flatMap((l) => {
+                    const mine = games.filter((m) => gameLevel(m) === l);
+                    const clashL = mine.filter((m) => m.court && m.starts && clashes(m)).length;
+                    const fixL = mine.filter((m) => wrong.has(m.id)).length;
+                    const tbdL = mine.filter((m) => !m.b).length;
+                    const shortL = short.filter((t) => t.level === l).length;
+                    return [
+                      ...(clashL ? [`⚠ ${l}: ${plural(clashL, "game")} at the same time as another of its team's or coach's`] : []),
+                      ...(fixL ? [`⚠ ${l}: ${plural(fixL, "game")} to correct`] : []),
+                      ...(tbdL ? [`⚠ ${l}: ${tbdL} TBD`] : []),
+                      ...(shortL ? [`⚠ ${l}: ${shortL} short of their games`] : []),
+                    ];
+                  });
                   const unplaced = games.filter((m) => !m.court).length;
                   // An extra game's level is the team it was made for (the other side); a team of another level filling in says so.
                   const extra = [
@@ -823,13 +907,7 @@ function Matchups({ day, coaches, who, published, wrong, readOnly = false }: { d
                       }),
                     ),
                   ];
-                  const notes = [
-                    ...(clash ? [`⚠ ${plural(clash, "game")} at the same time as another of its team's or coach's`] : []),
-                    ...(fix ? [`⚠ ${plural(fix, "game")} to correct`] : []),
-                    ...(tbd ? [`⚠ ${tbd} TBD`] : []),
-                    ...(short.length ? [`⚠ ${short.length} short of their games`] : []),
-                    ...extra,
-                  ];
+                  const notes = [...levelWarnings, ...extra];
                   const done = games.length > 0 && !short.length && !unplaced && !notes.some((n) => n.startsWith("⚠"));
                   return {
                     key: divisionId,
@@ -938,7 +1016,7 @@ function TeamGames({ team, date, games, who }: { team: DateTeam; date: string; g
 // Grid: the game length at the top, then each gym open that Game Day (collapsed: host, courts, hours, games).
 // Expanded: rows of game blocks from when the gym opens, a column per court; a court's blocks outside its hours are
 // closed.
-function Grid({ day, grid, coaches, published, wrong, wide, off, readOnly }: { day: ScheduleDay; grid: DayGrid; coaches: Map<string, CoachTag>; published: string[]; wrong: Wrong; wide: boolean; off: Map<string, AskedOff[]>; readOnly: boolean }) {
+function Grid({ day, grid, coaches, published, wrong, wide, off, readOnly, unused }: { day: ScheduleDay; grid: DayGrid; coaches: Map<string, CoachTag>; published: string[]; wrong: Wrong; wide: boolean; off: Map<string, AskedOff[]>; readOnly: boolean; unused: UnusedGymRow[] }) {
   // The day's games (a team sitting out shows as TBD), each League's divisions in order, with their slot on the grid.
   const team = (t: DateTeam) => ({
     id: t.teamId,
@@ -1000,7 +1078,8 @@ function Grid({ day, grid, coaches, published, wrong, wide, off, readOnly }: { d
         p.name.localeCompare(q.name)
       );
     });
-  const gyms = grid.gyms.map((g) => {
+  const hidden = new Set(unused.map((u) => u.key)); // switched off the Grid this day
+  const gyms = grid.gyms.filter((g) => !hidden.has(g.key)).map((g) => {
     const opens = g.courts.reduce((m, c) => (c.starts < m ? c.starts : m), "23:59");
     const closes = g.courts.reduce((m, c) => (c.ends > m ? c.ends : m), "00:00");
     return { ...g, opens, closes, blocks: gymBlocks(grid, opens, closes) };
@@ -1026,6 +1105,12 @@ function Grid({ day, grid, coaches, published, wrong, wide, off, readOnly }: { d
           ),
         )}
       />
+      {/* Scheduler View lists them on the left; the Scheduler page, here. */}
+      {!wide && unused.length > 0 && (
+        <SubCard title="Unused gyms" count={unused.length}>
+          <UnusedGymsList day={day.date} gyms={unused} readOnly={readOnly} />
+        </SubCard>
+      )}
     </div>
   );
 }

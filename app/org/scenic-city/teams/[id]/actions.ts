@@ -4,7 +4,7 @@ import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import { addLeagueDates } from "@/lib/league-dates";
 import { actionBase, stripeDeps } from "../../../../stripe/deps";
-import { addLeaguePlayer, removeLeaguePlayer, removeLeagueStaff, saveLeagueStaff } from "@/lib/league-roster";
+import { addLeaguePlayer, removeLeaguePlayer, removeLeagueStaff, saveLeagueStaff, editLeagueStaff, removeLeagueHeadCoach } from "@/lib/league-roster";
 
 const deps = { pool: db, now: () => new Date() };
 
@@ -29,6 +29,16 @@ export async function removePlayerFromLeagueTeam(playerId: string) {
 }
 export async function saveLeagueTeamStaff(teamId: string, input: { role: string; first: string; last: string; cell: string; email: string }) {
   return guarded((u) => saveLeagueStaff(deps, u, String(teamId), input));
+}
+export async function editLeagueTeamStaff(
+  teamId: string,
+  who: { role: string; cell?: string },
+  input: { first: string; last: string; cell: string; email: string },
+) {
+  return guarded((u) => editLeagueStaff(deps, u, String(teamId), who, input));
+}
+export async function removeLeagueTeamHeadCoach(teamId: string) {
+  return guarded((u) => removeLeagueHeadCoach(deps, u, String(teamId)));
 }
 export async function removeLeagueTeamStaff(teamId: string, role: string, cell?: string) {
   return guarded((u) => removeLeagueStaff(deps, u, String(teamId), String(role), typeof cell === "string" ? cell : undefined));

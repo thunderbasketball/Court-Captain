@@ -8,6 +8,7 @@ import { hasFeature } from "@/lib/features";
 import { HeadCoachEmailButton, StaffEdit, WaitingCoachButton } from "../../../../CoachContactTools";
 import { requireFeature } from "@/lib/features-server";
 import { db } from "@/lib/db";
+import { resetIds } from "@/lib/login-reset";
 import { teamLeagues } from "@/lib/league-rules";
 import { gradesText } from "@/lib/event-names";
 import { gradeLabel } from "@/lib/grades";
@@ -323,6 +324,7 @@ async function TeamBody({
               <StaffEdit org="thunder" teamId={team.id} coachId={s.coachId} role={s.role} first={s.first} last={s.last} cell={s.cell} email={s.email} />
             ),
           viewAs: admin,
+          reset: { org: "thunder", ids: [...(await resetIds(db, user, "thunder", team.staff.map((s) => s.coachId)))] },
           me: user.coachId,
         }}
         roster={{

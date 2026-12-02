@@ -76,6 +76,7 @@ import { BLACKOUT_ADD, BlackoutsContent } from "./org/thunder/facilities/blackou
 import { TeamGymsContent } from "./org/thunder/facilities/team-gyms-content";
 import { MembersContent } from "./org/thunder/members/content";
 import { ScenicTeamsContent } from "./org/scenic-city/teams/content";
+import { resetIds } from "@/lib/login-reset";
 import { ScenicUsersContent } from "./org/scenic-city/users/content";
 import { ScenicCoachesContent } from "./org/scenic-city/members/coaches/content";
 import { ScheduleAnalysis } from "./org/scenic-city/ScheduleAnalysis";
@@ -784,7 +785,17 @@ async function CentersBody({
     );
   }
   const card = (
-    <CentersCard org={org} view={view} seesWho={who} rows={rows} adds={adds} alerts={alerts} viewAs={who && !user.actingBy ? user.coachId : null} flat={!!only} />
+    <CentersCard
+      org={org}
+      view={view}
+      seesWho={who}
+      rows={rows}
+      adds={adds}
+      alerts={alerts}
+      viewAs={who && !user.actingBy ? user.coachId : null}
+      resets={[...(await resetIds(db, user, org, view.centers.flatMap((c) => [...c.directors, ...c.staff].map((x) => x.id))))]}
+      flat={!!only}
+    />
   );
   if (!d) return card;
   // One Center's card: 📣 to its teams' coaches on its title line; its Warnings are in its Teams.

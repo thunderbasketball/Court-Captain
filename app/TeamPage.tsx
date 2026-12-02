@@ -9,6 +9,7 @@ import { dupLabel } from "@/lib/duplicate-numbers";
 import { dupNumbers, isDup } from "@/lib/uniform-fields";
 import { MustBeEntered } from "./TeamRow";
 import { ViewAsButton } from "./ViewAsButton";
+import { ResetLoginButton } from "./ResetLoginButton";
 import { CardPanel, ChatIcon, EmailPanelIcon, PanelIcon, TextIcon } from "./CardIcons";
 import { EmailButtons } from "./Contacts";
 import ChatPanel from "./ChatPanel";
@@ -74,6 +75,7 @@ export default function TeamPage(p: {
     headEmail: (s: TeamStaffRow) => ReactNode; // a Head Coach without an email: add it
     edit?: (s: TeamStaffRow) => ReactNode; // Owners and Admins: a staff member's name, cell and email
     viewAs: boolean; // Owners and Admins: 👁 and the person's dashboard
+    reset?: { org: string; ids: string[] }; // 🔑 Reset login: the staff the viewer may reset (lib/login-reset), in that organization
     me: string;
   };
   roster: {
@@ -244,13 +246,13 @@ export default function TeamPage(p: {
               first={s.first}
               last={s.last}
               avatarTone={roleTone[s.role as keyof typeof roleTone] ?? "zinc"}
-              href={p.staff.viewAs ? (s.coachId === p.staff.me ? "/me" : `/me/${s.coachId}`) : undefined}
+              href={p.staff.viewAs && /^\d+$/.test(s.coachId) ? (s.coachId === p.staff.me ? "/me" : `/me/${s.coachId}`) : undefined}
               collapsed
               chips={
                 <>
                   {s.verified && <VerifiedCheck />}
                   <Chip tone={roleTone[s.role as keyof typeof roleTone] ?? "zinc"}>{roleNames[s.role] ?? s.role}</Chip>
-                  {p.staff.viewAs && s.coachId !== p.staff.me && <ViewAsButton coachId={s.coachId} name={`${s.first} ${s.last}`} />}
+                  {p.staff.viewAs && s.coachId !== p.staff.me && /^\d+$/.test(s.coachId) && <ViewAsButton coachId={s.coachId} name={`${s.first} ${s.last}`} />}
                 </>
               }
             >
@@ -274,7 +276,10 @@ export default function TeamPage(p: {
               {p.staff.edit?.(s)}
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs">{s.addedBy && `Added by ${s.addedBy}`}</p>
-                {p.staff.remove(s)}
+                <span className="flex flex-wrap items-center justify-end gap-2">
+                  {p.staff.reset?.ids.includes(s.coachId) && <ResetLoginButton org={p.staff.reset.org} coachId={s.coachId} name={`${s.first} ${s.last}`} />}
+                  {p.staff.remove(s)}
+                </span>
               </div>
             </PersonRow>
           ))}

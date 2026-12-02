@@ -22,6 +22,8 @@ import { recordVisit } from "@/lib/site-visits";
 import { syncIfStale } from "@/lib/teamsnap/scheduler";
 import { stopActing } from "./act-as/actions";
 import AnnouncementPopup from "./AnnouncementPopup";
+import WeekGamesPopup from "./WeekGamesPopup";
+import { weekToConfirm } from "@/lib/game-confirm";
 import OrgSwitcher from "./OrgSwitcher";
 import { OrgSearchButton } from "./OrgSearch";
 import OrgGear from "./OrgGear";
@@ -91,7 +93,7 @@ export default async function AppHeader({
   const thunder = !platform && org === "thunder" && user.hasThunderRole;
   // Alerts first: the pop-ups are only read when something is unread.
   const unreading = platform ? Promise.resolve(0) : unreadCount(deps, user); // alerts from every organization
-  const [orgs, here, { contexts }, features, unread, myEvents, popups, chatUnread, featureRows] = await Promise.all([
+  const [orgs, here, { contexts }, features, unread, myEvents, popups, chatUnread, featureRows, week] = await Promise.all([
     listOrgs(db),
     platform ? null : orgInfo(db, org),
     currentContexts(user),
@@ -103,6 +105,14 @@ export default async function AppHeader({
     platform ? 0 : chatUnreadCount(deps, user), // chats in every organization
     // Each organization's features, for grouping the logo menu (more than 4 organizations).
     db.query<{ org: string; features: string[] }>("select org, array_agg(feature) as features from org_features group by org"),
+    // A coach within 96 hours of their next game: this week's games, until they confirm (not while viewed as).
+    // A problem reading it never breaks the page: no pop-up then.
+    user.actingBy || platform
+      ? null
+      : weekToConfirm(db, user, new Date()).catch((e) => {
+          console.error("Week's games pop-up failed:", e);
+          return null;
+        }),
   ]);
   // Someone in no organization yet (a CourtCaptain account): CourtCaptain's own brand, no organization's.
   const neutral = !platform && !context && !user.hasThunderRole && !user.isFamily && !user.requestPending;
@@ -529,6 +539,7 @@ export default async function AppHeader({
         </Suspense>
       )}
       {popups.length > 0 && <AnnouncementPopup items={popups} />}
+      {popups.length === 0 && week && <WeekGamesPopup games={week.games} />}
 
       {/* Phones: a tab bar along the bottom, every tab visible, within thumb reach. Kept outside the header,
         whose blur effect would otherwise pin it to the header instead of the screen. */}

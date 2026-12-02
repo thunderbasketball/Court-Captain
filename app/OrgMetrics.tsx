@@ -13,6 +13,8 @@ import NotOnTeamBoard from "./org/thunder/players/NotOnTeamBoard";
 import { AssignerForm } from "./DirectorTools";
 import { ConflictGroups } from "./org/scenic-city/programs/RosterConflicts";
 import CoachUseTile from "./CoachUseTile";
+import { ResetLoginButton } from "./ResetLoginButton";
+import { resetIds } from "@/lib/login-reset";
 import CoachNudge from "./CoachNudge";
 import OurConflicts from "./OurConflicts";
 import { CorrectList } from "./org/scenic-city/scheduler/GamesToCorrect";
@@ -69,7 +71,9 @@ export default async function OrgMetrics({
   roster = false,
   canAct = false,
   org,
+  resets = [],
 }: {
+  resets?: string[]; // coaches the viewer may Reset (their login)
   org?: string; // its slug: the cards' reminders to coaches
   m: Metrics;
   visits: Record<VisitRange, VisitStats> | null;
@@ -125,6 +129,20 @@ export default async function OrgMetrics({
           label="of rosters complete"
           note="complete first. Complete: players, each with a birthdate and number, no number twice."
           action={org && canAct && <CoachNudge org={org} kind="rosters" count={m.rosters.total - m.rosters.using} />}
+        />
+      )}
+      {m.weekGames && (
+        <CoachUseTile
+          use={m.weekGames}
+          label="of coaches playing in the next 96 hours confirmed their week's games"
+          note="confirmed first. A coach confirms with the green ✓ on their games pop-up; a changed game asks again."
+          action={
+            m.weekGames.waiting.length > 0 && (
+              <p className="mb-2 text-sm">
+                <span className="font-medium">Not yet:</span> {m.weekGames.waiting.map((c) => `${c.name} (${c.teams.join(", ")})`).join(" · ")}
+              </p>
+            )
+          }
         />
       )}
       {m.registrations && (
@@ -364,7 +382,10 @@ export default async function OrgMetrics({
                   <span className="block truncate font-medium">{c.name}</span>
                   <span className="block truncate text-xs text-zinc-500">{c.teams.join(" · ")}</span>
                 </span>
-                <span className="shrink-0 text-right text-xs">{lastLogin(c.lastLogin, now)}</span>
+                <span className="flex shrink-0 items-center gap-2 text-right text-xs">
+                  {lastLogin(c.lastLogin, now)}
+                  {org && resets.includes(c.id) && <ResetLoginButton org={org} coachId={c.id} name={c.name} />}
+                </span>
               </li>
             ))}
           </ul>
@@ -440,6 +461,9 @@ export async function OrgMetricsWithVisits({
   org,
   ...props
 }: Omit<Parameters<typeof OrgMetrics>[0], "visits"> & { user: SessionUser; org: string }) {
-  const visits = await visitStats({ pool: db, now: () => props.now }, user, org);
-  return <OrgMetrics {...props} org={org} visits={visits} />;
+  const [visits, resets] = await Promise.all([
+    visitStats({ pool: db, now: () => props.now }, user, org),
+    resetIds(db, user, org, props.m.coaches.map((c) => c.id)),
+  ]);
+  return <OrgMetrics {...props} org={org} visits={visits} resets={[...resets]} />;
 }

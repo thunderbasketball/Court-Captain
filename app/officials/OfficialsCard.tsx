@@ -1,5 +1,6 @@
 import type { SessionUser } from "@/lib/auth/service";
 import { db } from "@/lib/db";
+import { resetIds } from "@/lib/login-reset";
 import { acceptsRecruits, listOfficials } from "@/lib/officials";
 import { officialsAvailability } from "@/lib/official-availability";
 import AvailabilityCard from "../officiating/AvailabilityCard";
@@ -14,6 +15,7 @@ import { OFFICIAL_LEVELS } from "@/lib/official-levels";
 import { assignable, seasonOf } from "@/lib/official-seasons";
 import { easternDate } from "@/lib/time";
 import { ViewAsButton } from "../ViewAsButton";
+import { ResetLoginButton } from "../ResetLoginButton";
 import { OfficialBadges, AddOfficialForm, ImportOfficialsForm, OfficialLevel, RemoveOfficial } from "./OfficialForms";
 
 export const OFFICIALS_ADD = "officials-add";
@@ -26,6 +28,7 @@ const ADD = OFFICIALS_ADD;
 // `inCard`: inside the Members card's Officials card, whose + sits on that card's title line (its `action`).
 export default async function OfficialsCard({ org, user, inCard = false }: { org: OrgSlug; user: SessionUser; inCard?: boolean }) {
   const officials = await listOfficials({ pool: db }, user, org);
+  const resets = officials ? await resetIds(db, user, org, officials.map((o) => o.id)) : new Set<string>(); // Reset (a login)
   const season = seasonOf(easternDate(new Date())); // the season being scheduled now (Winter November–February…)
   if (!officials) return null;
   const who = await seesWho(db, user, org); // Owners and Admins see who added them
@@ -141,6 +144,7 @@ export default async function OfficialsCard({ org, user, inCard = false }: { org
                         <span>{who ? `Added by ${o.addedBy}` : "Official"}</span>
                         <span className="flex items-center gap-2">
                           {who && !user.actingBy && o.id !== user.coachId && <ViewAsButton coachId={o.id} name={o.name} />}
+                          {resets.has(o.id) && <ResetLoginButton org={org} coachId={o.id} name={o.name} />}
                           <RemoveOfficial org={org} coachId={o.id} name={o.name} />
                         </span>
                       </div>

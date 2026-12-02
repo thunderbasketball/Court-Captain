@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import { currentUser, devBypass } from "@/lib/auth/server";
 import { db } from "@/lib/db";
+import { resetIds } from "@/lib/login-reset";
 import { teamLeagues } from "@/lib/league-rules";
 import { seesWho } from "@/lib/org-admin";
 import { scheduledGames } from "@/lib/scenic-games";
@@ -21,7 +22,8 @@ import TeamPage, { type TeamStaffRow } from "../../../../TeamPage";
 import { leagueTeamRef, teamLogo } from "@/lib/team-logos";
 import { leagueRoster, mayManageLeagueTeam } from "@/lib/league-roster";
 import { leagueStaff } from "@/lib/scenic-team-page";
-import { AddLeaguePlayer, AddLeagueStaff, RemoveLeaguePlayer, RemoveLeagueStaff } from "./LeagueTeamTools";
+import { AddLeaguePlayer, AddLeagueStaff, EditLeagueStaff, RemoveLeaguePlayer } from "./LeagueTeamTools";
+import { isOrgAdmin as isAdminOf, orgHasArea as hasAreaIn } from "@/lib/org-admin";
 
 
 // A League team's page (Solo teams and outside clubs' teams), like every organization's team page: its card (with
@@ -38,15 +40,18 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
   }
   const deps = { pool: db, now: () => new Date() };
   const leagueRosterList = await leagueRosters(deps, user, id); // locked at its 1st game in a League
+  const remover = await mayManageLeagueTeam(db, user, id, true); // removing players: not the Team Manager
   const [who, games, requests, players, manage, kept, staffBy] = await Promise.all([
     seesWho(db, user, "scenic-city"),
     scheduledGames(db, [id]).then((g) => g[id] ?? []),
     teamRequests(deps, user, id), // its coaches (and the Scheduler) only
     leagueRoster(db, id),
-    mayManageLeagueTeam(db, user, id), // its coach, Scenic City's Directors of Programs: roster and staff
+    mayManageLeagueTeam(db, user, id), // its coaches and Team Manager, Scenic City's Directors of Teams: roster and staff
     db.query("select 1 from scenic_teams where id = $1 and org_team_id is null and thunder_team_id is null", [id]).then((r) => !!r.rowCount),
     leagueStaff(db, [id]), // its whole staff, from where it's kept (Thunder's, its organization's, or here)
   ]);
+  // Scenic City's own staff (Owners, Admins, Directors of Teams): they also correct or remove the Head Coach.
+  const leagueStaffer = manage && ((await hasAreaIn(db, user.coachId, "scenic-city", "teams")) || (await isAdminOf(db, user.coachId, "scenic-city")));
   const today = easternDate(new Date());
   const wrong = (p: { birthdate: string | null; grade: number | null }) => wrongBirthdate(p, today); // a birthdate that can't be right
   const published = games.filter((g) => g.published);
@@ -89,10 +94,14 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
           chatKey: null,
           // Its other staff (Assistant Coach, Manager, Team Parent): its coach or a Director of Programs adds and removes them.
           addPanel: manage && kept ? <AddLeagueStaff teamId={t.id} /> : undefined,
+          // Edit (a wrong name, cell or email) and Remove: its coach or a Director of Programs; the Head Coach, Scenic City's staff.
           remove: (s: TeamStaffRow) =>
-            manage && kept && s.role !== "HeadCoach" ? <RemoveLeagueStaff teamId={t.id} role={s.role} name={`${s.first} ${s.last}`} cell={s.cell ?? undefined} /> : null,
+            manage && kept && (s.role !== "HeadCoach" || leagueStaffer) ? (
+              <EditLeagueStaff teamId={t.id} role={s.role} first={s.first} last={s.last} cell={s.cell ?? null} email={s.email ?? null} canRemove />
+            ) : null,
           headEmail: () => null,
-          viewAs: false,
+          viewAs: who && !user.actingBy, // Owners and Admins: 👁 View As each staff member with a login
+          reset: { org: "scenic-city", ids: [...(await resetIds(db, user, "scenic-city", (staffBy[id] ?? []).map((m) => m.coachId)))] },
           me: user.coachId,
         }}
         roster={{
@@ -115,7 +124,7 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
                 <PlayerBirthdate org={null} teamId={t.id} playerId={p.id} birthdate={p.birthdate} grade={p.grade} canEdit={manage && kept} />
                 {who && <p className="text-xs text-zinc-500">Added by {p.addedBy}</p>}
                 {manage && kept && <PlayerNumber key={p.jersey ?? ""} org={null} teamId={t.id} id={p.id} number={p.jersey} />}
-                {manage && <RemoveLeaguePlayer id={p.id} name={`${p.first} ${p.last}`} />}
+                {remover && <RemoveLeaguePlayer id={p.id} name={`${p.first} ${p.last}`} />}
               </div>
             ),
           })),

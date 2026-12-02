@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
 import { hashPin } from "./auth/crypto";
-import { resetOrgLogin, resettable } from "./login-reset";
+import { resetIds, resetOrgLogin, resettable } from "./login-reset";
 import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser => ({
@@ -101,5 +101,24 @@ describe("reset login", () => {
     expect(await resetOrgLogin(deps(), staff, "thunder", "5550001")).toEqual({ ok: true });
     expect(await resetOrgLogin(deps(), staff, "scenic-city", "5550006")).toEqual({ ok: true });
     expect(await user("5550001")).toMatchObject({ pin_hash: null, email: null, updated_by: "Pam X" });
+  });
+
+  it("Scenic City: someone only on one of its League teams' staff (no role) can be reset by its Owner; never while viewing as", async () => {
+    await grant(db.pool, "5550001 scenic-city Owner");
+    await db.pool.query("insert into users (coach_id, first_name, last_name, cell) values ('5550009', 'AJ', 'Jackson', '4235550009')");
+    const team = (
+      await db.pool.query<{ id: string }>(
+        `with p as (insert into partners (name, kind, hosts_games, registers_teams, approved, created_by) values ('Dalton', 'Organization', false, true, true, 't') returning id)
+         insert into scenic_teams (name, gender, grade_low, grade, level, partner_id, created_by, updated_by) select '5B Cats', 'Boys', 5, 5, 'COMP', id, 't', 't' from p returning id::text`,
+      )
+    ).rows[0].id;
+    expect((await resettable(db.pool, owner.coachId, "scenic-city", ["5550009"])).size).toBe(0); // not in Scenic City yet
+    await db.pool.query(
+      "insert into scenic_team_staff (team_id, role, first_name, last_name, cell, added_by, coach_id) values ($1, 'Manager', 'AJ', 'Jackson', '4235550009', 't', '5550009')",
+      [team],
+    );
+    expect([...(await resetIds(db.pool, owner, "scenic-city", ["5550009", null]))]).toEqual(["5550009"]);
+    expect((await resetIds(db.pool, { ...owner, actingBy: { coachId: "5550008", name: "Pam" } } as SessionUser, "scenic-city", ["5550009"])).size).toBe(0);
+    expect(await resetOrgLogin(deps(), owner, "scenic-city", "5550009")).toEqual({ ok: true });
   });
 });

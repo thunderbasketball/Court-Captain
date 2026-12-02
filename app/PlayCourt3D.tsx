@@ -25,8 +25,11 @@ const H = 620;
 // Where the camera looks from (degrees): `yaw` around the court (0 = behind half court, 90 = from the right sideline…),
 // `pitch` how high (12 = low, 85 = almost straight down). Dragging the court turns it; ⟲ ⟳ ⤒ ⤓ in the viewer too.
 // `zoom`: 1 shows the whole half court; closer in, the camera drifts toward the ball so the action stays in view.
-export type View = { yaw: number; pitch: number; zoom?: number };
-export const START_VIEW: View = { yaw: 0, pitch: 50, zoom: 1 };
+// `follow`: the camera stays on the ball (closer in, looking right at it as it's dribbled and passed).
+export type View = { yaw: number; pitch: number; zoom?: number; follow?: boolean };
+export const FOLLOW_ZOOM = 1.8; // how close Follow ball starts
+// A play opens following the ball (🏀 Follow ball turns it off: the whole half court).
+export const START_VIEW: View = { yaw: 0, pitch: 50, zoom: FOLLOW_ZOOM, follow: true };
 export const clampPitch = (p: number) => Math.min(85, Math.max(12, p));
 export const clampZoom = (z: number) => Math.min(3.5, Math.max(0.8, z));
 type P = { x: number; y: number; k: number; d: number }; // on screen, pixels per court unit there, distance
@@ -42,7 +45,7 @@ function camera(v: View, ball: { x: number; y: number } | null): Cam {
   // more toward the ball.
   const zoom = clampZoom(v.zoom ?? 1);
   const dist = (DIST + Math.max(0, clampPitch(v.pitch) - 50) * 8) / zoom;
-  const pull = ball ? Math.min(1, Math.max(0, (zoom - 1) / 1.5)) : 0;
+  const pull = !ball ? 0 : v.follow ? 1 : Math.min(1, Math.max(0, (zoom - 1) / 1.5));
   const tg = { x: TARGET.x + ((ball?.x ?? TARGET.x) - TARGET.x) * pull, y: TARGET.y + ((ball?.y ?? TARGET.y) - TARGET.y) * pull };
   const c = { x: tg.x + dist * Math.cos(pitch) * Math.sin(yaw), y: tg.y + dist * Math.cos(pitch) * Math.cos(yaw), z: dist * Math.sin(pitch) };
   const len = (a: number[]) => Math.hypot(a[0], a[1], a[2]) || 1;

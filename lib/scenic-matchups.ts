@@ -352,12 +352,45 @@ async function keepSlots(q: PoolClient, programId: string, day: string, division
   return {
     sides,
     restore: async () => {
-      for (const x of r.rows.filter((x) => x.court))
-        await q.query(
+      const gone: typeof r.rows = [];
+      for (const x of r.rows.filter((x) => x.court)) {
+        const u = await q.query(
           `update scenic_matchups set court_key = $5, starts = $6::time, placed_by = $7, placed_at = $8
             where program_id = $1 and day = $2::date and team_a = $3 and team_b is not distinct from $4::bigint`,
           [programId, day, x.a, x.b, x.court, x.starts, x.by, x.at],
         );
+        if (!u.rowCount && x.b === null) gone.push(x);
+      }
+      // A placed game against TBD whose TBD was filled in (the team now plays someone): the new game keeps its slot, when
+      // that team has one new game not placed yet and the slot is still free.
+      for (const x of gone) {
+        const was = new Set(r.rows.map((y) => `${y.a}-${y.b ?? "TBD"}`));
+        const fresh = (
+          await q.query<{ id: string; a: string; b: string | null }>(
+            `select id::text, team_a::text as a, team_b::text as b from scenic_matchups
+              where program_id = $1 and day = $2::date and division_id = $3 and court_key is null and team_b is not null
+                and $4::bigint in (team_a, team_b)`,
+            [programId, day, divisionId, x.a],
+          )
+        ).rows.filter((m) => !was.has(`${m.a}-${m.b}`));
+        if (fresh.length !== 1) continue;
+        const other = fresh[0].a === x.a ? fresh[0].b : fresh[0].a;
+        // The slot is taken, or the team filled in already plays within an hour of it: it waits to be placed instead.
+        const taken = await q.query(
+          `select 1 from scenic_matchups where day = $1::date and court_key is not null
+              and ((court_key = $2 and starts = $3::time)
+                   or ($4::bigint in (team_a, team_b) and abs(extract(epoch from starts - $3::time)) < 3600))`,
+          [day, x.court, x.starts, other],
+        );
+        if (taken.rowCount) continue;
+        await q.query("update scenic_matchups set court_key = $2, starts = $3::time, placed_by = $4, placed_at = $5 where id = $1", [
+          fresh[0].id,
+          x.court,
+          x.starts,
+          x.by,
+          x.at,
+        ]);
+      }
     },
   };
 }

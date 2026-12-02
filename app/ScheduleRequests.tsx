@@ -143,7 +143,11 @@ export default function ScheduleRequests({ teamId, days: initial }: { teamId: st
                       })}
                     </div>
                     <p className="text-xs text-zinc-400">
-                      {d.open ? `Requests close ${day(d.closes)} night` : "Requests closed"}
+                      {d.staffOnly
+                        ? `Closed to the team ${day(d.closes)} night · still open to you (League staff)`
+                        : d.open
+                          ? `Requests close ${day(d.closes)} night`
+                          : "Requests closed"}
                       {d.blocks.length > 0 && ` · can't play checked times · ${d.setBy}`}
                     </p>
                   </>

@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { useFrameMotion } from "./play-motion";
-import { Court3D, START_VIEW, clampPitch, clampZoom, useTeamLook, type PlayersLook, type View } from "./PlayCourt3D";
+import { Court3D, FOLLOW_ZOOM, START_VIEW, clampPitch, clampZoom, useTeamLook, type PlayersLook, type View } from "./PlayCourt3D";
 import {
   BASKET,
   COURT_H,
@@ -366,6 +366,18 @@ export function PlayViewer({ frames, name }: { frames: Frame[]; name: string }) 
       </button>
       <button type="button" aria-label="Zoom out" className={chip(false)} onClick={() => setCam((v) => ({ ...v, zoom: clampZoom((v.zoom ?? 1) / 1.3) }))}>
         −
+      </button>
+      <button
+        type="button"
+        aria-pressed={!!cam.follow}
+        className={chip(!!cam.follow)}
+        onClick={() =>
+          setCam((v) =>
+            v.follow ? { ...v, follow: false, zoom: 1 } : { ...v, follow: true, zoom: Math.max(v.zoom ?? 1, FOLLOW_ZOOM) },
+          )
+        }
+      >
+        🏀 Follow ball
       </button>
       <button type="button" className={chip(false)} onClick={() => setCam(START_VIEW)}>
         Reset

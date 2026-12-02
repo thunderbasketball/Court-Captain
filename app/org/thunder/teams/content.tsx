@@ -5,6 +5,7 @@ import { requireFeature } from "@/lib/features-server";
 import { hasFeature } from "@/lib/features";
 import { dmKey } from "@/lib/chat";
 import { db } from "@/lib/db";
+import { resetIds } from "@/lib/login-reset";
 import { gradesText } from "@/lib/event-names";
 import { gradeLabel } from "@/lib/grades";
 import { listTeams, personOptions } from "@/lib/teams";
@@ -31,6 +32,7 @@ import { ThunderTeamView } from "./[id]/view";
 import RosterBoardButton from "../players/RosterBoardButton";
 import { hasArea, isOrgAdmin, isThunderAdmin, seesWho } from "@/lib/org-admin";
 import { ViewAsButton } from "../../../ViewAsButton";
+import { ResetLoginButton } from "../../../ResetLoginButton";
 
 import { PageFrame } from "../../../ui";
 import { currentRegistrations } from "@/lib/current-registrations";
@@ -54,6 +56,7 @@ export async function TeamsContent({
   const who = await seesWho(db, user, "thunder"); // Owners and Admins see who did it
 
   const teams = await listTeams({ pool: db, now: () => new Date() }, user);
+  const resets = await resetIds(db, user, "thunder", teams.flatMap((t) => t.staff.map((p) => p.coachId))); // Reset (a login)
   // Who can be a Head Coach: app users, and registration volunteers (their login is made when added).
   const people = await personOptions({ pool: db, now: () => new Date() }, user);
   const imports = (await listThunderImports({ pool: db, now: () => new Date() }, user)) ?? [];
@@ -168,8 +171,10 @@ export async function TeamsContent({
                   person={p}
                   about={t.name}
                   extra={
-                    isThunderAdmin(user) &&
-                    p.coachId !== user.coachId && <ViewAsButton coachId={p.coachId} name={`${p.first} ${p.last}`} />
+                    <>
+                      {isThunderAdmin(user) && p.coachId !== user.coachId && <ViewAsButton coachId={p.coachId} name={`${p.first} ${p.last}`} />}
+                      {resets.has(p.coachId) && <ResetLoginButton org="thunder" coachId={p.coachId} name={`${p.first} ${p.last}`} />}
+                    </>
                   }
                   chatKey={
                     (p.role === "HeadCoach" || p.role === "AsstCoach") && p.coachId !== user.coachId

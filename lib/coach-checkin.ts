@@ -21,7 +21,7 @@ const live = (codeAt: Date | null, now: Date) => !!codeAt && now.getTime() - cod
 
 // Every League team's coaches: its Head Coach and Assistant Coaches, wherever the team is kept (a League team, an
 // organization's team or a Thunder team).
-const COACHES_SQL = `
+export const COACHES_SQL = `
   select st.id as team, st.coach_id as coach, 'HeadCoach' as role from scenic_teams st where st.coach_id is not null
   union select s.team_id, s.coach_id, 'AsstCoach' from scenic_team_staff s where s.coach_id is not null and s.role in ('AsstCoach', 'AsstCoach2')
   union select st.id, c.coach_id, c.role from scenic_teams st join org_team_coaches c on c.team_id = st.org_team_id where c.role in ('HeadCoach', 'AsstCoach')

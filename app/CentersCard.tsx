@@ -20,6 +20,7 @@ import { NEW_PERSON, PersonPicker, type NewPerson } from "./DirectorTools";
 import { AddIcon, CardPanel, PanelIcon, closeCardPanel, iconBtn } from "./CardIcons";
 import { GearIcon } from "./OrgSettings";
 import { ViewAsButton } from "./ViewAsButton";
+import { ResetLoginButton } from "./ResetLoginButton";
 import SubCard from "./SubCard";
 import { genderTint, inputCls } from "./ui";
 
@@ -44,6 +45,7 @@ export default function CentersCard({
   adds = [],
   alerts = [],
   viewAs = null,
+  resets = [],
   flat = false,
 }: {
   org: string;
@@ -53,6 +55,7 @@ export default function CentersCard({
   adds?: string[];
   alerts?: string[];
   viewAs?: string | null; // Owners and Admins (their own coach id): 👁 View As on each person
+  resets?: string[]; // the people the viewer may Reset (their login; lib/login-reset)
   flat?: boolean; // one Center as its own Home card (a Center Director's): no Center card around it
 }) {
   const router = useRouter();
@@ -169,6 +172,8 @@ export default function CentersCard({
                     people={c.people}
                     seesWho={seesWho}
                     viewAs={viewAs}
+                    resets={resets}
+                    org={org}
                     editable={manage}
                     pending={pending}
                     onAdd={(person, done) =>
@@ -189,6 +194,8 @@ export default function CentersCard({
                       people={c.people}
                       seesWho={seesWho}
                       viewAs={viewAs}
+                    resets={resets}
+                    org={org}
                       editable={view.staffing}
                       pending={pending}
                       onAdd={(person, done) =>
@@ -415,12 +422,16 @@ function People({
   people,
   seesWho,
   viewAs = null,
+  resets = [],
+  org,
   editable,
   pending,
   onAdd,
   onRemove,
 }: {
   viewAs?: string | null;
+  resets?: string[];
+  org: string;
   title: string;
   center: string;
   list: Person[];
@@ -482,6 +493,7 @@ function People({
                 )}
               </span>
               {viewAs && d.id !== viewAs && <ViewAsButton coachId={d.id} name={d.name} />}
+              {resets.includes(d.id) && <ResetLoginButton org={org} coachId={d.id} name={d.name} />}
             </span>
           ),
         )}
