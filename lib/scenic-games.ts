@@ -3,6 +3,7 @@
 import type { Pool } from "pg";
 import { directionsUrl } from "./directions";
 import { gradeLabel } from "./scenic-teams";
+import { confirmedSides } from "./game-confirm-sides";
 
 export type ScheduledGame = {
   id: string; // the matchup
@@ -19,6 +20,8 @@ export type ScheduledGame = {
   starts: string | null; // "HH:MM" Eastern
   extra?: boolean; // an extra game for this team: it filled in for a TBD
   published: boolean; // its League's schedule is published (a Director of Events or a Scheduler did)
+  // Published: whether each side's coaches confirmed it as it is now (lib/game-confirm; the checks beside team names).
+  seen?: { us: boolean; them: boolean };
 };
 
 // Where a game slot is: a partner's court ("123"), or an organization's gym court ("o39-12") or whole gym ("o39-gym").
@@ -50,6 +53,7 @@ export async function scheduledGames(q: Pick<Pool, "query">, teamIds: string[]):
   const r = await q.query<
     Omit<ScheduledGame, "opponentGroup" | "map"> & {
       team: string;
+      other: string | null;
       grade: number | null;
       level: string | null;
       map_lat: number | null;
@@ -57,7 +61,7 @@ export async function scheduledGames(q: Pick<Pool, "query">, teamIds: string[]):
       map_place: string | null;
     }
   >(
-    `select x.me::text as team, m.id::text as id, p.id::text as "programId", p.name as program, m.day::text as date,
+    `select x.me::text as team, x.other::text as other, m.id::text as id, p.id::text as "programId", p.name as program, m.day::text as date,
             coalesce(o.name, 'TBD') as opponent, coalesce(m.home_side, 'a') = x.side as home,
             gg.grade, gg.level, place.gym, place.court, place.address, place.map_lat, place.map_lng, place.map_place,
             to_char(m.starts, 'HH24:MI') as starts,
@@ -74,10 +78,12 @@ export async function scheduledGames(q: Pick<Pool, "query">, teamIds: string[]):
       order by m.day, m.starts nulls last, lower(coalesce(o.name, 'TBD'))`,
     [teamIds],
   );
+  const seen = await confirmedSides(q, r.rows.filter((g) => g.published).map((g) => g.id));
   const out: Record<string, ScheduledGame[]> = {};
-  for (const { team, grade, level, map_lat, map_lng, map_place, ...g } of r.rows)
+  for (const { team, other, grade, level, map_lat, map_lng, map_place, ...g } of r.rows)
     (out[team] ??= []).push({
       ...g,
+      ...(g.published ? { seen: { us: seen.has(`${g.id}:${team}`), them: !!other && seen.has(`${g.id}:${other}`) } } : {}),
       map: directionsUrl(map_lat, map_lng, map_place),
       opponentGroup: grade === null ? "" : `${gradeLabel(grade, grade)} ${level}`,
     });

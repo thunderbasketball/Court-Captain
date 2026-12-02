@@ -2,6 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
 import { confirmWeek, needsConfirm, weekConfirmed, weekToConfirm } from "./game-confirm";
 import { createTestDb } from "./testing/db";
+import { confirmedSides } from "./game-confirm-sides";
+import { checkTone } from "./game-confirm-tone";
+import { scheduledGames } from "./scenic-games";
 
 const person = (coachId: string, firstName: string, extra: Partial<SessionUser> = {}): SessionUser =>
   ({ coachId, firstName, lastName: "X", isDirector: false, isCoach: false, requestPending: false, hasThunderRole: false, ...extra }) as SessionUser;
@@ -20,6 +23,17 @@ describe("needsConfirm", () => {
     expect(needsConfirm([{ at: at(95), info: "a", seen: "a" }], now)).toBe(false);
     expect(needsConfirm([{ at: at(95), info: "b", seen: "a" }], now)).toBe(true); // changed
     expect(needsConfirm([{ at: at(10), info: "a", seen: "a" }, { at: at(120), info: "c", seen: null }], now)).toBe(true); // a new game later this week
+  });
+});
+
+describe("checkTone", () => {
+  it("green once confirmed; not yet: yellow from Thursday 8 AM, red from Friday 8 AM before a Saturday Game Day", () => {
+    const day = "2026-12-05"; // a Saturday
+    expect(checkTone(true, day, new Date("2026-12-01T12:00:00Z"))).toBe("green");
+    expect(checkTone(false, day, new Date("2026-12-03T12:59:00Z"))).toBeNull(); // Thu 7:59 AM Eastern
+    expect(checkTone(false, day, new Date("2026-12-03T13:00:00Z"))).toBe("yellow"); // Thu 8 AM
+    expect(checkTone(false, day, new Date("2026-12-04T13:00:00Z"))).toBe("red"); // Fri 8 AM
+    expect(checkTone(false, "2026-12-01", new Date("2026-11-30T13:00:00Z"))).toBe("red"); // across a month
   });
 });
 
@@ -92,8 +106,15 @@ describe("coaches confirm their week's games", () => {
     // Home: 0 of 2 confirmed; both waiting.
     expect(await weekConfirmed(db.pool, org, now)).toMatchObject({ using: 0, total: 2, waiting: [{ name: "Ann X", teams: ["Magic"] }, { name: "Hal X", teams: ["Magic"] }] });
 
+    expect(await confirmedSides(db.pool, [late])).toEqual(new Set());
     // Hal taps ✓: gone for him, not for Ann; Home 1 of 2.
     expect(await confirmWeek(deps(), hal)).toEqual({ ok: true });
+    // Magic's side of each game is confirmed now; its opponents' aren't (their coaches haven't).
+    expect(await confirmedSides(db.pool, [late])).toEqual(new Set([`${late}:${magic}`]));
+    expect((await scheduledGames(db.pool, [magic]))[magic].map((g) => g.seen)).toEqual([
+      { us: true, them: false },
+      { us: true, them: false },
+    ]);
     expect(await weekToConfirm(db.pool, hal, now)).toBeNull();
     expect(await weekToConfirm(db.pool, ann, now)).not.toBeNull();
     expect(await weekConfirmed(db.pool, org, now)).toMatchObject({ using: 1, total: 2, percent: 50, waiting: [{ name: "Ann X" }] });
@@ -101,6 +122,7 @@ describe("coaches confirm their week's games", () => {
     // The 1 PM game moves to 2 PM: it pops up again, that game marked Changed.
     await db.pool.query("update scenic_matchups set starts = '14:00' where id = $1", [late]);
     expect((await weekToConfirm(db.pool, hal, now))!.games.map((g) => `${g.starts} ${g.changed}`)).toEqual(["09:00 false", "14:00 true"]);
+    expect(await confirmedSides(db.pool, [late])).toEqual(new Set()); // changed: not confirmed until they look again
     expect(await weekConfirmed(db.pool, org, now)).toMatchObject({ using: 0, total: 2 });
     await confirmWeek(deps(), hal);
     expect(await weekToConfirm(db.pool, hal, now)).toBeNull();

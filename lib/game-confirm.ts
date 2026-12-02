@@ -9,6 +9,7 @@ import { COACHES_SQL } from "./coach-checkin";
 import type { CoachUse } from "./coach-use";
 import { scheduledGames, type ScheduledGame } from "./scenic-games";
 import { withTx, type Queryable } from "./sql";
+import { INFO } from "./game-confirm-sides";
 import { easternDate } from "./time";
 
 type Q = Pick<Queryable, "query">;
@@ -27,8 +28,7 @@ const MY_TEAMS = `
 // change to any part pops it up again). A day the team was taken out of doesn't count.
 const WEEK = (teams: string) => `
   select x.me as team, m.id as matchup, (m.day + coalesce(m.starts, time '00:00')) at time zone 'America/New_York' as at,
-         concat_ws('|', m.day::text, coalesce(to_char(m.starts, 'HH24:MI'), '-'), coalesce(m.court_key, '-'),
-                   coalesce(x.other::text, 'TBD'), (coalesce(m.home_side, 'a') = x.side)::text) as info
+         ${INFO} as info
     from scenic_matchups m
     cross join lateral (values (m.team_a, m.team_b, 'a'), (m.team_b, m.team_a, 'b')) x (me, other, side)
    where x.me in (${teams}) and m.day between $2::date and $2::date + 6

@@ -6,7 +6,7 @@ import { createTestDb } from "./testing/db";
 
 const now = new Date("2026-12-01T05:00:00Z");
 const game = (id: string, gym: string, starts: string, home: string, away: string, division = "Boys 2nd–3rd") => ({
-  id, starts, gym, court: "Main", home, away, group: "3rd Boys REC", division, gender: division.split(" ")[0], grade: 3, low: 2,
+  id, starts, gym, court: "Main", home, away, homeId: null, awayId: null, day: "2026-12-05", group: "3rd Boys REC", division, gender: division.split(" ")[0], grade: 3, low: 2,
 });
 const day: GameDay = {
   day: "2026-12-05",

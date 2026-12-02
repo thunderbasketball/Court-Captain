@@ -45,6 +45,7 @@ export default function NextSevenDays({
     practices.filter((p) => p.startsAt < until),
     own.filter((p) => p.startsAt < until),
     scrims.filter((x) => x.startsAt < until),
+    now, // each side's confirm check (green: its coaches confirmed; yellow Thursday, red Friday morning while not)
   );
   const rsvpOpen = (date: string, time: string) => {
     const [y, m, d] = date.split("-").map(Number);

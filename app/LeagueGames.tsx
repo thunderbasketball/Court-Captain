@@ -6,6 +6,8 @@ import type { OwnPractice } from "@/lib/team-practices";
 import type { TeamScrimmage } from "@/lib/scrimmages";
 import { easternDate, localParts, timeLabel } from "@/lib/time";
 import { TeamName } from "./ui";
+import ConfirmCheck from "./ConfirmCheck";
+import { checkTone } from "@/lib/game-confirm-tone";
 import DirectionsLink from "./DirectionsLink";
 import GameShare from "./GameShare";
 import GameItem from "./GameDetails";
@@ -86,6 +88,7 @@ export function scheduleItems(
   practices: TeamPractice[],
   own: OwnPractice[] = [],
   scrims: TeamScrimmage[] = [],
+  now?: Date, // given: each side's confirm check on published games (lib/game-confirm-tone)
 ): ScheduleItem[] {
   const hm = (d: Date) => {
     const t = localParts(d);
@@ -100,10 +103,12 @@ export function scheduleItems(
       details: g.published && g.opponent !== "TBD" ? g.id : undefined, // its Game details (both teams' stats)
       node: (
         <>
-          <HomeAway home={g.home} />{" "}
+          <HomeAway home={g.home} />
+          {now && g.seen && <ConfirmCheck tone={checkTone(g.seen.us, g.date, now)} team="Your team" />}{" "}
           <span className="font-medium">
             vs <TeamName name={g.opponent} />
-          </span>{" "}
+          </span>
+          {now && g.seen && g.opponent !== "TBD" && <ConfirmCheck tone={checkTone(g.seen.them, g.date, now)} team={g.opponent} />}{" "}
           <span className="text-xs text-zinc-500">{g.opponentGroup}</span>
           {games.some((x) => x.programId !== g.programId) && <span className="text-xs text-zinc-500"> · {g.program}</span>}
           <GamePlace g={g} />

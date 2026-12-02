@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.20.1",
+    kind: "minor",
+    date: "2026-12-02",
+    title: "Who has confirmed game times",
+    items: [
+      {
+        key: "confirm-checks",
+        title: "See which teams confirmed their game times",
+        purpose: "For League staff, hosting gyms and coaches: know before Game Day which teams have seen their schedule.",
+        how: [
+          "Home → Game Days: each team has a check beside its name. Green: its coaches confirmed the game. Not yet: yellow from Thursday morning, red from Friday morning (8 AM) before the Game Day.",
+          "By gym and By grade are now cards, each saying how many teams have confirmed game times (for example 18 of 26).",
+          "Coaches see the same checks on their team page's Next 10 days: one for their team, one for the opponent.",
+        ],
+        who: ["coach", "director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.19.1",
     kind: "minor",
     date: "2026-12-02",

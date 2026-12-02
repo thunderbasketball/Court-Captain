@@ -5,6 +5,19 @@ import SubCard from "./SubCard";
 import { rulesPrint, rulesView } from "@/lib/rules-link";
 import RulesLinks from "./RulesLinks";
 import { genderBg } from "./ui";
+import ConfirmCheck from "./ConfirmCheck";
+import { confirmedSides } from "@/lib/game-confirm-sides";
+import { checkTone } from "@/lib/game-confirm-tone";
+
+// Each team's check on a game (green: its coaches confirmed it; yellow Thursday, red Friday morning while not).
+type Checks = { seen: Set<string>; now: Date };
+// Of these games' teams (each side, TBD left out), how many have confirmed: "18 of 26 have confirmed game times".
+const confirmedOf = (c: Checks, games: DayGame[]) => {
+  const sides = games.flatMap((g) => [g.homeId, g.awayId].flatMap((id) => (id ? [`${g.id}:${id}`] : [])));
+  return `${sides.filter((k) => c.seen.has(k)).length} of ${sides.length} have confirmed game times`;
+};
+const check = (c: Checks, g: DayGame, id: string | null, name: string) =>
+  id && <ConfirmCheck tone={checkTone(c.seen.has(`${g.id}:${id}`), g.day, c.now)} team={name} />;
 
 const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const plus = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -15,7 +28,7 @@ const fridayBefore = (d: string) => {
   return f;
 };
 
-function GameRows({ games, showGym = true }: { games: DayGame[]; showGym?: boolean }) {
+function GameRows({ games, showGym = true, checks }: { games: DayGame[]; showGym?: boolean; checks: Checks }) {
   return (
     <ul className="space-y-1 text-sm">
       {games.map((g) => (
@@ -23,7 +36,9 @@ function GameRows({ games, showGym = true }: { games: DayGame[]; showGym?: boole
           <span className="w-16 shrink-0 font-medium tabular-nums">{g.starts ? timeLabel(g.starts) : "TBA"}</span>
           <span className="min-w-0">
             <span className="block">
-              <span className="font-medium">{g.away}</span> <span className="text-zinc-500">at</span> <span className="font-medium">{g.home}</span>
+              <span className="font-medium">{g.away}</span>
+              {check(checks, g, g.awayId, g.away)} <span className="text-zinc-500">at</span> <span className="font-medium">{g.home}</span>
+              {check(checks, g, g.homeId, g.home)}
             </span>
             <span className="block text-xs text-zinc-500">
               {g.group}
@@ -44,6 +59,7 @@ export default async function GameDaysCard({ org, now }: { org: string; now: Dat
   const d = await orgGameDays(db, org, now);
   if (!d) return <p className="text-sm text-zinc-500">No League games yet: they show here once your teams are registered or your gyms host games.</p>;
   const today = easternDate(now);
+  const checks: Checks = { seen: await confirmedSides(db, d.days.flatMap((x) => [...x.atGyms, ...x.ours].map((g) => g.id))), now };
   const withRules = d.leagues.filter((l) => l.rules || l.url || l.page);
   return (
     <div className="space-y-2">
@@ -128,15 +144,18 @@ export default async function GameDaysCard({ org, now }: { org: string; now: Dat
               {day.waiting > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{day.waiting} game{day.waiting === 1 ? "" : "s"} not published yet: they show once the League publishes them.</p>}
               {d.league ? (
                 // The League's own card: every game, by gym (each with its games by time).
-                <SubCard title="By gym" count={day.atGyms.length}>
+                <SubCard title="By gym" count={day.atGyms.length ? `${day.atGyms.length} · ${confirmedOf(checks, day.atGyms)}` : 0}>
                   {day.atGyms.length ? (
-                    <div className="space-y-3">
-                      {[...new Set(day.atGyms.map((g) => g.gym ?? "Gym to be set"))].map((k) => (
-                        <div key={k}>
-                          <p className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">{k}</p>
-                          <GameRows games={day.atGyms.filter((g) => (g.gym ?? "Gym to be set") === k)} />
-                        </div>
-                      ))}
+                    <div className="space-y-2">
+                      {/* A card per gym (its games by time). */}
+                      {[...new Set(day.atGyms.map((g) => g.gym ?? "Gym to be set"))].map((k) => {
+                        const list = day.atGyms.filter((g) => (g.gym ?? "Gym to be set") === k);
+                        return (
+                          <SubCard key={k} title={k} count={`${list.length} · ${confirmedOf(checks, list)}`}>
+                            <GameRows games={list} showGym={false} checks={checks} />
+                          </SubCard>
+                        );
+                      })}
                     </div>
                   ) : (
                     <p className="text-sm text-zinc-500">Not published yet.</p>
@@ -145,20 +164,20 @@ export default async function GameDaysCard({ org, now }: { org: string; now: Dat
               ) : (
                 day.gyms.length > 0 && (
                   <SubCard title="At our gyms" count={day.atGyms.length}>
-                    {day.atGyms.length ? <GameRows games={day.atGyms} /> : <p className="text-sm text-zinc-500">Not published yet.</p>}
+                    {day.atGyms.length ? <GameRows games={day.atGyms} checks={checks} /> : <p className="text-sm text-zinc-500">Not published yet.</p>}
                   </SubCard>
                 )
               )}
-              <SubCard title={d.league ? "By grade" : "Our teams by grade"} count={day.ours.length}>
+              <SubCard title={d.league ? "By grade" : "Our teams by grade"} count={day.ours.length ? `${day.ours.length} · ${confirmedOf(checks, day.ours)}` : 0}>
                 {day.ours.length ? (
-                  <div className="space-y-3">
+                  <div className="space-y-2">
+                    {/* A card per grade (its games by time), each with how many teams have confirmed. */}
                     {grades.map((k) => {
                       const list = day.ours.filter((g) => `${g.gender} · ${g.grade}` === k);
                       return (
-                        <div key={k}>
-                          <p className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">{list[0].group.replace(/ (REC|COMP)$/, "")}</p>
-                          <GameRows games={list} />
-                        </div>
+                        <SubCard key={k} title={list[0].group.replace(/ (REC|COMP)$/, "")} count={`${list.length} · ${confirmedOf(checks, list)}`}>
+                          <GameRows games={list} checks={checks} />
+                        </SubCard>
                       );
                     })}
                   </div>
