@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from "react";
+import { useFrameMotion } from "./play-motion";
+import { Court3D, START_VIEW, clampPitch, clampZoom, useTeamLook, type PlayersLook, type View } from "./PlayCourt3D";
 import {
   BASKET,
   COURT_H,
@@ -15,7 +17,6 @@ import {
   isDefenseLine,
   lineDistance,
   linePoint,
-  movingLine,
   isOffense,
   nextFrame,
   startFrame,
@@ -219,31 +220,8 @@ function Court({
   const id = useId().replace(/:/g, "");
   const ids = { arrow: `arrow-${id}`, red: `arrow-red-${id}` };
   const at = (pid: string) => frame.spots.find((s) => s.id === pid);
-  // Stepping forward: each player travels from where they stood along the line that moved them (curved or straight)
-  // over 0.9 s; anyone moved by hand slides straight. `t` runs 0 → 1 for this frame.
-  const [anim, setAnim] = useState<{ frame: Frame; t: number }>({ frame, t: 1 });
-  const t = anim.frame === frame ? anim.t : prev ? 0 : 1;
-  useEffect(() => {
-    if (!prev) return;
-    let raf = 0;
-    let start: number | null = null;
-    const step = (now: number) => {
-      start ??= now;
-      const k = Math.min(1, (now - start) / 900);
-      setAnim({ frame, t: k });
-      if (k < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [frame, prev]);
-  const ease = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
-  const shown = (s: Spot): Spot => {
-    const was = prev?.spots.find((p) => p.id === s.id);
-    if (!prev || !was || t >= 1) return s;
-    const l = movingLine(prev, s.id);
-    if (l && Math.hypot(l.x - s.x, l.y - s.y) < 1) return { ...s, ...linePoint(was, l, ease) };
-    return { ...s, x: was.x + (s.x - was.x) * ease, y: was.y + (s.y - was.y) * ease };
-  };
+  // Stepping forward: each player travels from where they stood along the line that moved them (play-motion).
+  const { shown } = useFrameMotion(frame, prev);
   return (
     <svg
       ref={svgRef}
@@ -290,6 +268,11 @@ function Court({
 // A drawn play, read-only: its frames one at a time (‹ › to step), and ▶ to watch the players move through them.
 export function PlayViewer({ frames, name }: { frames: Frame[]; name: string }) {
   const [i, setI] = useState(0);
+  // 3D (players as Boys or Girls, the team's) or the flat diagram.
+  const teamLook = useTeamLook();
+  const [view, setView] = useState<"3d" | "diagram">("3d");
+  const [look, setLook] = useState<PlayersLook | null>(null);
+  const [cam, setCam] = useState<View>(START_VIEW);
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
     if (!playing) return;
@@ -315,7 +298,56 @@ export function PlayViewer({ frames, name }: { frames: Frame[]; name: string }) 
   const at = Math.min(i, frames.length - 1);
   return (
     <div className="space-y-2">
-      <Court frame={frames[at]} prev={forward && at > 0 ? frames[at - 1] : null} moving label={`${name}, frame ${at + 1} of ${frames.length}`} />
+      <div className="flex flex-wrap items-center justify-end gap-1.5 text-sm">
+        {view === "3d" &&
+          (["Boys", "Girls"] as const).map((g) => (
+            <button key={g} type="button" onClick={() => setLook(g)} className={chip((look ?? teamLook) === g)}>
+              {g}
+            </button>
+          ))}
+        <button type="button" onClick={() => setView(view === "3d" ? "diagram" : "3d")} className={chip(false)}>
+          {view === "3d" ? "Diagram" : "3D"}
+        </button>
+      </div>
+      {view === "3d" ? (
+        <div className="space-y-1.5">
+          <Court3D
+            frame={frames[at]}
+            prev={forward && at > 0 ? frames[at - 1] : null}
+            look={look ?? teamLook}
+            label={`${name}, frame ${at + 1} of ${frames.length}, 3D`}
+            view={cam}
+            onView={setCam}
+          />
+          {/* Turn the court (or drag across it), raise or lower the camera, zoom (or pinch), or back to the start. */}
+          <div className="flex flex-wrap items-center justify-center gap-1.5 text-sm">
+            <button type="button" aria-label="Turn left" className={chip(false)} onClick={() => setCam((v) => ({ ...v, yaw: v.yaw + 30 }))}>
+              ⟲
+            </button>
+            <button type="button" aria-label="Turn right" className={chip(false)} onClick={() => setCam((v) => ({ ...v, yaw: v.yaw - 30 }))}>
+              ⟳
+            </button>
+            <button type="button" aria-label="Higher" className={chip(false)} onClick={() => setCam((v) => ({ ...v, pitch: clampPitch(v.pitch + 12) }))}>
+              ⤒
+            </button>
+            <button type="button" aria-label="Lower" className={chip(false)} onClick={() => setCam((v) => ({ ...v, pitch: clampPitch(v.pitch - 12) }))}>
+              ⤓
+            </button>
+            <button type="button" aria-label="Zoom in" className={chip(false)} onClick={() => setCam((v) => ({ ...v, zoom: clampZoom((v.zoom ?? 1) * 1.3) }))}>
+              ＋
+            </button>
+            <button type="button" aria-label="Zoom out" className={chip(false)} onClick={() => setCam((v) => ({ ...v, zoom: clampZoom((v.zoom ?? 1) / 1.3) }))}>
+              −
+            </button>
+            <button type="button" className={chip(false)} onClick={() => setCam(START_VIEW)}>
+              Reset
+            </button>
+            <span className="text-xs text-zinc-500">or drag (pinch or scroll to zoom)</span>
+          </div>
+        </div>
+      ) : (
+        <Court frame={frames[at]} prev={forward && at > 0 ? frames[at - 1] : null} moving label={`${name}, frame ${at + 1} of ${frames.length}`} />
+      )}
       <div className="flex items-center justify-between gap-2 text-sm">
         <div className="flex items-center gap-1">
           <button type="button" aria-label="Back a frame" disabled={at === 0} onClick={() => setI(at - 1)} className={`${chip(false)} disabled:opacity-40`}>

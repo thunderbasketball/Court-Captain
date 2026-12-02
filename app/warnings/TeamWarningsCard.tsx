@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { orgTeamWarnings, type WarnedTeam } from "@/lib/team-warnings";
+import { orgTeamWarnings, type TeamWarnings, type WarnedTeam } from "@/lib/team-warnings";
 import { allowedCount, openCount } from "@/lib/roster-conflicts";
 import OurConflicts from "../OurConflicts";
 import BusyCoachList from "../BusyCoachList";
@@ -25,7 +25,11 @@ function TeamList({ teams, base }: { teams: WarnedTeam[]; base: string }) {
 // The Teams card's Warnings (every organization): the warnings it turned on, each a card of the teams it catches,
 // flashing red while any team is caught. Which are on, and their numbers, are set in the organization gear's Warnings card.
 export default async function TeamWarningsCard({ org, base }: { org: string; base: string }) {
-  const w = await orgTeamWarnings(db, org, new Date());
+  return <WarningsView w={await orgTeamWarnings(db, org, new Date())} base={base} />;
+}
+
+// The Warnings card from warnings already worked out (the Centers card filters them per Center: `warningsFor`).
+export function WarningsView({ w, base }: { w: TeamWarnings; base: string }) {
   const s = w.settings;
   const parts = [
     w.roster && { key: "roster", title: `Roster under ${s.roster.min} players`, teams: w.roster },

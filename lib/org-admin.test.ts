@@ -192,6 +192,7 @@ describe("Admins and Director areas", () => {
       "officials",
       "assign",
       "support",
+      "centers",
       "scores",
       "gate",
     ]);

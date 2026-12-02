@@ -30,6 +30,7 @@ import { directorAlerts } from "@/lib/director-alerts";
 import SupportDrop from "./support/SupportDrop";
 import { LogoutButton } from "./HomeActions";
 import ShareButton from "./ShareButton";
+import RoleChips from "./RoleChips";
 import TeamSwipe from "./TeamSwipe";
 import CoachCheckinSlot from "./checkin/CoachCheckinSlot";
 
@@ -124,9 +125,8 @@ export default async function AppHeader({
   const chatOn = features.has("chat") || features.has("hosting-available"); // a host-only organization: its CourtSync chats
   // Chips for this organization only; the logo next to Log out switches organizations (SPEC section 14).
   const orgChips = platform ? [] : contexts.filter((c) => c.org === org);
-  // Phones and computers alike: a banner with ‹ › (and swiping on a phone) moves between a person's roles in this
-  // organization (Owner, Director, Coach, each team; app/TeamSwipe.tsx) in place of the role chips, which could run off
-  // the edge of the row on a computer.
+  // Phones swipe between a person's roles in this organization (Owner, Director, Coach, each team; app/TeamSwipe.tsx):
+  // the role chips are hidden there. Computers keep the chips as tabs, with ‹ › when they don't all fit (app/RoleChips.tsx).
   const swipeOn = !!context && orgChips.length > 1 && orgChips.some((c) => c.key === context);
   const featuresOf = new Map(featureRows.rows.map((r) => [r.org, r.features])); // for grouping the logo menu (more than 4 organizations)
   const switchTo = [
@@ -454,30 +454,11 @@ export default async function AppHeader({
               {user.firstName} {user.lastName}
             </Link>
             {orgChips.length > 1 && (
-              <nav
-                aria-label="Switch role"
-                className={`min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] ${swipeOn ? "hidden" : "flex"}`}
-              >
-              {orgChips.map((c) => {
-                const on = c.key === context;
-                return (
-                  <a
-                    key={c.key}
-                    href={`/switch?to=${encodeURIComponent(c.key)}`}
-                    aria-current={on ? "true" : undefined}
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ring-1 ring-inset transition-colors ${
-                      on
-                        ? c.org === "thunder"
-                          ? "bg-thunder-orange text-white ring-thunder-orange"
-                          : "bg-scenic-navy text-white ring-scenic-navy dark:bg-white dark:text-scenic-navy dark:ring-white"
-                        : "bg-white text-zinc-600 ring-zinc-950/10 hover:text-zinc-900 dark:bg-zinc-900 dark:text-zinc-300 dark:ring-white/15"
-                    }`}
-                  >
-                    {c.label}
-                  </a>
-                );
-              })}
-              </nav>
+              <RoleChips
+                chips={orgChips.map((c) => ({ key: c.key, label: c.label, thunder: c.org === "thunder" }))}
+                current={context ?? null}
+                phoneBanner={swipeOn}
+              />
             )}
 
             {schedulerView && (
@@ -539,7 +520,7 @@ export default async function AppHeader({
           </nav>
         )}
       </header>
-      {/* Your other roles and teams in this organization: ‹ › on every screen, swipe on a phone. */}
+      {/* Phones: swipe between your roles and teams in this organization (more than one). */}
       {swipeOn && context && <TeamSwipe teams={orgChips.map((c) => ({ key: c.key, label: c.label }))} current={context} />}
       {/* A coach's Game Day check-in (on a day they coach): loads on its own, never holds up the page. */}
       {!platform && (

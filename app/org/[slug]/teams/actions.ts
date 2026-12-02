@@ -23,6 +23,10 @@ const deps = () => ({ pool: db, now: () => new Date() });
 export async function addTeam(org: string, input: teams.OrgTeamInput) {
   return guarded((u) => teams.createOrgTeam(deps(), u, org, input));
 }
+// A Center's own + on the Centers card: the new team goes into that Center.
+export async function addTeamToCenter(org: string, center: string, input: teams.OrgTeamInput) {
+  return guarded((u) => teams.createOrgTeam(deps(), u, org, { ...input, center }));
+}
 export async function editTeam(org: string, id: string, input: { gender: unknown; grades: unknown; level: unknown }) {
   return guarded((u) => teams.updateOrgTeam(deps(), u, org, id, input));
 }

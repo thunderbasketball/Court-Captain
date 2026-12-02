@@ -1,6 +1,6 @@
 // Scores (SPEC.md section 13): a League game's final score, entered on or after its Game Day by a Scorer
 // (or an Owner or Admin) of the organization whose gym it was played at, or of the League's organization (every game
-// of its Leagues). A forfeit instead of a score: the side that forfeited. Saving (or clearing) works the program's
+// of its Leagues), or a Center's Scorer or Director for games at that Center's gym. A forfeit instead of a score: the side that forfeited. Saving (or clearing) works the program's
 // Power Index out again (lib/power-index), in the same transaction. Who entered it, and when, is recorded.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
@@ -10,6 +10,8 @@ import { takeSnapshots } from "./roster-snapshot";
 import { PLACE_SQL } from "./scenic-games";
 import { gradeLabel } from "./scenic-teams";
 import { withTx, type Queryable } from "./sql";
+import { centerGymsFor } from "./centers";
+import { isOrgSlug } from "./orgs";
 import { easternDate } from "./time";
 
 type Deps = { pool: Pool; now: () => Date };
@@ -26,6 +28,14 @@ const GYM_ORG = `(select coalesce(
 const SCORER = (who: string, org: string) =>
   `(acts_as(${who}, ${org}, 'Admin') or (has_role(${who}, ${org}, 'Director')
      and exists (select 1 from active_director_areas a where a.coach_id = ${who} and a.org = ${org} and a.area = 'scores')))`;
+
+// A Center's Scorer or Director (CourtCenters on): the games at that Center's gyms only.
+const CENTER_SCORER = (who: string) =>
+  `exists (select 1 from gyms g join org_centers c on c.id = g.center_id
+            where m.court_key like 'o%' and g.id::text = split_part(substr(m.court_key, 2), '-', 1)
+              and exists (select 1 from org_features f where f.org = c.org and f.feature = 'court-centers')
+              and (exists (select 1 from org_center_staff s where s.center_id = c.id and s.coach_id = ${who} and s.role = 'scores')
+                   or exists (select 1 from org_center_directors d where d.center_id = c.id and d.coach_id = ${who})))`;
 
 // Whether this person enters scores for this organization (its Home's Scores card).
 export async function scoresFor(q: Pick<Queryable, "query">, viewer: SessionUser, org: string): Promise<boolean> {
@@ -51,9 +61,11 @@ export type ScoreGame = {
 };
 
 // The games this organization scores (played at its gyms, or every game of its own Leagues) up to today, newest Game
-// Day first, in current programs (and those ended in the last 2 weeks). Null: not one of its scorers.
+// Day first, in current programs (and those ended in the last 2 weeks). A Center's Scorer or Director: the games at its
+// gyms. Null: not one of its scorers.
 export async function scoreGames(q: Pick<Queryable, "query">, viewer: SessionUser, org: string, now: Date): Promise<ScoreGame[] | null> {
-  if (!(await scoresFor(q, viewer, org))) return null;
+  const gyms = (await scoresFor(q, viewer, org)) ? null : isOrgSlug(org) ? await centerGymsFor(q, viewer.coachId, org, "scores") : [];
+  if (gyms && !gyms.length) return null;
   const today = easternDate(now);
   const r = await q.query<{
     id: string;
@@ -86,9 +98,10 @@ export async function scoreGames(q: Pick<Queryable, "query">, viewer: SessionUse
        join scenic_divisions d on d.id = gg.division_id
        ${PLACE_SQL}
       where m.day <= $2::date and p.ends_on >= $2::date - 14 and ta.name not like '%(DEV)' and tb.name not like '%(DEV)'
-        and (p.org = $1 or ${GYM_ORG} = $1)
+        and (case when $3::text[] is null then (p.org = $1 or ${GYM_ORG} = $1)
+                  else m.court_key like 'o%' and split_part(substr(m.court_key, 2), '-', 1) = any($3::text[]) end)
       order by m.day desc, m.starts nulls last, lower(place.gym), lower(place.court), m.id`,
-    [org, today],
+    [org, today, gyms],
   );
   return r.rows.map((m) => {
     const aHome = (m.home_side ?? "a") === "a";
@@ -136,7 +149,7 @@ export async function saveScore(
     const m = (
       await q.query<{ program_id: string; day: string; home_side: string | null; may: boolean }>(
         `select m.program_id::text, m.day::text, m.home_side,
-                (${SCORER("$2", "p.org")} or coalesce(${SCORER("$2", GYM_ORG)}, false)) as may
+                (${SCORER("$2", "p.org")} or coalesce(${SCORER("$2", GYM_ORG)}, false) or ${CENTER_SCORER("$2")}) as may
            from scenic_matchups m join scenic_programs p on p.id = m.program_id
           where m.id = $1 and m.team_b is not null for update of m`,
         [matchupId, viewer.coachId],

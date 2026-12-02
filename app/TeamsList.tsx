@@ -1,6 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import type { AudienceInput } from "@/lib/announcements";
-import PageMenus, { MEGAPHONE_BTN, MegaphoneIcon, PLUS_BTN, PlusIcon } from "./PageMenus";
+import PageMenus, { MEGAPHONE_BTN, MegaphoneIcon, PLUS_BTN, PlusIcon, type PageMenu } from "./PageMenus";
 import ChatPanel from "./ChatPanel";
 import { NotifyPanel } from "./NotifyButton";
 import { EmailTeamsPanel, TextTeamsPanel } from "./Contacts";
@@ -27,13 +27,8 @@ export default function TeamsList<T extends { level: string; gender: string }>(p
   slot?: string; // inside Home's Teams card: the 📣 and + sit on its title line
   count: number;
   subtitle: string;
-  coaches?: {
-    text: { id: string; name: string; gender: string; level: string; grade: number; headCells: string[]; headEmails?: (string | null)[] }[];
-    email?: boolean; // Owners and Admins: Email coaches too
-    chatKey?: string | null; // Chat with coaches
-    alert?: AudienceInput | null; // Alert coaches
-  } | null;
-  add?: { add: ReactNode; import: ReactNode; names?: ReactNode } | null; // + Add a team, Import teams, Edit team names
+  coaches?: TeamCoachesTools | null;
+  add?: TeamAddTools | null; // + Add a team, Import teams, Edit team names (a Center Director: Add only)
   warnings?: { org: string; base: string } | null;
   empty?: string | null;
   teams: T[];
@@ -44,49 +39,9 @@ export default function TeamsList<T extends { level: string; gender: string }>(p
   row: (t: T) => ReactNode;
   imports?: { list: ImportRow[]; who: boolean; undo: (id: string) => Undo; note: string } | null;
 }) {
-  const when = (d: Date) =>
-    d.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   return (
     <>
-      <PageMenus
-        slot={p.slot}
-        title={<PageTitle title={`Teams (${p.count})`} subtitle={p.subtitle} />}
-        menus={[
-          ...(p.coaches
-            ? [
-                {
-                  key: "coaches",
-                  icon: <MegaphoneIcon />,
-                  label: `Coaches: text${p.coaches.chatKey ? ", chat" : ""}${p.coaches.alert ? " or alert" : ""}`,
-                  className: MEGAPHONE_BTN,
-                  items: [
-                    { key: "text", label: "💬 Text coaches", panel: <TextTeamsPanel teams={p.coaches.text} /> },
-                    ...(p.coaches.email ? [{ key: "email", label: "✉️ Email coaches", panel: <EmailTeamsPanel teams={p.coaches.text} /> }] : []),
-                    ...(p.coaches.chatKey ? [{ key: "chat", label: "🗨️ Chat with coaches", panel: <ChatPanel chatKey={p.coaches.chatKey} /> }] : []),
-                    ...(p.coaches.alert
-                      ? [{ key: "alert", label: "🔔 Alert coaches", panel: <NotifyPanel audience={p.coaches.alert} to="all coaches" /> }]
-                      : []),
-                  ],
-                },
-              ]
-            : []),
-          ...(p.add
-            ? [
-                {
-                  key: "add",
-                  icon: <PlusIcon />,
-                  label: "Add, import or rename teams",
-                  className: PLUS_BTN,
-                  items: [
-                    { key: "add", label: "＋ Add a team", panel: p.add.add },
-                    { key: "import", label: "⇪ Import teams", panel: p.add.import },
-                    ...(p.add.names ? [{ key: "names", label: "✎ Edit team names", panel: p.add.names }] : []),
-                  ],
-                },
-              ]
-            : []),
-        ]}
-      />
+      <PageMenus slot={p.slot} title={<PageTitle title={`Teams (${p.count})`} subtitle={p.subtitle} />} menus={teamMenus(p.coaches, p.add)} />
       {/* Warnings: the ones this organization turned on (its gear), streamed so the teams show first. */}
       {p.warnings && p.teams.length > 0 && (
         <div className="mb-3">
@@ -96,32 +51,84 @@ export default function TeamsList<T extends { level: string; gender: string }>(p
         </div>
       )}
       {!p.teams.length && p.empty && <p className="text-sm text-zinc-500">{p.empty}</p>}
-      {p.teams.length > 0 && (
-        <TeamsByLevel teams={p.teams} view={p.view} grade={p.grade} warn={p.warn} gradeAction={p.gradeAction} row={p.row} />
-      )}
-      {p.imports && p.imports.list.length > 0 && (
-        <div className="mt-4">
-          <CollapseCard title="Recent imports" count={p.imports.list.length}>
-            <ul className="divide-y divide-zinc-100 px-4 pb-2 dark:divide-white/5">
-              {p.imports.list.map((i) => (
-                <li key={i.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-                  <TeamsIncluded
-                    names={i.names}
-                    summary={
-                      <>
-                        {when(i.importedAt)} · {i.teams} team{i.teams === 1 ? "" : "s"}
-                        {p.imports!.who && ` · by ${i.importedBy}`}
-                        {i.left < i.teams && ` · ${i.left} still here`}
-                      </>
-                    }
-                  />
-                  {i.left > 0 && <UndoImportButton undo={p.imports!.undo(i.id)} teams={i.left} when={when(i.importedAt)} note={p.imports!.note} />}
-                </li>
-              ))}
-            </ul>
-          </CollapseCard>
-        </div>
-      )}
+      {p.teams.length > 0 && <TeamsByLevel teams={p.teams} view={p.view} grade={p.grade} warn={p.warn} gradeAction={p.gradeAction} row={p.row} />}
+      {p.imports && <RecentImports imports={p.imports} />}
     </>
+  );
+}
+
+export type TeamCoachesTools = {
+  text: { id: string; name: string; gender: string; level: string; grade: number; headCells: string[]; headEmails?: (string | null)[] }[];
+  email?: boolean; // Owners and Admins: Email coaches too
+  chatKey?: string | null; // Chat with coaches
+  alert?: AudienceInput | null; // Alert coaches
+};
+export type TeamAddTools = { add?: ReactNode; import?: ReactNode; names?: ReactNode; more?: { key: string; label: string; panel: ReactNode }[] };
+
+// The Teams title line's round menus: 📣 (Text, Email, Chat, Alert coaches) and + (Add a team, Import teams, Edit team
+// names, and any `more` first, e.g. the Centers card's Add a Center). Shared by the Teams card and the Centers card.
+export function teamMenus(coaches: TeamCoachesTools | null | undefined, add: TeamAddTools | null | undefined): PageMenu[] {
+  return [
+    ...(coaches
+      ? [
+          {
+            key: "coaches",
+            icon: <MegaphoneIcon />,
+            label: `Coaches: text${coaches.chatKey ? ", chat" : ""}${coaches.alert ? " or alert" : ""}`,
+            className: MEGAPHONE_BTN,
+            items: [
+              { key: "text", label: "💬 Text coaches", panel: <TextTeamsPanel teams={coaches.text} /> },
+              ...(coaches.email ? [{ key: "email", label: "✉️ Email coaches", panel: <EmailTeamsPanel teams={coaches.text} /> }] : []),
+              ...(coaches.chatKey ? [{ key: "chat", label: "🗨️ Chat with coaches", panel: <ChatPanel chatKey={coaches.chatKey} /> }] : []),
+              ...(coaches.alert ? [{ key: "alert", label: "🔔 Alert coaches", panel: <NotifyPanel audience={coaches.alert} to="all coaches" /> }] : []),
+            ],
+          },
+        ]
+      : []),
+    ...(add
+      ? [
+          {
+            key: "add",
+            icon: <PlusIcon />,
+            label: "Add, import or rename teams",
+            className: PLUS_BTN,
+            items: [
+              ...(add.more ?? []),
+              ...(add.add ? [{ key: "add", label: "＋ Add a team", panel: add.add }] : []),
+              ...(add.import ? [{ key: "import", label: "⇪ Import teams", panel: add.import }] : []),
+              ...(add.names ? [{ key: "names", label: "✎ Edit team names", panel: add.names }] : []),
+            ],
+          },
+        ]
+      : []),
+  ];
+}
+
+// Recent imports, with Undo (the Teams card's bottom; the Centers card's too).
+export function RecentImports({ imports }: { imports: { list: ImportRow[]; who: boolean; undo: (id: string) => Undo; note: string } }) {
+  const when = (d: Date) => d.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  if (!imports.list.length) return null;
+  return (
+    <div className="mt-4">
+      <CollapseCard title="Recent imports" count={imports.list.length}>
+        <ul className="divide-y divide-zinc-100 px-4 pb-2 dark:divide-white/5">
+          {imports.list.map((i) => (
+            <li key={i.id} className="flex items-start justify-between gap-3 py-2 text-sm">
+              <TeamsIncluded
+                names={i.names}
+                summary={
+                  <>
+                    {when(i.importedAt)} · {i.teams} team{i.teams === 1 ? "" : "s"}
+                    {imports.who && ` · by ${i.importedBy}`}
+                    {i.left < i.teams && ` · ${i.left} still here`}
+                  </>
+                }
+              />
+              {i.left > 0 && <UndoImportButton undo={imports.undo(i.id)} teams={i.left} when={when(i.importedAt)} note={imports.note} />}
+            </li>
+          ))}
+        </ul>
+      </CollapseCard>
+    </div>
   );
 }

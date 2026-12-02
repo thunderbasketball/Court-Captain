@@ -6,6 +6,7 @@ import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
 import { cleanEmail, cleanName } from "./auth/validate";
 import { hasFeature } from "./features";
+import { centersDirectedBy } from "./centers";
 import { orgHasArea } from "./org-admin";
 import { isOrgSlug, type OrgSlug } from "./orgs";
 import { normalizeCell } from "./phone";
@@ -57,6 +58,22 @@ const usable = async (q: Pick<Queryable, "query">, org: unknown): Promise<OrgSlu
 export const canManageTeams = (q: Pick<Queryable, "query">, viewer: SessionUser, org: OrgSlug) =>
   orgHasArea(q, viewer.coachId, org, "teams");
 
+// Whose teams this person runs here: "all" (Owners, Admins and Directors of Programs with Rosters), else the Centers they
+// direct (Center Directors, with CourtCenters: only those Centers' teams), or none.
+export async function teamScope(q: Pick<Queryable, "query">, viewer: SessionUser, org: OrgSlug): Promise<"all" | string[]> {
+  if (await canManageTeams(q, viewer, org)) return "all";
+  return centersDirectedBy(q, viewer.coachId, org);
+}
+
+// May this person run this team: everyone who runs all teams, or its Center's Directors.
+export async function mayManageTeam(q: Pick<Queryable, "query">, viewer: SessionUser, org: OrgSlug, teamId: string): Promise<boolean> {
+  const scope = await teamScope(q, viewer, org);
+  if (scope === "all") return true;
+  if (!scope.length) return false;
+  const r = await q.query("select 1 from org_teams where id = $1 and org = $2 and center_id = any($3::bigint[])", [teamId, org, scope]);
+  return !!r.rowCount;
+}
+
 export type OrgTeamCoach = { id: string; name: string; cell: string; email: string | null; role: CoachRole; addedBy: string; verified: boolean };
 export type OrgTeam = {
   id: string;
@@ -71,9 +88,11 @@ export type OrgTeam = {
   createdBy: string;
   coaches: OrgTeamCoach[]; // Head Coach first, then by name
   waitingCoach: { first: string; last: string } | null; // named without a cell yet: COACH CELL MUST BE ENTERED
+  center: string | null; // its Center (CourtCenters), or none
 };
 
-async function teams(q: Pick<Queryable, "query">, org: string, onlyFor: string | null, id: string | null): Promise<OrgTeam[]> {
+// `onlyFor`: just the teams this person is on the staff of, and (`centers`) those Centers' teams. Null: every team.
+async function teams(q: Pick<Queryable, "query">, org: string, onlyFor: string | null, id: string | null, centers: string[] = []): Promise<OrgTeam[]> {
   const r = await q.query<{
     id: string;
     name: string;
@@ -87,8 +106,9 @@ async function teams(q: Pick<Queryable, "query">, org: string, onlyFor: string |
     players: number;
     coaches: OrgTeamCoach[];
     waiting: OrgTeam["waitingCoach"];
+    center: string | null;
   }>(
-    `select t.id::text, t.name, t.gender, t.grade_low, t.grade, t.level, t.created_by, t.updated_by, t.alt_name,
+    `select t.id::text, t.center_id::text as center, t.name, t.gender, t.grade_low, t.grade, t.level, t.created_by, t.updated_by, t.alt_name,
             case when t.coach_first is null then null else json_build_object('first', t.coach_first, 'last', t.coach_last) end as waiting,
             (select count(*)::int from org_team_players p where p.team_id = t.id) as players,
             coalesce((select json_agg(json_build_object('id', c.coach_id, 'name', u.first_name || ' ' || u.last_name, 'cell', u.cell,
@@ -97,10 +117,10 @@ async function teams(q: Pick<Queryable, "query">, org: string, onlyFor: string |
                                       order by c.role desc, u.last_name, u.first_name)
                       from org_team_coaches c join users u on u.coach_id = c.coach_id where c.team_id = t.id), '[]') as coaches
      from org_teams t
-     where t.org = $1 and t.archived_at is null and ($2::text is null or exists (select 1 from org_team_coaches c where c.team_id = t.id and c.coach_id = $2))
+     where t.org = $1 and t.archived_at is null and ($2::text is null or exists (select 1 from org_team_coaches c where c.team_id = t.id and c.coach_id = $2) or t.center_id = any($4::bigint[]))
        and ($3::bigint is null or t.id = $3)
      order by t.grade = -1 desc, t.gender, t.grade, t.grade_low, lower(t.name)`,
-    [org, onlyFor, id],
+    [org, onlyFor, id, centers],
   );
   return r.rows.map((t) => ({
     id: t.id,
@@ -115,20 +135,25 @@ async function teams(q: Pick<Queryable, "query">, org: string, onlyFor: string |
     players: t.players,
     coaches: t.coaches,
     waitingCoach: t.waiting,
+    center: t.center,
   }));
 }
 
-// The teams this person sees: all of them for Admins and Directors of Programs, else the ones they coach. Null: none to see.
+// The teams this person sees: all of them for Admins and Directors of Programs, a Center Director's Centers' teams, else the
+// ones they coach. Null: none to see.
 export async function listOrgTeams(
   deps: Deps,
   viewer: SessionUser,
   org: unknown,
-): Promise<{ teams: OrgTeam[]; canManage: boolean } | null> {
+): Promise<{ teams: OrgTeam[]; canManage: boolean; cityWide: boolean } | null> {
   const o = await usable(deps.pool, org);
   if (!o) return null;
-  const canManage = await canManageTeams(deps.pool, viewer, o);
-  const list = await teams(deps.pool, o, canManage ? null : viewer.coachId, null);
-  return canManage || list.length ? { teams: list, canManage } : null;
+  // A Center Director runs their Centers' teams (and sees any they coach); importing and renaming many at once stay city-wide.
+  const scope = await teamScope(deps.pool, viewer, o);
+  const all = scope === "all";
+  const list = await teams(deps.pool, o, all ? null : viewer.coachId, null, all ? [] : scope);
+  const canManage = all || scope.length > 0;
+  return canManage || list.length ? { teams: list, canManage, cityWide: all } : null;
 }
 
 export type OrgCoach = { id: string; name: string; cell: string; teams: { id: string; name: string; role: CoachRole }[] };
@@ -158,7 +183,7 @@ export async function getOrgTeam(
 ): Promise<{ team: OrgTeam; canManage: boolean } | null> {
   const o = isId(id) ? await usable(deps.pool, org) : null;
   if (!o) return null;
-  const canManage = await canManageTeams(deps.pool, viewer, o);
+  const canManage = await mayManageTeam(deps.pool, viewer, o, id as string);
   const [team] = await teams(deps.pool, o, canManage ? null : viewer.coachId, id as string);
   return team ? { team, canManage } : null;
 }
@@ -185,13 +210,19 @@ async function mustManage(q: Pick<Queryable, "query">, viewer: SessionUser, org:
   return o;
 }
 
+// One team: everyone who runs all teams, or its Center's Directors.
+async function mustManageTeam(q: Pick<Queryable, "query">, viewer: SessionUser, org: unknown, teamId: string): Promise<OrgSlug> {
+  const o = await usable(q, org);
+  if (!o || !(await mayManageTeam(q, viewer, o, teamId))) throw new TeamError("Only an Admin, a Director of Programs or the team's Center Director can change this team.");
+  return o;
+}
+
 // Who may change this staff spot: the organization's Admins and Directors of Programs (any); the team's own Head Coach (its
 // Assistant Coaches, Team Managers and Team Parents) and its Assistant Coaches (Team Managers and Team Parents), the
 // same on every organization's teams.
 async function mustChangeStaff(q: Pick<Queryable, "query">, viewer: SessionUser, org: unknown, teamId: string, role: string): Promise<OrgSlug> {
-  const o = await teamsManagerOf(q, viewer, org);
-  if (o) return o;
   const usableOrg = await usable(q, org);
+  if (usableOrg && (await mayManageTeam(q, viewer, usableOrg, teamId))) return usableOrg;
   if (usableOrg && role !== "HeadCoach") {
     const mine = (
       await q.query<{ role: string }>(
@@ -201,12 +232,13 @@ async function mustChangeStaff(q: Pick<Queryable, "query">, viewer: SessionUser,
     ).rows.map((r) => r.role);
     if (mine.includes("HeadCoach") || (mine.includes("AsstCoach") && (role === "Manager" || role === "TeamParent"))) return usableOrg;
   }
-  throw new TeamError("Only an Admin, a Director of Programs or the team's coaches can change this.");
+  throw new TeamError("Only an Admin, a Director of Programs, the team's Center Director or its coaches can change this.");
 }
 
 // Adding a team: gender, grades (one, or two in a row, as "K" … "12"), level, its Head Coach ("none", "user:<id>" of an
 // active user, or a new person { first, last, cell }) and an optional Alternate name. The name is made from them.
-export type OrgTeamInput = { gender: unknown; grades: unknown; level: unknown; headCoach?: unknown; altName?: unknown };
+// `center`: the Center it goes into (a Center's own + on the Centers card).
+export type OrgTeamInput = { gender: unknown; grades: unknown; level: unknown; headCoach?: unknown; altName?: unknown; center?: unknown };
 
 // An optional Alternate name ("Bolts"): letters, numbers and simple punctuation, never a formula. Blank: none.
 function cleanAlt(v: unknown): string | null {
@@ -375,7 +407,20 @@ export async function createOrgTeam(
   input: OrgTeamInput,
 ): Promise<Result<{ id: string; name: string }>> {
   return run(async () => {
-    const o = await mustManage(deps.pool, viewer, org);
+    // City-wide: anyone who runs all teams. A Center Director's new team goes into their Center (the first, by name).
+    const usableOrg = await usable(deps.pool, org);
+    const scope = usableOrg ? await teamScope(deps.pool, viewer, usableOrg) : [];
+    if (!usableOrg || !scope.length) throw new TeamError("Only an Admin or Director of Programs can change teams.");
+    const o = usableOrg;
+    // A Center asked for (its own +): anyone who runs all teams, or that Center's Director; else a Center Director's first.
+    const asked = typeof input.center === "string" && /^\d{1,18}$/.test(input.center) ? input.center : null;
+    if (input.center != null && input.center !== "" && !asked) throw new TeamError("That Center is gone. Reload the page.");
+    if (asked) {
+      const ok = await deps.pool.query("select 1 from org_centers where id = $1 and org = $2", [asked, usableOrg]);
+      if (!ok.rowCount) throw new TeamError("That Center is gone. Reload the page.");
+      if (scope !== "all" && !scope.includes(asked)) throw new TeamError("Only that Center's Director (or an Admin or Director of Programs) can add its teams.");
+    }
+    const center = asked ?? (scope === "all" ? null : scope[0]);
     const gender = isGender(input.gender) ? input.gender : null;
     if (!gender) throw new TeamError("Pick Boys, Girls or Coed.");
     const grades = Array.isArray(input.grades) ? [...new Set(input.grades as string[])] : [];
@@ -393,9 +438,9 @@ export async function createOrgTeam(
       const name = await ruleName(q, o, gender, grades, head?.lastName ?? null, null, null, alt);
       const nums = grades.map(gradeNum).sort((a, b) => a - b);
       const t = await q.query<{ id: string }>(
-        `insert into org_teams (org, name, gender, grade_low, grade, level, created_by, created_at, alt_name)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id::text`,
-        [o, name, gender, nums[0], nums.at(-1), level, by(viewer), deps.now(), alt],
+        `insert into org_teams (org, name, gender, grade_low, grade, level, created_by, created_at, alt_name, center_id, center_by, center_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, case when $10::bigint is null then null else $7 end, case when $10::bigint is null then null else $8::timestamptz end) returning id::text`,
+        [o, name, gender, nums[0], nums.at(-1), level, by(viewer), deps.now(), alt, center],
       );
       if (head) {
         await q.query(
@@ -425,7 +470,7 @@ export async function updateOrgTeam(
 ): Promise<Result<{ name: string }>> {
   return run(async () => {
     if (!isId(id)) throw new TeamError("That team no longer exists.");
-    const o = await mustManage(deps.pool, viewer, org);
+    const o = await mustManageTeam(deps.pool, viewer, org, id);
     const gender = isGender(input.gender) ? input.gender : null;
     if (!gender) throw new TeamError("Pick Boys, Girls or Coed.");
     const grades = Array.isArray(input.grades) ? [...new Set(input.grades as string[])] : [];
@@ -472,7 +517,7 @@ export async function setOrgTeamAltName(
 ): Promise<Result<{ name?: string }>> {
   return run(async () => {
     if (!isId(id)) throw new TeamError("That team no longer exists.");
-    const o = await mustManage(deps.pool, viewer, org);
+    const o = await mustManageTeam(deps.pool, viewer, org, id);
     return withTx(deps.pool, async (q) => {
       const r = await q.query("update org_teams set alt_name = $3 where id = $1 and org = $2", [id, o, cleanAlt(alt)]);
       if (!r.rowCount) throw new TeamError("That team no longer exists.");
@@ -525,7 +570,7 @@ export async function setOrgWaitingCoach(
     const first = input ? cleanName(input.first) : null;
     const last = input ? cleanName(input.last) : null;
     if (input && (!first || !last)) throw new TeamError("Enter the coach's first and last name (letters only).");
-    const o = await mustManage(deps.pool, viewer, org);
+    const o = await mustManageTeam(deps.pool, viewer, org, teamId);
     return withTx(deps.pool, async (q) => {
       const t = await q.query("select 1 from org_teams where id = $1 and org = $2 for update", [teamId, o]);
       if (!t.rowCount) throw new TeamError("That team no longer exists.");
@@ -549,7 +594,7 @@ export async function setOrgHeadCoachEmail(
     if (!isId(teamId)) throw new TeamError("That team no longer exists.");
     const e = cleanEmail(email);
     if (!e) throw new TeamError("Enter a real email address.");
-    const o = await mustManage(deps.pool, viewer, org);
+    const o = await mustManageTeam(deps.pool, viewer, org, teamId);
     const r = await deps.pool.query(
       `update users u set email = $3, updated_at = $4, updated_by = $5
        from org_team_coaches c join org_teams t on t.id = c.team_id
@@ -565,7 +610,7 @@ export async function setOrgHeadCoachEmail(
 export async function deleteOrgTeam(deps: Deps, viewer: SessionUser, org: unknown, id: unknown): Promise<Result> {
   return run(async () => {
     if (!isId(id)) throw new TeamError("That team no longer exists.");
-    const o = await mustManage(deps.pool, viewer, org);
+    const o = await mustManageTeam(deps.pool, viewer, org, id);
     return withTx(deps.pool, async (q) => {
       const coaches = await q.query<{ coach_id: string }>(
         "select c.coach_id from org_team_coaches c join org_teams t on t.id = c.team_id where t.id = $1 and t.org = $2",

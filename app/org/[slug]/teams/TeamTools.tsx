@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Alert, Toast, useConfirm } from "../../../client-ui";
 import { fieldLabel, inputCls, pillCls, primaryBtn } from "../../../ui";
 import { addCoach, editTeam, removeCoach, removeTeam, setAltName } from "./actions";
+import { setTeamCenter } from "../centers/actions";
 import { GRADES, LEVELS, PREK, gradeSort, type Gender } from "@/lib/team-names";
 import type { DeleteBlock } from "@/lib/schedule-removal";
 import { DeleteBlockedNote } from "../../../ScheduleRemoval";
@@ -223,8 +224,11 @@ export function TeamEditButton({
   id,
   team,
   remove,
+  centers,
 }: {
   remove?: ReactNode; // Delete team, at the bottom of the open form
+  // Its Center (CourtCenters; the Director of Centers and Owners): its Center now ("" none), and the organization's Centers.
+  centers?: { current: string; options: { id: string; name: string }[] } | null;
   org: string;
   id: string;
   team: { gender: Gender; grades: string[]; level: "COMP" | "REC"; altName: string | null; changedBy: string | null };
@@ -235,6 +239,7 @@ export function TeamEditButton({
   const [grades, setGrades] = useState<string[]>(team.grades);
   const [level, setLevel] = useState<string>(team.level);
   const [alt, setAlt] = useState(team.altName ?? "");
+  const [center, setCenter] = useState(centers?.current ?? "");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -243,6 +248,7 @@ export function TeamEditButton({
     setGrades(team.grades);
     setLevel(team.level);
     setAlt(team.altName ?? "");
+    setCenter(centers?.current ?? "");
     setError(null);
   };
   // One grade, or two next to each other; Pre-K is on its own, Coed and REC.
@@ -283,6 +289,10 @@ export function TeamEditButton({
           if (alt.trim() !== (team.altName ?? "")) {
             const a = await setAltName(org, id, alt);
             if (!a.ok) return setError(a.message);
+          }
+          if (centers && center !== centers.current) {
+            const c = await setTeamCenter(org, id, center);
+            if (!c.ok) return setError(c.message);
           }
           setOpen(false);
           setDone(`Saved ✓ ${r.name}`);
@@ -325,6 +335,19 @@ export function TeamEditButton({
         <span className={fieldLabel}>Alternate name (optional; in the team&apos;s name instead of the organization&apos;s)</span>
         <input className={inputCls} maxLength={60} value={alt} onChange={(e) => setAlt(e.target.value)} placeholder="e.g. Bolts" />
       </label>
+      {centers && (
+        <label className="block">
+          <span className={fieldLabel}>Center</span>
+          <select className={inputCls} value={center} onChange={(e) => setCenter(e.target.value)}>
+            <option value="">No Center</option>
+            {centers.options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {error && <Alert tone="red">{error}</Alert>}
       <div className="flex items-center gap-3">
         <button type="submit" disabled={busy || !grades.length} className={primaryBtn}>

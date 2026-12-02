@@ -23,6 +23,8 @@ import { teamRequests } from "@/lib/schedule-requests";
 import ScheduleRequests from "../../../../ScheduleRequests";
 import { LeagueGames, ScheduleList } from "../../../../LeagueGames";
 import { getOrgTeam } from "@/lib/org-teams";
+import { canManageCenters } from "@/lib/centers";
+import { isOrgSlug } from "@/lib/orgs";
 import AppHeader from "../../../../AppHeader";
 import TeamPage, { type TeamStaffRow } from "../../../../TeamPage";
 import { teamLogo } from "@/lib/team-logos";
@@ -169,6 +171,14 @@ async function TeamBody({
   const players = roster?.players ?? [];
   // Why it can't be deleted now (registered, or on an event's schedule), for Delete team and Current Registrations.
   const block = canManage ? await deleteBlock(db, "org", t.id, new Date()) : null;
+  // Edit team's Center (CourtCenters): the Director of Centers and Owners pick it.
+  const centerChoice =
+    canManage && isOrgSlug(slug) && (await canManageCenters(db, user, slug))
+      ? {
+          current: t.center ?? "",
+          options: (await db.query<{ id: string; name: string }>("select id::text, name from org_centers where org = $1 order by lower(name)", [slug])).rows,
+        }
+      : null;
   const onSchedule = block?.why === "scheduled" ? block : null;
   // Its programs: what it's registered for (the programs card), and the rest (the Register team card, under its name).
   const registeredIn = progs?.programs.filter((p) => p.registered) ?? [];
@@ -323,6 +333,7 @@ async function TeamBody({
                 id={t.id}
                 team={{ gender: t.gender, grades: t.grades, level: t.level, altName: t.altName, changedBy: who ? t.changedBy : null }}
                 remove={<DeleteTeamButton org={slug} id={t.id} name={t.name} block={block} />}
+                centers={centerChoice}
               />
             </div>
           )
@@ -496,7 +507,7 @@ async function TeamBody({
           plays && {
             count: plays.length,
             action: <AddIcon id={playbookPanel(t.id)} label="Add a play" />,
-            body: <PlaybookCard org={slug} teamId={t.id} plays={plays} library={library ?? []} formations={formations ?? []} />,
+            body: <PlaybookCard org={slug} teamId={t.id} plays={plays} library={library ?? []} formations={formations ?? []} gender={t.gender} />,
           }
         }
       />

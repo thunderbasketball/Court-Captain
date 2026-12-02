@@ -4,12 +4,13 @@
 // at its gyms today, in the order they arrived; they look at the code on the coach's phone and tap ✓ only when it
 // matches (a different code: not that coach), then hand over an armband. ✓ checks the coach in for every game of theirs
 // that day, at any gym, with who did it, when and which gate, and uses up the code. Gate staff: an organization's Admins
-// (Owners too), its Gate Staff and Directors of Events. Never while viewing as someone. Checked here, on the server.
+// (Owners too), its Gate Staff and Directors of Events; a Center's Gate Staff and Director at that Center's gym. Never while viewing as someone. Checked here, on the server.
 import { randomInt } from "node:crypto";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { withTx } from "./sql";
 import { orgHasArea } from "./org-admin";
+import { centerGymsFor } from "./centers";
 import { isOrgSlug, type OrgSlug } from "./orgs";
 import { gradeRange } from "./scenic-teams";
 import { easternDate } from "./time";
@@ -155,8 +156,13 @@ export async function requestCheckin(deps: Deps, viewer: SessionUser): Promise<(
   return mine ? { ok: true, ...mine } : { ok: false, message: "You don't coach a game today." };
 }
 
-// May this person check coaches in at this organization's gyms?
-const isGate = (q: Pick<Pool, "query">, viewer: SessionUser, org: OrgSlug) => orgHasArea(q, viewer.coachId, org, "gate", "facilities");
+// Where this person checks coaches in for this organization: every gym ("all": its Gate Staff, Directors of Events,
+// Admins), the gyms of their Center (a Center's Gate Staff or Director, ids), or nowhere (null).
+export async function gateGyms(q: Pick<Pool, "query">, viewer: SessionUser, org: OrgSlug): Promise<"all" | string[] | null> {
+  if (await orgHasArea(q, viewer.coachId, org, "gate", "facilities")) return "all";
+  const gyms = await centerGymsFor(q, viewer.coachId, org, "gate");
+  return gyms.length ? gyms : null;
+}
 
 export type GateCoach = {
   coachId: string;
@@ -172,7 +178,8 @@ export type GateCoach = {
 // The gate's list: today's coaches who tapped Check in and have a game at this organization's gyms, in the order they
 // arrived, each with their code. Null for anyone who isn't its gate staff.
 export async function gateList(q: Pick<Pool, "query">, viewer: SessionUser, org: string, now: Date): Promise<GateCoach[] | null> {
-  if (!isOrgSlug(org) || viewer.actingBy || !(await isGate(q, viewer, org))) return null;
+  const where = !isOrgSlug(org) || viewer.actingBy ? null : await gateGyms(q, viewer, org);
+  if (!where) return null;
   const a = await q.query<{ coach_id: string; name: string; code: string; requested_at: Date; used_at: Date | null; code_at: Date | null }>(
     `select a.coach_id, u.first_name || ' ' || u.last_name as name, a.code, a.requested_at, a.used_at, a.code_at
        from coach_arrivals a join users u on u.coach_id = a.coach_id
@@ -187,7 +194,7 @@ export async function gateList(q: Pick<Pool, "query">, viewer: SessionUser, org:
     const games = await coachGamesToday(q, x.coach_id, now);
     const allIn = games.every((g) => g.checkedInAt);
     const active = !x.used_at && !allIn && live(x.code_at, now);
-    const here = games.some((g) => g.hostOrg === org || g.checkedGate === org);
+    const here = games.some((g) => (where === "all" ? g.hostOrg === org : where.includes(g.gymKey.slice(1)) && g.gymKey.startsWith("o")) || g.checkedGate === org);
     if (!games.length || (!active && !(allIn && here))) continue;
     const first = games.filter((g) => g.checkedInAt).sort((m, n) => m.checkedInAt!.localeCompare(n.checkedInAt!))[0];
     out.push({
@@ -209,7 +216,7 @@ export async function gateList(q: Pick<Pool, "query">, viewer: SessionUser, org:
 export async function confirmCheckin(deps: Deps, viewer: SessionUser, org: unknown, coachId: unknown): Promise<Result> {
   if (typeof org !== "string" || !isOrgSlug(org) || typeof coachId !== "string" || !/^\d{7}$/.test(coachId)) return { ok: false, message: "That coach wasn't found." };
   if (viewer.actingBy) return { ok: false, message: "View only: stop viewing as someone to check coaches in." };
-  if (!(await isGate(deps.pool, viewer, org))) return { ok: false, message: "Only this organization's gate staff check coaches in." };
+  if (!(await gateGyms(deps.pool, viewer, org))) return { ok: false, message: "Only this organization's gate staff check coaches in." };
   const now = deps.now();
   return withTx(deps.pool, async (q) => {
     const arrived = await q.query<{ used_at: Date | null; code_at: Date | null }>("select used_at, code_at from coach_arrivals where coach_id = $1 and day = $2::date for update", [
@@ -234,12 +241,14 @@ export async function confirmCheckin(deps: Deps, viewer: SessionUser, org: unkno
   });
 }
 
-// How many published League games are placed at this organization's gyms today (the gate's card shows on those days).
-export async function gamesAtGymsToday(q: Pick<Pool, "query">, org: string, now: Date): Promise<number> {
+// How many published League games are placed at this organization's gyms today (the gate's card shows on those days);
+// `gyms`: only those gyms (a Center's).
+export async function gamesAtGymsToday(q: Pick<Pool, "query">, org: string, now: Date, gyms: string[] | null = null): Promise<number> {
   const r = await q.query<{ n: number }>(
     `select count(*)::int as n from scenic_matchups m join gyms g on m.court_key like 'o%' and g.id::text = split_part(substr(m.court_key, 2), '-', 1)
-      where g.org = $1 and m.day = $2::date and m.starts is not null and scenic_game_published(m.program_id, m.day, m.team_a)`,
-    [org, easternDate(now)],
+      where g.org = $1 and m.day = $2::date and m.starts is not null and scenic_game_published(m.program_id, m.day, m.team_a)
+        and ($3::text[] is null or g.id::text = any($3::text[]))`,
+    [org, easternDate(now), gyms],
   );
   return r.rows[0].n;
 }

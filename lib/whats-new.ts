@@ -24,6 +24,78 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.17.1",
+    kind: "minor",
+    date: "2026-12-01",
+    title: "Centers with their own Directors, gym, Scorer and Gate Staff, and team chips with arrows on computers",
+    items: [
+      {
+        key: "centers",
+        title: "Centers: an organization with sites under it",
+        purpose: "For organizations like City of Chattanooga, whose teams belong to its community centers: keep each Center's teams together. Directors of Centers and Owners.",
+        how: [
+          "Home → Centers: each Center with its teams, and No Center for teams not placed yet. City of Chattanooga's Centers are set up, and each team was placed by its name.",
+          "Wrong Center? Open it and pick the right Center beside the team. Tap + on the card to add a Center; its gear renames or removes it.",
+          "Give someone the new Director of Centers role in Staff.",
+        ],
+        who: ["owner", "director"],
+      },
+      {
+        key: "center-directors",
+        title: "Center Directors: each Center runs its own teams",
+        purpose: "For Directors of Centers: give each Center its own Director, who runs only that Center's teams, coaches and rosters.",
+        how: [
+          "Home → Centers → open a Center → ＋ Director: pick someone, or a new person by name and cell (their login is made). × removes one.",
+          "A Center Director gets a Center Director chip. Its Teams card shows only their Center's teams: they add teams (they go into their Center), change staff and enter rosters.",
+          "Importing teams, renaming many at once, and registering and paying for the League stay with the city-wide Directors.",
+        ],
+        who: ["owner", "director"],
+      },
+      {
+        key: "center-game-day",
+        title: "Each Center's gym, Scorer and Gate Staff",
+        purpose: "For Center Directors and the City's staff: each Center runs Game Day at its own gym, with its own Scorer and Gate Staff.",
+        how: [
+          "Home → Centers → open a Center → Staff: its Center Directors, Scorer and Gate Staff. (Each Center is linked to its gym by name; the Director of Centers can change it in the Center's gear.)",
+          "＋ Scorer or ＋ Gate Staff: pick someone, or a new person by name and cell (their login is made). × removes one. 👁 beside a name views the app as them (Owners and Admins).",
+          "A Center Director sees their Center as its own card on Home, named for it: its gym, people, and its Teams with their Warnings and +.",
+          "A Center's Scorer enters scores, and its Gate Staff check coaches in, only for games at its gym. Its Center Director can do both.",
+          "A Center flashes red while any of its teams has a warning, or while it has no Center Director. Otherwise it's amber until it has everything: its Staff card (amber without a Scorer or Gate Staff) and Teams card show what's missing. Its teams are in its own Teams card, just like the Teams card (Boys and Girls by grade, with Text coaches, roster, schedule and warnings). Each Center's Teams has its own Warnings, and its own + to add a team straight into that Center. Once every team is in a Center, the Teams card goes away: the Centers card has its tools (📣 text or alert all coaches, + to add a Center, import or rename teams, Register ALL Teams and the Warnings at the top). To move a team to another Center: its page → Edit team → Center.",
+        ],
+        who: ["owner", "director"],
+      },
+      {
+        key: "play-3d",
+        title: "Plays come alive in 3D",
+        purpose: "For coaches: show players a play the way it looks on the floor, with Boys or Girls like your team.",
+        how: [
+          "Draw a play as usual, then open it in the Playbook: it's on a 3D court, seen from above and behind half court.",
+          "See it from anywhere: drag across the court to turn it, or ⟲ ⟳ to turn, ⤒ ⤓ to go higher or lower (up to straight down), ＋ − (or pinch, or the mouse wheel) to zoom in on the ball, Reset to start over.",
+          "▶ Play: the players run along your lines, the ball is dribbled and passed, and the ball handler stands on an orange ring.",
+          "Boys or Girls switches the players (your team's to start); Diagram shows the flat drawing.",
+        ],
+        who: ["coach", "director", "owner"],
+      },
+      {
+        key: "plus-when-open",
+        title: "A card's + shows once you open it",
+        purpose: "For everyone: Home stays clean, and + is there when you can use it.",
+        how: ["Open a card (Centers, Staff, Uniforms, a team's Playbook…) and its + (or Book practices) appears on its title row."],
+        who: ["owner", "director", "coach"],
+      },
+      {
+        key: "role-tabs",
+        title: "On a computer, your teams and roles are chips again, with ‹ › arrows",
+        purpose: "For anyone on more than one team or with more than one role in an organization: see them all at a glance on a computer.",
+        how: [
+          "Computer: the chips beside your name are back, with the one you're on scrolled into view. When they don't all fit, tap ‹ or › at the ends to slide to the rest. Tap a chip to switch.",
+          "Phone: unchanged. Swipe left or right anywhere on the page, or tap the banner's arrows.",
+        ],
+        who: ["everyone"],
+      },
+    ],
+  },
+  {
     version: "1.7.16.1",
     kind: "minor",
     date: "2026-12-01",

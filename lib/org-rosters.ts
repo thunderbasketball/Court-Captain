@@ -9,7 +9,8 @@ import { cleanName } from "./auth/validate";
 import { birthdateOf, gradeOf } from "./birthdate-text";
 import { addWarnings, type AddTo } from "./roster-conflicts";
 import { DEFAULT_COLUMNS, checkColumns, rowsToPlayers, splitRows, type ColumnKind } from "./roster-columns";
-import { canManageTeams, teamsManagerOf } from "./org-teams";
+import { mayManageTeam, teamsManagerOf } from "./org-teams";
+import { isOrgSlug } from "./orgs";
 import { hasFeature } from "./features";
 import { birthdateWarning } from "./roster-match";
 import { easternDate } from "./time";
@@ -51,7 +52,8 @@ const jerseyOf = (v: unknown) => {
 async function teamFor(q: Pick<Queryable, "query">, viewer: SessionUser, org: string, teamId: string) {
   const t = await q.query("select 1 from org_teams where id = $1 and org = $2", [teamId, org]);
   if (!t.rowCount) return null;
-  if (await canManageTeams(q, viewer, org)) return { manage: true, remove: true };
+  // Everyone who runs all teams, or the team's Center Director (CourtCenters).
+  if (isOrgSlug(org) && (await mayManageTeam(q, viewer, org, teamId))) return { manage: true, remove: true };
   const c = await q.query<{ role: string }>("select role from org_team_coaches where team_id = $1 and coach_id = $2", [teamId, viewer.coachId]);
   if (!c.rowCount) return null;
   const coach = c.rows.some((r) => r.role === "HeadCoach" || r.role === "AsstCoach");

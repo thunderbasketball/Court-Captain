@@ -7,7 +7,7 @@ import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { dupLabel, orgDuplicates } from "./duplicate-numbers";
 import { hasFeature } from "./features";
-import { orgConflicts, type LeagueConflicts } from "./roster-conflicts";
+import { orgConflicts, type LeagueConflicts, type RosterConflict } from "./roster-conflicts";
 import { busyCoaches, type BusyCoach } from "./busy-coaches";
 import { isOrgAdmin } from "./org-admin";
 import { wrongBirthdate } from "./roster-match";
@@ -178,4 +178,36 @@ export async function setTeamWarnings(deps: Deps, viewer: SessionUser, org: stri
     [org, JSON.stringify(settings), `${viewer.firstName} ${viewer.lastName}`, deps.now()],
   );
   return { ok: true };
+}
+
+// The warnings of just these teams (a Center's on the Centers card): each list, roster conflicts and busy coaches touching
+// them, and how many of them have any warning.
+export function warningsFor(w: TeamWarnings, org: string, teamIds: readonly string[]): TeamWarnings {
+  const ids = new Set(teamIds);
+  const keep = (list: WarnedTeam[] | null) => list && list.filter((t) => ids.has(t.id));
+  const ours = (c: RosterConflict) => [c.a, c.b].some((x) => x.orgKey === `org:${org}` && !!x.sourceId && ids.has(x.sourceId));
+  const conflicts = w.conflicts
+    .map((p) => ({ ...p, conflicts: p.conflicts.filter(ours), allowed: p.allowed.filter(ours) }))
+    .filter((p) => p.conflicts.length || p.allowed.length);
+  const busy = w.busy.filter((c) => c.teams.some((t) => ids.has(t.id)));
+  const out = {
+    ...w,
+    roster: keep(w.roster),
+    idle: keep(w.idle),
+    uniforms: keep(w.uniforms),
+    birthdates: keep(w.birthdates),
+    wrong: keep(w.wrong),
+    numbers: keep(w.numbers),
+    duplicates: keep(w.duplicates),
+    conflicts,
+    busy,
+  };
+  const hit = new Set(
+    [out.roster, out.idle, out.uniforms, out.birthdates, out.wrong, out.numbers, out.duplicates]
+      .flatMap((l) => (l ?? []).map((t) => t.id))
+      .concat(conflicts.flatMap((p) => p.conflicts.flatMap((c) => [c.a, c.b].flatMap((x) => (x.orgKey === `org:${org}` && x.sourceId ? [x.sourceId] : [])))))
+      .concat(busy.flatMap((c) => c.teams.map((t) => t.id)))
+      .filter((id) => ids.has(id)),
+  );
+  return { ...out, teams: hit.size };
 }

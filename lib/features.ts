@@ -62,6 +62,13 @@ export const FEATURES = [
     name: "CourtPlaybook",
     about: "Each team's playbook: Offense, Defense, Inbounds and Drills, kept by its coaches.",
   },
+  {
+    key: "court-centers",
+    name: "CourtCenters",
+    about:
+      "For an organization with several sites under it (a city's community centers): each team belongs to a Center; a Director of Centers keeps the Centers and their teams.",
+    free: true,
+  },
   { key: "alerts", name: "Alerts", about: "Announcements and reminders. Comes with every organization.", always: true },
 ] as const;
 
@@ -85,6 +92,7 @@ export type Feature =
   | "programs"
   | "officials"
   | "playbook" // CourtPlaybook: each team's plays
+  | "centers" // CourtCenters: the organization's Centers, each with its teams
   | "alerts";
 
 export const GIVES: Record<FeatureKey, Feature[]> = {
@@ -96,6 +104,7 @@ export const GIVES: Record<FeatureKey, Feature[]> = {
   "court-club": ["team-building"], // a stand-alone team (kind 'Team') has one
   "court-facilities": [],
   "court-playbook": ["playbook"],
+  "court-centers": ["centers"],
   alerts: ["alerts"],
 };
 
@@ -122,7 +131,7 @@ export function abilitiesFrom(stored: Iterable<string>, withAlways = true): Set<
 
 // Features that work for any organization today; the rest are built for Thunder or Scenic City so far, and a new
 // organization's sign-up records them as requested (SPEC.md section 14).
-export const READY_FOR_ANY_ORG = new Set<FeatureKey>(["court-sync", "court-club", "court-facilities", "court-officials", "court-playbook", "alerts"]);
+export const READY_FOR_ANY_ORG = new Set<FeatureKey>(["court-sync", "court-club", "court-facilities", "court-officials", "court-playbook", "court-centers", "alerts"]);
 
 // Keys stored before the CourtCaptain features were named (left in place for the live site until it gets this code;
 // ignored here). Delete those rows after pushing.

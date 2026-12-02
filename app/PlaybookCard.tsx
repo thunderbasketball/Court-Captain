@@ -17,6 +17,7 @@ import CardSlot from "./CardSlot";
 import { AddIcon } from "./CardIcons";
 import { PLUS_BTN } from "./PageMenus";
 import { PlayEditor, PlayViewer, startFrame } from "./PlayCourt";
+import { PlayersLookProvider } from "./PlayCourt3D";
 import type { Frame } from "@/lib/play-diagram";
 
 const tint: Record<PlayKind, string> = {
@@ -211,7 +212,10 @@ function PlayForm({
                   if (!r.ok) return setDraftMsg({ ok: false, text: r.message });
                   setFrames(r.frames);
                   if (!notes.trim() && r.notes) setNotes(r.notes);
-                  setDraftMsg({ ok: true, text: `Drafted ✓ ${r.frames.length} frame${r.frames.length === 1 ? "" : "s"}. Check it below, fix anything, then save.` });
+                  setDraftMsg({
+                    ok: true,
+                    text: `Drafted ✓ ${r.frames.length} frame${r.frames.length === 1 ? "" : "s"}. Check it below, fix anything, then save.`,
+                  });
                 }}
                 className="rounded-full bg-violet-600 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
               >
@@ -337,7 +341,11 @@ function PlayRow({ org, teamId, play, own }: { org: string; teamId: string; play
             <>
               {play.frames.length > 0 && <PlayViewer frames={play.frames} name={play.name} />}
               <Videos name={play.name} links={play.videos} />
-              {play.notes ? <p className="whitespace-pre-wrap text-zinc-700 dark:text-zinc-300">{play.notes}</p> : <p className="text-zinc-500">No notes yet.</p>}
+              {play.notes ? (
+                <p className="whitespace-pre-wrap text-zinc-700 dark:text-zinc-300">{play.notes}</p>
+              ) : (
+                <p className="text-zinc-500">No notes yet.</p>
+              )}
               <p className="text-xs text-zinc-500">
                 Added by {play.addedBy}
                 {play.changedBy && ` · changed by ${play.changedBy}`}
@@ -391,7 +399,7 @@ function LibraryRow({ org, teamId, play }: { org: string; teamId: string; play: 
           <span className="min-w-0 truncate text-sm font-medium">
             {play.name}
             <span className="ml-2 text-xs font-normal text-zinc-500">
-              {play.orgName ? `${play.orgName}${play.teamId ? ` · ${play.team}` : ""}` : (play.teamId ? play.team : "Organization")}
+              {play.orgName ? `${play.orgName}${play.teamId ? ` · ${play.team}` : ""}` : play.teamId ? play.team : "Organization"}
             </span>
           </span>
           <span aria-hidden className="text-zinc-400 transition-transform group-open:rotate-180">
@@ -455,6 +463,7 @@ export default function PlaybookCard({
   library = [],
   formations = [],
   slot,
+  gender = null,
 }: {
   org: string;
   teamId: string;
@@ -462,56 +471,64 @@ export default function PlaybookCard({
   library?: LibraryPlay[];
   formations?: Formation[];
   slot?: string;
+  gender?: string | null; // the team's (Boys or Girls players on the 3D court)
 }) {
   const id = playbookPanel(teamId);
   const row = (p: Play) => <PlayRow key={p.id} org={org} teamId={teamId} play={p} own={formations} />;
   return (
-    <div>
-      {slot && (
-        <CardSlot slot={slot}>
-          <AddIcon id={id} label="Add a play" className={PLUS_BTN} />
-        </CardSlot>
-      )}
-      <CardPanel id={id}>
-        <PlayForm org={org} teamId={teamId} own={formations} onDone={() => closeCardPanel(id)} />
-      </CardPanel>
-      <div className="space-y-2 px-3 pt-1 pb-3">
-        {FORMATION_KINDS.map((k) => (
-          <KindCard key={k} org={org} teamId={teamId} kind={k} plays={plays.filter((p) => p.kind === k)} own={formations} row={row} />
-        ))}
-        {(["Inbounds", "Drill"] as const).map((k) => {
-          const mine = plays.filter((p) => p.kind === k);
-          const pid = `${id}-${k}`;
-          return (
-            <SubCard key={k} title={playKindLabel(k)} count={mine.length} action={<AddIcon id={pid} label={`Add ${k === "Drill" ? "a drill" : "an Inbounds play"}`} />}>
-              <div className="-m-3">
-                <CardPanel id={pid}>
-                  <PlayForm org={org} teamId={teamId} own={formations} preset={{ kind: k }} onDone={() => closeCardPanel(pid)} />
-                </CardPanel>
-                {mine.length ? (
-                  <ul className="divide-y divide-zinc-100 dark:divide-white/5">{mine.map(row)}</ul>
-                ) : (
-                  <p className="px-4 py-3 text-sm text-zinc-500">None yet. Tap + to add one.</p>
-                )}
-              </div>
-            </SubCard>
-          );
-        })}
+    <PlayersLookProvider gender={gender}>
+      <div>
+        {slot && (
+          <CardSlot slot={slot}>
+            <AddIcon id={id} label="Add a play" className={PLUS_BTN} />
+          </CardSlot>
+        )}
+        <CardPanel id={id}>
+          <PlayForm org={org} teamId={teamId} own={formations} onDone={() => closeCardPanel(id)} />
+        </CardPanel>
+        <div className="space-y-2 px-3 pt-1 pb-3">
+          {FORMATION_KINDS.map((k) => (
+            <KindCard key={k} org={org} teamId={teamId} kind={k} plays={plays.filter((p) => p.kind === k)} own={formations} row={row} />
+          ))}
+          {(["Inbounds", "Drill"] as const).map((k) => {
+            const mine = plays.filter((p) => p.kind === k);
+            const pid = `${id}-${k}`;
+            return (
+              <SubCard
+                key={k}
+                title={playKindLabel(k)}
+                count={mine.length}
+                action={<AddIcon id={pid} label={`Add ${k === "Drill" ? "a drill" : "an Inbounds play"}`} />}
+              >
+                <div className="-m-3">
+                  <CardPanel id={pid}>
+                    <PlayForm org={org} teamId={teamId} own={formations} preset={{ kind: k }} onDone={() => closeCardPanel(pid)} />
+                  </CardPanel>
+                  {mine.length ? (
+                    <ul className="divide-y divide-zinc-100 dark:divide-white/5">{mine.map(row)}</ul>
+                  ) : (
+                    <p className="px-4 py-3 text-sm text-zinc-500">None yet. Tap + to add one.</p>
+                  )}
+                </div>
+              </SubCard>
+            );
+          })}
+        </div>
+        {/* The organization's library, then every other organization's Public plays. */}
+        <Library
+          title={teamId ? "From the organization" : "Shared by teams"}
+          tone="text-violet-800 dark:text-violet-200"
+          plays={library.filter((p) => !p.orgName)}
+          row={(p) => <LibraryRow key={p.id} org={org} teamId={teamId} play={p} />}
+        />
+        <Library
+          title="🌐 Public plays"
+          tone="text-emerald-800 dark:text-emerald-200"
+          plays={library.filter((p) => p.orgName)}
+          row={(p) => <LibraryRow key={p.id} org={org} teamId={teamId} play={p} />}
+        />
       </div>
-      {/* The organization's library, then every other organization's Public plays. */}
-      <Library
-        title={teamId ? "From the organization" : "Shared by teams"}
-        tone="text-violet-800 dark:text-violet-200"
-        plays={library.filter((p) => !p.orgName)}
-        row={(p) => <LibraryRow key={p.id} org={org} teamId={teamId} play={p} />}
-      />
-      <Library
-        title="🌐 Public plays"
-        tone="text-emerald-800 dark:text-emerald-200"
-        plays={library.filter((p) => p.orgName)}
-        row={(p) => <LibraryRow key={p.id} org={org} teamId={teamId} play={p} />}
-      />
-    </div>
+    </PlayersLookProvider>
   );
 }
 
@@ -619,10 +636,24 @@ function FormationCard({
 
 // A formation's name and where the players stand: adding one, or changing one (a built-in's change makes the playbook's
 // own version of it; Delete takes the playbook's own away, back to the built-in when it has one).
-function FormationForm({ org, teamId, kind, formation, onDone }: { org: string; teamId: string; kind: FormationKind; formation?: Formation; onDone: () => void }) {
+function FormationForm({
+  org,
+  teamId,
+  kind,
+  formation,
+  onDone,
+}: {
+  org: string;
+  teamId: string;
+  kind: FormationKind;
+  formation?: Formation;
+  onDone: () => void;
+}) {
   const router = useRouter();
   const [name, setName] = useState(formation?.name ?? "");
-  const [frames, setFrames] = useState<Frame[]>([formation ? fromFormation(formation) : kind === "Offense" ? startFrame() : { spots: [], ball: null, lines: [] }]);
+  const [frames, setFrames] = useState<Frame[]>([
+    formation ? fromFormation(formation) : kind === "Offense" ? startFrame() : { spots: [], ball: null, lines: [] },
+  ]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
@@ -655,7 +686,9 @@ function FormationForm({ org, teamId, kind, formation, onDone }: { org: string; 
           placeholder={kind === "Offense" ? "Box" : "Box-and-1"}
           disabled={!!formation && !formation.id && builtIn}
         />
-        {formation && !formation.id && builtIn && <span className="mt-1 block text-xs text-zinc-500">Built in: change where they stand to make it your own.</span>}
+        {formation && !formation.id && builtIn && (
+          <span className="mt-1 block text-xs text-zinc-500">Built in: change where they stand to make it your own.</span>
+        )}
       </label>
       <div>
         <span className={fieldLabel}>Where they start</span>
@@ -723,7 +756,8 @@ function Library({ title, tone, plays, row }: { title: string; tone: string; pla
 // link opens in a new tab.
 function Videos({ name, links }: { name: string; links: string[] }) {
   if (!links.length) return null;
-  const btn = "inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-medium text-thunder-blue ring-1 ring-thunder-blue/40 hover:bg-blue-50 dark:hover:bg-blue-500/10";
+  const btn =
+    "inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-medium text-thunder-blue ring-1 ring-thunder-blue/40 hover:bg-blue-50 dark:hover:bg-blue-500/10";
   return (
     <div className="flex flex-wrap gap-2">
       {links.map((url, n) => {

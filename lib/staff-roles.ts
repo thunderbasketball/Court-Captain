@@ -6,6 +6,7 @@
 //   Director of Programs   ── Registration · Development · Rosters · Uniforms
 //   Director of Officials  ── Scheduler
 //   Director of Events     ── Registration · Scheduler · Scorer · Gate Staff · Facilities
+//   Director of Centers    (CourtCenters: an organization's Centers and their teams)
 
 export type StaffRole = { key: string; name: string; areas: readonly string[] };
 export type StaffGroup = { key: string; director: string; own: readonly string[]; roles: readonly StaffRole[] };
@@ -37,6 +38,7 @@ export const STAFF_GROUPS: readonly StaffGroup[] = [
       { key: "facilities", name: "Facilities", areas: ["facilities"] },
     ],
   },
+  { key: "centers", director: "Director of Centers", own: ["centers"], roles: [] },
 ];
 
 // Every area of a group (its own and its roles').

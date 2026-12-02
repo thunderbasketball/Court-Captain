@@ -36,6 +36,8 @@ export const AREAS = [
   { key: "officials", name: "Director of Officials", covers: "Officials, their levels & availability; assigns games", features: ["officials"] },
   { key: "assign", name: "Scheduler", covers: "Assigns officials to games", features: ["officials"] },
   { key: "support", name: "Director of Support", covers: "Answer Support chats", features: [] },
+  // Director of Centers (CourtCenters): the organization's Centers and which teams are in each.
+  { key: "centers", name: "Director of Centers", covers: "Centers and which teams are in each", features: ["centers"] },
   // Scores: the League games played at the organization's gyms (a host), or every game of its Leagues (the League).
   { key: "scores", name: "Scorer", covers: "Enter scores for games at your gyms", features: ["programs", "hosting-available", "practice"] },
   // Gate Staff: checks coaches in at the organization's gyms on Game Days (the 4-digit code on each coach's phone).

@@ -22,7 +22,16 @@ import { openCount, orgConflicts } from "@/lib/roster-conflicts";
 import { scheduleAnalysis } from "@/lib/scenic-analysis";
 import { uniformRequests } from "@/lib/uniforms";
 import AppHeader from "./AppHeader";
-import { AddIcon } from "./CardIcons";
+import { AddIcon, CardPanel } from "./CardIcons";
+import CentersCard, { AddCenterPanel, CENTER_ADD } from "./CentersCard";
+import PageMenus from "./PageMenus";
+import { RecentImports, teamMenus, type TeamAddTools } from "./TeamsList";
+import { centerAddTeam } from "@/lib/center-names";
+import { WarningsView } from "./warnings/TeamWarningsCard";
+import { orgTeamWarnings, warningsFor } from "@/lib/team-warnings";
+import { AddTeamPanel } from "./AddTeam";
+import { addTeamToCenter } from "./org/[slug]/teams/actions";
+import { centersDirectedBy, centersView } from "@/lib/centers";
 import CourtSyncCard, { anyCourtSync, courtSyncAlert, type CourtSyncParts } from "./hosting/CourtSyncCard";
 import { GymToolIcons, GymToolPanels } from "./GymTools";
 import MembersCards, { type MemberCard } from "./MembersCards";
@@ -48,7 +57,9 @@ import MyOfficiatingCard from "./officiating/MyOfficiatingCard";
 import MyAvailabilityCard from "./officiating/MyAvailabilityCard";
 // Each part's contents (several still read the data where that organization keeps it today: Thunder's own teams,
 // practices and uniforms tables, Scenic City's League tables, and every other organization's).
-import { OrgTeamsContent } from "./org/[slug]/teams/content";
+import { OrgTeamsContent, loadOrgTeams } from "./org/[slug]/teams/content";
+import { TeamsByLevel, teamMix } from "./TeamRow";
+import { PageTitle } from "./ui";
 import { OrgFacilitiesContent } from "./org/[slug]/facilities/content";
 import { OrgMembersContent } from "./org/[slug]/members/content";
 import { TeamsContent } from "./org/thunder/teams/content";
@@ -91,7 +102,7 @@ async function teamsCount(org: string, now: Date) {
 }
 import { orgPrograms } from "@/lib/org-leagues";
 import { thunderPrograms } from "@/lib/thunder-leagues";
-import { gamesAtGymsToday, gateList } from "@/lib/coach-checkin";
+import { gamesAtGymsToday, gateGyms, gateList } from "@/lib/coach-checkin";
 import GateCheckin from "./checkin/GateCheckin";
 
 // Every organization's Home (SPEC.md section 14), one page for all: a stack of cards in one order, each shown only when
@@ -120,6 +131,10 @@ export default async function OrgHome({
        union select 'Staff' where exists (select 1 from org_team_coaches c join org_teams t on t.id = c.team_id
                                            where c.coach_id = $1 and t.org = $2 and t.archived_at is null)
        union select 'Staff' where $2 = 'scenic-city' and exists (select 1 from scenic_team_staff s where s.coach_id = $1)
+       union select 'Center Director' where exists (select 1 from org_center_directors d join org_centers c on c.id = d.center_id
+                                                     where d.coach_id = $1 and c.org = $2)
+       union select 'Center Staff' where exists (select 1 from org_center_staff s join org_centers c on c.id = s.center_id
+                                                  where s.coach_id = $1 and c.org = $2)
        union select 'Official:' || level from org_officials where coach_id = $1 and org = $2 and level is not null`,
       [user.coachId, org],
     )
@@ -183,7 +198,7 @@ async function HomeCards({
   const now = new Date();
 
   const area = (...a: Area[]) => orgHasArea(db, user.coachId, org, ...a);
-  const [features, admin, teamsArea, playersArea, eventsArea, programsArea, practicesArea, uniformsArea, facilitiesArea, schedulingArea, officials, clubCoach] =
+  const [features, admin, teamsArea, playersArea, eventsArea, programsArea, practicesArea, uniformsArea, facilitiesArea, schedulingArea, officials, clubCoach, centersArea, myCenters] =
     await Promise.all([
       orgFeatures(db, org),
       isOrgAdmin(db, user.coachId, org),
@@ -198,6 +213,8 @@ async function HomeCards({
       managesOfficials(db, user, org),
       // Coaches a team of its own (they see their teams on Home).
       db.query("select 1 from org_team_coaches c join org_teams t on t.id = c.team_id where t.org = $1 and c.coach_id = $2 limit 1", [org, user.coachId]),
+      area("centers"),
+      centersDirectedBy(db, user.coachId, org), // a Center Director: their Centers' teams
     ]);
   const has = (f: Parameters<typeof features.has>[0]) => features.has(f);
   const owner = await isOrgOwner(db, user.coachId, org); // Registrations (Owners only, for now)
@@ -207,8 +224,35 @@ async function HomeCards({
   // What the card titles need (counts and red alerts); the cards' contents are built only when opened.
   const metrics = admin ? await orgMetrics({ pool: db, now: () => now }, user, org) : null;
   const todo = metrics ? todoCounts(metrics) : null;
-  const clubTeams = has("team-building") && (teamsArea || !!clubCoach.rowCount);
+  const clubTeams = has("team-building") && (teamsArea || !!clubCoach.rowCount || myCenters.length > 0);
   const leagueTeams = has("team-registration") && (teamsArea || leagueMember);
+  // CourtCenters with every team in a Center: the teams live under each Center, so the Centers card stands in for the
+  // Teams card (its city-wide tools at its top) for everyone who sees it; Directors of Programs see it too.
+  const centersOwn =
+    has("centers") &&
+    !!(
+      await db.query<{ ok: boolean }>(
+        `select exists (select 1 from org_centers where org = $1)
+            and not exists (select 1 from org_teams where org = $1 and archived_at is null and center_id is null) as ok`,
+        [org],
+      )
+    ).rows[0]?.ok;
+  // A Center Director (no city-wide role): each Center they direct is its own Home card, named for it.
+  const ownCenters =
+    has("centers") && !centersArea && !teamsArea && myCenters.length > 0
+      ? (await db.query<{ id: string; name: string }>("select id::text, name from org_centers where id = any($1::bigint[]) order by lower(name)", [myCenters])).rows
+      : [];
+  const centersShown = has("centers") && (centersArea || myCenters.length > 0 || (centersOwn && teamsArea));
+  // A Center with no Center Director is a warning: the Centers card flashes red.
+  const centerNoDirector =
+    centersShown &&
+    !!(
+      await db.query(
+        "select 1 from org_centers c where c.org = $1 and not exists (select 1 from org_center_directors d where d.center_id = c.id) limit 1",
+        [org],
+      )
+    ).rowCount;
+  const teamsInCenters = centersOwn && centersShown && clubTeams && org !== "thunder";
   const practiceOn = has("practice") && practicesArea;
   const uniformsOn = has("uniforms") && uniformsArea;
   const hostsGames = has("hosting-available") && facilitiesArea; // its own gyms host other organizations' games
@@ -232,7 +276,8 @@ async function HomeCards({
   ]);
   // Coaches check-in: its gate staff (Gate Staff, Directors of Events, Admins), on a day its gyms have League games.
   const gate = user.actingBy ? null : await gateList(db, user, org, now);
-  const gateToday = gate && (gate.length > 0 || (await gamesAtGymsToday(db, org, now)) > 0) ? gate : null;
+  const gateWhere = gate ? await gateGyms(db, user, org) : null; // every gym, or a Center's
+  const gateToday = gate && (gate.length > 0 || (await gamesAtGymsToday(db, org, now, gateWhere === "all" ? null : gateWhere)) > 0) ? gate : null;
   // Scores: games at its gyms (or of its own Leagues) up to today, for its Scorers, Owners and Admins.
   const scoreList = user.actingBy ? null : await scoreGames(db, user, org, now);
   const scoresLeft = scoreList?.filter((g) => g.homeScore === null && !g.forfeit).length ?? 0;
@@ -264,15 +309,16 @@ async function HomeCards({
   // Each part's contents, by where its data is kept (see the imports).
   const invoicesDue = invoices.some((i) => !i.dueOn || i.dueOn < easternDate(now));
   const toRegister = regProgs?.programs.filter((p) => p.status === "open" && p.unregistered > 0).length ?? 0; // events with teams to register
+  const registerAll = toRegister > 0 && (
+    <SubCard title="Register ALL Teams" count={toRegister} warn open={asksRegister}>
+      <RegisterPrograms org={org} progs={regProgs!} />
+    </SubCard>
+  );
   const teamsBody = (
     <div className="space-y-4">
       {/* Register ALL Teams, at the top: only while an event is open and some of its teams aren't in it yet. */}
-      {toRegister > 0 && (
-        <SubCard title="Register ALL Teams" count={toRegister} warn open={asksRegister}>
-          <RegisterPrograms org={org} progs={regProgs!} />
-        </SubCard>
-      )}
-      {clubTeams && (org === "thunder" ? <TeamsContent searchParams={inner} embedded /> : <OrgTeamsContent params={here} searchParams={inner} embedded />)}
+      {!teamsInCenters && registerAll}
+      {clubTeams && !teamsInCenters && (org === "thunder" ? <TeamsContent searchParams={inner} embedded /> : <OrgTeamsContent params={here} searchParams={inner} embedded />)}
       {leagueTeams && <ScenicTeamsContent searchParams={inner} embedded />}
     </div>
   );
@@ -372,7 +418,7 @@ async function HomeCards({
         ]
       : []),
     // Its own teams (Thunder's or the organization's): the count, and how many aren't registered in any current event.
-    ...(clubTeams || leagueTeams
+    ...((clubTeams && !teamsInCenters) || leagueTeams
       ? [
           {
             key: "teams",
@@ -510,6 +556,25 @@ async function HomeCards({
           },
         ]
       : []),
+    // CourtCenters: the organization's Centers and which teams are in each (Director of Centers; Owners too). A Center
+    // Director sees their own Center (its gym, Directors, Scorer and Gate Staff).
+    ...ownCenters.map((c) => ({
+      key: `center-${c.id}`,
+      title: c.name,
+      body: <CentersBody org={org} user={user} sp={innerParams(sp)} tools={teamsInCenters} only={c.id} />,
+    })),
+    ...(centersShown && !ownCenters.length
+      ? [
+          {
+            key: "centers",
+            title: centersArea || teamsArea || myCenters.length > 1 ? "Centers" : "My Center",
+            // Standing in for Teams: its 📣 and + (Add a Center, Import, Edit names) come from the body, like the Teams card's.
+            action: teamsInCenters || user.actingBy || !centersArea ? undefined : <AddIcon id={CENTER_ADD} label="Add a Center" />,
+            alert: (teamsInCenters && teamAlert) || centerNoDirector,
+            body: <CentersBody org={org} user={user} sp={innerParams(sp)} tools={teamsInCenters} top={teamsInCenters ? registerAll : null} />,
+          },
+        ]
+      : []),
     ...(ownGyms || anyCourtSync(courtSync)
       ? [{ key: "facilities", title: "Facilities", alert: courtSyncAlert(courtSync), body: facilitiesBody }]
       : []),
@@ -582,7 +647,14 @@ async function HomeCards({
   const ordered = gateToday
     ? [...first.flatMap((k) => cards.filter((c) => c.key === k)), ...cards.filter((c) => !first.includes(c.key))]
     : cards;
-  const open = openCard ?? (gateToday?.some((c) => !c.checkedInAt) ? "checkin" : null);
+  // Teams standing under Centers: a link to the Teams card (?open=teams) opens Centers.
+  // (A Center Director's: their first Center's own card.)
+  const centersKey = ownCenters.length ? `center-${ownCenters[0].id}` : "centers";
+  const asked2 = openCard
+    ?.split(",")
+    .map((k) => ((k === "teams" && teamsInCenters) || (k === "centers" && ownCenters.length) ? centersKey : k))
+    .join(",") ?? null;
+  const open = asked2 ?? (gateToday?.some((c) => !c.checkedInAt) ? "checkin" : null);
   return <MembersCards cards={ordered} open={open} heading={null} />;
 }
 
@@ -642,6 +714,106 @@ function LeagueMembers({
           <OfficialsCard org={org} user={user} />
         </SubCard>
       )}
+    </div>
+  );
+}
+
+// The Centers card's inside (lib/centers.ts), built when it's opened.
+// Each Center's teams show as on the Teams card (by gender and grade, each team's row with its warnings; its Center is
+// changed in Edit team on its page); a Center whose teams aren't all theirs to see keeps the plain list.
+// `tools`: it stands in for the Teams card (every team in a Center): the Teams card's 📣 and + on its title line, `top`
+// (Register ALL Teams) and the organization's Warnings first, Recent imports last.
+async function CentersBody({
+  org,
+  user,
+  sp,
+  tools = false,
+  top = null,
+  only = null,
+}: {
+  only?: string | null; // one Center, as its own Home card (a Center Director's)
+  org: OrgSlug;
+  user: SessionUser;
+  sp: Record<string, string | string[] | undefined>;
+  tools?: boolean;
+  top?: ReactNode;
+}) {
+  const [all, who, d] = await Promise.all([centersView(db, user, org), isOrgAdmin(db, user.coachId, org), loadOrgTeams(user, org, sp)]);
+  if (!all) return null;
+  const view = only ? { ...all, centers: all.centers.filter((c) => c.id === only), unplaced: [] } : all;
+  if (only && !view.centers.length) return null;
+  // Warnings and + Add a team: for whoever runs these teams (as on the Teams card); worked out once, then per Center.
+  const runs = !!d?.list.canManage && !user.actingBy;
+  const w = d?.list.canManage ? await orgTeamWarnings(db, org, new Date()) : null;
+  const seen = new Map((d?.list.teams ?? []).map((t) => [t.id, t]));
+  const rows: Record<string, ReactNode> = {};
+  const adds: string[] = [];
+  const alerts: string[] = [];
+  for (const [key, list, people] of [...view.centers.map((c) => [c.id, c.teams, c.people] as const), ["", view.unplaced, []] as const]) {
+    if (!d || !list.every((t) => seen.has(t.id))) continue;
+    const add = runs && key !== "" && (d.list.cityWide || view.centers.some((c) => c.id === key));
+    // Red while any of its teams has a warning (its Warnings card, or a team's own row), like the Teams card.
+    const mine = w && list.length > 0 ? warningsFor(w, org, list.map((t) => t.id)) : null;
+    if ((mine?.teams ?? 0) > 0 || list.some((t) => d.warn(seen.get(t.id)!))) alerts.push(key);
+    if (add) adds.push(key);
+    rows[key] = (
+      <div className="space-y-2">
+        {add && (
+          <CardPanel id={centerAddTeam(key)} className="pb-1">
+            <AddTeamPanel
+              orgName={d.o.short || d.o.name}
+              me={{ value: `user:${user.coachId}`, firstName: user.firstName, lastName: user.lastName }}
+              people={people.map((p) => {
+                const [firstName, ...rest] = p.name.split(" ");
+                return { value: p.id, firstName, lastName: rest.join(" "), detail: "Coach" };
+              })}
+              create={addTeamToCenter.bind(null, org, key)}
+              preK
+              noRec={!d.recOk}
+              href={`/org/${org}/teams/`}
+            />
+          </CardPanel>
+        )}
+        {mine && list.length > 0 && <WarningsView w={mine} base={`/org/${org}`} />}
+        {list.length > 0 ? (
+          <TeamsByLevel teams={list.map((t) => seen.get(t.id)!)} view={d.view} grade={d.grade} warn={d.warn} row={(t) => d.row(t)} />
+        ) : (
+          <p className="text-sm text-zinc-500">No teams yet.{add ? " Tap + to add one." : ""}</p>
+        )}
+      </div>
+    );
+  }
+  const card = (
+    <CentersCard org={org} view={view} seesWho={who} rows={rows} adds={adds} alerts={alerts} viewAs={who && !user.actingBy ? user.coachId : null} flat={!!only} />
+  );
+  if (!d) return card;
+  // One Center's card: 📣 to its teams' coaches on its title line; its Warnings are in its Teams.
+  if (only) {
+    const ids = new Set(view.centers[0].teams.map((t) => t.id));
+    const coaches = d.tools.coaches && !user.actingBy ? { ...d.tools.coaches, text: d.tools.coaches.text.filter((t) => ids.has(t.id)) } : null;
+    return (
+      <div className="space-y-3">
+        {coaches && coaches.text.length > 0 && <PageMenus slot={`card-slot-center-${only}`} title={null} menus={teamMenus({ ...coaches, alert: null, chatKey: null }, null)} />}
+        {card}
+      </div>
+    );
+  }
+  if (!tools) return card;
+  // The + menu: Add a Center (Director of Centers), Import teams and Edit team names (city-wide); never a team with no Center.
+  const more = view.manage && !user.actingBy ? [{ key: "center", label: "＋ Add a Center", panel: <AddCenterPanel org={org} /> }] : [];
+  const plus: TeamAddTools | null = d.tools.add ? { ...d.tools.add, add: undefined, more } : more.length ? { more } : null;
+  const hasPlus = !!plus && (more.length > 0 || !!plus.import || !!plus.names);
+  return (
+    <div className="space-y-3">
+      <PageMenus
+        slot="card-slot-centers"
+        title={<PageTitle title="Centers" subtitle={teamMix(d.list.teams)} />}
+        menus={teamMenus(user.actingBy ? null : d.tools.coaches, hasPlus ? plus : null)}
+      />
+      {top}
+      {w && d.list.teams.length > 0 && <WarningsView w={warningsFor(w, org, d.list.teams.map((t) => t.id))} base={`/org/${org}`} />}
+      {card}
+      {d.list.cityWide && <RecentImports imports={d.tools.imports} />}
     </div>
   );
 }

@@ -327,11 +327,11 @@ function DirectorForm({
   );
 }
 
-const NEW_PERSON = "new";
-type NewPerson = { first: string; last: string; cell: string };
+export const NEW_PERSON = "new";
+export type NewPerson = { first: string; last: string; cell: string };
 
 // Pick someone from the list, or New person… (first, last, cell; their login is found by cell or made).
-function PersonPicker({
+export function PersonPicker({
   options,
   pick,
   setPick,

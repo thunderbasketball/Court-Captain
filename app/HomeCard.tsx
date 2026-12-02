@@ -109,7 +109,7 @@ export default function HomeCard({
         }}
       >
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 select-none [&::-webkit-details-marker]:hidden">
-          <span className={`text-lg font-semibold ${action ? "pr-16" : ""} ${alert ? "animate-pulse text-red-600 dark:text-red-400" : ""}`}>
+          <span className={`text-lg font-semibold ${action && want ? "pr-16" : ""} ${alert ? "animate-pulse text-red-600 dark:text-red-400" : ""}`}>
             {title}
             {count !== undefined && count !== null && <span className="font-normal text-zinc-500"> ({count})</span>}
           </span>
@@ -141,7 +141,8 @@ export default function HomeCard({
             ))}
         </div>
       </details>
-      {action && <div className="absolute top-2 right-11">{action}</div>}
+      {/* Its title-row buttons (e.g. +) only while it's open and built: what they open is inside it. */}
+      {action && want && open && <div className="absolute top-2 right-11">{action}</div>}
       {/* A part shown in this card can put its own buttons here (PageMenus slot), e.g. Teams' 📣 and +. */}
       {!action && <div id={`card-slot-${id}`} className="absolute top-1.5 right-11 flex items-center gap-2 empty:hidden" />}
     </div>

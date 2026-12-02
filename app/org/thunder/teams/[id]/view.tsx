@@ -497,7 +497,7 @@ async function TeamBody({
           plays && {
             count: plays.length,
             action: <AddIcon id={playbookPanel(team.id)} label="Add a play" />,
-            body: <PlaybookCard org={"thunder"} teamId={team.id} plays={plays} library={library ?? []} formations={formations ?? []} />,
+            body: <PlaybookCard org={"thunder"} teamId={team.id} plays={plays} library={library ?? []} formations={formations ?? []} gender={team.gender} />,
           }
         }
       />

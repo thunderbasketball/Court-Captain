@@ -337,7 +337,8 @@ export async function getSessionUser(deps: Deps, token: string | undefined): Pro
 }
 
 // An Admin may view the app as anyone in their organization: anyone with a role (or Request) there, its officials, or
-// anyone on one of its teams' staff (Thunder's, or another organization's Team Managers and Team Parents too), and, for
+// anyone on one of its teams' staff (Thunder's, or another organization's Team Managers and Team Parents too), its
+// Centers' Directors, Scorers and Gate Staff (CourtCenters), and, for
 // an organization that runs events (CourtEvents, like Scenic City), the Head and Assistant Coaches of any team registered
 // in one of its events that hasn't ended (another organization's, Thunder's, a club's or a Solo team). CourtCaptain staff
 // (support for every organization) may view as anyone. SQL condition on the two coach ids.
@@ -350,6 +351,10 @@ const CAN_VIEW_AS = (admin: string, target: string) => `(exists (select 1 from p
          or (a.org = 'thunder' and exists (select 1 from team_staff ts where ts.coach_id = ${target}))
          or exists (select 1 from org_team_coaches oc join org_teams ot on ot.id = oc.team_id
                      where oc.coach_id = ${target} and ot.org = a.org)
+         or exists (select 1 from org_center_directors cd join org_centers cc on cc.id = cd.center_id
+                     where cd.coach_id = ${target} and cc.org = a.org)
+         or exists (select 1 from org_center_staff cs join org_centers cc on cc.id = cs.center_id
+                     where cs.coach_id = ${target} and cc.org = a.org)
          or exists (select 1 from scenic_registrations r join scenic_programs p on p.id = r.program_id
                       join scenic_teams st on st.id = r.team_id
                      where p.org = a.org and p.ends_on >= current_date and r.removed_by is null

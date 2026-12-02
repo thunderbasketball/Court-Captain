@@ -58,9 +58,20 @@ export async function userContexts(pool: Pick<Pool, "query">, viewer: SessionUse
       [viewer.coachId, BUILT_IN],
     ),
     pool.query<{ org: string; name: string; role: string }>(
-      `select r.org, o.short_name as name, r.role from org_roles r join organizations o on o.slug = r.org
-       where r.coach_id = $1 and r.org <> all($2::text[]) and r.role in ('Owner', 'Admin', 'Director', 'Coach')
-       order by lower(o.short_name), array_position(array['Owner', 'Admin', 'Director', 'Coach'], r.role)`,
+      `select * from (
+         select r.org, o.short_name as name, r.role from org_roles r join organizations o on o.slug = r.org
+          where r.coach_id = $1 and r.org <> all($2::text[]) and r.role in ('Owner', 'Admin', 'Director', 'Coach')
+         union all -- a Center's Director (CourtCenters): their Center's teams
+         select distinct c.org, o.short_name, 'Center Director' from org_center_directors d join org_centers c on c.id = d.center_id
+           join organizations o on o.slug = c.org
+          where d.coach_id = $1 and c.org <> all($2::text[])
+            and exists (select 1 from org_features f where f.org = c.org and f.feature = 'court-centers')
+         union all -- a Center's Scorer or Gate Staff: Game Day at its gym
+         select distinct c.org, o.short_name, case s.role when 'scores' then 'Scorer' else 'Gate Staff' end
+           from org_center_staff s join org_centers c on c.id = s.center_id join organizations o on o.slug = c.org
+          where s.coach_id = $1 and c.org <> all($2::text[])
+            and exists (select 1 from org_features f where f.org = c.org and f.feature = 'court-centers')) x
+       order by lower(x.name), array_position(array['Owner', 'Admin', 'Director', 'Center Director', 'Scorer', 'Gate Staff', 'Coach'], x.role)`,
       [viewer.coachId, BUILT_IN],
     ),
     // Officials groups they referee for: their level there (Certified, Experienced, Student, Recruit) is their role.
