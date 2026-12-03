@@ -15,6 +15,7 @@ import { TZ } from "@/lib/time";
 import { CancelOrder, SendToVendor, VendorSettings } from "./VendorPanel";
 import { UniformSearch, type UniformHit } from "./UniformSearch";
 import OrderSpares, { WaitingSpares } from "./OrderSpares";
+import OrderForPlayer from "./OrderForPlayer";
 import { dupLabel, orgDuplicates } from "@/lib/duplicate-numbers";
 import { SPARE_ITEMS, orderCounts, spareCount, type Spare } from "@/lib/spare-items";
 
@@ -154,7 +155,12 @@ export async function UniformsContent({
                 Uniform vendor{vendor.email ? <span className="font-normal text-zinc-500"> · {vendor.email}</span> : null}
                 {vendor.cc.length > 0 && <span className="font-normal text-zinc-500"> · Cc {vendor.cc.length}</span>}
               </p>
-              {vendor.email && !user.actingBy && <OrderSpares />}
+              {vendor.email && !user.actingBy && (
+                <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                  <OrderForPlayer />
+                  <OrderSpares />
+                </span>
+              )}
               </div>
               <p className="text-zinc-600 dark:text-zinc-300">
                 {vendor.ready.length} new to send · {vendor.sentPlayers} already sent

@@ -6,6 +6,7 @@ import { sendMail } from "@/lib/email";
 import { featureRefusal } from "@/lib/features-server";
 import * as vendor from "@/lib/uniform-vendor";
 import { addSpares, removeSpare } from "@/lib/uniform-spares";
+import { findPlayers, orderPlayerUniform, takePlayerOffOrder } from "@/lib/uniform-player-order";
 
 // The Uniforms card's vendor gear and Email the vendor. Role checked again in lib/uniform-vendor.
 const deps = { pool: db, now: () => new Date(), sendMail };
@@ -49,4 +50,18 @@ export async function removeSpareFromOrder(id: string) {
 
 export async function cancelUniformOrder(orderNo: string, notify: boolean) {
   return guarded((u) => vendor.cancelOrder(deps, u, orderNo, notify));
+}
+
+// Order for a player (lib/uniform-player-order): find a rostered player, add their new uniform to the next order, or take
+// it off. Role checked again there (Directors of Programs with Uniforms).
+export async function findUniformPlayers(text: string) {
+  return guarded((u) => findPlayers(db, u, text));
+}
+
+export async function orderUniformForPlayer(input: { teamId: string; registrantId: string; number: string; size: string }) {
+  return guarded((u) => orderPlayerUniform(deps, u, input));
+}
+
+export async function takeUniformOffOrder(teamId: string, registrantId: string) {
+  return guarded((u) => takePlayerOffOrder(deps, u, teamId, registrantId));
 }

@@ -170,11 +170,11 @@ export async function setDirectorRoleActive(deps: Deps, viewer: SessionUser, org
   return { ok: true };
 }
 
-// Only CourtPlayers, CourtEvents and CourtOfficials (Directors of Officials assign) organizations have Directors (SPEC.md
-// section 14); every organization has Owners and Admins. Directors added before stay until an Admin removes them.
+// Every organization whose features bring any staff role (Teams, Support; a hosting site's Facilities, Scorer and Gate
+// Staff…) has Directors and staff roles (Dec 3; before, only CourtPlayers, CourtEvents and CourtOfficials did). Every
+// organization has Owners and Admins.
 export async function hasDirectors(pool: Pick<Queryable, "query">, org: OrgSlug): Promise<boolean> {
-  const has = await orgFeatureKeys(pool, org);
-  return has.has("court-players") || has.has("court-teams") || has.has("court-officials");
+  return (await orgAreas(pool, org)).length > 0;
 }
 
 // CourtOfficials needs at least one Assigner (the officials area, given to a Director or an Admin by name). How many the

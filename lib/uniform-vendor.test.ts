@@ -4,6 +4,7 @@ import type { Mail } from "./email";
 import { addPlayers, movePlayer, removePlayer } from "./rosters";
 import { createTestDb } from "./testing/db";
 import { listUniforms, saveUniform, setNeedsUniform } from "./uniforms";
+import { findPlayers, orderPlayerUniform, takePlayerOffOrder } from "./uniform-player-order";
 import { cancelOrder, orderCsv, pastOrders, previewVendorOrder, saveVendor, sendToVendor, vendorView } from "./uniform-vendor";
 
 const person = (coachId: string, firstName: string, isDirector = false, areas?: SessionUser["thunderAreas"]): SessionUser => ({
@@ -86,6 +87,37 @@ describe("uniform vendor", () => {
     expect(await saveVendor(deps(), earl, "Orders@Vendor.com", "x@y.com, bad")).toEqual({ ok: false, message: '"bad" isn\'t an email address.' });
     expect(await saveVendor(deps(), earl, "Orders@Vendor.com", "x@y.com\nX@y.com; orders@vendor.com\nz@y.com")).toEqual({ ok: true });
     expect(await vendorView(deps(), earl)).toMatchObject({ email: "orders@vendor.com", cc: ["x@y.com", "z@y.com"], setBy: "Earl X" });
+  });
+
+  it("Order for a player: any rostered player's new uniform goes on the next order (a re-order once sent); taken off until sent", async () => {
+    await saveVendor(deps(), earl, "orders@vendor.com", "");
+    expect(await findPlayers(db.pool, coach, "lee")).toMatchObject({ ok: false });
+    expect(await findPlayers(db.pool, earl, "l")).toEqual({ ok: true, players: [] });
+    const lee = (await findPlayers(db.pool, earl, "Finn L"));
+    expect(lee).toMatchObject({ ok: true, players: [{ name: "Finn Lee", team: "10B Butcher", number: "7", size: null, lastOrderNo: null, waiting: false }] });
+    const add = (registrantId: string, team: string, number: string, size: string) =>
+      orderPlayerUniform(deps(), earl, { teamId: teams[team], registrantId, number, size });
+    expect(await orderPlayerUniform(deps(), coach, { teamId: teams["10B Butcher"], registrantId: "b3", number: "7", size: "AM" })).toMatchObject({ ok: false });
+    expect(await add("b3", "10B Butcher", "12", "AM")).toEqual({ ok: false, message: "#12 is Dan Dawson's on 10B Butcher. Pick another number." });
+    expect(await add("b3", "10B Butcher", "7", "XX")).toMatchObject({ ok: false });
+    // Lee never ordered one: on the next order now.
+    expect(await add("b3", "10B Butcher", "07", "AL")).toMatchObject({ ok: true, player: { number: "7", size: "AL", waiting: true, addedHere: true } });
+    expect((await vendorView(deps(), earl))!.ready.map((r) => r.name)).toContain("LEE");
+    // Taken off: not on it any more; added again; sent.
+    expect(await takePlayerOffOrder(deps(), earl, teams["10B Butcher"], "b3")).toMatchObject({ ok: true, player: { waiting: false } });
+    expect((await vendorView(deps(), earl))!.ready.map((r) => r.name)).not.toContain("LEE");
+    await add("b3", "10B Butcher", "7", "AL");
+    expect(await sendToVendor(deps(), earl, false)).toMatchObject({ ok: true, players: 5 });
+    t = new Date("2026-11-20T18:00:00Z"); // later that day
+    // Rogers (sent) outgrew hers: a re-order in a new size goes on the next order; a family's own order can't be taken off.
+    expect(await takePlayerOffOrder(deps(), earl, teams["3G Campbell"], "g1")).toMatchObject({ ok: false });
+    expect(await add("g1", "3G Campbell", "2", "YM")).toMatchObject({ ok: true, player: { lastOrderNo: "20261120", waiting: true, addedHere: true } });
+    // The same size again counts too (lost uniform).
+    expect(await add("b1", "10B Butcher", "12", "AS")).toMatchObject({ ok: true, player: { waiting: true } });
+    expect((await vendorView(deps(), earl))!.ready.map((r) => r.name)).toEqual(["ROGERS", "DAWSON"]);
+    t = new Date("2026-11-21T15:00:00Z");
+    expect(await sendToVendor(deps(), earl, false)).toMatchObject({ ok: true, players: 2 });
+    expect((await findPlayers(db.pool, earl, "dawson")).ok && (await findPlayers(db.pool, earl, "dawson"))).toMatchObject({ players: [{ lastOrderNo: "20261121", waiting: false }] });
   });
 
   it("holds back a player missing a size; needs the vendor's email to send", async () => {
@@ -183,6 +215,7 @@ describe("uniform vendor", () => {
     expect(await cancelOrder(deps(), earl, "20261120", false)).toMatchObject({ ok: false }); // already cancelled
 
     sent = [];
+    t = new Date("2026-11-20T15:05:00Z"); // a few minutes later (the list is newest first)
     expect(await sendToVendor(deps(), earl, false)).toMatchObject({ ok: true, players: 4, orderNo: "20261120-2" });
     expect((await pastOrders(deps(), earl))!.map((o) => [o.orderNo, !!o.cancelled, o.canCancel])).toEqual([
       ["20261120-2", false, true],

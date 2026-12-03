@@ -24,6 +24,35 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.24.1",
+    kind: "minor",
+    date: "2026-12-03",
+    title: "Order a player's uniform, staff roles in every organization",
+    items: [
+      {
+        key: "order-for-player",
+        title: "Order a uniform for any player",
+        purpose: "For the Director of Programs: a new uniform for one player (outgrown, lost, joined late) without going through their team.",
+        how: [
+          "Home → Uniforms → the Uniform vendor card → Order for a player.",
+          "Type the player's name, tap them, check their number and size, then Add to the next order. If they've had one before, it's a re-order.",
+          "Changed your mind before it's sent? Open them again and tap Take off the next order.",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "roles-every-org",
+        title: "Staff roles in every organization",
+        purpose: "For Owners and Admins: give your people the roles they need, like Facilities, Scorer and Gate Staff at hosting sites.",
+        how: [
+          "Members → Staff → +: pick the person, then Owner (Owners only), Admin, or the staff roles your organization offers.",
+          "Admins can make other Admins; only Owners remove them.",
+        ],
+        who: ["admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.23.1",
     kind: "minor",
     date: "2026-12-03",

@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { addPerson, cancelOwnerRemoval, setAssigner, setDirectorAreas, setOwner } from "./org-admin/actions";
+import { addPerson, cancelOwnerRemoval, setAdmin, setAssigner, setDirectorAreas, setOwner } from "./org-admin/actions";
 import { PopUp, useConfirm } from "./client-ui";
 import { inputCls } from "./ui";
 import { closeCardPanel, iconBtn } from "./CardIcons";
@@ -440,7 +440,8 @@ export function StaffRolePicker({ areas, chosen, setChosen }: { areas: AreaOptio
 }
 
 // The Staff card's + (SPEC.md section 2, Staff roles): opens right in the card. Pick a person (or a new one), then Owner
-// (Owners only: everything, choosing Owners too) or the Directors and staff roles to give them. No Admin any more.
+// (Owners only: everything, choosing Owners too), Admin (everything but Owners and removing Admins), or the Directors and
+// staff roles to give them.
 export const STAFF_ADD = "staff-add";
 export function StaffAddForm({
   org,
@@ -461,6 +462,7 @@ export function StaffAddForm({
 }) {
   const router = useRouter();
   const [owner, setOwnerOn] = useState(false);
+  const [admin, setAdminOn] = useState(false);
   const [pick, setPick] = useState("");
   const [newPerson, setNewPerson] = useState({ first: "", last: "", cell: "" });
   const [chosen, setChosen] = useState<string[]>([]);
@@ -476,11 +478,12 @@ export function StaffAddForm({
           setError(null);
           const id = await chosenId(org, pick, newPerson, setError);
           if (!id) return;
-          const r = owner ? await setOwner(org, id, true) : await setDirectorAreas(org, id, chosen);
+          const r = owner ? await setOwner(org, id, true) : admin ? await setAdmin(org, id, true) : await setDirectorAreas(org, id, chosen);
           if (!r.ok) return setError(r.message);
           setPick("");
           setChosen([]);
           setOwnerOn(false);
+          setAdminOn(false);
           closeCardPanel(STAFF_ADD);
           router.refresh();
         });
@@ -495,12 +498,20 @@ export function StaffAddForm({
           </span>
         </label>
       )}
-      {!owner && directorsOn && <StaffRolePicker areas={areas} chosen={chosen} setChosen={setChosen} />}
+      {!owner && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4" checked={admin} onChange={(e) => setAdminOn(e.target.checked)} />
+          <span>
+            <span className="font-semibold">Admin</span> <span className="text-zinc-500">(everything but adding or removing Owners and removing Admins)</span>
+          </span>
+        </label>
+      )}
+      {!owner && !admin && directorsOn && <StaffRolePicker areas={areas} chosen={chosen} setChosen={setChosen} />}
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
-          disabled={busy || !pick || (!owner && !chosen.length)}
+          disabled={busy || !pick || (!owner && !admin && !chosen.length)}
           className="rounded-full bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900"
         >
           Save
