@@ -214,14 +214,16 @@ describe("Admins and Director areas", () => {
     expect(await addGym(deps(), await session("t-ada"), { name: "South Gym", courts: ["A"] })).toMatchObject({ ok: true });
   });
 
-  it("no new Admins (Owners, then Directors and staff roles); an Owner removes a leftover Admin; an Owner's Admin stays", async () => {
+  it("Owners and Admins make Admins; only Owners take Admin away; an Owner's Admin stays", async () => {
     await grant(db.pool, "5550001 thunder Owner");
     expect(await setAdmin(deps(), bo, "thunder", cy.coachId, true)).toEqual({
       ok: false,
-      message: "Only a Thunder Owner can do that.",
+      message: "Only a Thunder Owner or Admin can do that.",
     });
-    expect(await setAdmin(deps(), ada, "thunder", cy.coachId, true)).toMatchObject({ ok: false, message: expect.stringContaining("Admin is gone") });
-    await grant(db.pool, "5550003 thunder Admin", "5550003 thunder Director");
+    expect(await setAdmin(deps(), ada, "thunder", cy.coachId, true)).toEqual({ ok: true });
+    // An Admin makes another Admin, but can't take Admin away.
+    expect(await setAdmin(deps(), cy, "thunder", bo.coachId, true)).toEqual({ ok: true });
+    expect(await setAdmin(deps(), cy, "thunder", bo.coachId, false)).toEqual({ ok: false, message: "Only a Thunder Owner can do that." });
     const roles = async () =>
       (
         await db.pool.query<{ role: string }>(
@@ -229,7 +231,7 @@ describe("Admins and Director areas", () => {
         )
       ).rows.map((r) => r.role);
     expect((await directorsPanel(deps(), ada, "thunder"))!.canManageAdmins).toBe(true);
-    expect(await directorsPanel(deps(), bo, "thunder")).toBeNull(); // not an Owner: no staff tools
+    expect((await directorsPanel(deps(), bo, "thunder"))!.canManageAdmins).toBe(false); // an Admin: staff tools, not Owners
 
     expect(await setAdmin(deps(), ada, "thunder", cy.coachId, false)).toEqual({ ok: true });
     expect(await roles()).not.toContain("Admin");
@@ -241,7 +243,7 @@ describe("Admins and Director areas", () => {
     expect((await userContexts(db.pool, ada)).find((c) => c.key === "director")?.label).toBe("Owner");
   });
 
-  it("Owners add other Owners (also Admin and Director); removing one waits for their approval; at least one Owner stays", async () => {
+  it("Owners add other Owners (also Admin and Director) and remove them at once; at least one Owner stays", async () => {
     await grant(db.pool, "5550001 thunder Owner", "5550002 thunder Admin");
     expect(await setOwner(deps(), bo, "thunder", cy.coachId, true)).toEqual({
       ok: false,
@@ -257,8 +259,9 @@ describe("Admins and Director areas", () => {
         )
       ).rows.map((r) => r.role);
     expect(await roles("5550003")).toEqual(["Admin", "Director", "Owner"]); // Request cleared
-    // Another Owner isn't removed at once: they're emailed, and approve it themselves.
-    expect(await setOwner(deps(), cy, "thunder", ada.coachId, false)).toEqual({ ok: false, message: "They have to approve it first." });
+    // An Admin can't remove an Owner.
+    expect(await setOwner(deps(), bo, "thunder", ada.coachId, false)).toMatchObject({ ok: false });
+    // (The older ask-and-approve requests still answer as before.)
     await db.pool.query("update users set email = coach_id || '@example.com'");
     const mail: { to: string; subject: string; text: string }[] = [];
     const d = { ...deps(), sendEmail: async (to: string, subject: string, text: string) => void mail.push({ to, subject, text }) };
@@ -294,6 +297,10 @@ describe("Admins and Director areas", () => {
     expect(await roles("5550001")).toEqual(["Director"]);
     expect(await myOwnerRemovals(db.pool, ada.coachId)).toEqual([]);
 
+    // Removing another Owner takes effect at once (no approval).
+    expect(await setOwner(deps(), cy, "thunder", bo.coachId, true)).toEqual({ ok: true });
+    expect(await setOwner(deps(), cy, "thunder", bo.coachId, false)).toEqual({ ok: true });
+    expect(await roles("5550002")).not.toContain("Owner");
     // The last Owner can't go.
     expect(await setOwner(deps(), cy, "thunder", cy.coachId, false)).toEqual({
       ok: false,

@@ -24,6 +24,77 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.23.1",
+    kind: "minor",
+    date: "2026-12-03",
+    title: "RefTown export, Job Aids for every role, fix anything about staff, Admins are back",
+    items: [
+      {
+        key: "edit-user-roles",
+        title: "Roles in Edit user, and Admins are back",
+        purpose: "For Owners and Admins: give or change someone's roles right where you edit them.",
+        how: [
+          "Members → Staff, tap the person's gear → Edit: under Roles, check Owner (Owners only), Admin, or the Directors and staff roles, then Save.",
+          "Admin: everything an Owner does except adding or removing Owners and taking Admin away. Admins give Director roles and make other Admins.",
+          "Removing an Owner takes effect at once: no approval.",
+          "Each person's badge (Owner, Admin, Director) now comes from their own roles.",
+          "CourtCaptain's admins are every organization's Owners in the background and are no longer listed in its Staff.",
+        ],
+        who: ["admin", "owner"],
+      },
+      {
+        key: "job-aids-header",
+        title: "Job Aids beside your name, for all your roles",
+        purpose: "For coaches, hosting sites and staff: every how-to for your roles in one place, on every page.",
+        how: [
+          "Tap 🧰 Job Aids beside your name at the top. Your aids are grouped by role: Coaches, Hosting sites.",
+          "New for hosting sites, with pictures of the screens: Hosting League games at your gym, Printing scoresheets, Checking coaches in at the gate, and Entering scores.",
+        ],
+        who: ["coach", "staff", "director", "admin", "owner"],
+      },
+      {
+        key: "swap-staff-roles",
+        title: "Fix anything about a team's staff",
+        purpose: "For Owners and Admins: correct a coach's name, cell, email or role without removing them.",
+        how: [
+          "Tap Edit under the person. Everything can change; they stay the same person (same user).",
+          "A new cell moves their login to it: they log in with starter PIN 1234 and confirm their email again.",
+          "Two people with each other's cell: type the other's cell and tap ⇄ Swap cells (both log in fresh).",
+          "Picking Head Coach when the team has one offers ⇄ Swap roles: the other takes the old role. The team is renamed for the new Head Coach.",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "league-team-kept-roster",
+        title: "Rosters of organizations' teams on the League's team pages",
+        purpose: "For the League's staff: see who plays on an organization's or Thunder's team without leaving the League.",
+        how: ["Open the team on Scenic City's Teams: its Roster shows its players (number, name, grade) from its own team page. Changes are still made there."],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "reftown-export",
+        title: "RefTown export",
+        purpose: "For the League's Schedulers and Directors of Events: send a Game Day's games to RefTown without typing them in.",
+        how: [
+          "Set the referee assignor once: the League's gear → Officials.",
+          "Home → Game Days, open the date and tap ⬇ RefTown: a preview pops up with every row as RefTown gets it (Date, Time, Location, SubLocation, Level, CrewType, Assignor, Payor; 1st Grade 1-person, the rest 2-person).",
+          "Anything questionable is listed at the top and its rows marked in amber: no assignor, a court without its RefTown name, games not published yet, TBD opponents, two games on one court at once, games not on the Grid yet.",
+          "Open Gyms in the preview: uncheck a gym to leave it out of RefTown (kept for every export until checked again), and type what RefTown calls each court (e.g. East Hamilton HS · Aux). Save gyms updates the preview. The same list is on the League's gear → Officials → 📍 RefTown gyms.",
+          "Tap ✕ on a row to take that game out of the file (↺ puts it back; the schedule isn't changed).",
+          "Tap ⬇ Download for RefTown and upload the file to RefTown.",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "public-confirm-checks-grades",
+        title: "Green checks in each grade's schedule",
+        purpose: "For everyone following the League: a team's confirmed games now show the green check everywhere its games are listed.",
+        how: ["On the League's public page, open a grade: its Schedule, and a team's games under Standings, show the green check beside a team whose coaches confirmed that game."],
+        who: ["public", "parent", "coach", "director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.22.1",
     kind: "minor",
     date: "2026-12-02",

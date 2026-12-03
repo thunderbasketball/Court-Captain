@@ -10,6 +10,7 @@ import * as programs from "@/lib/scenic-programs";
 import * as teams from "@/lib/scenic-teams";
 import * as clubs from "@/lib/scenic-club-teams";
 import * as matchups from "@/lib/scenic-matchups";
+import { reftownPlaces, saveReftownPlaces, setRefAssignor } from "@/lib/reftown";
 import * as removals from "@/lib/schedule-removal";
 import * as grid from "@/lib/scenic-grid";
 import * as courts from "@/lib/scenic-courts";
@@ -126,6 +127,15 @@ export async function loadProgramRulesText(id: string) {
 }
 export async function saveProgramRulesText(id: string, text: string) {
   return guarded((u) => programs.setProgramRulesText(deps, u, id, text), "programs");
+}
+export async function saveRefAssignor(id: string, name: string) {
+  return guarded((u) => setRefAssignor(deps, u, id, name), "programs");
+}
+export async function loadReftownPlaces(id: string) {
+  return guarded((u) => reftownPlaces(db, u, id), "programs");
+}
+export async function saveReftownNames(id: string, list: { key: string; location: string; subLocation: string; excluded: boolean }[]) {
+  return guarded((u) => saveReftownPlaces(deps, u, id, list), "programs");
 }
 export async function setProgramRules(id: string, form: FormData) {
   return guarded(async (u) => {

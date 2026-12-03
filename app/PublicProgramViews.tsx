@@ -441,9 +441,11 @@ function GradeCard({
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="block">
-                              <span className="font-medium">{x.away}</span>{" "}
+                              <span className="font-medium">{x.away}</span>
+                              {x.confirmed?.away && <ConfirmCheck tone="green" team={x.away} />}{" "}
                               <span className="text-zinc-500">at</span>{" "}
                               <span className="font-medium">{x.home}</span>
+                              {x.confirmed?.home && <ConfirmCheck tone="green" team={x.home} />}
                             </span>
                             {x.gym && (
                               <span className="block text-xs text-zinc-500">
@@ -526,6 +528,7 @@ function TeamSeason({
               <span className="block">
                 <span className="text-zinc-500">{home ? "vs" : "at"}</span>{" "}
                 <span className="font-medium">{home ? x.away : x.home}</span>
+                {(home ? x.confirmed?.away : x.confirmed?.home) && <ConfirmCheck tone="green" team={home ? x.away : x.home} />}
               </span>
               {x.gym && (
                 <span className="block text-xs text-zinc-500">

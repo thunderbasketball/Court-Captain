@@ -12,7 +12,7 @@ import { STAFF_GROUPS, groupAreas, staffTitles } from "@/lib/staff-roles";
 const AREAS_NOTE =
   "A Director covers every staff role under them; or give someone just one staff role (like Scorer). Owners have everything and choose everyone's roles.";
 
-type AreaOption = { key: string; name: string; covers: string };
+export type AreaOption = { key: string; name: string; covers: string };
 export type Director = { id: string; name: string; owner: boolean; admin: boolean; areas: string[]; removal?: string | null; me?: boolean };
 type Person = { id: string; name: string; me?: boolean }; // me: the person looking (listed first, as Myself)
 // Given by name to anyone on staff, Owners and Admins too.
@@ -400,7 +400,7 @@ async function chosenId(org: string, pick: string, person: NewPerson, onError: (
 
 // The roles, by Director (lib/staff-roles.ts): ticking a Director ticks every staff role under them; or tick just one.
 // Only what the organization offers.
-function StaffRolePicker({ areas, chosen, setChosen }: { areas: AreaOption[]; chosen: string[]; setChosen: (f: (c: string[]) => string[]) => void }) {
+export function StaffRolePicker({ areas, chosen, setChosen }: { areas: AreaOption[]; chosen: string[]; setChosen: (f: (c: string[]) => string[]) => void }) {
   const offered = new Set(areas.map((a) => a.key));
   const covers = (k: string) => areas.find((a) => a.key === k)?.covers;
   const toggle = (keys: string[], on: boolean) => setChosen((c) => (on ? [...new Set([...c, ...keys])] : c.filter((x) => !keys.includes(x))));

@@ -6,6 +6,7 @@ import { rulesPrint, rulesView } from "@/lib/rules-link";
 import RulesLinks from "./RulesLinks";
 import { genderBg } from "./ui";
 import ConfirmCheck from "./ConfirmCheck";
+import RefTownButton from "./RefTownButton";
 import { confirmedSides } from "@/lib/game-confirm-sides";
 import { checkTone } from "@/lib/game-confirm-tone";
 
@@ -55,7 +56,8 @@ function GameRows({ games, showGym = true, checks }: { games: DayGame[]; showGym
 // scoresheets to print (from the Friday before), the schedule at its gyms, and its teams' games by gender and grade.
 const printBtn = "rounded-full bg-white px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:bg-zinc-900 dark:text-blue-400";
 
-export default async function GameDaysCard({ org, now }: { org: string; now: Date }) {
+// reftown: the League's Schedulers and Directors of Events get ⬇ RefTown on each Game Day (app/reftown, lib/reftown).
+export default async function GameDaysCard({ org, now, reftown = false }: { org: string; now: Date; reftown?: boolean }) {
   const d = await orgGameDays(db, org, now);
   if (!d) return <p className="text-sm text-zinc-500">No League games yet: they show here once your teams are registered or your gyms host games.</p>;
   const today = easternDate(now);
@@ -129,6 +131,7 @@ export default async function GameDaysCard({ org, now }: { org: string; now: Dat
                       🖨 By division
                     </a>
                   )}
+                  {reftown && d.league && <RefTownButton org={org} day={day.day} className={printBtn} />}
                 </span>
               </div>
               {print && day.gyms.length > 0 && (

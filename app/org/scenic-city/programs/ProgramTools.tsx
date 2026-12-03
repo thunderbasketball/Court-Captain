@@ -25,6 +25,9 @@ import {
   setProgramRulesUrl,
   loadProgramRulesText,
   saveProgramRulesText,
+  saveRefAssignor,
+  loadReftownPlaces,
+  saveReftownNames,
   setTeamOff,
   withdrawTeam,
 } from "../actions";
@@ -33,6 +36,8 @@ import { fieldLabel, inputCls, pillCls } from "../../../ui";
 import { GearIcon } from "../../../OrgSettings";
 import { CardPanel, PanelIcon, closeCardPanel } from "../../../CardIcons";
 import SubCard from "../../../SubCard";
+import RefTownPlaces from "../../../RefTownPlaces";
+import type { RefPlace } from "@/lib/reftown";
 import { REG_OPTIONS, optionsFor, type ProgramOption } from "@/lib/program-options";
 import RegisterChoices from "./RegisterChoices";
 import GradeRulesForm, { rulesSummary } from "../../../GradeRulesForm";
@@ -524,6 +529,57 @@ export function ProgramRulesEditor({ id, rules }: { id: string; rules: { name: s
 }
 
 // Delete the program, asked right there (no pop-up).
+// A League's referee assignor: the name on every game in the RefTown export (Home → Game Days → ⬇ RefTown).
+function RefAssignorEditor({ id, name }: { id: string; name: string | null }) {
+  const router = useRouter();
+  const [text, setText] = useState(name ?? "");
+  const [busy, start] = useTransition();
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const save = () =>
+    start(async () => {
+      const r = await saveRefAssignor(id, text);
+      if (!r.ok) return setNote({ ok: false, text: r.message });
+      setNote({ ok: true, text: text.trim() ? "Saved: it goes on every game in the RefTown export." : "Assignor cleared." });
+      router.refresh();
+    });
+  return (
+    <div className="space-y-1.5">
+      <label className="block">
+        <span className={fieldLabel}>Referee assignor</span>
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={80} placeholder="e.g. Scott Gilbert" className={inputCls} />
+      </label>
+      <button type="button" disabled={busy || text.trim() === (name ?? "")} onClick={save} className={`${navyBtn} w-full`}>
+        {busy ? "Saving…" : "Save"}
+      </button>
+      {note && <Alert tone={note.ok ? "green" : "red"}>{note.text}</Alert>}
+    </div>
+  );
+}
+
+// RefTown names: what RefTown calls each court the League plays on (Location, SubLocation), used in the RefTown export
+// in place of the app's names. Every court its games are placed on is listed; blank both to use the app's names.
+function RefTownNamesEditor({ id }: { id: string }) {
+  const [places, setPlaces] = useState<RefPlace[] | null>(null); // null: closed
+  const [busy, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const open = () =>
+    start(async () => {
+      setError(null);
+      const r = await loadReftownPlaces(id);
+      if (!r.ok) return setError(r.message);
+      setPlaces(r.places);
+    });
+  return (
+    <div className="space-y-1.5">
+      <button type="button" disabled={busy} onClick={() => (places ? setPlaces(null) : open())} className={`${smallBtn} ring-zinc-300 dark:ring-white/20`}>
+        {busy ? "Opening…" : places ? "Close RefTown gyms" : "📍 RefTown gyms"}
+      </button>
+      {error && <Alert tone="red">{error}</Alert>}
+      {places && <RefTownPlaces places={places} onSave={(list) => saveReftownNames(id, list)} />}
+    </div>
+  );
+}
+
 export function DeleteProgram({ id, name, teams }: { id: string; name: string; teams: number }) {
   const router = useRouter();
   const [busy, start] = useTransition();
@@ -1331,8 +1387,10 @@ export function ProgramSettings({
   logo,
   teams,
   rules = null,
+  assignor = null,
   children,
 }: {
+  assignor?: string | null; // a League's referee assignor (the RefTown export)
   children?: ReactNode; // more setup cards from the page (Divisions, Game & Bracket Days)
   rules?: { name: string | null; url: string | null; page?: string | null } | null; // a League's rules: its PDF's name, its link, when its rules page was last updated
   program: ProgramFields;
@@ -1354,6 +1412,15 @@ export function ProgramSettings({
         <SubCard title={rules ? "Rules" : "Rules (not added yet)"}>
           {note(`${rules?.page ? "Rules page" : (rules?.name ?? (rules?.url ? "Google Doc" : "Not added yet"))} · on hosts' Documents`)}
           <ProgramRulesEditor id={program.id} rules={rules} />
+        </SubCard>
+      )}
+      {program.kind === "League" && (
+        <SubCard title="Officials" count={assignor ?? "assignor not set"}>
+          {note("For the RefTown export (Home → Game Days → ⬇ RefTown): the referee assignor on every game, and each court's RefTown names and whether it's in RefTown. 1st Grade games are 1-person, the rest 2-person.")}
+          <RefAssignorEditor id={program.id} name={assignor} />
+          <div className="mt-3">
+            <RefTownNamesEditor id={program.id} />
+          </div>
         </SubCard>
       )}
       {children}

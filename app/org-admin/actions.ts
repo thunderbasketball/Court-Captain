@@ -19,15 +19,13 @@ export async function setDirectorAreas(org: string, coachId: string, areas: stri
   }
 }
 
-// Owners: make someone another Owner, or take Owner away (the Owner role is re-read inside lib/org-admin).
+// Owners: make someone another Owner, or take Owner away at once (the Owner role is re-read inside lib/org-admin).
 export async function setOwner(org: string, coachId: string, on: boolean) {
   const user = await currentUser();
   if (!user) return { ok: false as const, message: "Please log in again." };
   if (user.actingBy) return { ok: false as const, message: VIEW_ONLY };
   try {
-    // Another Owner is asked (and emailed); they approve it on their own Home.
-    if (on !== true && coachId !== user.coachId)
-      return await removal.requestOwnerRemoval({ pool: db, now: () => new Date(), sendEmail }, user, org, coachId, process.env.APP_URL || "http://localhost:3000");
+    // Removing an Owner takes effect at once (Dec 3: no approval).
     return await orgAdmin.setOwner({ pool: db, now: () => new Date() }, user, org, coachId, on === true);
   } catch (e) {
     console.error("Owner change failed:", e);
@@ -35,7 +33,7 @@ export async function setOwner(org: string, coachId: string, on: boolean) {
   }
 }
 
-// Owners: make someone an Admin, or take it away (the Owner role is re-read inside lib/org-admin).
+// Owners and Admins make someone an Admin; only Owners take it away (the roles are re-read inside lib/org-admin).
 export async function setAdmin(org: string, coachId: string, on: boolean) {
   const user = await currentUser();
   if (!user) return { ok: false as const, message: "Please log in again." };

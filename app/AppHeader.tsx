@@ -11,6 +11,7 @@ import { myEventCount } from "@/lib/events";
 import { orgFeatures, type Feature } from "@/lib/features";
 import { directorAreas, hasArea, isOrgAdmin, isThunderAdmin, orgHasArea, type Area } from "@/lib/org-admin";
 import { canHost } from "@/lib/facilities";
+import JobAidsDrop from "./JobAidsDrop";
 import { listOrgs, orgInfo } from "@/lib/org-registry";
 import { PLATFORM_BRAND } from "@/lib/orgs";
 import { featureGroup } from "@/lib/org-groups";
@@ -472,6 +473,8 @@ export default async function AppHeader({
             <Link href="/me" className="shrink-0 text-sm font-medium whitespace-nowrap text-zinc-600 hover:underline dark:text-zinc-300">
               {user.firstName} {user.lastName}
             </Link>
+            {/* 🧰 Job Aids for every role this person has, grouped by role (read when tapped). */}
+            {!platform && <JobAidsDrop />}
             {orgChips.length > 1 && (
               <RoleChips
                 chips={orgChips.map((c) => ({ key: c.key, label: c.label, thunder: c.org === "thunder" }))}

@@ -67,7 +67,7 @@ describe("registering an organization", () => {
     expect(await hasFeature(db.pool, "baylor-school", "hosting-available")).toBe(false);
   });
 
-  it("CourtCaptain staff pick: ready features turn on, the rest are requested; the person registering is its Owner", async () => {
+  it("CourtCaptain staff pick: ready features turn on, the rest are requested; CourtCaptain staff registering it aren't listed as its Owner, but get in as Owner", async () => {
     await asStaff();
     expect(await createOrganization(deps(), jo, input, { bytes: png, type: "image/png" })).toEqual({
       ok: true,
@@ -89,7 +89,8 @@ describe("registering an organization", () => {
     const roles = await db.pool.query(
       "select role from org_roles where coach_id = '5550001' and org = 'baylor-school' order by role",
     );
-    expect(roles.rows.map((r) => r.role)).toEqual(["Admin", "Director", "Owner"]);
+    expect(roles.rows.map((r) => r.role)).toEqual([]); // CourtCaptain staff aren't listed in its roles
+    // …yet they're its Owner by default: its way in, below.
     expect(await hasFeature(db.pool, "baylor-school", "hosting-available")).toBe(true);
     expect(await hasFeature(db.pool, "baylor-school", "practice")).toBe(false);
     expect((await db.pool.query("select feature from org_feature_requests")).rows).toEqual([{ feature: "court-practice" }]);

@@ -14,6 +14,7 @@ export type UserListItem = {
   request: boolean;
   coach: boolean;
   director: boolean;
+  title: "Owner" | "Admin" | "Director" | null; // their top staff role here, read from their own roles (the badge)
   family: boolean; // a parent: listed under Families, not Staff
   teams: string[]; // e.g. "4G Epps · Manager", sorted by team name
   teamLinks: TeamLink[]; // the same, each with its team (its page, and grouping by grade)
@@ -34,6 +35,8 @@ export async function listUsers(viewer: SessionUser): Promise<UserListItem[]> {
             (email is not null and lower(trim(email)) = lower(trim(coalesce(verified_email, '')))) as verified,
             active, has_role(coach_id, 'thunder', 'Request') as request, has_role(coach_id, 'thunder', 'Coach') as coach,
             has_role(coach_id, 'thunder', 'Director') as director,
+            case when has_role(coach_id, 'thunder', 'Owner') then 'Owner' when has_role(coach_id, 'thunder', 'Admin') then 'Admin'
+                 when has_role(coach_id, 'thunder', 'Director') then 'Director' end as title,
             (has_role(coach_id, 'thunder', 'Family')
              or exists (select 1 from registrations g where users.cell in (g.parent1_cell, g.parent2_cell))) as family,
             coalesce((select array_agg(t.name || ' · ' || case s.role when 'HeadCoach' then 'Head Coach' when 'AsstCoach' then 'Asst Coach'

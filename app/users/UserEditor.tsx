@@ -6,6 +6,13 @@ import type { UserListItem } from "@/lib/users";
 import { addUser, approveJoin, deleteUser, denyRequest, updateUser } from "./actions";
 import { Alert, CloseButton, OnPage, Toast, dialogCls, useConfirm } from "../client-ui";
 import { fieldLabel, inputCls, primaryBtn } from "../ui";
+import { StaffRolePicker, type AreaOption } from "../DirectorTools";
+import { setAdmin, setDirectorAreas, setOwner } from "../org-admin/actions";
+
+// Edit user's Roles (Owners and Admins; the Staff page): Owner (Owners only), Admin (Owners and Admins give it; only Owners
+// take it away), or the Directors and staff roles, as the Staff + gives them. Each change is checked again on the server
+// (lib/org-admin).
+export type UserRoles = { org: string; areas: AreaOption[]; canOwner: boolean; directorsOn: boolean; owner: boolean; admin: boolean; current: string[] };
 
 // An on/off switch row: label on the left, toggle on the right.
 function Toggle({
@@ -48,10 +55,12 @@ export function EditUserButton({
   user,
   isSelf,
   deleteBlocker,
+  roles,
 }: {
   user: UserListItem;
   isSelf: boolean;
   deleteBlocker: string | null;
+  roles?: UserRoles | null;
 }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -65,6 +74,9 @@ export function EditUserButton({
     director: user.director,
   };
   const [f, setF] = useState(initial);
+  const [owner, setOwnerOn] = useState(roles?.owner ?? false);
+  const [admin, setAdminOn] = useState(roles?.admin ?? false);
+  const [chosen, setChosen] = useState<string[]>(roles?.current ?? []);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -90,6 +102,9 @@ export function EditUserButton({
         type="button"
         onClick={() => {
           setF(initial);
+          setOwnerOn(roles?.owner ?? false);
+          setAdminOn(roles?.admin ?? false);
+          setChosen(roles?.current ?? []);
           setError(null);
           dialog.current?.showModal();
         }}
@@ -104,7 +119,22 @@ export function EditUserButton({
           className="space-y-4 p-5"
           onSubmit={(e) => {
             e.preventDefault();
-            act(() => updateUser(user.coachId, f), `${f.first} ${f.last} saved.`);
+            act(async () => {
+              const r = await updateUser(user.coachId, f);
+              if (!r.ok || !roles) return r;
+              // Roles: Owner on or off (Owners only), else the staff roles picked (not for an Admin: they have every role).
+              if (roles.canOwner && owner !== roles.owner) {
+                const o = await setOwner(roles.org, user.coachId, owner);
+                if (!o.ok) return o;
+              }
+              if (!owner && admin !== roles.admin) {
+                const a = await setAdmin(roles.org, user.coachId, admin);
+                if (!a.ok) return a;
+              }
+              const same = chosen.length === roles.current.length && chosen.every((k) => roles.current.includes(k));
+              if (!owner && !admin && !same) return setDirectorAreas(roles.org, user.coachId, chosen);
+              return { ok: true };
+            }, `${f.first} ${f.last} saved.`);
           }}
         >
           <div className="flex items-center justify-between">
@@ -171,6 +201,40 @@ export function EditUserButton({
             />
             <Toggle label="Coach" on={f.coach} onChange={(v) => setF({ ...f, coach: v })} />
           </div>
+          {roles && (
+            <div className="space-y-2.5 rounded-xl p-4 ring-1 ring-zinc-950/5 dark:ring-white/10">
+              {roles.canOwner && (
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-0.5 size-4" checked={owner} onChange={(e) => setOwnerOn(e.target.checked)} />
+                  <span>
+                    <span className="font-semibold">Owner</span> <span className="text-zinc-500">(everything, including choosing Owners)</span>
+                  </span>
+                </label>
+              )}
+              {owner ? (
+                !roles.canOwner && <p className="text-sm text-zinc-600 dark:text-zinc-300">Owner: every role. Only an Owner changes that.</p>
+              ) : (
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4"
+                    checked={admin}
+                    disabled={roles.admin && !roles.canOwner}
+                    onChange={(e) => setAdminOn(e.target.checked)}
+                  />
+                  <span>
+                    <span className="font-semibold">Admin</span>{" "}
+                    <span className="text-zinc-500">(everything but adding or removing Owners and removing Admins{roles.admin && !roles.canOwner ? "; only an Owner takes it away" : ""})</span>
+                  </span>
+                </label>
+              )}
+              {owner || admin ? null : roles.directorsOn ? (
+                <StaffRolePicker areas={roles.areas} chosen={chosen} setChosen={setChosen} />
+              ) : (
+                <p className="text-xs text-zinc-500">Directors come with CourtPlayers, CourtEvents or CourtOfficials.</p>
+              )}
+            </div>
+          )}
           {user.teams.length > 0 && (
             <p className="text-xs text-zinc-500">
               On teams: {user.teams.join(", ")}. Team roles are changed on each team&apos;s page.

@@ -77,6 +77,19 @@ export default async function UserList({
         )
       : new Set<string>();
   const roleOf = (coachId: string) => team?.directors.find((d) => d.id === coachId);
+  // Edit user's Roles (with the Staff page's tools): Owner / Admin from their own roles, their staff roles here.
+  const rolesOf = (u: UserListItem) =>
+    team
+      ? {
+          org: team.org,
+          areas: team.areas,
+          canOwner: team.canManageAdmins,
+          directorsOn: team.directorsOn,
+          owner: u.title === "Owner",
+          admin: u.title === "Admin",
+          current: roleOf(u.coachId)?.areas ?? [],
+        }
+      : null;
   const { requests, directors, coaches, helpers, others, inactive, inactiveCoaches } = sortUsers(users);
 
   // A team pill opens that team's page.
@@ -117,6 +130,7 @@ export default async function UserList({
               user={admin ? u : { ...u, updatedBy: null }}
               isSelf={u.coachId === viewer.coachId}
               deleteBlocker={deleteBlocker(u, viewer)}
+              roles={rolesOf(u)}
             />
           )}
           {mayReset && (
@@ -144,6 +158,7 @@ export default async function UserList({
               user={admin ? u : { ...u, updatedBy: null }}
               isSelf={u.coachId === viewer.coachId}
               deleteBlocker={deleteBlocker(u, viewer)}
+              roles={rolesOf(u)}
             />
           )}
         </>
@@ -182,7 +197,7 @@ export default async function UserList({
           chips={
             <>
               {u.director && (
-                <Chip tone="blue">{roleOf(u.coachId)?.owner ? "Owner" : roleOf(u.coachId)?.admin ? "Admin" : "Director"}</Chip>
+                <Chip tone="blue">{u.title ?? (roleOf(u.coachId)?.owner ? "Owner" : roleOf(u.coachId)?.admin ? "Admin" : "Director")}</Chip>
               )}
               {teamLink ? (
                 <Link href={teamHref(teamLink.id)} className="rounded-full hover:opacity-80">

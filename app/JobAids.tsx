@@ -1,4 +1,4 @@
-import { JOB_AIDS, type JobAidSection } from "@/lib/job-aids";
+import { JOB_AIDS, JOB_AID_GROUPS, type JobAid, type JobAidNeed, type JobAidSection } from "@/lib/job-aids";
 import SubCard from "./SubCard";
 import JobAidShot from "./JobAidShots";
 
@@ -48,17 +48,40 @@ function Section({ s }: { s: JobAidSection }) {
   );
 }
 
-// The team page's Job Aids (its 🧰 Job Aids button): each coach's how-to as a card that opens in place.
-export default function JobAids() {
-  const aids = JOB_AIDS.filter((a) => a.who === "coach");
+function Aid({ a }: { a: JobAid }) {
+  return (
+    <SubCard title={a.title}>
+      <div className="space-y-3">
+        <p className="text-sm">{a.intro}</p>
+        {a.sections.map((s) => (
+          <Section key={s.title} s={s} />
+        ))}
+      </div>
+    </SubCard>
+  );
+}
+
+// The Job Aids for the roles a person holds (🧰 Job Aids in the header): only aids for those roles, a card per group
+// (Coaches, Hosting sites), each aid a card inside it that opens in place. With one group, its aids are listed straight away.
+export default function JobAids({ needs }: { needs: JobAidNeed[] }) {
+  const mine = JOB_AIDS.filter((a) => a.need.some((n) => needs.includes(n)));
+  const list = JOB_AID_GROUPS.map((g) => ({ ...g, aids: mine.filter((a) => a.who === g.key) })).filter((g) => g.aids.length);
+  if (list.length === 1)
+    return (
+      <div className="space-y-2">
+        <p className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">{list[0].title}</p>
+        {list[0].aids.map((a) => (
+          <Aid key={a.key} a={a} />
+        ))}
+      </div>
+    );
   return (
     <div className="space-y-2">
-      {aids.map((a) => (
-        <SubCard key={a.key} title={a.title}>
-          <div className="space-y-3">
-            <p className="text-sm">{a.intro}</p>
-            {a.sections.map((s) => (
-              <Section key={s.title} s={s} />
+      {list.map((g) => (
+        <SubCard key={g.key} title={g.title} count={g.aids.length}>
+          <div className="space-y-2">
+            {g.aids.map((a) => (
+              <Aid key={a.key} a={a} />
             ))}
           </div>
         </SubCard>
@@ -66,5 +89,3 @@ export default function JobAids() {
     </div>
   );
 }
-
-export const jobAidCount = () => JOB_AIDS.filter((a) => a.who === "coach").length;

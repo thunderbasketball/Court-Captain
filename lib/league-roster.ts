@@ -64,6 +64,28 @@ export async function leagueRoster(q: Pick<Queryable, "query">, teamId: string):
   return r.rows;
 }
 
+// The roster of a League team kept elsewhere (an organization's team, or Thunder's), read only, for its page here: name,
+// number and grade, by number then name. Empty for a team kept here (leagueRoster). Who may see it: the page checks.
+export type KeptPlayer = { key: string; first: string; last: string; jersey: string | null; grade: number | null };
+export async function keptRoster(q: Pick<Queryable, "query">, teamId: string): Promise<KeptPlayer[]> {
+  const r = await q.query<KeptPlayer>(
+    `select 'o' || x.id as key, x.first_name as first, x.last_name as last, x.jersey, x.grade::int as grade
+       from scenic_teams t join org_team_players x on x.team_id = t.org_team_id where t.id = $1
+     union all
+     select 't' || x.registrant_id, x.first_name, x.last_name, nullif(un.number, ''), x.grade_sort
+       from scenic_teams t join team_players x on x.team_id = t.thunder_team_id
+       left join team_uniforms un on un.team_id = x.team_id and un.registrant_id = x.registrant_id
+      where t.id = $1`,
+    [teamId],
+  );
+  return r.rows.sort(
+    (a, b) =>
+      (a.jersey && /^\d+$/.test(a.jersey) ? Number(a.jersey) : 1000) - (b.jersey && /^\d+$/.test(b.jersey) ? Number(b.jersey) : 1000) ||
+      a.last.toLowerCase().localeCompare(b.last.toLowerCase()) ||
+      a.first.toLowerCase().localeCompare(b.first.toLowerCase()),
+  );
+}
+
 export async function addLeaguePlayer(
   deps: Deps,
   viewer: SessionUser,

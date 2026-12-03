@@ -444,7 +444,7 @@ async function HomeCards({
           {
             key: "game-days",
             title: "Game Days",
-            body: <GameDaysCard org={org} now={now} />,
+            body: <GameDaysCard org={org} now={now} reftown={has("programs") && (programsArea || schedulingArea)} />,
           },
         ]
       : []),

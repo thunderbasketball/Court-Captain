@@ -67,31 +67,26 @@ describe("Owners and Admins edit a team's Head Coach", () => {
     expect([t.name, t.coaches.map((c) => [c.name, c.email, c.cell])]).toEqual(["4G East Ridge Clemons", [["Cindy Clemons", "cindy@example.com", "4235550123"]]]);
     expect((await db.pool.query("select updated_by from users where coach_id = '5550123'")).rows[0].updated_by).toBe("Jordan Harris");
 
-    // A new cell nobody has: their login is made and they take the spot; the old coach loses the Coach role.
-    expect(await edit(jo, { first: "Dana", last: "Moss", cell: "4235550456", email: "dana@example.com" })).toEqual({ ok: true, newLogin: true });
+    // A new cell nobody has: the same person (same user ID), their login moved to it and started over.
+    await db.pool.query("update users set pin_hash = 'x', verified_email = 'cindy@example.com' where coach_id = '5550123'");
+    expect(await edit(jo, { cell: "4235550456" })).toEqual({ ok: true, newLogin: false, cellChanged: true });
     t = await team();
-    expect([t.name, t.coaches.map((c) => [c.id, c.role, c.email])]).toEqual(["4G East Ridge Moss", [["5550456", "HeadCoach", "dana@example.com"]]]);
-    expect([await hasRole("5550456", "Coach"), await hasRole("5550123", "Coach")]).toEqual([true, false]);
+    expect([t.name, t.coaches.map((c) => [c.id, c.name, c.cell, c.role])]).toEqual(["4G East Ridge Clemons", [["5550123", "Cindy Clemons", "4235550456", "HeadCoach"]]]);
+    expect((await db.pool.query("select pin_hash, verified_email from users where coach_id = '5550123'")).rows[0]).toEqual({ pin_hash: null, verified_email: null });
+    expect(await hasRole("5550123", "Coach")).toBe(true);
 
-    // Someone who has a login (Pat): found by cell, their name updated, email kept when left blank.
-    await db.pool.query("update users set email = 'pat@example.com' where coach_id = '5550007'");
-    expect(
-      await editTeamStaff(deps(), jo, org, id, { coachId: "5550456", role: "HeadCoach", first: "Patricia", last: "Lee", cell: "(423) 555-0007", email: "" }),
-    ).toEqual({ ok: true, newLogin: false });
-    t = await team();
-    expect([t.name, t.coaches.map((c) => [c.id, c.name, c.email])]).toEqual(["4G East Ridge Lee", [["5550007", "Patricia Lee", "pat@example.com"]]]);
+    // Someone else's cell, not on this team (Pat): refused; each person has their own cell.
+    expect(await edit(jo, { cell: "(423) 555-0007" })).toMatchObject({ ok: false, message: expect.stringContaining("Pat Lee's login") });
+    expect((await db.pool.query("select cell from users where coach_id = '5550123'")).rows[0].cell).toBe("4235550456");
 
-    // A Team Manager's row edits the same way; a person already on the staff can't take a second spot here.
+    // A Team Manager's row edits the same way.
     expect(await addOrgTeamCoach(deps(), jo, org, id, { first: "Max", last: "Ward", cell: "4235550201", role: "Manager" })).toMatchObject({ ok: true });
     expect(await editTeamStaff(deps(), jo, org, id, { coachId: "5550201", role: "Manager", first: "Max", last: "Warden", cell: "4235550201", email: "" })).toEqual({
       ok: true,
       newLogin: false,
     });
-    expect(
-      await editTeamStaff(deps(), jo, org, id, { coachId: "5550201", role: "Manager", first: "Patricia", last: "Lee", cell: "4235550007", email: "" }),
-    ).toMatchObject({ ok: false, message: expect.stringContaining("already on this team's staff") });
     t = await team();
-    expect([t.name, t.coaches.map((c) => c.name).sort()]).toEqual(["4G East Ridge Lee", ["Max Warden", "Patricia Lee"]]);
+    expect([t.name, t.coaches.map((c) => c.name).sort()]).toEqual(["4G East Ridge Clemons", ["Cindy Clemons", "Max Warden"]]);
   });
 
   it("switches roles: Head Coach to Assistant leaves TBD; another becomes Head Coach; Coach role follows; Thunder too", async () => {
@@ -147,5 +142,65 @@ describe("Owners and Admins edit a team's Head Coach", () => {
     expect((await db.pool.query("select name from teams where id = $1", [th])).rows[0].name).toBe("5B TBD");
     expect(await tsw("5550301", "AsstCoach", "HeadCoach", "Ann", "Bell", "4235550301")).toMatchObject({ ok: true });
     expect((await db.pool.query("select name from teams where id = $1", [th])).rows[0].name).toBe("5B Bell");
+  });
+
+  it("two people entered with each other's cell: each cell keeps its login; change name and role on it (Swap roles)", async () => {
+    const made = (await createOrgTeam(deps(), jo, org, {
+      gender: "Boys",
+      grades: ["5"],
+      level: "COMP",
+      headCoach: { first: "Colton", last: "Durham", cell: "4235550401" },
+    })) as { id: string };
+    const id = made.id;
+    expect(await addOrgTeamCoach(deps(), jo, org, id, { first: "Joey", last: "Graham", cell: "4235550402", email: "joey@example.com", role: "AsstCoach" })).toMatchObject({ ok: true });
+    const idOf = async (cell: string) => (await db.pool.query<{ coach_id: string }>("select coach_id from users where cell = $1", [cell])).rows[0].coach_id;
+    const [a, b] = [await idOf("4235550401"), await idOf("4235550402")]; // a: really Joey's phone; b: really Colton's
+    await db.pool.query("update users set pin_hash = 'x' where coach_id = $1", [b]);
+    await db.pool.query(
+      "insert into scenic_teams (name, gender, grade_low, grade, level, coach_id, created_by, updated_by, org_team_id, owner_coach_id) values ('5B Durham', 'Boys', 5, 5, 'COMP', $2, 't', 't', $1, '5550001')",
+      [id, a],
+    );
+    const edit = (coachId: string, role: string, newRole: string, first: string, last: string, cell: string, swapRole?: boolean) =>
+      editTeamStaff(deps(), jo, org, id, { coachId, role, newRole, first, last, cell, email: "", swapRole });
+
+    // On b's cell: Colton Durham, Head Coach. The team has one: asks to swap first, nothing changed.
+    expect(await edit(b, "AsstCoach", "HeadCoach", "Colton", "Durham", "4235550402")).toMatchObject({
+      ok: false,
+      swapWith: "Colton Durham",
+      message: expect.stringContaining("Swap roles"),
+    });
+    expect((await db.pool.query("select first_name from users where coach_id = $1", [b])).rows[0].first_name).toBe("Joey");
+    // Swap roles: b is Head Coach (named Colton Durham), a is Assistant; logins and cells untouched.
+    expect(await edit(b, "AsstCoach", "HeadCoach", "Colton", "Durham", "4235550402", true)).toEqual({ ok: true, newLogin: false, swapped: "Colton Durham" });
+    // On a's cell: Joey Graham (still Assistant).
+    expect(await edit(a, "AsstCoach", "AsstCoach", "Joey", "Graham", "4235550401")).toMatchObject({ ok: true });
+    const t = (await getOrgTeam(deps(), jo, org, id))!.team;
+    expect(t.name).toBe("5B East Ridge Durham");
+    expect(t.coaches.map((c) => [c.name, c.role]).sort()).toEqual([["Colton Durham", "HeadCoach"], ["Joey Graham", "AsstCoach"]]);
+    const u = (await db.pool.query<{ coach_id: string; cell: string; first_name: string; pin_hash: string | null }>(
+      "select coach_id, cell, first_name, pin_hash from users where coach_id = any($1::text[]) order by cell",
+      [[a, b]],
+    )).rows;
+    expect(u.map((x) => [x.cell, x.first_name, x.pin_hash])).toEqual([
+      ["4235550401", "Joey", null],
+      ["4235550402", "Colton", "x"], // b's login kept
+    ]);
+    expect((await db.pool.query("select coach_id from scenic_teams where org_team_id = $1", [id])).rows[0].coach_id).toBe(b); // the League copy follows
+    expect(await hasRole(a, "Coach")).toBe(true);
+    expect(await hasRole(b, "Coach")).toBe(true);
+
+    // Or trade the cells instead (same user IDs): asks first, then Swap cells; both logins start over.
+    expect(await edit(a, "AsstCoach", "AsstCoach", "Joey", "Graham", "4235550402")).toMatchObject({ ok: false, swapWith: "Colton Durham", swapKind: "cells" });
+    expect(await editTeamStaff(deps(), jo, org, id, { coachId: a, role: "AsstCoach", first: "Joey", last: "Graham", cell: "4235550402", email: "", swapCells: true })).toEqual({
+      ok: true,
+      newLogin: false,
+      swapped: "Colton Durham",
+      cellChanged: true,
+    });
+    const v = (await db.pool.query<{ coach_id: string; cell: string; pin_hash: string | null }>("select coach_id, cell, pin_hash from users where coach_id = any($1::text[])", [[a, b]])).rows;
+    expect(v.map((x) => [x.coach_id === a ? "a" : "b", x.cell, x.pin_hash]).sort()).toEqual([
+      ["a", "4235550402", null],
+      ["b", "4235550401", null],
+    ]);
   });
 });

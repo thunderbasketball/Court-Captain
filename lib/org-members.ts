@@ -19,6 +19,8 @@ export async function listOrgMembers(
             (u.email is not null and lower(trim(u.email)) = lower(trim(coalesce(u.verified_email, '')))) as verified,
             u.active, has_role(u.coach_id, $1, 'Request') as request, has_role(u.coach_id, $1, 'Coach') as coach,
             (has_role(u.coach_id, $1, 'Director') or has_role(u.coach_id, $1, 'Admin')) as director,
+            case when has_role(u.coach_id, $1, 'Owner') then 'Owner' when has_role(u.coach_id, $1, 'Admin') then 'Admin'
+                 when has_role(u.coach_id, $1, 'Director') then 'Director' end as title,
             coalesce((select array_agg(t.name || ' · ' || case c.role when 'HeadCoach' then 'Head Coach' else 'Asst Coach' end
                                        order by lower(t.name))
                       from org_team_coaches c join org_teams t on t.id = c.team_id

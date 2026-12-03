@@ -20,7 +20,7 @@ import NextSevenDays from "../../../../NextSevenDays";
 import LeagueRegistrations from "../../../../LeagueRegistrations";
 import TeamPage, { type TeamStaffRow } from "../../../../TeamPage";
 import { leagueTeamRef, teamLogo } from "@/lib/team-logos";
-import { leagueRoster, mayManageLeagueTeam } from "@/lib/league-roster";
+import { keptRoster, leagueRoster, mayManageLeagueTeam } from "@/lib/league-roster";
 import { leagueStaff } from "@/lib/scenic-team-page";
 import { AddLeaguePlayer, AddLeagueStaff, EditLeagueStaff, RemoveLeaguePlayer } from "./LeagueTeamTools";
 import { isOrgAdmin as isAdminOf, orgHasArea as hasAreaIn } from "@/lib/org-admin";
@@ -50,6 +50,8 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
     db.query("select 1 from scenic_teams where id = $1 and org_team_id is null and thunder_team_id is null", [id]).then((r) => !!r.rowCount),
     leagueStaff(db, [id]), // its whole staff, from where it's kept (Thunder's, its organization's, or here)
   ]);
+  // A team kept elsewhere (an organization's or Thunder's): its roster there, read only (changed on its own team page).
+  const elsewhere = kept ? [] : await keptRoster(db, id);
   // Scenic City's own staff (Owners, Admins, Directors of Teams): they also correct or remove the Head Coach.
   const leagueStaffer = manage && ((await hasAreaIn(db, user.coachId, "scenic-city", "teams")) || (await isAdminOf(db, user.coachId, "scenic-city")));
   const today = easternDate(new Date());
@@ -105,7 +107,16 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
           me: user.coachId,
         }}
         roster={{
-          rows: players.map((p) => ({
+          rows: !kept
+            ? elsewhere.map((p) => ({
+                key: p.key,
+                number: p.jersey,
+                first: p.first,
+                last: p.last,
+                right: <span className="text-xs text-zinc-500">{p.grade === null ? "" : p.grade === 0 ? "K" : `Grade ${p.grade}`}</span>,
+                more: null,
+              }))
+            : players.map((p) => ({
             key: p.id,
             number: p.jersey,
             first: p.first,
@@ -135,6 +146,7 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
           add: manage && kept ? <ImportPlayersButton org={null} teamId={t.id} /> : undefined,
           note: (
             <>
+              {!kept && elsewhere.length > 0 && <p className="px-4 pb-2 text-xs text-zinc-500">{t.from}&apos;s roster, kept on its own team page (changes are made there).</p>}
               {kept && (
                 <MissingNumbers
                   org={null}

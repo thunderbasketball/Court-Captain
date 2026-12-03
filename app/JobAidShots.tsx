@@ -1,5 +1,6 @@
-// Pictures for the Job Aids (lib/job-aids): what the coach will see, drawn with the same look as the real screens
-// (app/checkin/CoachCheckin.tsx, app/WeekGamesPopup.tsx) and sample data. Nothing here does anything.
+// Pictures for the Job Aids (lib/job-aids): what a coach or a hosting site will see, drawn with the same look as the real
+// screens (app/checkin/CoachCheckin.tsx, app/WeekGamesPopup.tsx, app/GameDaysCard.tsx, app/checkin/GateCheckin.tsx,
+// app/scores/ScoresList.tsx, the scoresheet print page) and sample data. Nothing here does anything.
 import type { ShotKey } from "@/lib/job-aids";
 
 const GAME = { time: "9:00 AM", home: "4G Thunder Epps", away: "5G EHYA Horne", gym: "East Hamilton High School · Main" };
@@ -43,7 +44,178 @@ function CardHead({ button }: { button: boolean }) {
   );
 }
 
+const pill = "rounded-full bg-white px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 dark:bg-zinc-900 dark:text-blue-400";
+const card = "rounded-2xl bg-white p-3 ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10";
+const chk = (c: string) => <span className={`ml-1 inline-flex size-4 items-center justify-center rounded-full text-[10px] font-bold ${c}`}>✓</span>;
+const green = "bg-emerald-600 text-white";
+
+// The gate's list: who's waiting, with their code and the ✓.
+function GateRow({ n, name, line, code }: { n: number; name: string; line: string; code: string }) {
+  return (
+    <li className="flex items-center gap-2 py-2">
+      <span className="w-4 shrink-0 text-right text-xs text-zinc-400">{n}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold">{name}</span>
+        <span className="block truncate text-xs text-zinc-500">{line}</span>
+        <span className="block text-[11px] text-zinc-400">Arrived 8:4{n} AM</span>
+      </span>
+      <span className="shrink-0 rounded-lg bg-zinc-100 px-2 py-1 font-mono text-lg font-bold tracking-widest dark:bg-white/10">{code}</span>
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full text-lg font-bold text-emerald-700 ring-2 ring-emerald-500 dark:text-emerald-300">✓</span>
+    </li>
+  );
+}
+
 const SHOTS: Record<ShotKey, { label: string; body: React.ReactNode }> = {
+  "host-gameday": {
+    label: "Home → Game Days, a date opened: print buttons on top, then At our gyms.",
+    body: (
+      <div className={`${card} space-y-2`}>
+        <p className="flex items-center justify-between text-sm font-semibold">
+          Sat, Dec 5 <span className="text-xs font-normal text-zinc-500">25 at our gyms</span>
+        </p>
+        <span className="flex flex-wrap gap-1.5">
+          <span className={pill}>🖨 By facility</span>
+          <span className={pill}>🖨 By division</span>
+        </span>
+        <div className="rounded-xl ring-1 ring-zinc-950/10 dark:ring-white/10">
+          <p className="px-3 py-1.5 text-sm font-semibold">At our gyms (25)</p>
+          <div className="space-y-1 px-2 pb-2 text-sm">
+            <p className="rounded-lg bg-blue-50 px-2 py-1 dark:bg-blue-500/10">
+              <span className="mr-2 font-medium">9:00 AM</span>5G EHYA Horne{chk(green)} <span className="text-zinc-500">at</span> 4G Thunder Epps{chk("bg-amber-400 text-zinc-950")}
+              <span className="block text-xs text-zinc-500">4th Girls REC · East Hamilton High School, Aux</span>
+            </p>
+          </div>
+        </div>
+      </div>
+    ),
+  },
+  "scoresheets-row": {
+    label: "From the Friday before: the yellow Scoresheets row. Tap your gym.",
+    body: (
+      <div className={`${card} space-y-2`}>
+        <p className="text-sm font-semibold">Sat, Dec 5</p>
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm dark:bg-amber-500/10">
+          <span className="font-semibold">Scoresheets:</span>
+          <span className={pill}>🖨 East Hamilton High School (25)</span>
+        </div>
+      </div>
+    ),
+  },
+  "scoresheet-page": {
+    label: "A scoresheet: filled in for that game, one page each. Tap Print.",
+    body: (
+      <div className="space-y-2">
+        <div className="flex justify-end">
+          <span className="rounded-full bg-thunder-blue px-4 py-1.5 text-xs font-semibold text-white">Print</span>
+        </div>
+        <div className="space-y-2 rounded bg-white p-3 text-[10px] leading-tight text-zinc-900 shadow ring-1 ring-zinc-300">
+          <p className="text-center text-xs font-bold">Scenic City Winter League · Scoresheet</p>
+          <p className="text-center">5th Boys COMP · Sat, Dec 5 · 9:55 AM · Christian Heritage School, Main · Game 2</p>
+          <div className="grid grid-cols-7 border border-zinc-400 text-center">
+            {["", "1", "2", "3", "4", "OT", "Final"].map((h) => (
+              <span key={h} className="border-r border-zinc-300 font-semibold last:border-r-0">
+                {h}
+              </span>
+            ))}
+            {["Home", "", "", "", "", "", ""].map((h, i) => (
+              <span key={`h${i}`} className="border-t border-r border-zinc-300 last:border-r-0">
+                {h || " "}
+              </span>
+            ))}
+            {["Away", "", "", "", "", "", ""].map((h, i) => (
+              <span key={`a${i}`} className="border-t border-r border-zinc-300 last:border-r-0">
+                {h || " "}
+              </span>
+            ))}
+          </div>
+          {[
+            ["Home · 5B Lions Reed", ["3 Sam Carter", "7 Leo Hayes", "12 Max Ortiz"]],
+            ["Away · 5B Smoke Allen", ["2 Eli Brooks", "11 Cam Hill", "14 Noah Price"]],
+          ].map(([t, ps]) => (
+            <div key={t as string}>
+              <p className="font-semibold">{t as string}</p>
+              {(ps as string[]).map((x) => (
+                <p key={x} className="flex justify-between border-b border-zinc-200">
+                  <span>{x}</span>
+                  <span className="tracking-widest text-zinc-400">□□□□□</span>
+                </p>
+              ))}
+            </div>
+          ))}
+          <p className="text-zinc-500">Referee ______ Referee ______ Scorekeeper ______</p>
+        </div>
+      </div>
+    ),
+  },
+  "gate-list": {
+    label: "Coaches check-in on Home: the coaches waiting, in the order they arrived, each with their code.",
+    body: (
+      <div className={card}>
+        <p className="text-base font-semibold">Coaches check-in</p>
+        <p className="mt-1 text-xs font-semibold text-zinc-600 dark:text-zinc-300">Waiting (2) · in order of arrival</p>
+        <ol className="divide-y divide-zinc-100 dark:divide-white/5">
+          <GateRow n={1} name="Chris Allen" line="Head Coach · 5B Smoke Allen · 9:55 AM · Christian Heritage School · Main" code="4827" />
+          <GateRow n={2} name="Dan Moss" line="Asst Coach · 5B Smoke Allen · 9:55 AM · Christian Heritage School · Main" code="1593" />
+        </ol>
+      </div>
+    ),
+  },
+  "gate-handed": {
+    label: "Codes matched and ✓ tapped: give that coach their armband.",
+    body: (
+      <div className={`${card} space-y-2`}>
+        <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
+          ✓ Chris Allen checked in: give them their armband.
+        </p>
+        <p className="rounded-xl bg-zinc-50 px-3 py-2 text-sm font-semibold text-emerald-700 ring-1 ring-zinc-950/10 dark:bg-white/5 dark:text-emerald-400">✓ Checked in (1)</p>
+      </div>
+    ),
+  },
+  "scores-enter": {
+    label: "Home → Scores: type the Away and Home scores, then Save.",
+    body: (
+      <div className="overflow-hidden rounded-2xl bg-white ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+        <p className="flex items-center justify-between px-3 py-2 text-sm font-semibold">
+          <span>
+            Sat, Dec 5 <span className="font-normal text-zinc-500">· today</span>
+          </span>
+          <span className="text-xs font-medium text-amber-700 dark:text-amber-300">3 to enter</span>
+        </p>
+        <div className="space-y-2 border-t border-zinc-100 px-3 py-2.5 text-sm dark:border-white/5">
+          <p className="text-xs text-zinc-500">9:55 AM · 5th Boys COMP · Christian Heritage School, Main</p>
+          <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5">
+            <span>
+              <span className="text-xs text-zinc-500">Away · </span>5B Smoke Allen
+            </span>
+            <span className="w-14 rounded-lg border border-zinc-300 bg-white px-2 py-1 text-center dark:border-white/15 dark:bg-zinc-900">32</span>
+            <span>
+              <span className="text-xs text-zinc-500">Home · </span>5B Lions Reed
+            </span>
+            <span className="w-14 rounded-lg border border-zinc-300 bg-white px-2 py-1 text-center dark:border-white/15 dark:bg-zinc-900">28</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="rounded-lg border border-zinc-300 px-2 py-1 text-sm dark:border-white/15">Played (scores) ▾</span>
+            <span className="rounded-full bg-thunder-blue px-4 py-1.5 text-sm font-semibold text-white">Save</span>
+          </div>
+        </div>
+      </div>
+    ),
+  },
+  "scores-saved": {
+    label: "Saved: the final, and who entered it. Tap it to change.",
+    body: (
+      <div className={`${card} text-sm`}>
+        <p className="text-xs text-zinc-500">9:55 AM · 5th Boys COMP · Christian Heritage School, Main</p>
+        <p className="mt-1 flex items-center justify-between gap-2">
+          <span>
+            <span className="font-medium">5B Smoke Allen</span> 32 <span className="text-zinc-500">at</span> <span className="font-medium">5B Lions Reed</span> 28
+            <span className="block text-xs text-zinc-400">Final · entered by Pat Lee</span>
+          </span>
+          <span className="text-xs font-medium text-thunder-blue">Change</span>
+        </p>
+      </div>
+    ),
+  },
   "checkin-card": {
     label: "The Game day check-in card at the top of the app on Game Day.",
     body: (

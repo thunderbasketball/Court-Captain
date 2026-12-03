@@ -144,6 +144,12 @@ export async function userContexts(pool: Pick<Pool, "query">, viewer: SessionUse
   for (const r of others.rows)
     if (!out.some((c) => c.key === `org:${r.org}`) && !(r.role === "Coach" && staffTeams.some((t) => t.org === r.org)))
       out.push({ key: `org:${r.org}`, org: r.org, label: r.role, href: `/org/${r.org}` });
+  // CourtCaptain staff are every organization's Owner by default, without a role listed there: a way into each one.
+  if (staff) {
+    const all = await pool.query<{ slug: string }>("select slug from organizations where slug not in ('thunder', 'scenic-city') order by lower(name)");
+    for (const o of all.rows)
+      if (!out.some((c) => c.key === `org:${o.slug}`)) out.push({ key: `org:${o.slug}`, org: o.slug as OrgSlug, label: "Owner", href: `/org/${o.slug}` });
+  }
   for (const t of staffTeams)
     out.push({
       key: `orgteam:${t.org}:${t.id}`,

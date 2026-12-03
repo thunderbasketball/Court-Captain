@@ -115,7 +115,8 @@ export async function createOrganization(
 }
 
 // The new organization's rows (inside the caller's transaction, its name checked free): its address from its name
-// (numbered if taken), its role types, the person registering as Owner, Admin and Director, and its features on.
+// (numbered if taken), its role types, the person registering as Owner, Admin and Director (not CourtCaptain's admins),
+// and its features on.
 export async function insertOrganization(
   q: Pick<PoolClient, "query">,
   o: {
@@ -142,10 +143,13 @@ export async function insertOrganization(
     "insert into org_role_types (org, role) select $1, r from unnest(array['Request', 'Coach', 'Director', 'Admin', 'Owner']) r",
     [slug],
   );
-  await q.query(
-    "select set_role($1, $2, 'Owner', true, $3), set_role($1, $2, 'Admin', true, $3), set_role($1, $2, 'Director', true, $3)",
-    [o.ownerId, slug, o.byName],
-  );
+  // CourtCaptain's admins are every organization's Owners in the background and aren't listed in its roles: one who
+  // registers an organization for someone isn't made its Owner (its Owner is set on the CourtCaptain page).
+  if (!(await isPlatformAdmin(q, o.ownerId)))
+    await q.query(
+      "select set_role($1, $2, 'Owner', true, $3), set_role($1, $2, 'Admin', true, $3), set_role($1, $2, 'Director', true, $3)",
+      [o.ownerId, slug, o.byName],
+    );
   for (const f of o.on)
     await q.query("insert into org_features (org, feature, source, turned_on_by, turned_on_at) values ($1, $2, 'setup', $3, $4)", [
       slug,

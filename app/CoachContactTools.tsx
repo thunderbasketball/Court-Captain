@@ -231,8 +231,31 @@ export function StaffEdit({
   const [email, setEmail] = useState(initialEmail ?? "");
   const [newRole, setNewRole] = useState(role);
   const [error, setError] = useState<string | null>(null);
+  // Someone else on the staff holds the role picked, or has the cell typed: offer Swap roles or Swap cells.
+  const [swap, setSwap] = useState<{ with: string; kind: "role" | "cells" } | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, start] = useTransition();
+  const save = (kind: "role" | "cells" | null) =>
+    start(async () => {
+      setError(null);
+      setSwap(null);
+      const r = await saveStaffInfo(org, teamId, { coachId, role, first, last, cell, email, newRole, swapRole: kind === "role", swapCells: kind === "cells" });
+      if (!r.ok) {
+        setSwap(r.swapWith ? { with: r.swapWith, kind: r.swapKind ?? "role" } : null);
+        return setError(r.message);
+      }
+      setOpen(false);
+      setSaved(
+        r.cellChanged
+          ? `Saved ✓ ${r.swapped ? `Cells swapped with ${r.swapped}. ` : ""}A new cell logs in with starter PIN 1234.`
+          : r.swapped
+            ? `Roles swapped ✓ ${first} ${last} and ${r.swapped}`
+            : r.newLogin
+            ? `Saved ✓ ${first} ${last}'s login is their cell; starter PIN 1234.`
+            : "Saved ✓",
+      );
+      router.refresh();
+    });
   const sameCell = cell.replace(/\D/g, "").slice(-10) === (initialCell ?? "");
   if (!open)
     return (
@@ -246,6 +269,7 @@ export function StaffEdit({
             setEmail(initialEmail ?? "");
             setNewRole(role);
             setError(null);
+            setSwap(null);
             setSaved(null);
             setOpen(true);
           }}
@@ -261,14 +285,7 @@ export function StaffEdit({
       className="space-y-2 rounded-lg bg-zinc-50 p-3 dark:bg-white/5"
       onSubmit={(e) => {
         e.preventDefault();
-        start(async () => {
-          setError(null);
-          const r = await saveStaffInfo(org, teamId, { coachId, role, first, last, cell, email, newRole });
-          if (!r.ok) return setError(r.message);
-          setOpen(false);
-          setSaved(r.newLogin ? `Saved ✓ ${first} ${last}'s login is their cell; starter PIN 1234.` : "Saved ✓");
-          router.refresh();
-        });
+        save(null);
       }}
     >
       <div className="grid grid-cols-2 gap-2">
@@ -318,15 +335,20 @@ export function StaffEdit({
           <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">The team is TBD until a new Head Coach is set.</p>
         )}
         {role !== "HeadCoach" && newRole === "HeadCoach" && (
-          <p className="mt-1 text-xs text-zinc-500">Only while the team has no Head Coach: change the current one&apos;s role first. The team is renamed for them.</p>
+          <p className="mt-1 text-xs text-zinc-500">If the team has a Head Coach, you&apos;ll be asked to swap roles with them. The team is renamed for the new one.</p>
         )}
       </div>
       <p className="text-xs text-zinc-500">
         {sameCell
           ? "A new email is confirmed with a code at their next login."
-          : "A different cell is a different person: the one with this cell takes this spot (their login is made if they don't have one; starter PIN 1234)."}
+          : "A new cell is this person's new number: their login moves to it (starter PIN 1234, email confirmed again). Someone else on the staff has it? You'll be asked to swap cells."}
       </p>
       {error && <Alert tone="red">{error}</Alert>}
+      {swap && (
+        <button type="button" disabled={busy} onClick={() => save(swap.kind)} className="w-full rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-600 disabled:opacity-50">
+          {busy ? "Swapping…" : `⇄ Swap ${swap.kind === "cells" ? "cells" : "roles"} with ${swap.with}`}
+        </button>
+      )}
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className={`${primaryBtn} flex-1`}>
           {busy ? "Saving…" : "Save"}

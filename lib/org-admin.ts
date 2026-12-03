@@ -377,11 +377,12 @@ export async function setOwner(deps: Deps, viewer: SessionUser, org: unknown, co
       );
       return { ok: true as const };
     }
-    // Another Owner: they're asked, and approve it themselves (lib/owner-removal).
-    if (coachId !== viewer.coachId) return { ok: false as const, message: "They have to approve it first." };
+    // Removing an Owner (themselves or another) takes effect at once (Dec 3: no approval); any request waiting for their
+    // approval (lib/owner-removal) is closed as approved.
+    // Anyone who holds the Owner role counts, CourtCaptain staff too when they were made its Owner (their background
+    // access to every organization isn't a role and doesn't count).
     const others = await q.query<{ n: number }>(
-      `select count(*)::int as n from org_roles r where r.org = $1 and r.role = 'Owner' and r.coach_id <> $2
-       and not exists (select 1 from platform_admins p where p.coach_id = r.coach_id)`,
+      "select count(*)::int as n from org_roles r where r.org = $1 and r.role = 'Owner' and r.coach_id <> $2",
       [org, coachId],
     );
     if (others.rows[0].n === 0) return { ok: false as const, message: `${await orgShort(q, org)} needs at least one Owner.` };
@@ -433,19 +434,26 @@ export async function setDirectorAreas(
   });
 }
 
-// Owners only: make someone an Admin of the organization (they also get Director; their Request there is cleared),
-// or take Admin away (they stay a Director, with no areas until an Admin gives them some). An Owner's Admin stays:
-// Owners are changed on the CourtCaptain page.
+// Admins (Dec 3): everything an Owner does except adding or removing Owners and removing Admins. Owners and Admins make
+// someone an Admin (they also get Director; their Request there is cleared); only Owners take Admin away (they stay a
+// Director, with no areas until an Admin gives them some). An Owner is always an Admin.
 export async function setAdmin(deps: Deps, viewer: SessionUser, org: unknown, coachId: unknown, on: boolean): Promise<Result> {
   if (!isOrgSlug(org) || !isCoachId(coachId)) return { ok: false, message: "Pick a person." };
   return withTx(deps.pool, async (q) => {
-    if (!(await isOrgOwner(q, viewer.coachId, org)))
-      return { ok: false as const, message: `Only a ${await orgShort(q, org)} Owner can do that.` };
+    // Owners and Admins make Admins; only Owners take Admin away (Dec 3).
+    if (on ? !(await isOrgAdmin(q, viewer.coachId, org)) : !(await isOrgOwner(q, viewer.coachId, org)))
+      return { ok: false as const, message: `Only a ${await orgShort(q, org)} ${on ? "Owner or Admin" : "Owner"} can do that.` };
     const u = await q.query("select 1 from users where coach_id = $1 and active for update", [coachId]);
     if (!u.rowCount) return { ok: false as const, message: "That person isn't an active user." };
-    if (!on && (await isOrgOwner(q, coachId, org))) return { ok: false as const, message: "Owners are always Admins." };
-    // No new Admins (Dec 1, lib/staff-roles.ts): Owners, then Directors and their staff roles.
-    if (on) return { ok: false as const, message: "Admin is gone: make them an Owner, or give them Director or staff roles." };
+    if (await isOrgOwner(q, coachId, org)) return { ok: false as const, message: "Owners are always Admins." };
+    if (on) {
+      await q.query("select set_role($1, $2, 'Admin', true, $3), set_role($1, $2, 'Director', true, $3), set_role($1, $2, 'Request', false, $3)", [
+        coachId,
+        org,
+        by(viewer),
+      ]);
+      return { ok: true as const };
+    }
     await q.query("select set_role($1, $2, 'Admin', false, $3)", [coachId, org, by(viewer)]);
     return { ok: true as const };
   });
