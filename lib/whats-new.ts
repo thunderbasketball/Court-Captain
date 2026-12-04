@@ -24,6 +24,51 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.25.1",
+    kind: "minor",
+    date: "2026-12-04",
+    title: "Game conflicts and no-home-gym games on the Grid; Metrics open to teams and people",
+    items: [
+      {
+        key: "grid-conflicts",
+        title: "Tap a game on the Grid to see its conflicts, even published",
+        purpose: "For League schedulers, Owners and Admins: check a game before or after it's published, with every other game its teams or coaches have that day.",
+        how: [
+          "Scheduler → the Game Day → Grid (or the Scheduler View), and tap a game. Published games can be tapped now too (they still can't be moved).",
+          "The Conflicts box above the gyms lists them: red to fix (same time, back to back at another gym, a schedule request, a court not approved for its division), yellow for one game's break, amber for not at the home team's gym or no opponent yet, gray for their other games that are fine.",
+          "Tap ✕ (or the game again) to close it.",
+        ],
+        who: managers,
+        needs: ["court-teams"],
+        areas: ["scheduling"],
+      },
+      {
+        key: "metrics-drill-down",
+        title: "Rosters, confirmed games and League rules open to teams and people",
+        purpose: "For Owners and Admins (and a League's): see exactly who is behind on Home's Metrics, team by team, and when the others did it.",
+        how: [
+          "Home → Metrics: tap of rosters complete, then an organization (or grade) to see its teams not complete and what each is missing.",
+          "Tap confirmed their week's games or have read the League rules: they're now by organization. Tap one for its teams, then a team for its people: ✓ with the date and time they did it, or ✗ Not yet.",
+          "The long Not yet list is gone: each team shows who hasn't.",
+        ],
+        who: ["admin", "owner"],
+      },
+      {
+        key: "grid-no-home-gym-everywhere",
+        title: "Games with no home gym show on every gym's card",
+        purpose: "For League schedulers: see every game without a home gym from whichever gym you're filling, until it's placed.",
+        how: [
+          "Scheduler → the Game Day → Grid: at the bottom of each gym's card, No home gym: suggested here lists the ones the app suggests for that gym.",
+          "Below it, No home gym: not suggested here lists the rest (tap its title to fold it away), each saying why (suggested at another gym, or no court here takes its division).",
+          "Drag any of them to a slot. Once placed, it leaves every gym's list.",
+        ],
+        who: managers,
+        needs: ["court-teams"],
+        areas: ["scheduling"],
+      },
+    ],
+  },
+  {
     version: "1.7.24.1",
     kind: "minor",
     date: "2026-12-03",

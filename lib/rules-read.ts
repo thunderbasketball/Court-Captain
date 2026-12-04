@@ -8,7 +8,7 @@ import type { SessionUser } from "./auth/service";
 import { parseRules, type RulesSection } from "./rules-doc";
 import { withTx, type Queryable } from "./sql";
 import { easternDate } from "./time";
-import type { CoachUse } from "./coach-use";
+import { byOrgTeamPerson, type CoachUse, type PersonRow } from "./coach-use";
 
 type Q = Pick<Queryable, "query">;
 type Deps = { pool: Pool; now: () => Date };
@@ -82,40 +82,41 @@ export async function markRulesRead(deps: Deps, viewer: SessionUser, programId: 
 }
 
 // Home's Metrics: of the staff (with a login) of the organization's teams registered in a current League with rules in
-// the app (the League itself: every team in its Leagues), how many have read them. By team, fewest first; `waiting`
+// the app (the League itself: every team in its Leagues), how many have read them. By organization, then team, then person
+// (with when they read them), fewest first; `waiting`
 // names who hasn't (by last name). Null: no such staff.
 export type RulesReadMetric = CoachUse & { waiting: { name: string; teams: string[] }[] };
 export async function rulesReadMetric(q: Q, org: string, now: Date): Promise<RulesReadMetric | null> {
-  const r = await q.query<{ coach: string; first: string; last: string; team: string; done: boolean }>(
+  const r = await q.query<PersonRow>(
     `with p as (select id, org from scenic_programs where kind = 'League' and ends_on >= $2::date and rules_md is not null),
      t as (select distinct r.program_id, st.id as team_id, st.name
              from scenic_registrations r join p on p.id = r.program_id join scenic_teams st on st.id = r.team_id
              left join org_teams ot on ot.id = st.org_team_id left join partners pa on pa.id = st.partner_id
             where r.removed_by is null and st.name not like '%(DEV)'
               and (p.org = $1 or ot.org = $1 or ($1 = 'thunder' and st.thunder_team_id is not null) or pa.org_slug = $1)),
-     s as (select t.program_id, t.name, x.coach_id from t join scenic_teams st on st.id = t.team_id
+     s as (select t.program_id, t.team_id, t.name, x.coach_id from t join scenic_teams st on st.id = t.team_id
              cross join lateral (
                select st.coach_id union select st.owner_coach_id
                union select ss.coach_id from scenic_team_staff ss where ss.team_id = st.id
                union select c.coach_id from org_team_coaches c where c.team_id = st.org_team_id
                union select ts.coach_id from team_staff ts where ts.team_id = st.thunder_team_id) x (coach_id)
             where x.coach_id is not null)
-     select distinct u.coach_id as coach, u.first_name as first, u.last_name as last, s.name as team,
+     select distinct u.coach_id as coach, u.first_name as first, u.last_name as last, s.name as team, s.team_id::text as "teamId",
+            coalesce(pa2.name, (select o.name from organizations o where o.slug = ot2.org),
+                     case when st.thunder_team_id is not null then (select o.name from organizations o where o.slug = 'thunder') end, 'Solo teams') as org,
             exists (select 1 from league_rules_read x join scenic_programs pp on pp.id = x.program_id
-                     where x.program_id = s.program_id and x.coach_id = s.coach_id and ${NORM("coalesce(x.seen_md, '')")} = ${NORM("pp.rules_md")}) as done
-       from s join users u on u.coach_id = s.coach_id and u.active`,
+                     where x.program_id = s.program_id and x.coach_id = s.coach_id and ${NORM("coalesce(x.seen_md, '')")} = ${NORM("pp.rules_md")}) as done,
+            (select x.read_at from league_rules_read x where x.program_id = s.program_id and x.coach_id = s.coach_id) as at
+       from s join users u on u.coach_id = s.coach_id and u.active
+       join scenic_teams st on st.id = s.team_id left join partners pa2 on pa2.id = st.partner_id left join org_teams ot2 on ot2.id = st.org_team_id`,
     [org, easternDate(now)],
   );
   if (!r.rows.length) return null;
   const people = new Map<string, { name: string; first: string; last: string; teams: string[]; done: boolean }>();
-  const teams = new Map<string, { using: number; total: number }>();
   for (const x of r.rows) {
     const c = people.get(x.coach) ?? people.set(x.coach, { name: `${x.first} ${x.last}`, first: x.first, last: x.last, teams: [], done: true }).get(x.coach)!;
     c.teams.push(x.team);
     c.done &&= x.done;
-    const t = teams.get(x.team) ?? teams.set(x.team, { using: 0, total: 0 }).get(x.team)!;
-    t.total++;
-    if (x.done) t.using++;
   }
   const pct = (a: number, b: number) => Math.round((a * 100) / b);
   const all = [...people.values()];
@@ -124,10 +125,8 @@ export async function rulesReadMetric(q: Q, org: string, now: Date): Promise<Rul
     using,
     total: all.length,
     percent: pct(using, all.length),
-    by: "team",
-    parts: [...teams]
-      .map(([name, t]) => ({ name, ...t, percent: pct(t.using, t.total) }))
-      .sort((a, b) => a.percent - b.percent || b.total - a.total || a.name.localeCompare(b.name)),
+    by: "organization",
+    parts: byOrgTeamPerson(r.rows),
     waiting: all
       .filter((c) => !c.done)
       .sort((a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first))

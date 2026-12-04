@@ -100,7 +100,17 @@ export async function rostersDone(q: Pick<Queryable, "query">, org: string, now:
     percent: pct(done, teams.length),
     by: league ? "organization" : "grade",
     parts: [...parts]
-      .map(([name, p]) => ({ name, using: p.using, total: p.total, percent: pct(p.using, p.total) }))
+      .map(([name, p]) => ({
+        name,
+        using: p.using,
+        total: p.total,
+        percent: pct(p.using, p.total),
+        // Opens to its teams not complete yet (by name), each with what's missing.
+        kids: teams
+          .filter((t) => t.part === name && t.missing.length)
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((t) => ({ name: t.name, using: 0, total: 1, percent: 0, missing: t.missing })),
+      }))
       .sort((a, b) => a.percent - b.percent || b.total - a.total || a.name.localeCompare(b.name)),
   };
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { CoachUse } from "@/lib/coach-use";
+import type { CoachUse, CoachUsePart } from "@/lib/coach-use";
 
 const tone = (percent: number) =>
   percent >= 70
@@ -49,23 +49,79 @@ export default function CoachUseTile({
       <div className="border-t border-zinc-950/5 px-4 py-2.5 dark:border-white/10">
         {action}
         <p className="mb-2 text-xs text-zinc-500">By {use.by}, fewest {note}</p>
-        <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+        <ul className="grid items-start gap-x-6 gap-y-2 sm:grid-cols-2">
           {use.parts.map((p) => (
-            <li key={p.name} className="text-sm">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0 truncate font-medium">{p.name}</span>
-                <span className="shrink-0 tabular-nums">
-                  <span className={`font-semibold ${tone(p.percent)[0]}`}>{p.percent}%</span>{" "}
-                  <span className="text-xs text-zinc-500">
-                    ({p.using} of {p.total})
-                  </span>
-                </span>
-              </div>
-              <Bar percent={p.percent} />
-            </li>
+            <Part key={p.name} p={p} />
           ))}
         </ul>
       </div>
     </details>
+  );
+}
+
+// One organization, team or grade: its share. With teams (`kids`), people or what's missing, it opens in place to show them.
+function Part({ p, nested = false }: { p: CoachUsePart; nested?: boolean }) {
+  const head = (
+    <>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className={`min-w-0 truncate ${nested ? "" : "font-medium"}`}>{p.name}</span>
+        {p.missing ? (
+          <span className="shrink-0 text-xs font-semibold text-red-600 dark:text-red-400">Not complete</span>
+        ) : (
+          <span className="shrink-0 tabular-nums">
+            <span className={`font-semibold ${tone(p.percent)[0]}`}>{p.percent}%</span>{" "}
+            <span className="text-xs text-zinc-500">
+              ({p.using} of {p.total})
+            </span>
+          </span>
+        )}
+      </div>
+      {!p.missing && <Bar percent={p.percent} />}
+    </>
+  );
+  const body = p.kids?.length ? (
+    <ul className="mt-1.5 space-y-1.5 border-l-2 border-zinc-100 pl-2 dark:border-white/10">
+      {p.kids.map((k, i) => (
+        <Part key={`${k.name}-${i}`} p={k} nested />
+      ))}
+    </ul>
+  ) : p.people?.length ? (
+    <ul className="mt-1 space-y-0.5 border-l-2 border-zinc-100 pl-2 text-xs dark:border-white/10">
+      {p.people.map((x, i) => (
+        <li key={i} className="flex items-baseline justify-between gap-2">
+          <span className={x.done ? "" : "text-red-600 dark:text-red-400"}>
+            {x.done ? <span className="text-emerald-600 dark:text-emerald-400">✓</span> : "✗"} {x.name}
+          </span>
+          <span className="shrink-0 text-zinc-500 tabular-nums">{x.done ? (x.at ?? "Done") : "Not yet"}</span>
+        </li>
+      ))}
+    </ul>
+  ) : p.missing?.length ? (
+    <ul className="mt-1 list-disc space-y-0.5 pl-6 text-xs text-red-700 dark:text-red-300">
+      {p.missing.map((m) => (
+        <li key={m}>{m}</li>
+      ))}
+    </ul>
+  ) : null;
+  const cls = `text-sm ${nested ? "text-[13px]" : ""}`;
+  if (!body)
+    return (
+      <li className={cls}>
+        {head}
+        {p.kids && !nested && <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-300">All complete</p>}
+      </li>
+    );
+  return (
+    <li className={cls}>
+      <details>
+        <summary className="flex cursor-pointer list-none items-start gap-1.5 [&::-webkit-details-marker]:hidden">
+          <span aria-hidden className="mt-0.5 text-zinc-400 transition-transform [details[open]>summary>&]:rotate-90">
+            ›
+          </span>
+          <div className="min-w-0 flex-1">{head}</div>
+        </summary>
+        {body}
+      </details>
+    </li>
   );
 }

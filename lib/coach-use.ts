@@ -6,7 +6,53 @@ import { easternDate } from "./time";
 
 export const USE_DAYS = 7;
 // `parts`: the same for each organization in the League (Scenic City), or each team (any other organization), fewest using first.
-export type CoachUsePart = { name: string; using: number; total: number; percent: number };
+// A part can open to its teams (`kids`), a team to its people (each done or not, and when, Eastern) or to what's missing.
+export type CoachUsePerson = { name: string; done: boolean; at: string | null };
+export type CoachUsePart = { name: string; using: number; total: number; percent: number; kids?: CoachUsePart[]; people?: CoachUsePerson[]; missing?: string[] };
+
+const whenFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+// "Thu, Dec 3, 7:42 PM" (Eastern).
+export const whenLabel = (d: Date) => whenFmt.format(d);
+const pctOf = (a: number, b: number) => (b ? Math.round((a * 100) / b) : 0);
+const fewestFirst = (a: CoachUsePart, b: CoachUsePart) => a.percent - b.percent || b.total - a.total || a.name.localeCompare(b.name);
+
+// Each organization (fewest done first), opening to its teams (fewest first), each to its people (not yet first, then by
+// last name) and when they did it. A person counts once per team, and once in an organization (done: on all its teams there).
+export type PersonRow = { org: string; teamId: string; team: string; coach: string; first: string; last: string; done: boolean; at: Date | null };
+export function byOrgTeamPerson(rows: readonly PersonRow[]): CoachUsePart[] {
+  type P = { first: string; last: string; done: boolean; at: Date | null };
+  const orgs = new Map<string, Map<string, { name: string; people: Map<string, P> }>>();
+  for (const r of rows) {
+    const teams = orgs.get(r.org) ?? orgs.set(r.org, new Map()).get(r.org)!;
+    const t = teams.get(r.teamId) ?? teams.set(r.teamId, { name: r.team, people: new Map() }).get(r.teamId)!;
+    const p = t.people.get(r.coach);
+    if (!p) t.people.set(r.coach, { first: r.first, last: r.last, done: r.done, at: r.done ? r.at : null });
+    else {
+      p.done &&= r.done;
+      p.at = p.done && r.at && (!p.at || r.at > p.at) ? r.at : p.done ? p.at : null;
+    }
+  }
+  return [...orgs].map(([org, teams]) => {
+    const everyone = new Map<string, boolean>();
+    const kids = [...teams.values()].map((t): CoachUsePart => {
+      const ps = [...t.people];
+      for (const [id, p] of ps) everyone.set(id, (everyone.get(id) ?? true) && p.done);
+      const using = ps.filter(([, p]) => p.done).length;
+      return {
+        name: t.name,
+        using,
+        total: ps.length,
+        percent: pctOf(using, ps.length),
+        people: ps
+          .map(([, p]) => p)
+          .sort((a, b) => Number(a.done) - Number(b.done) || a.last.localeCompare(b.last) || a.first.localeCompare(b.first))
+          .map((p) => ({ name: `${p.first} ${p.last}`, done: p.done, at: p.at ? whenLabel(p.at) : null })),
+      };
+    });
+    const using = [...everyone.values()].filter(Boolean).length;
+    return { name: org, using, total: everyone.size, percent: pctOf(using, everyone.size), kids: kids.sort(fewestFirst) };
+  }).sort(fewestFirst);
+}
 export type CoachUse = { using: number; total: number; percent: number; by: "organization" | "team" | "grade"; parts: CoachUsePart[] };
 
 // Each coach with the part they count in (a coach can count in several), and the team (its name) that puts them there.

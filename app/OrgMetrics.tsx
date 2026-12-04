@@ -127,7 +127,7 @@ export default async function OrgMetrics({
         <CoachUseTile
           use={m.rosters}
           label="of rosters complete"
-          note="complete first. Complete: players, each with a birthdate and number, no number twice."
+          note="complete first. Complete: players, each with a birthdate and number, no number twice. Tap one for its teams not complete and what each is missing."
           action={org && canAct && <CoachNudge org={org} kind="rosters" count={m.rosters.total - m.rosters.using} />}
         />
       )}
@@ -135,28 +135,14 @@ export default async function OrgMetrics({
         <CoachUseTile
           use={m.weekGames}
           label="of coaches playing in the next 96 hours confirmed their week's games"
-          note="confirmed first. A coach confirms with the green ✓ on their games pop-up; a changed game asks again."
-          action={
-            m.weekGames.waiting.length > 0 && (
-              <p className="mb-2 text-sm">
-                <span className="font-medium">Not yet:</span> {m.weekGames.waiting.map((c) => `${c.name} (${c.teams.join(", ")})`).join(" · ")}
-              </p>
-            )
-          }
+          note="confirmed first. Tap one for its teams, a team for its coaches and when they confirmed. A coach confirms with the green ✓ on their games pop-up; a changed game asks again."
         />
       )}
       {m.rulesRead && (
         <CoachUseTile
           use={m.rulesRead}
           label="of team staff have read the League rules"
-          note="read first. Each person checks I have read the rules once, at the bottom of the rules pop-up."
-          action={
-            m.rulesRead.waiting.length > 0 && (
-              <p className="mb-2 text-sm">
-                <span className="font-medium">Not yet:</span> {m.rulesRead.waiting.map((c) => `${c.name} (${c.teams.join(", ")})`).join(" · ")}
-              </p>
-            )
-          }
+          note="read first. Tap one for its teams, a team for its staff and when they read them. Each person checks I have read the rules once, at the bottom of the rules pop-up."
         />
       )}
       {m.registrations && (

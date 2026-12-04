@@ -6,7 +6,7 @@
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { COACHES_SQL } from "./coach-checkin";
-import type { CoachUse } from "./coach-use";
+import { byOrgTeamPerson, type CoachUse, type PersonRow } from "./coach-use";
 import { scheduledGames, type ScheduledGame } from "./scenic-games";
 import { withTx, type Queryable } from "./sql";
 import { INFO } from "./game-confirm-sides";
@@ -98,10 +98,11 @@ export async function confirmWeek(deps: Deps, viewer: SessionUser): Promise<{ ok
 
 // Home's Metrics: of the coaches whose team (one of the organization's, or in its current Leagues) plays in the next 96
 // hours, how many have confirmed their week (every game of those teams this week seen as it is now). By team, fewest
-// first; `waiting` names who hasn't yet (by last name). Null: no such coach.
+// first; `waiting` names who hasn't yet (by last name).
+// `parts`: by organization, each opening to its teams, each to its coaches with when they confirmed (their latest ✓). Null: no such coach.
 export type WeekConfirmed = CoachUse & { waiting: { name: string; teams: string[] }[] };
 export async function weekConfirmed(q: Q, org: string, now: Date): Promise<WeekConfirmed | null> {
-  const r = await q.query<{ coach: string; first: string; last: string; team: string; done: boolean }>(
+  const r = await q.query<PersonRow>(
     `with t as (
        select st.id from scenic_teams st left join org_teams ot on ot.id = st.org_team_id left join partners pa on pa.id = st.partner_id
         where ot.org = $1 or ($1 = 'thunder' and st.thunder_team_id is not null) or pa.org_slug = $1
@@ -110,23 +111,22 @@ export async function weekConfirmed(q: Q, org: string, now: Date): Promise<WeekC
      w as (${WEEK("select id from t")}),
      soon as (select distinct team from w where at between $3::timestamptz and $3::timestamptz + make_interval(hours => ${CONFIRM_HOURS})),
      k as (${COACHES_SQL})
-     select distinct u.coach_id as coach, u.first_name as first, u.last_name as last, st.name as team,
+     select distinct u.coach_id as coach, u.first_name as first, u.last_name as last, st.name as team, st.id::text as "teamId",
+            coalesce(pa2.name, (select o.name from organizations o where o.slug = ot2.org),
+                     case when st.thunder_team_id is not null then (select o.name from organizations o where o.slug = 'thunder') end, 'Solo teams') as org,
             not exists (select 1 from w left join coach_game_seen s on s.coach_id = u.coach_id and s.matchup_id = w.matchup
-                         where w.team = k.team and s.info is distinct from w.info) as done
+                         where w.team = k.team and s.info is distinct from w.info) as done,
+            (select max(s.seen_at) from w join coach_game_seen s on s.coach_id = u.coach_id and s.matchup_id = w.matchup where w.team = k.team) as at
        from k join soon on soon.team = k.team join users u on u.coach_id = k.coach and u.active
-       join scenic_teams st on st.id = k.team`,
+       join scenic_teams st on st.id = k.team left join partners pa2 on pa2.id = st.partner_id left join org_teams ot2 on ot2.id = st.org_team_id`,
     [org, easternDate(now), now],
   );
   if (!r.rows.length) return null;
   const coaches = new Map<string, { name: string; last: string; first: string; teams: string[]; done: boolean }>();
-  const teams = new Map<string, { using: number; total: number }>();
   for (const x of r.rows) {
     const c = coaches.get(x.coach) ?? coaches.set(x.coach, { name: `${x.first} ${x.last}`, last: x.last, first: x.first, teams: [], done: true }).get(x.coach)!;
     c.teams.push(x.team);
     c.done &&= x.done;
-    const t = teams.get(x.team) ?? teams.set(x.team, { using: 0, total: 0 }).get(x.team)!;
-    t.total++;
-    if (x.done) t.using++;
   }
   const pct = (a: number, b: number) => Math.round((a * 100) / b);
   const all = [...coaches.values()];
@@ -135,10 +135,8 @@ export async function weekConfirmed(q: Q, org: string, now: Date): Promise<WeekC
     using,
     total: all.length,
     percent: pct(using, all.length),
-    by: "team",
-    parts: [...teams]
-      .map(([name, t]) => ({ name, ...t, percent: pct(t.using, t.total) }))
-      .sort((a, b) => a.percent - b.percent || b.total - a.total || a.name.localeCompare(b.name)),
+    by: "organization",
+    parts: byOrgTeamPerson(r.rows),
     waiting: all
       .filter((c) => !c.done)
       .sort((a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first))

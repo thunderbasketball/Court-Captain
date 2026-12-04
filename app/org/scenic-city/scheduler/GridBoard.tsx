@@ -268,6 +268,43 @@ export function GridBoard({
       )
     : 0;
 
+  // Every possible conflict of the picked game (published or not; Admins too): what's wrong with where it is, and each
+  // other game with one of its teams or coaches that day, how close (red: same time or back to back at another gym;
+  // yellow: one game's break; gray: fine).
+  type Conflict = { tone: "red" | "yellow" | "amber" | "gray"; text: string };
+  const conflictsOf = (x: GridGame): Conflict[] => {
+    const out: Conflict[] = [];
+    const placed = onGrid(x);
+    if (x.wrong) out.push({ tone: "red", text: `To correct: ${x.wrong}` });
+    if (!x.home || !x.away) out.push({ tone: "amber", text: "No opponent yet (TBD)" });
+    if (placed) {
+      const c = courts.get(x.court!)!;
+      if (!fits(x, c.id)) out.push({ tone: "red", text: `${c.gym.name} ${c.name} isn't approved for ${divisions[x.divisionId] ?? "this division"}` });
+      const asked = askedOff(x, x.starts!);
+      if (asked) out.push({ tone: "red", text: asked });
+      const host = x.home && hosts.has(x.home.partnerId ?? "") ? x.home.partnerId : null;
+      if (host && c.gym.hostId !== host) out.push({ tone: "amber", text: `Not at the home team's gym (${gyms.find((g) => g.hostId === host)?.host ?? "its host"})` });
+    } else out.push({ tone: "gray", text: "Not on the grid yet" });
+    const others = games
+      .filter((y) => y.id !== x.id && onGrid(y) && shares(x, y))
+      .sort((a, b) => toMin(a.starts!) - toMin(b.starts!));
+    for (const y of others) {
+      const who = sharesTeam(x, y) ? "Same team" : "Same coach";
+      const where = `${label(y.starts!)}, ${gameLabel(y)} (${courts.get(y.court!)?.gym.name ?? "another gym"})`;
+      if (!placed) {
+        out.push({ tone: "gray", text: `${who}: ${where}` });
+        continue;
+      }
+      const here = { court: x.court!, starts: x.starts! };
+      const brk = breakOf({ court: y.court!, starts: y.starts! }, here, lenOf(x.starts!));
+      if (overlaps(y.starts!, x.starts!)) out.push({ tone: "red", text: `${who} at the same time: ${where}` });
+      else if (brk < 1) out.push({ tone: "red", text: `${who} back to back at another gym: ${where}` });
+      else if (brk < 2) out.push({ tone: "yellow", text: `${who}, one game's break at another gym: ${where}` });
+      else out.push({ tone: "gray", text: `${who}, no conflict: ${where}` });
+    }
+    return out;
+  };
+
   // Undo: the last moves made here (newest last, up to 20), each with where its games were and went. Undo puts the newest
   // back, saved and checked on the server like any move; a game moved since (here or elsewhere) is left alone.
   type Spot = { court: string; starts: string } | null;
@@ -506,8 +543,8 @@ export function GridBoard({
         onClick={(e) => {
           e.stopPropagation();
           if (touch.justDropped()) return;
-          if (x.locked) return setError(LOCKED);
           if (e.shiftKey || e.metaKey || e.ctrlKey) {
+            if (x.locked) return setError(LOCKED);
             setPicked(null);
             const base = selected.length ? selected : picked ? [picked] : [];
             setSelected(base.includes(x.id) ? base.filter((i) => i !== x.id) : [...base, x.id]);
@@ -710,9 +747,9 @@ export function GridBoard({
       {active && (
         <p className="text-xs text-zinc-500">
           <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-            {moving?.locked ? "Published: it can't be moved." : `Fits in ${fitCount} slot${fitCount === 1 ? "" : "s"}`}
+            {moving?.locked ? "Published: it can't be moved (unpublish its level to move it)." : `Fits in ${fitCount} slot${fitCount === 1 ? "" : "s"}`}
           </span>{" "}
-          Drag it to a slot (a tap doesn&apos;t place it). <span className="font-semibold text-emerald-700 dark:text-emerald-300">Green</span>: it fits
+          {!moving?.locked && "Drag it to a slot (a tap doesn't place it). "} <span className="font-semibold text-emerald-700 dark:text-emerald-300">Green</span>: it fits
           at the home team&apos;s gym (white: it has no home gym, so any gym is fine). <span className="font-semibold text-amber-700 dark:text-amber-300">Amber</span>: it fits,
           but at another host&apos;s gym. <span className="font-semibold text-red-600 dark:text-red-400">Red</span>: a team in
           this game or one of its coaches (Head or Assistant) already has a game then, or one at another gym right before or after.{" "}
@@ -724,6 +761,41 @@ export function GridBoard({
           game&apos;s division. Drop on a selection area to take it off the grid.
         </p>
       )}
+      {moving && !dragging && (() => {
+        const list = conflictsOf(moving);
+        const bad = list.filter((c) => c.tone === "red").length;
+        const tone = { red: "text-red-700 dark:text-red-300", yellow: "text-yellow-800 dark:text-yellow-200", amber: "text-amber-800 dark:text-amber-200", gray: "text-zinc-500" } as const;
+        const dot = { red: "bg-red-600", yellow: "bg-yellow-500", amber: "bg-amber-500", gray: "bg-zinc-400" } as const;
+        return (
+          <div className="rounded-lg bg-white p-2 text-xs shadow-sm ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+            <div className="flex items-start gap-2">
+              <p className="font-semibold">
+                Conflicts: {gameLabel(moving)}
+                {onGrid(moving) && ` · ${label(moving.starts!)} at ${courts.get(moving.court!)?.gym.name ?? ""} ${courts.get(moving.court!)?.name ?? ""}`}
+                {moving.locked && " · Published"}
+              </p>
+              <span className={`ml-auto shrink-0 font-semibold ${bad ? "text-red-700 dark:text-red-300" : "text-emerald-700 dark:text-emerald-300"}`}>
+                {bad ? `${bad} to fix` : "None to fix"}
+              </span>
+              <button type="button" onClick={() => setPicked(null)} aria-label="Close" className="shrink-0 font-semibold">
+                ✕
+              </button>
+            </div>
+            {list.length ? (
+              <ul className="mt-1 space-y-0.5">
+                {list.map((c, i) => (
+                  <li key={i} className={`flex items-start gap-1.5 ${tone[c.tone]}`}>
+                    <span className={`mt-1 size-2 shrink-0 rounded-full ${dot[c.tone]}`} />
+                    {c.text}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-zinc-500">No other games for its teams or coaches today, and nothing wrong with its slot.</p>
+            )}
+          </div>
+        );
+      })()}
             <div className={wide ? "grid grid-flow-row-dense items-start gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,30rem),1fr))]" : "space-y-3"}>
       {gyms.map((g) => {
         const open = isOpen;
@@ -732,6 +804,14 @@ export function GridBoard({
         const free = games.filter((x) => onGrid(x) && !x.locked && courts.get(x.court!)?.gym.key === g.key).length;
         const home = games.filter((x) => homeAt.get(x.id)?.has(g.key));
         const extra = games.filter((x) => listedAt.get(x.id) === g.key && suggested.has(x.id)); // no home gym: suggested here
+        // Every other game with no home gym still to place: on every gym's card until it's placed (why not here under each).
+        const elsewhere = noHome.filter((x) => !onGrid(x) && !extra.includes(x));
+        const whyNot = (x: GridGame) =>
+          !g.courts.some((c) => fits(x, c.id))
+            ? `No court here takes ${divisions[x.divisionId] ?? "its division"}`
+            : listedAt.has(x.id)
+              ? `Suggested at ${gyms.find((y) => y.key === listedAt.get(x.id))?.name ?? "another gym"}`
+              : "Fits here";
         const hostHas = games.some((x) => isHome(x, g.hostId) && !onGrid(x));
         const pool = [...home, ...extra];
         return (
@@ -895,7 +975,7 @@ export function GridBoard({
               )}
               {extra.length > 0 && (
                 <>
-                  <h5 className="mt-2 text-xs font-semibold">No home gym: suggested here</h5>
+                  <h5 className="mt-2 text-xs font-semibold">No home gym: suggested here ({extra.length})</h5>
                   <div className={`mt-1 grid grid-cols-2 gap-1.5 ${wide ? "" : "sm:grid-cols-3"}`}>
                     {extra.map((x) => (
                       <div key={x.id}>
@@ -905,6 +985,21 @@ export function GridBoard({
                     ))}
                   </div>
                 </>
+              )}
+              {elsewhere.length > 0 && (
+                <details open className="group/nh mt-2">
+                  <summary className="cursor-pointer list-none text-xs font-semibold [&::-webkit-details-marker]:hidden">
+                    <span className="inline-block transition group-open/nh:rotate-90">›</span> No home gym: not suggested here ({elsewhere.length})
+                  </summary>
+                  <div className={`mt-1 grid grid-cols-2 gap-1.5 ${wide ? "" : "sm:grid-cols-3"}`}>
+                    {elsewhere.map((x) => (
+                      <div key={x.id}>
+                        {card(x, g.hostId)}
+                        <span className="block px-1 text-[10px] text-zinc-500">{whyNot(x)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </details>
               )}
             </section>
           </details>
