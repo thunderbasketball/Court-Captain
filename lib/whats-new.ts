@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.25.2",
+    kind: "fix",
+    date: "2026-12-04",
+    title: "Scoresheets always print on one page",
+    items: [
+      {
+        key: "scoresheet-one-page",
+        title: "Each scoresheet fits on one page",
+        purpose: "For hosting sites and League schedulers: a scoresheet no longer spills onto a second page.",
+        how: [
+          "Print scoresheets as before (the Grid's 🖨 Scoresheets on a gym, or a scrimmage's). Each sheet is sized to the printed page and shrinks a little when it's long, so it's always one page.",
+          "In the print window, keep Margins on Default and Scale on Default (or 100).",
+        ],
+        who: ["director", "admin", "owner", "staff"],
+        needs: ["court-teams"],
+      },
+    ],
+  },
+  {
     version: "1.7.25.1",
     kind: "minor",
     date: "2026-12-04",

@@ -4,6 +4,7 @@ import { currentUser, devBypass } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import { gymScoresheets, scrimmageScoresheet, type Scoresheet, type SheetTeam } from "@/lib/scoresheets";
 import PrintButton from "./PrintButton";
+import FitOnePage from "./FitOnePage";
 
 export default function Page({ searchParams }: PageProps<"/print/scoresheets">) {
   return (
@@ -16,7 +17,8 @@ export default function Page({ searchParams }: PageProps<"/print/scoresheets">) 
 const PRINT_CSS = `
         @page { size: letter; margin: 0.35in; }
         .scoresheets { color-scheme: light; }
-        .sheet { break-after: page; }
+        .sheet { break-after: page; break-inside: avoid; }
+        .sheet-inner { width: 7.8in; }
         .sheet:last-child { break-after: auto; }
         .sheet table { border-collapse: collapse; width: 100%; }
         .sheet th, .sheet td { border: 1px solid #000; }
@@ -44,6 +46,7 @@ async function Sheets({ searchParams }: { searchParams: PageProps<"/print/scores
     return (
       <div className="scoresheets bg-zinc-100 text-black print:bg-white">
         <style>{PRINT_CSS}</style>
+        <FitOnePage />
         <div className="mx-auto flex max-w-[8.5in] items-center justify-between gap-3 px-4 py-4 print:hidden">
           <p className="font-semibold">Blank scoresheet</p>
           <PrintButton count={1} />
@@ -62,6 +65,7 @@ async function Sheets({ searchParams }: { searchParams: PageProps<"/print/scores
     return (
       <div className="scoresheets bg-zinc-100 text-black print:bg-white">
         <style>{PRINT_CSS}</style>
+        <FitOnePage />
         <div className="mx-auto flex max-w-[8.5in] flex-wrap items-center justify-between gap-3 px-4 py-4 print:hidden">
           <div>
             <p className="font-semibold">
@@ -87,6 +91,7 @@ async function Sheets({ searchParams }: { searchParams: PageProps<"/print/scores
     return (
       <div className="scoresheets bg-zinc-100 text-black print:bg-white">
         <style>{PRINT_CSS}</style>
+        <FitOnePage />
         <div className="mx-auto flex max-w-[8.5in] items-center justify-between gap-3 px-4 py-4 print:hidden">
           <p className="font-semibold">
             {sheet.home?.name ?? "TBD"} vs {sheet.away?.name ?? "TBD"} · {longDate(sheet.date)}
@@ -103,6 +108,7 @@ async function Sheets({ searchParams }: { searchParams: PageProps<"/print/scores
   return (
     <div className="scoresheets bg-zinc-100 text-black print:bg-white">
       <style>{PRINT_CSS}</style>
+        <FitOnePage />
       <div className="mx-auto flex max-w-[8.5in] flex-wrap items-center justify-between gap-3 px-4 py-4 print:hidden">
         <div>
           <p className="font-semibold">
@@ -125,7 +131,8 @@ async function Sheets({ searchParams }: { searchParams: PageProps<"/print/scores
 function Sheet({ s, n }: { s: Scoresheet; n: number | null }) {
   const blank = n === null;
   return (
-    <section className="sheet mx-auto break-inside-avoid mb-6 w-full max-w-[8.5in] bg-white p-5 text-[11px] leading-tight shadow print:mb-0 print:max-w-none print:p-0 print:shadow-none">
+    <section className="sheet mx-auto mb-6 w-full max-w-[8.5in] overflow-x-auto bg-white p-[0.35in] text-[11px] leading-tight shadow print:mb-0 print:max-w-none print:overflow-visible print:p-0 print:shadow-none">
+      <div className="sheet-inner">
       <header className="mb-2 flex items-start justify-between gap-4 border-b-2 border-black pb-1.5">
         <div className="flex items-center gap-3">
           {s.brand?.logo && (
@@ -192,6 +199,7 @@ function Sheet({ s, n }: { s: Scoresheet; n: number | null }) {
             <span className="flex-1 border-b border-black" />
           </p>
         ))}
+      </div>
       </div>
     </section>
   );
