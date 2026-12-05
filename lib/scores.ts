@@ -190,3 +190,26 @@ export async function saveScore(
     return { ok: true as const };
   });
 }
+
+// The phone app's Scores (app/api/mobile/scores): each organization this person scores for (a role there: Owner, Admin,
+// Director with Scores, or a Center's Scorer or Director), by name, with its games as on its Home's Scores card. Only
+// organizations with games to show. Who may is checked by scoreGames itself, from the roles read now.
+export type ScoreOrg = { slug: string; name: string; games: ScoreGame[] };
+export async function scoreOrgs(q: Pick<Queryable, "query">, viewer: SessionUser, now: Date): Promise<ScoreOrg[]> {
+  const orgs = (
+    await q.query<{ slug: string; name: string }>(
+      `select o.slug, o.name from organizations o
+        where o.slug in (select org from org_roles where coach_id = $1
+                         union select c.org from org_center_staff s join org_centers c on c.id = s.center_id where s.coach_id = $1 and s.role = 'scores'
+                         union select c.org from org_center_directors d join org_centers c on c.id = d.center_id where d.coach_id = $1)
+        order by lower(o.name)`,
+      [viewer.coachId],
+    )
+  ).rows;
+  const out: ScoreOrg[] = [];
+  for (const o of orgs) {
+    const games = await scoreGames(q, viewer, o.slug, now);
+    if (games?.length) out.push({ slug: o.slug, name: o.name, games });
+  }
+  return out;
+}

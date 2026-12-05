@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
-import { saveScore, scoreGames } from "./scores";
+import { saveScore, scoreGames, scoreOrgs } from "./scores";
 import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser =>
@@ -67,6 +67,9 @@ describe("scores and the Power Index", () => {
       ["2026-12-05", "5B Aces", "5B Bolts", "Host Gym", null],
     ]);
     expect(list[0].scoreOpens).toBe(new Date("2026-12-06T17:15:00Z").getTime());
+    // The phone app: each organization they score for, with its games; nobody else gets any.
+    expect((await scoreOrgs(db.pool, hal, now)).map((o) => [o.slug, o.name, o.games.length])).toEqual([["host", "Host Rec", 2]]);
+    expect(await scoreOrgs(db.pool, sam, now)).toEqual([]);
 
     expect(await saveScore(deps, sam, dec5, { home: "30", away: "20" })).toMatchObject({ ok: false });
     expect(await saveScore(deps, hal, dec12, { home: "30", away: "20" })).toEqual({ ok: false, message: "Scores go in on or after the Game Day." });

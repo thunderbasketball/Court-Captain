@@ -24,6 +24,24 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.29.1",
+    kind: "minor",
+    date: "2026-12-05",
+    title: "Scores while viewing as someone",
+    items: [
+      {
+        key: "scores-view-as",
+        title: "See someone's Scores card while viewing as them",
+        purpose: "For Owners and Admins checking what a Scorer sees: the Scores and Scoresheets cards now show while you view the app as them.",
+        how: [
+          "Use View as on the person, then open their organization's Home.",
+          "Their Scores (or Scoresheets) card shows their games. Save is off while viewing: they enter the scores themselves.",
+        ],
+        who: managers,
+      },
+    ],
+  },
+  {
     version: "1.7.28.1",
     kind: "minor",
     date: "2026-12-05",

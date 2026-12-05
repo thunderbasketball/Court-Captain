@@ -284,14 +284,14 @@ async function HomeCards({
   const gateWhere = gate ? await gateGyms(db, user, org) : null; // every gym, or a Center's
   const gateToday = gate && (gate.length > 0 || (await gamesAtGymsToday(db, org, now, gateWhere === "all" ? null : gateWhere)) > 0) ? gate : null;
   // Scores: games at its gyms (or of its own Leagues) up to today, for its Scorers, Owners and Admins.
-  const scoreList = user.actingBy ? null : await scoreGames(db, user, org, now);
+  const scoreList = await scoreGames(db, user, org, now); // shown when viewing as someone too (Save off)
   const scoresLeft = scoreList?.filter((g) => g.homeScore === null && !g.forfeit).length ?? 0;
   // Scoresheets, then Scores (Earl, Dec 5): from the Friday before a Game Day a Scoresheets card sits where Scores goes;
   // once the day's first game at its gyms starts, the Scores card takes over, with the scoresheet links on it until
   // every game that day is entered. Scores never shows before a game has started.
   const today = easternDate(now);
   const sheetsWho = !!scoreList || hostsGames || (has("programs") && (programsArea || schedulingArea));
-  const sheets = sheetsWho && !user.actingBy ? await scoresheetDay(db, org, now) : null;
+  const sheets = sheetsWho ? await scoresheetDay(db, org, now) : null;
   const startedAt = (g: { day: string; starts: string | null }) => (scoreOpensAt(g.day, g.starts)?.getTime() ?? Infinity) - SCORE_AFTER_MIN * 60_000;
   const gameDayStarted = !!sheets && sheets.day === today && !!sheets.firstStart && sheets.firstStart <= now;
   const todayLeft = scoreList?.filter((g) => g.day === today && g.homeScore === null && !g.forfeit).length ?? 0;
@@ -684,7 +684,7 @@ async function HomeCards({
               <>
                 {/* Today's scoresheets stay a link here until every game today is entered. */}
                 {gameDayStarted && todayLeft > 0 && sheetLinks(sheets!.gyms, sheets!.day)}
-                <ScoresList games={scoreList!} today={today} />
+                <ScoresList games={scoreList!} today={today} viewOnly={!!user.actingBy} />
               </>
             ),
           },

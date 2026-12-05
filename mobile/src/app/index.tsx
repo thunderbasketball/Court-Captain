@@ -1,22 +1,59 @@
 import { Image } from 'expo-image';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Card, Heading, LinkButton, usePalette } from '@/components/ui';
+import { ScoresCard } from '@/components/scores';
+import { Banner, Card, Heading, LinkButton, usePalette } from '@/components/ui';
 import { Spacing, Thunder } from '@/constants/theme';
+import { fetchScores, type ScoreOrg } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
-// Home after login. For now it shows who is logged in; Teams, Events, Practice and Chat come next.
+// Home after login: who is logged in, then Scores for each organization they enter scores for (pull down to refresh).
+// Teams, Events, Practice and Chat come next.
 export default function Home() {
   const { state, signOut } = useSession();
   const c = usePalette();
+  const token = state.status === 'in' ? state.token : null;
+  const [scores, setScores] = useState<{ today: string; orgs: ScoreOrg[] } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const load = useCallback(async () => {
+    if (!token) return;
+    try {
+      setScores(await fetchScores(token));
+      setProblem(null);
+    } catch {
+      setProblem("Couldn't load Scores. Pull down to try again.");
+    }
+  }, [token]);
+  useEffect(() => {
+    if (!token) return;
+    fetchScores(token)
+      .then(setScores)
+      .catch(() => setProblem("Couldn't load Scores. Pull down to try again."));
+  }, [token]);
   if (state.status !== 'in') return null;
   const u = state.user;
   const roles = [u.isDirector && 'Director', u.isCoach && 'Coach'].filter(Boolean).join(' · ');
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]}>
-      <ScrollView contentContainerStyle={styles.inner}>
+      <ScrollView
+        contentContainerStyle={styles.inner}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await load();
+              setRefreshing(false);
+            }}
+          />
+        }
+      >
         <View style={styles.brand}>
           <Image source={require('@/assets/images/logo.png')} style={styles.logo} contentFit="contain" />
           <View>
@@ -35,6 +72,10 @@ export default function Home() {
           />
           <LinkButton title="Log out" onPress={signOut} />
         </Card>
+        {problem ? <Banner kind="error" text={problem} /> : null}
+        {scores?.orgs.map((o) => (
+          <ScoresCard key={`${o.slug}:${o.games.map((g) => `${g.id}${g.homeScore}${g.forfeit}`).join()}`} org={o} today={scores.today} token={state.token} onSaved={load} />
+        ))}
       </ScrollView>
     </SafeAreaView>
   );

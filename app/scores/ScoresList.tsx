@@ -14,11 +14,13 @@ const box =
 
 // The Scores card's games, by Game Day (newest first; today's open). Each game: away and home with a score box each,
 // or a forfeit, and Save. Saved ones show the final and who entered it (tap to change).
-export default function ScoresList({ games, today }: { games: ScoreGame[]; today: string }) {
+// viewOnly: viewing the app as someone else: their games as they see them, nothing saved (the server refuses it too).
+export default function ScoresList({ games, today, viewOnly = false }: { games: ScoreGame[]; today: string; viewOnly?: boolean }) {
   if (!games.length) return <p className="text-sm text-zinc-500">No games to score yet: they show here on their Game Day.</p>;
   const days = [...new Set(games.map((g) => g.day))];
   return (
     <div className="space-y-2">
+      {viewOnly && <p className="text-xs text-zinc-500">Viewing as someone else: what they see here. Saving is off.</p>}
       {days.map((d) => {
         const list = games.filter((g) => g.day === d);
         const left = list.filter((g) => g.homeScore === null && !g.forfeit).length;
@@ -35,7 +37,7 @@ export default function ScoresList({ games, today }: { games: ScoreGame[]; today
             </summary>
             <ul className="divide-y divide-zinc-100 border-t border-zinc-100 dark:divide-white/5 dark:border-white/5">
               {list.map((g) => (
-                <ScoreRow key={g.id} g={g} />
+                <ScoreRow key={g.id} g={g} viewOnly={viewOnly} />
               ))}
             </ul>
           </details>
@@ -45,7 +47,7 @@ export default function ScoresList({ games, today }: { games: ScoreGame[]; today
   );
 }
 
-function ScoreRow({ g }: { g: ScoreGame }) {
+function ScoreRow({ g, viewOnly }: { g: ScoreGame; viewOnly: boolean }) {
   const router = useRouter();
   const done = g.homeScore !== null || g.forfeit !== null;
   const [edit, setEdit] = useState(!done);
@@ -91,7 +93,7 @@ function ScoreRow({ g }: { g: ScoreGame }) {
             {/* Ready: a forfeit checked, or both scores typed (once scores are open); a saved result can also be cleared. */}
             <button
               type="button"
-              disabled={busy || !ready}
+              disabled={busy || !ready || viewOnly}
               onClick={save}
               className="rounded-full bg-thunder-blue px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40"
             >
