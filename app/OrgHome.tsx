@@ -48,6 +48,8 @@ import { newsFor } from "@/lib/whats-new-seen";
 import OwnerRemovalCard from "./OwnerRemovalCard";
 import { myOwnerRemovals } from "@/lib/owner-removal";
 import ScoresList from "./scores/ScoresList";
+import OfficialsDay from "./OfficialsDay";
+import { hostOfficials, money } from "@/lib/official-pay";
 import { easternDate } from "@/lib/time";
 import { scoreGames } from "@/lib/scores";
 import { leagueDuplicates, orgDuplicates } from "@/lib/duplicate-numbers";
@@ -282,6 +284,14 @@ async function HomeCards({
   // Scores: games at its gyms (or of its own Leagues) up to today, for its Scorers, Owners and Admins.
   const scoreList = user.actingBy ? null : await scoreGames(db, user, org, now);
   const scoresLeft = scoreList?.filter((g) => g.homeScore === null && !g.forfeit).length ?? 0;
+  // Officials (under Scores, only on a Game Day): today's games at its gyms, the officials on them, and what it owes each.
+  const todayGames = scoreList?.filter((g) => g.day === easternDate(now)) ?? [];
+  const todayRefs = todayGames.length
+    ? await hostOfficials(db, todayGames.map((g) => g.id)).catch((e) => {
+        console.error("Game Day officials failed:", e);
+        return [];
+      })
+    : [];
   const officiatingWait = officiating?.filter((r) => r.status === "pending").length ?? 0;
   const teamAlert =
     // Its players on two teams against a League's rules: flashes to whoever manages its teams.
@@ -625,6 +635,16 @@ async function HomeCards({
           },
         ]
       : []),
+    ...(todayGames.length
+      ? [
+          {
+            key: "officials-today",
+            title: "Officials",
+            count: todayRefs.length ? `${todayRefs.length} · ${money(todayRefs.reduce((n, o) => n + o.owed, 0))} owed` : "none assigned",
+            body: <OfficialsDay officials={todayRefs} games={todayGames} />,
+          },
+        ]
+      : []),
     // What's New: highlighted from their next login until they open it, then for the rest of that login; after that it's in
     // Support. (Viewing as someone shows what they'd see, and marks nothing.)
     ...(news.show
@@ -643,9 +663,9 @@ async function HomeCards({
   ];
 
   // The gate's Coaches check-in is open while a coach is waiting.
-  // On a Game Day: Coaches check-in first, then Scores, then the rest.
-  const first = ["checkin", "scores"];
-  const ordered = gateToday
+  // On a Game Day: Coaches check-in first, then Scores, then Officials, then the rest.
+  const first = ["checkin", "scores", "officials-today"];
+  const ordered = gateToday || todayGames.length
     ? [...first.flatMap((k) => cards.filter((c) => c.key === k)), ...cards.filter((c) => !first.includes(c.key))]
     : cards;
   // Teams standing under Centers: a link to the Teams card (?open=teams) opens Centers.

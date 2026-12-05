@@ -25,6 +25,10 @@ import { stopActing } from "./act-as/actions";
 import AnnouncementPopup from "./AnnouncementPopup";
 import WeekGamesPopup from "./WeekGamesPopup";
 import RulesReadPopup from "./RulesReadPopup";
+import NameNeededPopup from "./NameNeededPopup";
+import RateOfficialsPopup from "./RateOfficialsPopup";
+import { gamesToRate } from "@/lib/official-ratings";
+import { nameToFinish } from "@/lib/name-needed";
 import { rulesToRead } from "@/lib/rules-read";
 import { weekToConfirm } from "@/lib/game-confirm";
 import OrgSwitcher from "./OrgSwitcher";
@@ -96,7 +100,7 @@ export default async function AppHeader({
   const thunder = !platform && org === "thunder" && user.hasThunderRole;
   // Alerts first: the pop-ups are only read when something is unread.
   const unreading = platform ? Promise.resolve(0) : unreadCount(deps, user); // alerts from every organization
-  const [orgs, here, { contexts }, features, unread, myEvents, popups, chatUnread, featureRows, week, rules] = await Promise.all([
+  const [orgs, here, { contexts }, features, unread, myEvents, popups, chatUnread, featureRows, week, rules, toRate] = await Promise.all([
     listOrgs(db),
     platform ? null : orgInfo(db, org),
     currentContexts(user),
@@ -123,7 +127,15 @@ export default async function AppHeader({
           console.error("Rules pop-up failed:", e);
           return null;
         }),
+    // Head Coaches: rate the officiating of games played (not while viewed as); a problem never breaks the page.
+    user.actingBy || platform
+      ? null
+      : gamesToRate(db, user, new Date()).catch((e) => {
+          console.error("Officiating ratings pop-up failed:", e);
+          return null;
+        }),
   ]);
+  const needName = nameToFinish(user);
   // Someone in no organization yet (a CourtCaptain account): CourtCaptain's own brand, no organization's.
   const neutral = !platform && !context && !user.hasThunderRole && !user.isFamily && !user.requestPending;
   const brand =
@@ -550,10 +562,14 @@ export default async function AppHeader({
           <CoachCheckinSlot user={user} />
         </Suspense>
       )}
-      {popups.length > 0 && <AnnouncementPopup items={popups} />}
-      {/* One pop-up at a time: announcements, then the League's rules, then the week's games. */}
-      {popups.length === 0 && rules && <RulesReadPopup {...rules} />}
-      {popups.length === 0 && !rules && week && <WeekGamesPopup games={week.games} />}
+      {/* One pop-up at a time. The week's games come first (Earl, Dec 5): a coach within 96 hours of a game sees nothing else
+          until they confirm. Then rating the officiating of games played (Head Coaches), their name when it's TBD,
+          announcements, then the League's rules. */}
+      {week && <WeekGamesPopup games={week.games} />}
+      {!week && toRate && <RateOfficialsPopup games={toRate} />}
+      {!week && !toRate && needName && <NameNeededPopup first={user.firstName} last={user.lastName} need={needName} />}
+      {!week && !toRate && !needName && popups.length > 0 && <AnnouncementPopup items={popups} />}
+      {!week && !toRate && !needName && popups.length === 0 && rules && <RulesReadPopup {...rules} />}
 
       {/* Phones: a tab bar along the bottom, every tab visible, within thumb reach. Kept outside the header,
         whose blur effect would otherwise pin it to the header instead of the screen. */}

@@ -12,7 +12,7 @@ import { gradeLabel } from "./scenic-teams";
 import { withTx, type Queryable } from "./sql";
 import { centerGymsFor } from "./centers";
 import { isOrgSlug } from "./orgs";
-import { easternDate } from "./time";
+import { easternDate, zonedTime } from "./time";
 
 type Deps = { pool: Pool; now: () => Date };
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
@@ -43,7 +43,19 @@ export async function scoresFor(q: Pick<Queryable, "query">, viewer: SessionUser
   return r.rows[0]?.ok ?? false;
 }
 
+// A score goes in from 45 minutes after the game starts (a forfeit any time on its Game Day): the instant, or null
+// (no start time: the Game Day is enough).
+export const SCORE_AFTER_MIN = 45;
+export function scoreOpensAt(day: string, starts: string | null): Date | null {
+  if (!starts) return null;
+  const [y, mo, d] = day.split("-").map(Number);
+  const [h, mi] = starts.split(":").map(Number);
+  return new Date(zonedTime(y, mo, d, h, mi).getTime() + SCORE_AFTER_MIN * 60_000);
+}
+const clock = (t: Date) => t.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+
 export type ScoreGame = {
+  scoreOpens: number | null; // when scores can go in (ms; null: now); a forfeit any time
   id: string;
   day: string;
   starts: string | null;
@@ -107,6 +119,7 @@ export async function scoreGames(q: Pick<Queryable, "query">, viewer: SessionUse
     const aHome = (m.home_side ?? "a") === "a";
     return {
       id: m.id,
+      scoreOpens: scoreOpensAt(m.day, m.starts)?.getTime() ?? null,
       day: m.day,
       starts: m.starts,
       gym: m.gym,
@@ -131,7 +144,7 @@ const points = (v: unknown): number | null | undefined => {
 };
 
 // Save a game's final score (home and away points), a forfeit ("home" or "away": who forfeited), or clear it (both
-// blank, no forfeit). On or after its Game Day; no ties. Its program's PIs are worked out again.
+// blank, no forfeit). On or after its Game Day, a score from 45 minutes after its start (a forfeit any time); no ties. Its program's PIs are worked out again.
 export async function saveScore(
   deps: Deps,
   viewer: SessionUser,
@@ -147,8 +160,8 @@ export async function saveScore(
   if (!forfeit && home !== null && home === away) return { ok: false, message: "A game can't end tied: check the scores." };
   return withTx(deps.pool, async (q) => {
     const m = (
-      await q.query<{ program_id: string; day: string; home_side: string | null; may: boolean }>(
-        `select m.program_id::text, m.day::text, m.home_side,
+      await q.query<{ program_id: string; day: string; starts: string | null; home_side: string | null; may: boolean }>(
+        `select m.program_id::text, m.day::text, to_char(m.starts, 'HH24:MI') as starts, m.home_side,
                 (${SCORER("$2", "p.org")} or coalesce(${SCORER("$2", GYM_ORG)}, false) or ${CENTER_SCORER("$2")}) as may
            from scenic_matchups m join scenic_programs p on p.id = m.program_id
           where m.id = $1 and m.team_b is not null for update of m`,
@@ -158,6 +171,9 @@ export async function saveScore(
     if (!m) return { ok: false as const, message: "That game wasn't found." };
     if (!m.may) return { ok: false as const, message: "Only a Scorer of the gym's organization (or the League's) can enter this score." };
     if (m.day > easternDate(deps.now())) return { ok: false as const, message: "Scores go in on or after the Game Day." };
+    const opens = scoreOpensAt(m.day, m.starts);
+    if (!forfeit && home !== null && opens && deps.now() < opens)
+      return { ok: false as const, message: `Scores go in from ${clock(opens)}, 45 minutes after the game starts (a forfeit any time).` };
     const aHome = (m.home_side ?? "a") === "a";
     const scoreA = forfeit ? null : aHome ? home : away;
     const scoreB = forfeit ? null : aHome ? away : home;

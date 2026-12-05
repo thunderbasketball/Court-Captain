@@ -24,6 +24,76 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.26.1",
+    kind: "minor",
+    date: "2026-12-05",
+    title: "Officials' pay and hosting sites' Officials card, scores after 45 minutes, Forfeit checks, search officials, TBD names",
+    items: [
+      {
+        key: "scores-45-forfeit-check",
+        title: "Scores open 45 minutes after a game starts, and forfeits are a check",
+        purpose: "For Scorers, Owners and Admins of hosting sites: no score is entered before the game could be over, and a forfeit is one tap.",
+        how: [
+          "Home → Scores, open the Game Day. A game that started less than 45 minutes ago is grayed out, with the time its scores open.",
+          "A team didn't show: check Forfeit beside that team and tap Save forfeit. This works any time on the Game Day.",
+          "After 45 minutes, type both scores. Save sits beside the game's time and place, and lights up once both scores are typed or a Forfeit is checked.",
+        ],
+        who: managers,
+        areas: ["scores"],
+      },
+      {
+        key: "week-games-first",
+        title: "Your games come first",
+        purpose: "For coaches: within 96 hours of a game, your week's games now pop up before anything else, and stay until you tap the green ✓.",
+        how: ["Open the app: if your games this week need confirming, that's the first thing you see. Check them and tap the green ✓."],
+        who: ["coach"],
+      },
+      {
+        key: "rate-officiating",
+        title: "Rate the officiating",
+        purpose: "For Head Coaches: after each League game your team plays, rate the game's officiating from 1 (worst) to 5 (best), once per game.",
+        how: [
+          "The next time you open the app after a game (from 45 minutes after it starts), a pop-up lists your games to rate.",
+          "Tap 1 to 5 for each game, then Save ratings. Your rating isn't shown to the other team or the officials.",
+        ],
+        who: ["coach"],
+      },
+      {
+        key: "host-officials-pay",
+        title: "Officials on each Game Day, with what the hosting site owes",
+        purpose: "For hosting sites: know who's officiating at your gyms, how to reach them, which games they'll work and what to pay each. For the League: set the pay per game for each official Level.",
+        how: [
+          "League: Programs → the League's gear → Officials → 💵 Officials' pay. Type the pay per game for Certified, Experienced and Student, then Save pay. A blank rate clears it.",
+          "Hosting site, on a Game Day: Home → Officials (just under Scores). Each official shows their Level, cell and email, the games they'll work today (time, teams, court, ✓ when they confirmed) and what you owe them.",
+          "A game they said they can't make is crossed out and not counted. A Level without a rate shows as games without a rate.",
+        ],
+        who: managers,
+      },
+      {
+        key: "tbd-names-nicknames",
+        title: "TBD names are asked at first login; nicknames are allowed",
+        purpose: "For anyone adding people (officials, coaches, staff): add someone before you know their full name, and keep the nickname everyone uses.",
+        how: [
+          "Don't know a first or last name yet? Type TBD. The first time they're in the app, a pop-up asks them for it before anything else (an empty email is already asked at first login).",
+          "Names can now hold one nickname in quotes or parentheses: Quadarius (Snow), Chris \"CJ\" Jones.",
+        ],
+        who: ["everyone"],
+      },
+      {
+        key: "officials-search",
+        title: "Search for an official",
+        purpose: "For an officials group's Admins and Directors of Officials: find one referee fast, whatever their Level or Inactive.",
+        how: [
+          "Open the Officials card and type in Search officials: part of a name, cell, email or User ID.",
+          "Only the matches show, with their Level groups opened (Inactive too). Tap one to open their details.",
+          "Clear the box to see everyone again.",
+        ],
+        who: managers,
+        needs: ["court-officials"],
+      },
+    ],
+  },
+  {
     version: "1.7.25.2",
     kind: "fix",
     date: "2026-12-04",

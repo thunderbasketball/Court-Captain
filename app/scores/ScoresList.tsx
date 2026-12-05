@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { ScoreGame } from "@/lib/scores";
 import { timeLabel } from "@/lib/time";
@@ -55,6 +55,16 @@ function ScoreRow({ g }: { g: ScoreGame }) {
   const [err, setErr] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const digits = (v: string) => v.replace(/\D/g, "").slice(0, 3);
+  // Scores open 45 minutes after the start (checked again on the server); until then the game is grayed out, a forfeit allowed.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!g.scoreOpens || g.scoreOpens <= Date.now()) return;
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [g.scoreOpens]);
+  const locked = !!g.scoreOpens && now < g.scoreOpens;
+  const ready = !!forfeit || (!locked && !!home && !!away) || (done && !home && !away);
+  const opensLabel = g.scoreOpens ? new Date(g.scoreOpens).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }) : "";
   const save = () =>
     start(async () => {
       setErr(null);
@@ -64,12 +74,32 @@ function ScoreRow({ g }: { g: ScoreGame }) {
       router.refresh();
     });
   return (
-    <li className="space-y-1.5 px-3 py-2.5 text-sm">
-      <p className="text-xs text-zinc-500">
-        {g.starts ? timeLabel(g.starts) : "Time TBA"} · {g.group}
-        {g.gym && ` · ${g.gym}${g.court ? `, ${g.court}` : ""}`}
-        <DirectionsLink href={g.map} />
-      </p>
+    <li className={`space-y-1.5 px-3 py-2.5 text-sm ${locked && !done && !forfeit ? "bg-zinc-50 opacity-60 dark:bg-white/5" : ""}`}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 text-xs text-zinc-500">
+          {g.starts ? timeLabel(g.starts) : "Time TBA"} · {g.group}
+          {g.gym && ` · ${g.gym}${g.court ? `, ${g.court}` : ""}`}
+          <DirectionsLink href={g.map} />
+        </p>
+        {edit && (
+          <span className="flex shrink-0 items-center gap-2">
+            {done && (
+              <button type="button" onClick={() => setEdit(false)} className="text-sm text-zinc-500">
+                Cancel
+              </button>
+            )}
+            {/* Ready: a forfeit checked, or both scores typed (once scores are open); a saved result can also be cleared. */}
+            <button
+              type="button"
+              disabled={busy || !ready}
+              onClick={save}
+              className="rounded-full bg-thunder-blue px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40"
+            >
+              {busy ? "Saving…" : forfeit ? "Save forfeit" : !home && !away && done ? "Clear" : "Save"}
+            </button>
+          </span>
+        )}
+      </div>
       {!edit ? (
         <button type="button" onClick={() => setEdit(true)} className="flex w-full items-center justify-between gap-2 text-left">
           <span className="min-w-0">
@@ -91,39 +121,42 @@ function ScoreRow({ g }: { g: ScoreGame }) {
         </button>
       ) : (
         <div className="space-y-2">
-          {!forfeit && (
-            <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5">
-              <span className="min-w-0 truncate">
-                <span className="text-xs text-zinc-500">Away · </span>
-                {g.away}
-              </span>
-              <input inputMode="numeric" aria-label={`${g.away} score`} className={box} value={away} onChange={(e) => setAway(digits(e.target.value))} />
-              <span className="min-w-0 truncate">
-                <span className="text-xs text-zinc-500">Home · </span>
-                {g.home}
-              </span>
-              <input inputMode="numeric" aria-label={`${g.home} score`} className={box} value={home} onChange={(e) => setHome(digits(e.target.value))} />
-            </div>
+          {locked && !forfeit && (
+            <p className="text-xs text-zinc-500">
+              Scores open at {opensLabel} (45 minutes after the start). A forfeit can be checked any time.
+            </p>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Forfeit"
-              value={forfeit}
-              onChange={(e) => setForfeit(e.target.value as "" | "home" | "away")}
-              className="rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm dark:border-white/15 dark:bg-zinc-900"
-            >
-              <option value="">Played (scores)</option>
-              <option value="away">{g.away} forfeited</option>
-              <option value="home">{g.home} forfeited</option>
-            </select>
-            <button type="button" disabled={busy} onClick={save} className="rounded-full bg-thunder-blue px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
-              {busy ? "Saving…" : "Save"}
-            </button>
-            {done && (
-              <button type="button" onClick={() => setEdit(false)} className="text-sm text-zinc-500">
-                Cancel
-              </button>
-            )}
+          <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-1.5">
+            {([
+              ["away", g.away, away, setAway],
+              ["home", g.home, home, setHome],
+            ] as const).map(([side, name, v, set]) => (
+              <div key={side} className="contents">
+                <span className={`min-w-0 truncate ${forfeit === side ? "text-red-700 line-through dark:text-red-300" : ""}`}>
+                  <span className="text-xs text-zinc-500 no-underline">{side === "away" ? "Away" : "Home"} · </span>
+                  {name}
+                </span>
+                <label className="flex items-center gap-1 text-xs text-zinc-600 dark:text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={forfeit === side}
+                    onChange={(e) => setForfeit(e.target.checked ? side : "")}
+                    aria-label={`${name} forfeited`}
+                    className="size-5 accent-red-600"
+                  />
+                  Forfeit
+                </label>
+                <input
+                  inputMode="numeric"
+                  aria-label={`${name} score`}
+                  disabled={!!forfeit || locked}
+                  placeholder={forfeit ? "—" : ""}
+                  className={`${box} disabled:bg-zinc-100 disabled:opacity-60 dark:disabled:bg-white/5`}
+                  value={forfeit ? "" : v}
+                  onChange={(e) => set(digits(e.target.value))}
+                />
+              </div>
+            ))}
           </div>
           {err && <p className="text-xs text-red-600 dark:text-red-400">{err}</p>}
         </div>

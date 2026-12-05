@@ -259,7 +259,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         lead: "Scorers, Owners and Admins of the organization whose gym hosted the game. The Scores card on Home shows the games at your gyms, today first.",
         items: [
           "Home → Scores, open the Game Day. It says how many are left to enter.",
-          "Find the game by its time and court. Type the Away score and the Home score from the scoresheet.",
+          "Find the game by its time and court. Type the Away score and the Home score from the scoresheet. Scores open 45 minutes after the game starts: until then the game is grayed out.",
           "Tap Save. The game shows the final and Final · entered by your name.",
         ],
         shots: { 1: "scores-enter", 2: "scores-saved" },
@@ -269,7 +269,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         title: "Forfeits and changes",
         kind: "bullets",
         items: [
-          "A team didn't play: pick that team forfeited instead of Played (scores), then Save.",
+          "A team didn't play: check Forfeit beside that team, then Save forfeit. A forfeit can be entered any time, even before 45 minutes.",
           "Wrong score: tap the game, tap Change, fix it and Save. Who changed it is recorded.",
           "Keep the paper scoresheets after the day in case the League asks.",
         ],

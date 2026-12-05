@@ -172,7 +172,7 @@ const SHOTS: Record<ShotKey, { label: string; body: React.ReactNode }> = {
     ),
   },
   "scores-enter": {
-    label: "Home → Scores: type the Away and Home scores, then Save.",
+    label: "Home → Scores: type the Away and Home scores (or check Forfeit), then Save beside the time.",
     body: (
       <div className="overflow-hidden rounded-2xl bg-white ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
         <p className="flex items-center justify-between px-3 py-2 text-sm font-semibold">
@@ -182,20 +182,26 @@ const SHOTS: Record<ShotKey, { label: string; body: React.ReactNode }> = {
           <span className="text-xs font-medium text-amber-700 dark:text-amber-300">3 to enter</span>
         </p>
         <div className="space-y-2 border-t border-zinc-100 px-3 py-2.5 text-sm dark:border-white/5">
-          <p className="text-xs text-zinc-500">9:55 AM · 5th Boys COMP · Christian Heritage School, Main</p>
-          <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5">
-            <span>
-              <span className="text-xs text-zinc-500">Away · </span>5B Smoke Allen
-            </span>
-            <span className="w-14 rounded-lg border border-zinc-300 bg-white px-2 py-1 text-center dark:border-white/15 dark:bg-zinc-900">32</span>
-            <span>
-              <span className="text-xs text-zinc-500">Home · </span>5B Lions Reed
-            </span>
-            <span className="w-14 rounded-lg border border-zinc-300 bg-white px-2 py-1 text-center dark:border-white/15 dark:bg-zinc-900">28</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-lg border border-zinc-300 px-2 py-1 text-sm dark:border-white/15">Played (scores) ▾</span>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-zinc-500">9:55 AM · 5th Boys COMP · Christian Heritage School, Main</p>
             <span className="rounded-full bg-thunder-blue px-4 py-1.5 text-sm font-semibold text-white">Save</span>
+          </div>
+          <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-1.5">
+            {([
+              ["Away", "5B Smoke Allen", "32"],
+              ["Home", "5B Lions Reed", "28"],
+            ] as const).map(([side, name, pts]) => (
+              <div key={side} className="contents">
+                <span>
+                  <span className="text-xs text-zinc-500">{side} · </span>
+                  {name}
+                </span>
+                <span className="flex items-center gap-1 text-xs text-zinc-600 dark:text-zinc-300">
+                  <span className="inline-block size-4 rounded border border-zinc-400" /> Forfeit
+                </span>
+                <span className="w-14 rounded-lg border border-zinc-300 bg-white px-2 py-1 text-center dark:border-white/15 dark:bg-zinc-900">{pts}</span>
+              </div>
+            ))}
           </div>
         </div>
       </div>

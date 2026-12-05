@@ -24,6 +24,8 @@ import { recentPackets } from "@/lib/backup-packet";
 import SendBackupPacket from "./BackupPacket";
 import PlatformVisits from "./PlatformVisits";
 import { platformVisits } from "@/lib/platform-visits";
+import { RATINGS_VIEWERS, ratingsReport } from "@/lib/official-ratings";
+import { timeLabel } from "@/lib/time";
 
 const AREA_NAMES = Object.fromEntries(AREAS.map((a) => [a.key, a.name])) as Record<string, string>;
 
@@ -78,6 +80,8 @@ async function Platform({ searchParams }: { searchParams: PageProps<"/platform">
             { key: "types", title: "Org types & features", count: data.orgs.length, body: <OrgTypesBody user={user} />, wide: true },
             { key: "staff", title: "Staff", count: data.platformAdmins.length, body: staffBody },
             { key: "backup", title: "Game Day backup", body: <BackupBody /> },
+            // Head Coaches' anonymous officiating ratings: CourtCaptain's Owners only, while the data is checked.
+            ...(ov.isOwner && RATINGS_VIEWERS.includes(me.coachId) ? [{ key: "ratings", title: "Officiating ratings", body: <RatingsBody /> }] : []),
             { key: "versions", title: "Versions", count: VERSION, body: <Versions /> },
             { key: "support", title: "Support", body: <SupportBody /> },
           ]}
@@ -87,6 +91,71 @@ async function Platform({ searchParams }: { searchParams: PageProps<"/platform">
   );
 
   // Doomsday: the printable packet emailed every night (lib/backup-packet), its latest sends, and Send now (Owners).
+  async function RatingsBody() {
+    const r = await ratingsReport(db, me);
+    if (!r) return <p className="text-sm text-zinc-500">CourtCaptain&apos;s Owners only.</p>;
+    if (!r.count) return <p className="text-sm text-zinc-500">No ratings yet. Head Coaches are asked after each game they play, from Dec 5.</p>;
+    const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    const tone = (a: number) => (a >= 4 ? "text-emerald-700 dark:text-emerald-400" : a >= 3 ? "text-amber-700 dark:text-amber-400" : "text-red-600 dark:text-red-400");
+    return (
+      <div className="space-y-3 text-sm">
+        <p>
+          <span className={`text-2xl font-semibold tabular-nums ${tone(r.average ?? 0)}`}>{r.average?.toFixed(2)}</span>{" "}
+          <span className="text-zinc-500">
+            average of {r.count} rating{r.count === 1 ? "" : "s"} (1 worst, 5 best; each Head Coach rates each game once, 2 votes a game). Only you see this.
+          </span>
+        </p>
+        <details open>
+          <summary className="cursor-pointer font-semibold">By official, lowest first ({r.officials.length})</summary>
+          <ul className="mt-1 divide-y divide-zinc-100 dark:divide-white/5">
+            {r.officials.map((o) => (
+              <li key={o.name} className="flex justify-between gap-2 py-1">
+                <span>{o.name}</span>
+                <span className="tabular-nums">
+                  <span className={`font-semibold ${tone(o.average)}`}>{o.average.toFixed(2)}</span> <span className="text-xs text-zinc-500">({o.count})</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+        <details>
+          <summary className="cursor-pointer font-semibold">By Head Coach, lowest first ({r.coaches.length}): the average they give</summary>
+          <ul className="mt-1 divide-y divide-zinc-100 dark:divide-white/5">
+            {r.coaches.map((c) => (
+              <li key={`${c.name}-${c.team}`} className="flex justify-between gap-2 py-1">
+                <span className="min-w-0">
+                  {c.name} {c.team && <span className="text-xs text-zinc-500">· {c.team}</span>}
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  <span className={`font-semibold ${tone(c.average)}`}>{c.average.toFixed(2)}</span> <span className="text-xs text-zinc-500">({c.count})</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+        <details>
+          <summary className="cursor-pointer font-semibold">By game, newest first</summary>
+          <ul className="mt-1 divide-y divide-zinc-100 dark:divide-white/5">
+            {r.games.map((g, i) => (
+              <li key={i} className="py-1.5">
+                <div className="flex justify-between gap-2">
+                  <span className="min-w-0">{g.game}</span>
+                  <span className="shrink-0 tabular-nums">
+                    <span className="font-semibold">{g.ratings.join(", ")}</span> <span className="text-xs text-zinc-500">({g.ratings.length} of 2 votes)</span>
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-500">
+                  {day(g.day)} · {timeLabel(g.starts)}
+                  {g.gym && ` · ${g.gym}`} · {g.officials.length ? g.officials.join(", ") : "no officials in the app"}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </div>
+    );
+  }
+
   async function BackupBody() {
     const list = await recentPackets(db);
     const when = (d: Date) => d.toLocaleString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });

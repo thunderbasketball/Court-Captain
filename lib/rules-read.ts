@@ -88,7 +88,11 @@ export async function markRulesRead(deps: Deps, viewer: SessionUser, programId: 
 export type RulesReadMetric = CoachUse & { waiting: { name: string; teams: string[] }[] };
 export async function rulesReadMetric(q: Q, org: string, now: Date): Promise<RulesReadMetric | null> {
   const r = await q.query<PersonRow>(
-    `with p as (select id, org from scenic_programs where kind = 'League' and ends_on >= $2::date and rules_md is not null),
+    `with p as (select id, org, rules_md, md5(${NORM("rules_md")}) as v from scenic_programs where kind = 'League' and ends_on >= $2::date and rules_md is not null),
+     -- Who read each League's rules as they are now: once per reading (not per staff row), the exact text first (fast),
+     -- spacing-only differences after.
+     rd as (select x.program_id, x.coach_id, x.read_at from league_rules_read x join p on p.id = x.program_id
+             where case when x.seen_md = p.rules_md then true else md5(${NORM("coalesce(x.seen_md, '')")}) = p.v end),
      t as (select distinct r.program_id, st.id as team_id, st.name
              from scenic_registrations r join p on p.id = r.program_id join scenic_teams st on st.id = r.team_id
              left join org_teams ot on ot.id = st.org_team_id left join partners pa on pa.id = st.partner_id
@@ -104,8 +108,7 @@ export async function rulesReadMetric(q: Q, org: string, now: Date): Promise<Rul
      select distinct u.coach_id as coach, u.first_name as first, u.last_name as last, s.name as team, s.team_id::text as "teamId",
             coalesce(pa2.name, (select o.name from organizations o where o.slug = ot2.org),
                      case when st.thunder_team_id is not null then (select o.name from organizations o where o.slug = 'thunder') end, 'Solo teams') as org,
-            exists (select 1 from league_rules_read x join scenic_programs pp on pp.id = x.program_id
-                     where x.program_id = s.program_id and x.coach_id = s.coach_id and ${NORM("coalesce(x.seen_md, '')")} = ${NORM("pp.rules_md")}) as done,
+            exists (select 1 from rd where rd.program_id = s.program_id and rd.coach_id = s.coach_id) as done,
             (select x.read_at from league_rules_read x where x.program_id = s.program_id and x.coach_id = s.coach_id) as at
        from s join users u on u.coach_id = s.coach_id and u.active
        join scenic_teams st on st.id = s.team_id left join partners pa2 on pa2.id = st.partner_id left join org_teams ot2 on ot2.id = st.org_team_id`,

@@ -8,12 +8,19 @@ export function isCode(v: unknown): v is string {
   return typeof v === "string" && /^\d{6}$/.test(v);
 }
 
-// Letters (any language), spaces, apostrophes, hyphens, periods. Must start with a letter,
-// which also blocks spreadsheet formulas (= + - @).
+// Letters (any language), spaces, ' . - (starting with a letter), and one nickname in quotes or parentheses: Quadarius (Snow),
+// Quadarius "Snow", Chris "CJ" Jones. Curly quotes become straight ones. Never starts with = + - @ (formula-safe).
+const PART = "[\\p{L} '.-]";
+const NAME = new RegExp(`^\\p{L}${PART}*(?:\\((?:\\p{L}${PART}*)\\)|"(?:\\p{L}${PART}*)")?${PART}*$`, "u");
 export function cleanName(v: unknown): string | null {
   if (typeof v !== "string") return null;
-  const s = v.trim().replace(/\s+/g, " ");
-  return /^\p{L}[\p{L} '.-]{0,39}$/u.test(s) ? s : null;
+  const s = v
+    .trim()
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\s+/g, " ")
+    .replace(/\s+\)/g, ")")
+    .replace(/\(\s+/g, "(");
+  return s.length <= 40 && NAME.test(s) ? s : null;
 }
 
 export function cleanEmail(v: unknown): string | null {

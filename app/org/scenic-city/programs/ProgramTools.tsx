@@ -26,6 +26,8 @@ import {
   loadProgramRulesText,
   saveProgramRulesText,
   saveRefAssignor,
+  loadOfficialPay,
+  saveOfficialPay,
   loadReftownPlaces,
   saveReftownNames,
   setTeamOff,
@@ -38,6 +40,7 @@ import { CardPanel, PanelIcon, closeCardPanel } from "../../../CardIcons";
 import SubCard from "../../../SubCard";
 import RefTownPlaces from "../../../RefTownPlaces";
 import type { RefPlace } from "@/lib/reftown";
+import { PAID_LEVELS, type PayRates } from "@/lib/official-pay-levels";
 import { REG_OPTIONS, optionsFor, type ProgramOption } from "@/lib/program-options";
 import RegisterChoices from "./RegisterChoices";
 import GradeRulesForm, { rulesSummary } from "../../../GradeRulesForm";
@@ -551,6 +554,64 @@ function RefAssignorEditor({ id, name }: { id: string; name: string | null }) {
       <button type="button" disabled={busy || text.trim() === (name ?? "")} onClick={save} className={`${navyBtn} w-full`}>
         {busy ? "Saving…" : "Save"}
       </button>
+      {note && <Alert tone={note.ok ? "green" : "red"}>{note.text}</Alert>}
+    </div>
+  );
+}
+
+// Officials' pay: the League's rate per game for each Level (the hosting site pays; it sees what it owes on each Game
+// Day's Officials card). Loads when opened; a blank rate clears it.
+function OfficialPayEditor({ id }: { id: string }) {
+  const [rates, setRates] = useState<Record<string, string> | null>(null); // null: closed
+  const [setBy, setSetBy] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const dollars = (c: number | null) => (c === null ? "" : (c / 100).toFixed(c % 100 ? 2 : 0));
+  const open = () =>
+    start(async () => {
+      setNote(null);
+      const r = await loadOfficialPay(id);
+      if (!r.ok) return setNote({ ok: false, text: r.message });
+      setRates(Object.fromEntries(PAID_LEVELS.map((l) => [l, dollars((r.rates as PayRates)[l])])));
+      setSetBy(r.setBy);
+    });
+  const save = () =>
+    start(async () => {
+      if (!rates) return;
+      const r = await saveOfficialPay(id, rates);
+      setNote(r.ok ? { ok: true, text: "Saved: hosting sites see what they owe on each Game Day's Officials card." } : { ok: false, text: r.message });
+    });
+  return (
+    <div className="space-y-1.5">
+      <button type="button" disabled={busy} onClick={() => (rates ? setRates(null) : open())} className={`${smallBtn} ring-zinc-300 dark:ring-white/20`}>
+        {busy && !rates ? "Opening…" : rates ? "Close officials' pay" : "💵 Officials' pay"}
+      </button>
+      {rates && (
+        <div className="space-y-2 rounded-lg bg-zinc-50 p-2 ring-1 ring-zinc-950/5 dark:bg-white/5 dark:ring-white/10">
+          <p className="text-xs text-zinc-500">Pay per game for each Level. The hosting site pays. Recruits don&apos;t officiate.</p>
+          {PAID_LEVELS.map((l) => (
+            <label key={l} className="flex items-center justify-between gap-3 text-sm">
+              <span className="font-medium">{l}</span>
+              <span className="flex items-center gap-1">
+                $
+                <input
+                  inputMode="decimal"
+                  value={rates[l]}
+                  onChange={(e) => setRates({ ...rates, [l]: e.target.value.replace(/[^\d.]/g, "").slice(0, 7) })}
+                  placeholder="0"
+                  aria-label={`${l} pay per game`}
+                  className={`${inputCls} w-24 text-right`}
+                />
+                <span className="text-xs text-zinc-500">/ game</span>
+              </span>
+            </label>
+          ))}
+          {setBy && <p className="text-xs text-zinc-500">Last set by {setBy}</p>}
+          <button type="button" disabled={busy} onClick={save} className={`${navyBtn} w-full`}>
+            {busy ? "Saving…" : "Save pay"}
+          </button>
+        </div>
+      )}
       {note && <Alert tone={note.ok ? "green" : "red"}>{note.text}</Alert>}
     </div>
   );
@@ -1416,10 +1477,13 @@ export function ProgramSettings({
       )}
       {program.kind === "League" && (
         <SubCard title="Officials" count={assignor ?? "assignor not set"}>
-          {note("For the RefTown export (Home → Game Days → ⬇ RefTown): the referee assignor on every game, and each court's RefTown names and whether it's in RefTown. 1st Grade games are 1-person, the rest 2-person.")}
+          {note("For the RefTown export (Home → Game Days → ⬇ RefTown): the referee assignor on every game, and each court's RefTown names and whether it's in RefTown. 1st Grade games are 1-person, the rest 2-person. Officials' pay: each Level's rate per game, paid by the hosting site.")}
           <RefAssignorEditor id={program.id} name={assignor} />
           <div className="mt-3">
             <RefTownNamesEditor id={program.id} />
+          </div>
+          <div className="mt-3">
+            <OfficialPayEditor id={program.id} />
           </div>
         </SubCard>
       )}

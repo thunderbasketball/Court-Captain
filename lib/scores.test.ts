@@ -58,10 +58,15 @@ describe("scores and the Power Index", () => {
       ).rows[0].id;
     const dec5 = await game("2026-12-05", "10:00");
     const dec12 = await game("2026-12-12", "10:00");
+    const late = await game("2026-12-06", "11:30"); // starts 11:30 AM Eastern; now is 12:00 PM
 
     expect(await scoreGames(db.pool, sam, "host", now)).toBeNull();
     const list = (await scoreGames(db.pool, hal, "host", now))!;
-    expect(list.map((g) => [g.day, g.home, g.away, g.gym, g.homeScore])).toEqual([["2026-12-05", "5B Aces", "5B Bolts", "Host Gym", null]]);
+    expect(list.map((g) => [g.day, g.home, g.away, g.gym, g.homeScore])).toEqual([
+      ["2026-12-06", "5B Aces", "5B Bolts", "Host Gym", null],
+      ["2026-12-05", "5B Aces", "5B Bolts", "Host Gym", null],
+    ]);
+    expect(list[0].scoreOpens).toBe(new Date("2026-12-06T17:15:00Z").getTime());
 
     expect(await saveScore(deps, sam, dec5, { home: "30", away: "20" })).toMatchObject({ ok: false });
     expect(await saveScore(deps, hal, dec12, { home: "30", away: "20" })).toEqual({ ok: false, message: "Scores go in on or after the Game Day." });
@@ -69,6 +74,11 @@ describe("scores and the Power Index", () => {
     expect(await saveScore(deps, hal, dec5, { home: "30", away: "" })).toMatchObject({ ok: false });
     expect(await saveScore(deps, hal, dec5, { home: "=1", away: "2" })).toMatchObject({ ok: false });
     expect(await saveScore(deps, hal, dec5, { home: "30", away: "20" })).toEqual({ ok: true });
+    // Not 45 minutes since it started: no score yet, but a forfeit (or clearing) is fine; then 15 minutes on, a score.
+    expect(await saveScore(deps, hal, late, { home: "30", away: "20" })).toEqual({ ok: false, message: "Scores go in from 12:15 PM, 45 minutes after the game starts (a forfeit any time)." });
+    expect(await saveScore(deps, hal, late, { forfeit: "away" })).toEqual({ ok: true });
+    expect(await saveScore({ ...deps, now: () => new Date("2026-12-06T17:15:00Z") }, hal, late, { home: "30", away: "20" })).toEqual({ ok: true });
+    expect(await saveScore(deps, hal, late, { home: "", away: "" })).toEqual({ ok: true }); // cleared any time
     const pis = async () =>
       Object.fromEntries(
         (await db.pool.query<{ team: string; pi: number; wins: number; losses: number }>("select team_id::text as team, pi, wins, losses from scenic_pi")).rows.map(
@@ -79,13 +89,13 @@ describe("scores and the Power Index", () => {
     expect(p[aces]).toMatchObject({ wins: 1, losses: 0 });
     expect(p[aces].pi).toBeGreaterThan(500);
     expect(p[bolts].pi).toBeLessThan(500);
-    expect((await scoreGames(db.pool, hal, "host", now))![0]).toMatchObject({ homeScore: 30, awayScore: 20, scoredBy: "Hal X" });
+    expect((await scoreGames(db.pool, hal, "host", now))![1]).toMatchObject({ homeScore: 30, awayScore: 20, scoredBy: "Hal X" });
 
     // The League's Admin too; a forfeit (Aces forfeited); then cleared: back to 500.
     expect(await saveScore(deps, dee, dec5, { forfeit: "home" })).toEqual({ ok: true });
     p = await pis();
     expect(p[bolts]).toMatchObject({ wins: 1, losses: 0 });
-    expect((await scoreGames(db.pool, hal, "host", now))![0]).toMatchObject({ forfeit: "home", homeScore: null });
+    expect((await scoreGames(db.pool, hal, "host", now))![1]).toMatchObject({ forfeit: "home", homeScore: null });
     expect(await saveScore(deps, hal, dec5, { home: "", away: "" })).toEqual({ ok: true });
     p = await pis();
     expect([p[aces].pi, p[bolts].pi, p[aces].wins]).toEqual([500, 500, 0]);

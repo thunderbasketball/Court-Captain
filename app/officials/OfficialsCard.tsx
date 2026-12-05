@@ -15,6 +15,7 @@ import { OFFICIAL_LEVELS } from "@/lib/official-levels";
 import { assignable, seasonOf } from "@/lib/official-seasons";
 import { easternDate } from "@/lib/time";
 import { ViewAsButton } from "../ViewAsButton";
+import OfficialSearch from "./OfficialSearch";
 import { ResetLoginButton } from "../ResetLoginButton";
 import { OfficialBadges, AddOfficialForm, ImportOfficialsForm, OfficialLevel, RemoveOfficial } from "./OfficialForms";
 
@@ -65,6 +66,7 @@ export default async function OfficialsCard({ org, user, inCard = false }: { org
         <p className="text-sm text-zinc-500">No officials yet. Tap + to add your referees.</p>
       ) : (
         // Grouped by Level (Certified, Experienced, Student, Recruit, then not set), each a card that opens.
+        <OfficialSearch>
         <div className="space-y-2">
           {[...OFFICIAL_LEVELS, null, "inactive" as const].map((level) => {
             // Ready for this season's games (not Inactive, the season marked) by level; everyone else in the Inactive card.
@@ -102,6 +104,7 @@ export default async function OfficialsCard({ org, user, inCard = false }: { org
                       dim={level === "inactive"}
                       chips={
                         <>
+                          <span hidden data-official-q={[o.name, o.cell, formatCell(o.cell), o.email ?? "", o.id].join(" ").toLowerCase().replace(/[()\-.]+/g, " ")} />
                           {level === "inactive" && o.level && <span className="text-xs text-zinc-500">{o.level}</span>}
                           <OfficialBadges org={org} coachId={o.id} name={o.name} inactive={!!o.inactiveAt} seasons={o.seasons} />
                         </>
@@ -155,6 +158,7 @@ export default async function OfficialsCard({ org, user, inCard = false }: { org
             );
           })}
         </div>
+        </OfficialSearch>
       )}
     </div>
   );

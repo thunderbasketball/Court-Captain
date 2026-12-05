@@ -84,7 +84,7 @@ export async function addOfficial(
   const first = cleanName(input.first);
   const last = cleanName(input.last);
   const cell = typeof input.cell === "string" ? normalizeCell(input.cell) : null;
-  if (!first || !last) return { ok: false, message: "Enter a first and last name (letters only)." };
+  if (!first || !last) return { ok: false, message: "Enter a first and last name (letters; a nickname in quotes or parentheses is fine)." };
   if (!cell) return { ok: false, message: "Enter a 10-digit cell number." };
   const email = String(input.email ?? "").trim() ? cleanEmail(input.email) : null;
   if (String(input.email ?? "").trim() && !email) return { ok: false, message: "That email doesn't look right." };
