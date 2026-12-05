@@ -16,21 +16,34 @@ export type ShotKey =
   | "gate-list"
   | "gate-handed"
   | "scores-enter"
-  | "scores-saved";
+  | "scores-saved"
+  | "scores-locked"
+  | "rate-officials"
+  | "officials-card"
+  | "pay-editor"
+  | "grid-conflicts"
+  | "no-home-gym"
+  | "reftown-preview"
+  | "metrics-drill"
+  | "officials-search"
+  | "tbd-name";
 export type JobAidSection =
   | { title: string; kind: "bullets" | "steps"; lead?: string; items: string[]; shots?: Record<number, ShotKey>; note?: string }
   | { title: string; kind: "table"; lead?: string; head: [string, string]; rows: [string, string][]; note?: string };
-export type JobAidRole = "coach" | "host";
+export type JobAidRole = "coach" | "host" | "league" | "officials";
 // Who an aid is for (lib/job-aid-groups.ts works out which a person has): a Head or Assistant Coach; a hosting site's
 // Owners, Admins and Directors of Facilities ("host"); its Gate Workers too ("gate"); its Owners, Admins and Scorers
-// ("scores").
-export type JobAidNeed = "coach" | "host" | "gate" | "scores";
+// ("scores"); a League's Directors of Events and Schedulers ("league"); an officials group's Directors of Officials and
+// Schedulers ("officials").
+export type JobAidNeed = "coach" | "host" | "gate" | "scores" | "league" | "officials";
 export type JobAid = { key: string; title: string; who: JobAidRole; need: readonly JobAidNeed[]; intro: string; sections: JobAidSection[] };
 
 // The groups, in this order.
 export const JOB_AID_GROUPS: readonly { key: JobAidRole; title: string }[] = [
   { key: "coach", title: "Coaches" },
   { key: "host", title: "Hosting sites" },
+  { key: "league", title: "League staff" },
+  { key: "officials", title: "Officials groups" },
 ];
 
 export const JOB_AIDS: readonly JobAid[] = [
@@ -51,7 +64,7 @@ export const JOB_AIDS: readonly JobAid[] = [
           "Tap the big green check at the bottom (I've seen my games). The pop-up closes.",
         ],
         shots: { 0: "week-confirm" },
-        note: "It won't pop up again that week unless a game changes or a new game is added.",
+        note: "It comes before anything else in the app, and stays until you tap the check. It won't pop up again that week unless a game changes or a new game is added.",
       },
       {
         title: "When a game changes",
@@ -156,7 +169,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         items: [
           "At our gyms lists every game at your gyms by time, with a check beside each team that confirmed its game (green confirmed, yellow Thursday, red Friday while not).",
           "🖨 By facility prints that day's schedule for your gyms to post at the door and the scorer's table.",
-          "From the Friday before, the yellow Scoresheets row prints the scoresheets (see Printing scoresheets).",
+          "From the Friday before, a Scoresheets card at the top of Home prints them (see Printing scoresheets).",
           "Home → Documents has the League's rules and a blank scoresheet for spares.",
         ],
         shots: { 0: "host-gameday" },
@@ -166,7 +179,8 @@ export const JOB_AIDS: readonly JobAid[] = [
         kind: "bullets",
         items: [
           "At the gate: check coaches in on the Coaches check-in card (see Checking coaches in at the gate).",
-          "After each game: enter the final score on the Scores card (see Entering scores).",
+          "After each game: enter the final score on the Scores card (see Entering scores). It takes the Scoresheets card's place once your first game starts, with the scoresheet links on it until every game is entered.",
+          "Paying the officials: the Officials card, just under Scores, shows who's working your gyms and what you owe each (see Paying officials on Game Day).",
         ],
       },
     ],
@@ -181,10 +195,10 @@ export const JOB_AIDS: readonly JobAid[] = [
       {
         title: "Print them",
         kind: "steps",
-        lead: "Owners, Admins and Directors of Facilities. Scoresheets show from the Friday before the Game Day through the day itself.",
+        lead: "Owners, Admins, Directors of Facilities and Scorers. From the Friday before the Game Day, a Scoresheets card sits at the top of Home.",
         items: [
-          "Home → Game Days, open the date.",
-          "In the yellow Scoresheets row, tap your gym (the number is how many games). A new tab opens with a page for every game there, by court and time.",
+          "Home → Scoresheets (at the top, where Scores goes on Game Day).",
+          "Tap your gym (the number is how many games). A new tab opens with a page for every game there, by court and time.",
           "Check the first page: the teams, time and court.",
           "Tap Print (or Save as PDF) and print them all on letter paper.",
         ],
@@ -206,7 +220,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         kind: "table",
         head: ["Problem", "What to do"],
         rows: [
-          ["No Scoresheets row", "It shows from the Friday before the Game Day, and only for games at your gyms that the League has published."],
+          ["No Scoresheets card", "It shows from the Friday before the Game Day, for games placed at your gyms. Once the first game starts it moves onto the Scores card until every game is entered."],
           ["A roster is missing players", "Players are added on the team's own page; print again after. Write in anyone added at the gym."],
           ["Need a spare", "Home → Documents → Blank scoresheet."],
         ],
@@ -268,6 +282,7 @@ export const JOB_AIDS: readonly JobAid[] = [
       {
         title: "Forfeits and changes",
         kind: "bullets",
+        shots: { 0: "scores-locked" },
         items: [
           "A team didn't play: check Forfeit beside that team, then Save forfeit. A forfeit can be entered any time, even before 45 minutes.",
           "Wrong score: tap the game, tap Change, fix it and Save. Who changed it is recorded.",
@@ -283,6 +298,209 @@ export const JOB_AIDS: readonly JobAid[] = [
           ["A game isn't listed", "Only games at your gyms show, from their Game Day. A game played somewhere else is scored by that gym."],
           ["The scores ended tied", "Check the scoresheet's overtime. A tie can't be saved; ask the League if it really ended tied."],
         ],
+      },
+    ],
+  },
+  {
+    key: "rate-officiating",
+    title: "Rating the officiating",
+    who: "coach",
+    need: ["coach"],
+    intro: "Head Coaches rate the officiating of each League game their team plays, from 1 (worst) to 5 (best). It takes a few seconds and helps the League improve its officials.",
+    sections: [
+      {
+        title: "Rate a game",
+        kind: "steps",
+        lead: "It pops up the next time you open the app, from 45 minutes after your game starts (right after your games to confirm, if any).",
+        items: [
+          "Each game you played shows its day, time, gym and the two teams.",
+          "Tap 1 to 5 for each game: 1 Worst, 2 Poor, 3 OK, 4 Good, 5 Best.",
+          "Tap Save ratings. It closes once every game has a rating.",
+        ],
+        shots: { 1: "rate-officials" },
+        note: "You rate each game once. Your rating isn't shown to the other team or the officials. A forfeit isn't rated.",
+      },
+    ],
+  },
+  {
+    key: "host-officials-pay",
+    title: "Paying officials on Game Day",
+    who: "host",
+    need: ["host", "scores"],
+    intro: "Your organization pays the officials who work your gyms. On a Game Day, the Officials card shows who they are, how to reach them, the games they'll work and what you owe each.",
+    sections: [
+      {
+        title: "On Game Day",
+        kind: "steps",
+        lead: "Owners, Admins and Scorers. The card shows only on a day your gyms have games.",
+        items: [
+          "Home → Officials (just under Scores). Its title shows how many officials and the day's total owed.",
+          "Each official shows their Level, cell (tap to call) and email, and each game they'll work: time, teams, court, and ✓ once they confirmed it.",
+          "Pay each official the amount owed beside their name before they leave.",
+        ],
+        shots: { 1: "officials-card" },
+      },
+      {
+        title: "How the amount is worked out",
+        kind: "bullets",
+        items: [
+          "The League sets a pay per game for each Level (Certified, Experienced, Student).",
+          "Owed = that rate for each game they'll work at your gyms that day.",
+          "A game they said they can't make is crossed out and not counted.",
+        ],
+      },
+      {
+        title: "If something goes wrong",
+        kind: "table",
+        head: ["Problem", "What to do"],
+        rows: [
+          ["Games without a rate", "The League hasn't set a rate for that official's Level. Ask the League's Director of Events."],
+          ["An official isn't listed", "They aren't assigned to your games in the app. Ask the officials group's Scheduler."],
+          ["A different official showed up", "Pay who worked, and tell the officials group so their schedule is fixed."],
+        ],
+      },
+    ],
+  },
+  {
+    key: "league-officials-pay",
+    title: "Setting officials' pay",
+    who: "league",
+    need: ["league"],
+    intro: "Set what an official earns per game at each Level. Hosting sites see what they owe on their Game Day Officials card.",
+    sections: [
+      {
+        title: "Set the rates",
+        kind: "steps",
+        lead: "Directors of Events. Once per League; change them any time.",
+        items: [
+          "Programs → the League's gear → Officials.",
+          "Tap 💵 Officials' pay.",
+          "Type the pay per game for Certified, Experienced and Student (for example 30, 25, 20). Leave one blank to clear it.",
+          "Tap Save pay. Who set it is recorded.",
+        ],
+        shots: { 2: "pay-editor" },
+        note: "Recruits don't officiate, so they have no rate.",
+      },
+    ],
+  },
+  {
+    key: "league-grid",
+    title: "Checking games on the Grid",
+    who: "league",
+    need: ["league"],
+    intro: "The Scheduler's Grid shows every game by gym, court and time. Tap any game to see its conflicts, and place the games that have no home gym.",
+    sections: [
+      {
+        title: "See a game's conflicts",
+        kind: "steps",
+        items: [
+          "Scheduler → the Game Day → Grid (or the Scheduler View).",
+          "Tap a game. Published games can be tapped too; they just can't be moved.",
+          "The Conflicts box above the gyms lists everything about it. Red is to fix, yellow is allowed but tight, gray is fine.",
+          "Tap ✕ (or the game again) to close it.",
+        ],
+        shots: { 2: "grid-conflicts" },
+      },
+      {
+        title: "What the colors mean",
+        kind: "table",
+        head: ["Color", "Meaning"],
+        rows: [
+          ["Red", "Same team or coach at the same time, back to back at another gym, a schedule request for that time, or a court not approved for the division."],
+          ["Yellow", "Only one game's break from another game of theirs at another gym."],
+          ["Amber", "Not at the home team's gym, or no opponent yet (TBD)."],
+          ["Gray", "Their other games that day that are fine."],
+        ],
+      },
+      {
+        title: "Games with no home gym",
+        kind: "bullets",
+        lead: "A game has no home gym when the home team's school or organization has no gym open that day for its division.",
+        items: [
+          "Each gym's card lists them at the bottom until they're placed: No home gym: suggested here, then No home gym: not suggested here (with why).",
+          "Drag one into a slot at any gym. Once placed, it leaves every list.",
+        ],
+        shots: { 0: "no-home-gym" },
+      },
+    ],
+  },
+  {
+    key: "league-reftown",
+    title: "Sending games to RefTown",
+    who: "league",
+    need: ["league"],
+    intro: "Export a Game Day's games as a RefTown file (.xlsx) for the referee assignor, after checking a preview.",
+    sections: [
+      {
+        title: "Export a Game Day",
+        kind: "steps",
+        items: [
+          "Home → Game Days → the day → ⬇ RefTown.",
+          "Check the preview: questions are flagged (a TBD opponent, a gym with no RefTown name, a 1-person game).",
+          "Tap ✕ on any row to leave it out of the file (↺ puts it back).",
+          "Download the .xlsx and upload it to RefTown.",
+        ],
+        shots: { 1: "reftown-preview" },
+      },
+      {
+        title: "Set up once",
+        kind: "bullets",
+        items: [
+          "The League's gear → Officials: the referee assignor (on every game).",
+          "📍 RefTown gyms: what RefTown calls each court, and uncheck a court to leave it out of RefTown.",
+        ],
+      },
+    ],
+  },
+  {
+    key: "league-metrics",
+    title: "Seeing who's behind",
+    who: "league",
+    need: ["league"],
+    intro: "Home's Metrics show how many rosters are complete, how many coaches confirmed their games, and how many staff read the rules. Each one opens down to the people.",
+    sections: [
+      {
+        title: "Find who hasn't done it",
+        kind: "steps",
+        items: [
+          "Home → Metrics. Tap a tile: rosters complete, confirmed their week's games, or read the League rules.",
+          "Tap an organization to see its teams, fewest done first.",
+          "Tap a team: ✓ with the date and time each person did it, ✗ Not yet for the rest.",
+          "Rosters: each team not complete says what's missing (players, birthdates, numbers, a number used twice).",
+        ],
+        shots: { 2: "metrics-drill" },
+        note: "Remind coaches to finish rosters sends them a reminder.",
+      },
+    ],
+  },
+  {
+    key: "officials-find-add",
+    title: "Finding and adding officials",
+    who: "officials",
+    need: ["officials"],
+    intro: "Your officials are listed by Level on the Officials card. Search to find one fast, and add new ones even before you know their full name.",
+    sections: [
+      {
+        title: "Find an official",
+        kind: "steps",
+        items: [
+          "Open the Officials card.",
+          "Type in Search officials: part of a name, cell, email or User ID.",
+          "Only the matches show, in their Level groups (Inactive too). Tap one to open their details.",
+          "Clear the box to see everyone again.",
+        ],
+        shots: { 1: "officials-search" },
+      },
+      {
+        title: "Add an official",
+        kind: "bullets",
+        items: [
+          "Tap + on the Officials card: first name, last name, cell, email (optional) and Level.",
+          "Nicknames are fine in quotes or parentheses: Quinn (Snow) or Chris \"CJ\" Jones.",
+          "Don't know a name yet? Type TBD. They're asked for it the first time they open the app.",
+          "No email? They're asked for it at their first login too.",
+        ],
+        shots: { 2: "tbd-name" },
       },
     ],
   },

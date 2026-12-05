@@ -4,6 +4,8 @@
 import type { ShotKey } from "@/lib/job-aids";
 
 const GAME = { time: "9:00 AM", home: "4G Thunder Epps", away: "5G EHYA Horne", gym: "East Hamilton High School · Main" };
+// Made-up sample names for the newer pictures.
+const X = { time: "9:00 AM", home: "5B Hawks Lane", away: "5B Rockets Ford", gym: "Riverside Rec Center, Main", gymName: "Riverside Rec Center" };
 
 function Frame({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -90,10 +92,13 @@ const SHOTS: Record<ShotKey, { label: string; body: React.ReactNode }> = {
     ),
   },
   "scoresheets-row": {
-    label: "From the Friday before: the yellow Scoresheets row. Tap your gym.",
+    label: "From the Friday before: the Scoresheets card at the top of Home. Tap your gym.",
     body: (
       <div className={`${card} space-y-2`}>
-        <p className="text-sm font-semibold">Sat, Dec 5</p>
+        <p className="flex justify-between text-sm font-semibold">
+          Scoresheets <span className="font-normal text-zinc-500">25 games</span>
+        </p>
+        <p className="text-xs text-zinc-500">Saturday, Dec 5: print a scoresheet for every game at your gyms.</p>
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm dark:bg-amber-500/10">
           <span className="font-semibold">Scoresheets:</span>
           <span className={pill}>🖨 East Hamilton High School (25)</span>
@@ -310,6 +315,245 @@ const SHOTS: Record<ShotKey, { label: string; body: React.ReactNode }> = {
             <span className={`inline-flex size-4 items-center justify-center rounded-full text-[10px] font-bold ${hc}`}>✓</span>
           </p>
         ))}
+      </div>
+    ),
+  },
+  "scores-locked": {
+    label: "Before 45 minutes: grayed out with the time scores open. Forfeit can be checked any time.",
+    body: (
+      <div className="space-y-2 rounded-2xl bg-zinc-50 p-3 text-sm opacity-70 ring-1 ring-zinc-950/10 dark:bg-white/5 dark:ring-white/10">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-zinc-500">{X.time} · 5th Boys REC · {X.gym}</p>
+          <span className="rounded-full bg-thunder-blue px-4 py-1.5 text-sm font-semibold text-white opacity-40">Save</span>
+        </div>
+        <p className="text-xs text-zinc-500">Scores open at 9:45 AM (45 minutes after the start). A forfeit can be checked any time.</p>
+        {([
+          ["Away", X.away],
+          ["Home", X.home],
+        ] as const).map(([side, name]) => (
+          <div key={side} className="flex items-center gap-3">
+            <span className="min-w-0 flex-1 truncate">
+              <span className="text-xs text-zinc-500">{side} · </span>
+              {name}
+            </span>
+            <span className="flex items-center gap-1 text-xs">
+              <span className="inline-block size-4 rounded border border-zinc-400" /> Forfeit
+            </span>
+            <span className="h-8 w-14 rounded-lg border border-zinc-300 bg-zinc-100 dark:border-white/15 dark:bg-white/5" />
+          </div>
+        ))}
+      </div>
+    ),
+  },
+  "rate-officials": {
+    label: "Tap 1 (worst) to 5 (best) for each game, then Save ratings.",
+    body: (
+      <div className="rounded-2xl bg-white p-4 ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+        <p className="text-base font-semibold">🦓 Rate the officiating</p>
+        <p className="text-xs text-zinc-500">How was the officiating in this game? 1 is the worst, 5 the best.</p>
+        <div className="mt-2 rounded-xl bg-zinc-50 p-3 text-sm ring-1 ring-zinc-950/5 dark:bg-zinc-800 dark:ring-white/10">
+          <p className="text-xs text-zinc-500">Sat, Dec 5 · {X.time} · {X.gymName}</p>
+          <p className="font-medium">
+            {X.home} vs {X.away}
+          </p>
+          <div className="mt-2 grid grid-cols-5 gap-1">
+            {["Worst", "Poor", "OK", "Good", "Best"].map((w, i) => (
+              <span key={w} className={`rounded-lg py-1 text-center ring-1 ${i === 3 ? "bg-thunder-blue text-white ring-thunder-blue" : "bg-white ring-zinc-300 dark:bg-zinc-900 dark:ring-white/15"}`}>
+                <span className="block font-semibold">{i + 1}</span>
+                <span className={`block text-[9px] ${i === 3 ? "text-white/80" : "text-zinc-500"}`}>{w}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+        <span className="mt-3 block rounded-full bg-thunder-blue py-1.5 text-center text-sm font-semibold text-white">Save ratings</span>
+      </div>
+    ),
+  },
+  "officials-card": {
+    label: "Home → Officials (under Scores): each official, how to reach them, their games and what you owe.",
+    body: (
+      <div className="space-y-2 rounded-2xl bg-white p-3 ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+        <p className="flex justify-between text-sm font-semibold">
+          Officials <span className="font-normal text-zinc-500">2 · $110 owed</span>
+        </p>
+        {(
+          [
+            ["Casey Hale", "Certified", "(423) 555-0141", "$60", [["9:00 AM", "✓", ""], ["9:55 AM", "", ""]]],
+            ["Jordan Pike", "Student", "(423) 555-0187", "$50", [["9:00 AM", "", ""], ["9:55 AM", "", "no"]]],
+          ] as const
+        ).map(([n, lvl, cell, owed, games]) => (
+          <div key={n} className="rounded-lg bg-zinc-50 p-2 text-sm ring-1 ring-zinc-950/5 dark:bg-white/5 dark:ring-white/10">
+            <div className="flex items-baseline justify-between">
+              <span className="font-semibold">
+                {n} <span className="text-xs font-normal text-zinc-500">· {lvl}</span>
+              </span>
+              <span className="text-right font-semibold text-emerald-700 dark:text-emerald-400">
+                {owed}
+                <span className="block text-[10px] font-normal text-zinc-500">owed</span>
+              </span>
+            </div>
+            <p className="text-xs text-thunder-blue">{cell}</p>
+            {games.map(([t, ok, no]) => (
+              <p key={t} className={`text-xs ${no ? "text-red-600 line-through" : ""}`}>
+                {t} · {X.away} at {X.home} {ok && <span className="text-emerald-700">✓</span>} {no && <span>(can&apos;t make it)</span>}
+              </p>
+            ))}
+          </div>
+        ))}
+      </div>
+    ),
+  },
+  "pay-editor": {
+    label: "The League's gear → Officials → 💵 Officials' pay: a rate per game for each Level.",
+    body: (
+      <div className="space-y-2 rounded-2xl bg-white p-3 text-sm ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+        <p className="text-xs text-zinc-500">Pay per game for each Level. The hosting site pays. Recruits don&apos;t officiate.</p>
+        {(
+          [
+            ["Certified", "30"],
+            ["Experienced", "25"],
+            ["Student", "20"],
+          ] as const
+        ).map(([l, v]) => (
+          <p key={l} className="flex items-center justify-between">
+            <span className="font-medium">{l}</span>
+            <span className="flex items-center gap-1">
+              $<span className="w-16 rounded-lg border border-zinc-300 px-2 py-1 text-right dark:border-white/15">{v}</span>
+              <span className="text-xs text-zinc-500">/ game</span>
+            </span>
+          </p>
+        ))}
+        <span className="block rounded-full bg-scenic-navy py-1.5 text-center font-semibold text-white">Save pay</span>
+      </div>
+    ),
+  },
+  "grid-conflicts": {
+    label: "Tap any game (published too): the Conflicts box lists everything about it.",
+    body: (
+      <div className="rounded-lg bg-white p-2 text-xs shadow-sm ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+        <p className="flex justify-between font-semibold">
+          <span>
+            Conflicts: {X.home} vs {X.away} · 10:50 AM · Published
+          </span>
+          <span className="text-red-700">1 to fix</span>
+        </p>
+        {(
+          [
+            ["bg-red-600", "text-red-700", "Same coach at the same time: 10:50 AM, 6B Hawks Lane vs 6B Comets Ray (Northside Gym)"],
+            ["bg-yellow-500", "text-yellow-800", "Same team, one game's break at another gym: 1:35 PM"],
+            ["bg-zinc-400", "text-zinc-500", "Same team, no conflict: 3:25 PM, 5B Hawks Lane vs 5B Jets Moss (Riverside Rec Center)"],
+          ] as const
+        ).map(([dot, tone, t]) => (
+          <p key={t} className={`mt-0.5 flex items-start gap-1.5 ${tone}`}>
+            <span className={`mt-1 size-2 shrink-0 rounded-full ${dot}`} />
+            {t}
+          </p>
+        ))}
+      </div>
+    ),
+  },
+  "no-home-gym": {
+    label: "Each gym's card: No home gym games suggested for it, then every other one still to place.",
+    body: (
+      <div className="rounded-lg bg-amber-50/50 p-2 text-xs ring-1 ring-zinc-950/10 dark:bg-amber-500/5 dark:ring-white/10">
+        <p className="flex justify-between text-sm font-semibold">
+          Home games: Riverside Rec <span className="text-xs font-normal text-zinc-500">1 to place</span>
+        </p>
+        <p className="mt-1.5 font-semibold">No home gym: suggested here (1)</p>
+        <p className="mt-1 rounded-md bg-sky-50 px-2 py-1 ring-1 ring-sky-300 dark:bg-sky-500/15">5B Jets Moss vs 5B Rockets Ford</p>
+        <p className="px-1 text-[10px] text-zinc-500">A coach or team of this game plays here too</p>
+        <p className="mt-1.5 font-semibold">› No home gym: not suggested here (2)</p>
+        <p className="mt-1 rounded-md bg-pink-50 px-2 py-1 ring-1 ring-pink-300 dark:bg-pink-500/15">4G Stars Hale vs 4G Flash Dunn</p>
+        <p className="px-1 text-[10px] text-zinc-500">Suggested at Northside Gym</p>
+      </div>
+    ),
+  },
+  "reftown-preview": {
+    label: "⬇ RefTown: a preview first. Questions are flagged; ✕ takes a row out of the file.",
+    body: (
+      <div className="rounded-2xl bg-white p-3 text-[11px] ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+        <p className="text-sm font-semibold">RefTown export · Sat, Dec 5</p>
+        <div className="mt-1 grid grid-cols-[1.2rem_3.5rem_1fr_2.5rem] gap-x-1 gap-y-0.5">
+          {(
+            [
+              ["9:00 AM", "Riverside Rec · Main", "2", ""],
+              ["9:55 AM", "Northside Gym · Main", "1", "1st Grade: 1-person"],
+              ["10:50 AM", "Riverside Rec · Main", "2", "TBD opponent"],
+            ] as const
+          ).map(([t, g, crew, q]) => (
+            <div key={t} className={`contents ${q.startsWith("TBD") ? "text-amber-800" : ""}`}>
+              <span className="text-red-600">✕</span>
+              <span>{t}</span>
+              <span>
+                {g}
+                {q && <span className="block text-[10px] text-amber-700">⚠ {q}</span>}
+              </span>
+              <span>{crew}-person</span>
+            </div>
+          ))}
+        </div>
+        <span className="mt-2 block rounded-full bg-scenic-navy py-1 text-center text-xs font-semibold text-white">⬇ Download .xlsx</span>
+      </div>
+    ),
+  },
+  "metrics-drill": {
+    label: "Tap the tile, then an organization, then a team: who did it (✓ with when) and who hasn't.",
+    body: (
+      <div className="rounded-xl bg-white p-3 text-sm ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+        <p>
+          <span className="text-xl font-semibold text-amber-600">56%</span> of coaches confirmed their week&apos;s games
+        </p>
+        <p className="mt-2 font-medium">› Riverside Rec <span className="float-right text-amber-600">50% (2 of 4)</span></p>
+        <div className="ml-3 border-l-2 border-zinc-100 pl-2 dark:border-white/10">
+          <p className="mt-1">› 5B Hawks Lane <span className="float-right text-amber-600">50% (1 of 2)</span></p>
+          <p className="ml-3 flex justify-between text-xs">
+            <span>
+              <span className="text-emerald-600">✓</span> Sam Lane
+            </span>
+            <span className="text-zinc-500">Thu, Dec 3, 6:42 PM</span>
+          </p>
+          <p className="ml-3 flex justify-between text-xs text-red-600">
+            <span>✗ Robin Cole</span>
+            <span className="text-zinc-500">Not yet</span>
+          </p>
+        </div>
+      </div>
+    ),
+  },
+  "officials-search": {
+    label: "Type part of a name, cell, email or User ID: only the matches show.",
+    body: (
+      <div className="space-y-2 rounded-2xl bg-white p-3 text-sm ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+        <p className="flex items-center gap-2">
+          <span className="flex-1 rounded-lg border border-zinc-300 px-2 py-1.5 dark:border-white/15">hale</span>
+          <span className="text-xs text-zinc-500">2 found</span>
+        </p>
+        <p className="flex justify-between font-semibold">
+          Certified <span className="text-xs font-normal text-zinc-500">1</span>
+        </p>
+        <p className="flex justify-between rounded-lg bg-zinc-50 px-2 py-1 dark:bg-white/5">
+          Casey Hale <span className="text-xs text-zinc-500">Winter</span>
+        </p>
+        <p className="flex justify-between font-semibold">
+          Inactive <span className="text-xs font-normal text-zinc-500">1</span>
+        </p>
+        <p className="flex justify-between rounded-lg bg-zinc-50 px-2 py-1 opacity-50 dark:bg-white/5">
+          Drew Hale <span className="text-xs text-zinc-500">Inactive</span>
+        </p>
+      </div>
+    ),
+  },
+  "tbd-name": {
+    label: "Added with TBD? The first time they open the app, they're asked for it.",
+    body: (
+      <div className="space-y-2 rounded-2xl bg-white p-4 text-sm ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+        <p className="text-base font-semibold">What&apos;s your name?</p>
+        <p className="text-xs text-zinc-500">You were added without your full name. Please fill it in.</p>
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <span className="rounded-lg border border-zinc-300 bg-zinc-100 px-2 py-1.5 dark:border-white/15 dark:bg-white/5">Quinn (Snow)</span>
+          <span className="rounded-lg border border-thunder-blue px-2 py-1.5">Carter</span>
+        </div>
+        <span className="block rounded-full bg-thunder-blue py-1.5 text-center font-semibold text-white">Save</span>
       </div>
     ),
   },

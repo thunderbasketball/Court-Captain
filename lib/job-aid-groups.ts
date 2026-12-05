@@ -4,6 +4,8 @@
 // - host: an Owner, Admin or Director of Facilities of an organization that hosts games.
 // - gate: its Gate Workers (and the host roles above).
 // - scores: its Owners, Admins and Scorers (who may enter its scores).
+// - league: a Director of Events or Scheduler of an organization that runs programs (a League).
+// - officials: a Director of Officials or Scheduler of an officials group.
 // - Any organization's Owners and Admins see every role's aids, to help their people.
 import type { SessionUser } from "./auth/service";
 import { canHost } from "./facilities";
@@ -24,12 +26,14 @@ export async function jobAidNeeds(q: Q, user: SessionUser): Promise<JobAidNeed[]
             coalesce((select array_agg(distinct org) from org_roles where coach_id = $1 and role not in ('Request', 'Coach')), '{}') as orgs`,
     [user.coachId],
   );
-  const all = ["coach", "host", "gate", "scores"] as const;
+  const all = ["coach", "host", "gate", "scores", "league", "officials"] as const;
   if (r.rows[0]?.admin || isThunderAdmin(user)) return [...all]; // Owners and Admins: every role's aids
   const out = new Set<JobAidNeed>();
   if (r.rows[0]?.coach) out.add("coach");
   const orgs = [...new Set([...(r.rows[0]?.orgs ?? []), ...(user.hasThunderRole ? ["thunder"] : [])])].filter(isOrgSlug);
   for (const org of orgs) {
+    if ((await orgHasArea(q, user.coachId, org, "programs")) || (await orgHasArea(q, user.coachId, org, "scheduling"))) out.add("league");
+    if ((await orgHasArea(q, user.coachId, org, "officials")) || (await orgHasArea(q, user.coachId, org, "assign"))) out.add("officials");
     if (!(await canHost(q, org))) continue;
     if (await orgHasArea(q, user.coachId, org, "facilities")) out.add("host");
     if (await orgHasArea(q, user.coachId, org, "gate")) out.add("gate");

@@ -49,6 +49,8 @@ import OwnerRemovalCard from "./OwnerRemovalCard";
 import { myOwnerRemovals } from "@/lib/owner-removal";
 import ScoresList from "./scores/ScoresList";
 import OfficialsDay from "./OfficialsDay";
+import { scoresheetDay, type SheetGym } from "@/lib/scoresheet-days";
+import { scoreOpensAt, SCORE_AFTER_MIN } from "@/lib/scores";
 import { hostOfficials, money } from "@/lib/official-pay";
 import { easternDate } from "@/lib/time";
 import { scoreGames } from "@/lib/scores";
@@ -284,6 +286,35 @@ async function HomeCards({
   // Scores: games at its gyms (or of its own Leagues) up to today, for its Scorers, Owners and Admins.
   const scoreList = user.actingBy ? null : await scoreGames(db, user, org, now);
   const scoresLeft = scoreList?.filter((g) => g.homeScore === null && !g.forfeit).length ?? 0;
+  // Scoresheets, then Scores (Earl, Dec 5): from the Friday before a Game Day a Scoresheets card sits where Scores goes;
+  // once the day's first game at its gyms starts, the Scores card takes over, with the scoresheet links on it until
+  // every game that day is entered. Scores never shows before a game has started.
+  const today = easternDate(now);
+  const sheetsWho = !!scoreList || hostsGames || (has("programs") && (programsArea || schedulingArea));
+  const sheets = sheetsWho && !user.actingBy ? await scoresheetDay(db, org, now) : null;
+  const startedAt = (g: { day: string; starts: string | null }) => (scoreOpensAt(g.day, g.starts)?.getTime() ?? Infinity) - SCORE_AFTER_MIN * 60_000;
+  const gameDayStarted = !!sheets && sheets.day === today && !!sheets.firstStart && sheets.firstStart <= now;
+  const todayLeft = scoreList?.filter((g) => g.day === today && g.homeScore === null && !g.forfeit).length ?? 0;
+  const showSheets = !!sheets && !gameDayStarted;
+  // Scores: on a Game Day once its first game starts; between Game Days only while a started game still needs a score.
+  const startedLeft = !!scoreList?.some((g) => startedAt(g) <= now.getTime() && g.homeScore === null && !g.forfeit);
+  const showScores = !!scoreList && (gameDayStarted || (!showSheets && startedLeft));
+  const sheetLinks = (gyms: SheetGym[], day: string) => (
+    <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm dark:bg-amber-500/10">
+      <span className="font-semibold">Scoresheets:</span>
+      {gyms.map((g) => (
+        <a
+          key={g.key}
+          href={`/print/scoresheets?day=${day}&gym=${encodeURIComponent(g.key)}`}
+          target="_blank"
+          rel="noopener"
+          className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 dark:bg-zinc-900 dark:text-blue-400"
+        >
+          🖨 {g.name} ({g.games})
+        </a>
+      ))}
+    </div>
+  );
   // Officials (under Scores, only on a Game Day): today's games at its gyms, the officials on them, and what it owes each.
   const todayGames = scoreList?.filter((g) => g.day === easternDate(now)) ?? [];
   const todayRefs = todayGames.length
@@ -624,14 +655,38 @@ async function HomeCards({
           },
         ]
       : []),
-    ...(scoreList && (scoreList.length > 0 || has("programs"))
+    ...(showSheets
+      ? [
+          {
+            key: "scoresheets",
+            title: "Scoresheets",
+            count: `${sheets!.gyms.reduce((n, g) => n + g.games, 0)} games`,
+            body: (
+              <div className="space-y-2">
+                <p className="text-sm text-zinc-500">
+                  {new Date(`${sheets!.day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" })}: print a
+                  scoresheet for every game at your gyms. Scores open here once the first game starts.
+                </p>
+                {sheetLinks(sheets!.gyms, sheets!.day)}
+              </div>
+            ),
+          },
+        ]
+      : []),
+    ...(showScores
       ? [
           {
             key: "scores",
             title: "Scores",
             count: scoresLeft ? `${scoresLeft} to enter` : undefined,
             alert: scoresLeft > 0,
-            body: <ScoresList games={scoreList} today={easternDate(now)} />,
+            body: (
+              <>
+                {/* Today's scoresheets stay a link here until every game today is entered. */}
+                {gameDayStarted && todayLeft > 0 && sheetLinks(sheets!.gyms, sheets!.day)}
+                <ScoresList games={scoreList!} today={today} />
+              </>
+            ),
           },
         ]
       : []),
@@ -663,9 +718,10 @@ async function HomeCards({
   ];
 
   // The gate's Coaches check-in is open while a coach is waiting.
-  // On a Game Day: Coaches check-in first, then Scores, then Officials, then the rest.
-  const first = ["checkin", "scores", "officials-today"];
-  const ordered = gateToday || todayGames.length
+  // On a Game Day: Coaches check-in first, then Scoresheets or Scores, then Officials, then the rest (from the Friday before:
+  // Scoresheets first).
+  const first = ["checkin", "scoresheets", "scores", "officials-today"];
+  const ordered = gateToday || todayGames.length || showSheets
     ? [...first.flatMap((k) => cards.filter((c) => c.key === k)), ...cards.filter((c) => !first.includes(c.key))]
     : cards;
   // Teams standing under Centers: a link to the Teams card (?open=teams) opens Centers.

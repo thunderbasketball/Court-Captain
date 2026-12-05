@@ -24,6 +24,38 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.27.1",
+    kind: "minor",
+    date: "2026-12-05",
+    title: "Scoresheets first, then Scores; new Job Aids with pictures",
+    items: [
+      {
+        key: "scoresheets-card",
+        title: "Scoresheets first, then Scores",
+        purpose: "For hosting sites: the right card at the top of Home at the right time on a Game Day.",
+        how: [
+          "From the Friday before a Game Day, a Scoresheets card sits at the top of Home: tap 🖨 your gym to print every game's scoresheet.",
+          "When your first game starts, the Scores card takes its place. The scoresheet links stay on it until every game that day is entered.",
+          "Scores doesn't show before a game has started. The scoresheets row is gone from Game Days.",
+        ],
+        who: managers,
+      },
+      {
+        key: "job-aids-new-features",
+        title: "Job Aids for the newest features, with pictures",
+        purpose: "Step-by-step help, with pictures of the screens, for what's been added lately.",
+        how: [
+          "Tap 🧰 Job Aids beside your name. You see the groups for your roles (Owners and Admins see all).",
+          "Coaches: Rating the officiating.",
+          "Hosting sites: Paying officials on Game Day, and Entering scores now shows the 45-minute wait and Forfeit checks.",
+          "League staff (new group): Setting officials' pay, Checking games on the Grid (conflicts and no-home-gym games), Sending games to RefTown, Seeing who's behind.",
+          "Officials groups (new group): Finding and adding officials (search, nicknames, TBD names).",
+        ],
+        who: ["coach", ...managers],
+      },
+    ],
+  },
+  {
     version: "1.7.26.1",
     kind: "minor",
     date: "2026-12-05",

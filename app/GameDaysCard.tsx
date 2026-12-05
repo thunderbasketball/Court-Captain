@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { orgGameDays, type DayGame } from "@/lib/org-game-days";
-import { easternDate, timeLabel } from "@/lib/time";
+import { timeLabel } from "@/lib/time";
 import SubCard from "./SubCard";
 import { rulesPrint, rulesView } from "@/lib/rules-link";
 import RulesLinks from "./RulesLinks";
@@ -21,13 +21,6 @@ const check = (c: Checks, g: DayGame, id: string | null, name: string) =>
   id && <ConfirmCheck tone={checkTone(c.seen.has(`${g.id}:${id}`), g.day, c.now)} team={name} />;
 
 const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-const plus = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-// The Friday before a Game Day (a Saturday's is the day before): scoresheets are printed from then until the day.
-const fridayBefore = (d: string) => {
-  let f = plus(d, -1);
-  while (new Date(`${f}T12:00:00Z`).getUTCDay() !== 5) f = plus(f, -1);
-  return f;
-};
 
 function GameRows({ games, showGym = true, checks }: { games: DayGame[]; showGym?: boolean; checks: Checks }) {
   return (
@@ -60,7 +53,6 @@ const printBtn = "rounded-full bg-white px-3 py-1 text-xs font-semibold text-thu
 export default async function GameDaysCard({ org, now, reftown = false }: { org: string; now: Date; reftown?: boolean }) {
   const d = await orgGameDays(db, org, now);
   if (!d) return <p className="text-sm text-zinc-500">No League games yet: they show here once your teams are registered or your gyms host games.</p>;
-  const today = easternDate(now);
   const checks: Checks = { seen: await confirmedSides(db, d.days.flatMap((x) => [...x.atGyms, ...x.ours].map((g) => g.id))), now };
   const withRules = d.leagues.filter((l) => l.rules || l.url || l.page);
   return (
@@ -107,7 +99,6 @@ export default async function GameDaysCard({ org, now, reftown = false }: { org:
       </SubCard>
       {!d.days.length && <p className="text-sm text-zinc-500">No coming Game Days.</p>}
       {d.days.map((day) => {
-        const print = today >= fridayBefore(day.day) && today <= day.day;
         const grades = [...new Set(day.ours.map((g) => `${g.gender} · ${g.grade}`))];
         return (
           <SubCard
@@ -134,16 +125,6 @@ export default async function GameDaysCard({ org, now, reftown = false }: { org:
                   {reftown && d.league && <RefTownButton org={org} day={day.day} className={printBtn} />}
                 </span>
               </div>
-              {print && day.gyms.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm dark:bg-amber-500/10">
-                  <span className="font-semibold">Scoresheets:</span>
-                  {day.gyms.map((g) => (
-                    <a key={g.key} href={`/print/scoresheets?day=${day.day}&gym=${encodeURIComponent(g.key)}`} target="_blank" rel="noopener" className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 dark:bg-zinc-900 dark:text-blue-400">
-                      🖨 {g.name} ({g.games})
-                    </a>
-                  ))}
-                </div>
-              )}
               {day.waiting > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{day.waiting} game{day.waiting === 1 ? "" : "s"} not published yet: they show once the League publishes them.</p>}
               {d.league ? (
                 // The League's own card: every game, by gym (each with its games by time).
