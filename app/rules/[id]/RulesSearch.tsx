@@ -24,8 +24,8 @@ function Marked({ text, words }: { text: string; words: string[] }): ReactNode {
 
 // The rules with a search box: typing shows only the sections with every word (opened, words highlighted) and how many;
 // with nothing typed, every section is a card that opens in place (one at a time), and the contents' chips jump to one.
-// Print prints all. `inline`: opened inside another card (📖 League rules, app/RulesLinks.tsx): not pinned to the top, no
-// Print, and its sections' ids start with `rules-<inline>-` so they never clash with the page's.
+// Print prints all. `inline`: opened inside another card (📖 League rules, app/RulesLinks.tsx): not pinned to the top, its
+// Print opens the rules page in a new tab with the print dialog (?print=1), and its sections' ids start with `rules-<inline>-` so they never clash with the page's.
 export default function RulesSearch({ sections, inline }: { sections: RulesSection[]; inline?: string }) {
   const sid = (id: string) => (inline ? `rules-${inline}-${id}` : id);
   const [q, setQ] = useState("");
@@ -51,6 +51,16 @@ export default function RulesSearch({ sections, inline }: { sections: RulesSecti
             aria-label="Search the rules"
             className="min-w-0 flex-1 rounded-xl bg-white px-4 py-2.5 text-base ring-1 ring-zinc-950/10 outline-none focus:ring-2 focus:ring-thunder-blue dark:bg-zinc-900 dark:ring-white/10"
           />
+          {inline && (
+            <a
+              href={`/rules/${encodeURIComponent(inline)}?print=1`}
+              target="_blank"
+              rel="noopener"
+              className="shrink-0 rounded-xl px-3 py-2.5 text-sm font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400"
+            >
+              🖨 Print
+            </a>
+          )}
           {!inline && (
           <button
             type="button"
@@ -92,7 +102,7 @@ export default function RulesSearch({ sections, inline }: { sections: RulesSecti
           // A group's heading (Game Format, Conduct): a label over its sections, not a card (hidden while searching).
           if (s.title && !s.blocks.length)
             return searching ? null : (
-              <h2 key={s.id} id={sid(s.id)} className="scroll-mt-20 px-1 pt-4 text-xs font-bold tracking-wide text-zinc-500 uppercase">
+              <h2 key={s.id} id={sid(s.id)} className="scroll-mt-20 break-after-avoid px-1 pt-4 text-xs font-bold tracking-wide text-zinc-500 uppercase">
                 {s.title}
               </h2>
             );
@@ -101,7 +111,7 @@ export default function RulesSearch({ sections, inline }: { sections: RulesSecti
             <section
               key={s.id}
               id={sid(s.id)}
-              className={`scroll-mt-20 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-zinc-950/5 dark:bg-zinc-900 dark:ring-white/10 ${s.level === 3 ? "ml-4" : ""}`}
+              className={`scroll-mt-20 overflow-hidden rounded-2xl break-inside-avoid bg-white shadow-sm ring-1 ring-zinc-950/5 dark:bg-zinc-900 dark:ring-white/10 ${s.level === 3 ? "ml-4" : ""}`}
             >
               {s.title && (
                 <button type="button" onClick={() => toggle(s.id)} aria-expanded={shown} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left">

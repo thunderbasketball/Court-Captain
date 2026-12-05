@@ -24,6 +24,24 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.28.1",
+    kind: "minor",
+    date: "2026-12-05",
+    title: "Print the League rules from anywhere",
+    items: [
+      {
+        key: "rules-print",
+        title: "🖨 Print on the League rules",
+        purpose: "For coaches, staff and Directors: a paper copy of the League rules for the bench or the gym.",
+        how: [
+          "Tap 📖 League rules (your team page, My teams, Teams & standings, or Home → Game Days → League rules).",
+          "Tap 🖨 Print beside the search. The rules open in a new tab with the print dialog, every section included.",
+        ],
+        who: ["coach", "staff", ...managers],
+      },
+    ],
+  },
+  {
     version: "1.7.27.1",
     kind: "minor",
     date: "2026-12-05",
