@@ -24,6 +24,26 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.32.1",
+    kind: "minor",
+    date: "2026-12-05",
+    title: "📌 Gym notes on every game at your gym",
+    items: [
+      {
+        key: "gym-notes",
+        title: "📌 Gym notes",
+        purpose: "For hosting sites' Facilities managers: tell every team playing at your gym what they need to know (parking, doors, a court change).",
+        how: [
+          "Home → 📌 Gym notes (the top card): tap + Note (or Edit) on a gym.",
+          "Type 1 or 2 bullet points, then pick when it ends: Just today, or Until a date and time. Save note.",
+          "It shows on every game at that gym (team cards, Game Days, Scores, the week's games, the public schedule) until it ends. Edit or Remove note any time.",
+        ],
+        who: managers,
+        areas: ["facilities"],
+      },
+    ],
+  },
+  {
     version: "1.7.31.1",
     kind: "minor",
     date: "2026-12-05",

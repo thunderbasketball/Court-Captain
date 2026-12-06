@@ -11,6 +11,7 @@ import { checkTone } from "@/lib/game-confirm-tone";
 import DirectionsLink from "./DirectionsLink";
 import GameShare from "./GameShare";
 import GameItem from "./GameDetails";
+import GymNote from "./GymNote";
 
 // Where and when a League game is: "9:00 AM · East Hamilton High School · Main", or not set yet.
 export function GamePlace({ g }: { g: ScheduledGame }) {
@@ -20,6 +21,7 @@ export function GamePlace({ g }: { g: ScheduledGame }) {
       {g.court && ` · ${g.court}`}
       {g.address && <span className="text-zinc-500"> · {g.address}</span>}
       <DirectionsLink href={g.map} />
+      <GymNote note={g.note} />
     </span>
   ) : (
     <span className="block font-normal text-zinc-400 italic">Time and gym not set yet</span>

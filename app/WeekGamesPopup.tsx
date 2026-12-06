@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { WeekGame } from "@/lib/game-confirm";
 import { timeLabel } from "@/lib/time";
 import { dialogCls } from "./client-ui";
+import GymNote from "./GymNote";
 import DirectionsLink from "./DirectionsLink";
 import { confirmMyWeek } from "./game-confirm-actions";
 
@@ -61,6 +62,7 @@ export default function WeekGamesPopup({ games }: { games: WeekGame[] }) {
                         {g.gym ? `${g.gym}${g.court ? `, ${g.court}` : ""}` : "Place TBD"}
                         <DirectionsLink href={g.map} />
                       </p>
+                      <GymNote note={g.note} />
                     </li>
                   ))}
               </ul>

@@ -6,6 +6,7 @@ import type { ScoreGame } from "@/lib/scores";
 import { timeLabel } from "@/lib/time";
 import DirectionsLink from "../DirectionsLink";
 import { saveGameScore } from "./actions";
+import GymNote from "../GymNote";
 
 const weekday = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
@@ -82,6 +83,7 @@ function ScoreRow({ g, viewOnly }: { g: ScoreGame; viewOnly: boolean }) {
           {g.starts ? timeLabel(g.starts) : "Time TBA"} · {g.group}
           {g.gym && ` · ${g.gym}${g.court ? `, ${g.court}` : ""}`}
           <DirectionsLink href={g.map} />
+          <GymNote note={g.note} />
         </p>
         {edit && (
           <span className="flex shrink-0 items-center gap-2">

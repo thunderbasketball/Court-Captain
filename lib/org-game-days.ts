@@ -21,6 +21,7 @@ export type DayGame = {
   gender: string;
   grade: number;
   low: number; // the division's lowest grade (to sort divisions)
+  note?: string[] | null; // the gym's note while it lasts (lib/gym-notes.ts)
 };
 export type GameDay = {
   day: string;
@@ -41,11 +42,11 @@ export async function orgGameDays(q: Pick<Queryable, "query">, org: string, now:
   const league = !!(await q.query("select 1 from scenic_programs where org = $1 and kind = 'League' and ends_on >= $2::date limit 1", [org, today])).rowCount;
   const mine = org === "thunder" ? "st.thunder_team_id is not null" : "st.org_team_id in (select id from org_teams where org = $2)";
   const r = await q.query<{
-    id: string; program: string; program_id: string; day: string; starts: string | null; gym: string | null; court: string | null;
+    id: string; program: string; program_id: string; day: string; starts: string | null; gym: string | null; court: string | null; gym_note: string[] | null;
     gym_key: string | null; at_ours: boolean; a_ours: boolean; b_ours: boolean; a: string; b: string | null; a_id: string; b_id: string | null; home_side: string | null;
     grade: number; gender: string; level: string; published: boolean; low: number; high: number;
   }>(
-    `select m.id::text, p.name as program, p.id::text as program_id, m.day::text as day, to_char(m.starts, 'HH24:MI') as starts, place.gym, place.court,
+    `select m.id::text, p.name as program, p.id::text as program_id, m.day::text as day, to_char(m.starts, 'HH24:MI') as starts, place.gym, place.court, place.gym_note,
             case when m.court_key like 'o%' then 'o' || split_part(substr(m.court_key, 2), '-', 1) end as gym_key,
             ($3 and p.org = $2) or exists (select 1 from gyms g where m.court_key like 'o%' and g.id::text = split_part(substr(m.court_key, 2), '-', 1) and g.org = $2) as at_ours,
             ($3 and p.org = $2) or exists (select 1 from scenic_teams st where st.id = m.team_a and ${mine}) as a_ours,
@@ -96,6 +97,7 @@ export async function orgGameDays(q: Pick<Queryable, "query">, org: string, now:
       gender: m.gender,
       grade: m.grade,
       low: m.low,
+      note: m.gym_note,
     };
   };
   const dates = [...new Set(leagues.rows.flatMap((l) => (l.day ? [l.day] : [])))].sort();

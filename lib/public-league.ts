@@ -69,6 +69,7 @@ export type PublicGame = {
   gym: string | null;
   court: string | null;
   map: string | null; // Directions to the gym
+  note?: string[] | null; // the gym's note while it lasts (lib/gym-notes.ts)
   group: string;
   home: string; // "TBD" when there's no opponent yet
   away: string;
@@ -164,6 +165,7 @@ export async function programSchedule(q: Pick<Queryable, "query">, id: string, p
     map_lat: number | null;
     map_lng: number | null;
     map_place: string | null;
+    gym_note: string[] | null;
     grade: number;
     gender: string;
     level: string;
@@ -179,7 +181,7 @@ export async function programSchedule(q: Pick<Queryable, "query">, id: string, p
     scored_at: Date | null;
   }>(
     `select m.id::text, m.score_a, m.score_b, m.forfeit, m.scored_at, m.day::text as date, to_char(m.starts, 'HH24:MI') as starts, place.gym, place.court,
-            place.map_lat, place.map_lng, place.map_place, g.grade, d.gender, g.level, ta.name as a, tb.name as b, ta.id::text as a_id, tb.id::text as b_id, m.home_side
+            place.map_lat, place.map_lng, place.map_place, place.gym_note, g.grade, d.gender, g.level, ta.name as a, tb.name as b, ta.id::text as a_id, tb.id::text as b_id, m.home_side
        from scenic_matchups m
        join scenic_teams ta on ta.id = m.team_a
        left join scenic_teams tb on tb.id = m.team_b
@@ -205,6 +207,7 @@ export async function programSchedule(q: Pick<Queryable, "query">, id: string, p
       gym: m.gym,
       court: m.court,
       map: directionsUrl(m.map_lat, m.map_lng, m.map_place),
+      note: m.gym_note,
       group: groupLabel(m.grade, m.gender, m.level),
       home: aHome ? m.a : b,
       away: aHome ? b : m.a,

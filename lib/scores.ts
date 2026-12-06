@@ -70,6 +70,7 @@ export type ScoreGame = {
   awayScore: number | null;
   forfeit: "home" | "away" | null;
   scoredBy: string | null;
+  note: string[] | null; // the gym's note while it lasts (lib/gym-notes.ts)
 };
 
 // The games this organization scores (played at its gyms, or every game of its own Leagues) up to today, newest Game
@@ -99,10 +100,11 @@ export async function scoreGames(q: Pick<Queryable, "query">, viewer: SessionUse
     score_b: number | null;
     forfeit: "a" | "b" | null;
     scored_by: string | null;
+    gym_note: string[] | null;
   }>(
     `select m.id::text, m.day::text, to_char(m.starts, 'HH24:MI') as starts, place.gym, place.court, place.map_lat, place.map_lng,
             place.map_place, gg.grade, d.gender, gg.level, p.name as program, ta.name as a, tb.name as b, m.home_side,
-            m.score_a, m.score_b, m.forfeit, m.scored_by
+            m.score_a, m.score_b, m.forfeit, m.scored_by, place.gym_note
        from scenic_matchups m join scenic_programs p on p.id = m.program_id
        join scenic_teams ta on ta.id = m.team_a join scenic_teams tb on tb.id = m.team_b
        join scenic_registrations r on r.program_id = m.program_id and r.team_id = m.team_a
@@ -133,6 +135,7 @@ export async function scoreGames(q: Pick<Queryable, "query">, viewer: SessionUse
       awayScore: aHome ? m.score_b : m.score_a,
       forfeit: m.forfeit ? ((m.forfeit === "a") === aHome ? "home" : "away") : null,
       scoredBy: m.scored_by,
+      note: m.gym_note,
     };
   });
 }

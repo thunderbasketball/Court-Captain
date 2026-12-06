@@ -96,6 +96,7 @@ describe("public League page (no login)", () => {
             gym: null,
             court: null,
             map: null, // not placed on the Grid yet
+            note: null, // no gym, no gym note
             group: "5th Boys COMP",
             home: "HH 5B Fay",
             away: "Magic",

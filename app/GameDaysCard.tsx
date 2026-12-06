@@ -9,6 +9,7 @@ import ConfirmCheck from "./ConfirmCheck";
 import RefTownButton from "./RefTownButton";
 import { confirmedSides } from "@/lib/game-confirm-sides";
 import { checkTone } from "@/lib/game-confirm-tone";
+import GymNote from "./GymNote";
 
 // Each team's check on a game (green: its coaches confirmed it; yellow Thursday, red Friday morning while not).
 type Checks = { seen: Set<string>; now: Date };
@@ -38,6 +39,7 @@ function GameRows({ games, showGym = true, checks }: { games: DayGame[]; showGym
               {g.group}
               {showGym && g.gym && ` · ${g.gym}${g.court && g.court !== "Main" ? `, ${g.court}` : ""}`}
             </span>
+            {showGym && <GymNote note={g.note} />}
           </span>
         </li>
       ))}
@@ -136,6 +138,8 @@ export default async function GameDaysCard({ org, now, reftown = false }: { org:
                         const list = day.atGyms.filter((g) => (g.gym ?? "Gym to be set") === k);
                         return (
                           <SubCard key={k} title={k} count={`${list.length} · ${confirmedOf(checks, list)}`}>
+                            {/* The gym's note once, over its games. */}
+                            <GymNote note={list[0].note} className="mb-2" />
                             <GameRows games={list} showGym={false} checks={checks} />
                           </SubCard>
                         );

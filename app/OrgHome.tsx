@@ -49,6 +49,8 @@ import OwnerRemovalCard from "./OwnerRemovalCard";
 import { myOwnerRemovals } from "@/lib/owner-removal";
 import ScoresList from "./scores/ScoresList";
 import OfficialReview, { HostOfficialReview } from "./OfficialReview";
+import GymNotesCard from "./GymNotesCard";
+import { gymNotes } from "@/lib/gym-notes";
 import { hostFacilityReview, officialReview } from "@/lib/official-review";
 import OfficialsDay from "./OfficialsDay";
 import { scoresheetDay, type SheetGym } from "@/lib/scoresheet-days";
@@ -323,6 +325,9 @@ async function HomeCards({
   const review = org === "scenic-city" ? await officialReview(db, user) : null;
   // A hosting site's Owners: the officiating at its own gyms (the Facilities part of it).
   const hostReview = review ? null : await hostFacilityReview(db, user, org);
+  // 📌 Gym notes (lib/gym-notes.ts): the top card for its Facilities managers, when it has gyms.
+  const notes = await gymNotes(db, user, org, now);
+  const liveNotes = notes?.filter((g) => g.bullets?.length).length ?? 0;
   const todayRefs = todayGames.length
     ? await hostOfficials(db, todayGames.map((g) => g.id)).catch((e) => {
         console.error("Game Day officials failed:", e);
@@ -429,6 +434,17 @@ async function HomeCards({
   // A referee in this officials group (their level is their role here): their own games first.
   const refLevel = roles.find((r) => r.startsWith("Official:"))?.slice("Official:".length) ?? null;
   const cards: MemberCard[] = [
+    ...(notes?.length
+      ? [
+          {
+            key: "gym-notes",
+            title: "📌 Gym notes",
+            count: liveNotes ? `${liveNotes} posted` : "none posted",
+            tint: liveNotes ? ("yellow" as const) : undefined,
+            body: <GymNotesCard gyms={notes} viewOnly={!!user.actingBy} />,
+          },
+        ]
+      : []),
     ...(refLevel
       ? [
           { key: "my-officiating", title: `My Games · ${refLevel}`, body: <MyOfficiatingCard user={user} /> },
@@ -732,7 +748,7 @@ async function HomeCards({
   // The gate's Coaches check-in is open while a coach is waiting.
   // On a Game Day: Coaches check-in first, then Scoresheets or Scores, then Officials, then the rest (from the Friday before:
   // Scoresheets first).
-  const first = ["checkin", "scoresheets", "scores", "officials-today"];
+  const first = ["gym-notes", "checkin", "scoresheets", "scores", "officials-today"];
   const ordered = gateToday || todayGames.length || showSheets
     ? [...first.flatMap((k) => cards.filter((c) => c.key === k)), ...cards.filter((c) => !first.includes(c.key))]
     : cards;

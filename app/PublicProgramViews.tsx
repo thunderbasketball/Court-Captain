@@ -10,6 +10,7 @@ import { ShareToggle } from "./SharePanel";
 import { groupKey } from "@/lib/share-keys";
 import { FollowStar } from "./FollowTeams";
 import { card, genderBg, genderOf, genderTint } from "./ui";
+import GymNote from "./GymNote";
 import DirectionsLink from "./DirectionsLink";
 
 const weekday = (iso: string) =>
@@ -112,6 +113,7 @@ export function ProgramSchedule({
                     {g.group}
                     {g.gym && ` · ${g.gym}${g.court ? `, ${g.court}` : ""}`}
                     <DirectionsLink href={g.map} />
+                    <GymNote note={g.note} />
                   </span>
                   <FinalScore
                     final={g.final}
@@ -452,6 +454,7 @@ function GradeCard({
                                 {x.gym}
                                 {x.court ? `, ${x.court}` : ""}
                                 <DirectionsLink href={x.map} />
+                                <GymNote note={x.note} />
                               </span>
                             )}
                             <FinalScore
@@ -535,6 +538,7 @@ function TeamSeason({
                   {x.gym}
                   {x.court ? `, ${x.court}` : ""}
                   <DirectionsLink href={x.map} />
+                  <GymNote note={x.note} />
                 </span>
               )}
               <FinalScore
