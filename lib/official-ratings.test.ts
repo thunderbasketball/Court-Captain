@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
 import { gamesToRate, rateOfficiating, ratingsReport } from "./official-ratings";
 import { createTestDb, grant } from "./testing/db";
+import { unratedTeams } from "./official-review";
 
 const person = (coachId: string, firstName: string): SessionUser =>
   ({ coachId, firstName, lastName: "X", isDirector: false, isCoach: false, requestPending: false, hasThunderRole: false }) as SessionUser;
@@ -78,6 +79,10 @@ describe("officiating ratings", () => {
     await db.pool.query("insert into users (coach_id, first_name, last_name, cell) values ('5550777', 'Pat', 'X', '4235550777')");
     await db.pool.query("insert into platform_admins (coach_id, role, granted_by) values ('5550777', 'Owner', 't')");
     expect(await ratingsReport(db.pool, person("5550777", "Pat"))).toBeNull();
+    // Teams not rated yet (Earl only): the Aces rated the 9:00 game; the Bolts (no Head Coach) haven't; a forfeit isn't asked.
+    const evening = new Date("2026-12-05T20:00:00Z");
+    expect(await unratedTeams(db.pool, sam, evening)).toBeNull();
+    expect(await unratedTeams(db.pool, dee, evening)).toEqual([{ team: "5B Bolts", org: "Solo", coach: null, cell: null, days: ["2026-12-05"] }]);
     void cats;
   }, 120_000);
 });

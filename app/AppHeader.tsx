@@ -565,7 +565,7 @@ export default async function AppHeader({
       {/* One pop-up at a time. The week's games come first (Earl, Dec 5): a coach within 96 hours of a game sees nothing else
           until they confirm. Then rating the officiating of games played (Head Coaches), their name when it's TBD,
           announcements, then the League's rules. */}
-      {week && <WeekGamesPopup games={week.games} />}
+      {week && <WeekGamesPopup games={week.games} change={week.change} />}
       {!week && toRate && <RateOfficialsPopup games={toRate} />}
       {!week && !toRate && needName && <NameNeededPopup first={user.firstName} last={user.lastName} need={needName} />}
       {!week && !toRate && !needName && popups.length > 0 && <AnnouncementPopup items={popups} />}

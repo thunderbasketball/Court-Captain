@@ -8,8 +8,11 @@
 //  - Crew Chemistry: pairs who worked together, their games' average against what each alone would suggest.
 //  - Where it slips: by Level, COMP/REC, grade, close games or blowouts, and the official's 1st/2nd/3rd+ game that day.
 //  - Trend: each official's average by Game Day.
+//  - Coach Habits (Earl only, Dec 6): each Head Coach's average vote against the League's, Tough, Typical or Easy grader;
+//    their averages only, never what they gave a game or an official.
 import type { SessionUser } from "./auth/service";
-import { RATINGS_VIEWERS } from "./official-ratings";
+import { RATINGS_FROM, RATINGS_VIEWERS } from "./official-ratings";
+import { SCORE_AFTER_MIN } from "./scores";
 import { managesOfficials } from "./officials";
 import type { Queryable } from "./sql";
 
@@ -73,7 +76,14 @@ export type Review = {
   crews: Crew[]; // best lift first
   slips: { title: string; buckets: Bucket[] }[];
   facilities: Facility[]; // best average first
+  coaches?: CoachHabit[]; // Earl's review only (officialReview): lowest average first, then more votes, then name
 };
+export type HabitGrade = "Tough" | "Typical" | "Easy" | "Too few";
+// One Head Coach's habit: their votes, plain average, how far from the League (pulled in when few, as the Fair Whistle
+// Score uses it), the grade it makes, and how many of each 1-5 they gave.
+export type CoachHabit = { name: string; teams: string[]; votes: number; avg: number; vsLeague: number; grade: HabitGrade; spread: number[] };
+export const HABIT_MIN_VOTES = 3; // fewer: Too few to tell
+export const HABIT_GAP = 0.5; // this far from the League (after pulling in): Tough or Easy
 
 const round = (n: number) => Math.round(n * 100) / 100;
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -90,6 +100,26 @@ export function kindOf(ratings: number[]): GameLine["kind"] | null {
   return "mixed";
 }
 
+// Each coach's habit: how far their votes sit from the League average (pulled in for coaches with few votes).
+function habitMap(votes: Vote[], mean: number): Map<string, number> {
+  const byCoach = new Map<string, number[]>();
+  for (const v of votes) byCoach.set(v.coach, [...(byCoach.get(v.coach) ?? []), v.rating]);
+  return new Map([...byCoach].map(([c, rs]) => [c, ((avg(rs) - mean) * rs.length) / (rs.length + COACH_PRIOR)]));
+}
+
+// Pure: each coach's habit (by coach id), sorted by their average, lowest first (then more votes first).
+export function coachHabits(votes: Vote[]): (Omit<CoachHabit, "name" | "teams"> & { coach: string })[] {
+  const mean = avg(votes.map((v) => v.rating));
+  const habit = habitMap(votes, mean);
+  return [...habit]
+    .map(([coach, h]) => {
+      const rs = votes.filter((v) => v.coach === coach).map((v) => v.rating);
+      const grade: HabitGrade = rs.length < HABIT_MIN_VOTES ? "Too few" : h <= -HABIT_GAP ? "Tough" : h >= HABIT_GAP ? "Easy" : "Typical";
+      return { coach, votes: rs.length, avg: round(avg(rs)), vsLeague: round(h), grade, spread: [1, 2, 3, 4, 5].map((n) => rs.filter((r) => r === n).length) };
+    })
+    .sort((a, b) => a.avg - b.avg || b.votes - a.votes || a.vsLeague - b.vsLeague);
+}
+
 // scope: an officials group's own officials (its Home): the League average and each coach's habit still come from every
 // vote, but only games one of them worked count, and only they are listed (a crew: either of the two).
 export function analyze(allVotes: Vote[], info: Map<string, OfficialInfo>, scope?: Set<string>): Review {
@@ -97,10 +127,7 @@ export function analyze(allVotes: Vote[], info: Map<string, OfficialInfo>, scope
   const name = (id: string) => info.get(id)?.name ?? "Unknown";
   const ours = (id: string) => !scope || scope.has(id);
   const votes = scope ? allVotes.filter((v) => v.officials.some(ours)) : allVotes;
-  // Each coach's habit: how far their votes sit from the League average (pulled in for coaches with few votes).
-  const byCoach = new Map<string, number[]>();
-  for (const v of allVotes) byCoach.set(v.coach, [...(byCoach.get(v.coach) ?? []), v.rating]);
-  const habit = new Map([...byCoach].map(([c, rs]) => [c, ((avg(rs) - mean) * rs.length) / (rs.length + COACH_PRIOR)]));
+  const habit = habitMap(allVotes, mean);
   const adjusted = (v: Vote) => v.rating - (habit.get(v.coach) ?? 0);
 
   // Each game's votes.
@@ -269,9 +296,69 @@ export async function canReview(q: Q, viewer: SessionUser): Promise<boolean> {
 }
 
 // The ratings with what each needs (one query), analyzed. Null when they may not see it.
+// With Coach Habits: each coach named, with the League teams they're Head Coach of.
 export async function officialReview(q: Q, viewer: SessionUser): Promise<Review | null> {
   if (!(await canReview(q, viewer))) return null;
-  return loadReview(q);
+  const { votes, info } = await loadVotes(q);
+  const habits = coachHabits(votes);
+  const who = (
+    await q.query<{ id: string; name: string; teams: string[] | null }>(
+      `select u.coach_id as id, u.first_name || ' ' || u.last_name as name,
+              (select array_agg(distinct st.name order by st.name) from scenic_teams st
+                where st.name not like '%(DEV)' and (st.coach_id = u.coach_id
+                   or exists (select 1 from org_team_coaches c where c.team_id = st.org_team_id and c.coach_id = u.coach_id and c.role = 'HeadCoach')
+                   or exists (select 1 from team_staff s where s.team_id = st.thunder_team_id and s.coach_id = u.coach_id and s.role = 'HeadCoach'))) as teams
+         from users u where u.coach_id = any($1::text[])`,
+      [habits.map((h) => h.coach)],
+    )
+  ).rows;
+  const named = new Map(who.map((w) => [w.id, w]));
+  const coaches = habits
+    .map(({ coach, ...h }) => ({ name: named.get(coach)?.name ?? "Unknown", teams: named.get(coach)?.teams ?? [], ...h }))
+    .sort((a, b) => a.avg - b.avg || b.votes - a.votes || a.name.localeCompare(b.name)); // ties: by name
+  return { ...analyze(votes, info), coaches };
+}
+
+// Teams whose Head Coach hasn't rated the officiating of a game they played (Earl, Dec 6): each played League game since
+// the ratings began (published, placed, 45 minutes past its start, not a forfeit, not a day the team was out) where no
+// Head Coach of that team has rated it. Most games first; with its organization and Head Coach (whoever to nudge; what
+// anyone rated is never shown). The pop-up asks a coach about the last 14 days. Earl only, as the review.
+export type UnratedTeam = { team: string; org: string; coach: string | null; cell: string | null; days: string[] };
+export async function unratedTeams(q: Q, viewer: SessionUser, now: Date): Promise<UnratedTeam[] | null> {
+  if (!(await canReview(q, viewer))) return null;
+  return (await unratedRows(q, now)).map((t) => ({ team: t.team, org: t.org, coach: t.coach, cell: t.cell, days: t.days }));
+}
+
+// The rows (with the Head Coaches' emails, for the weekly reminder), every League or one (`programId`). Callers check who.
+export async function unratedRows(q: Q, now: Date, programId: string | null = null): Promise<(UnratedTeam & { emails: string[] })[]> {
+  const r = await q.query<UnratedTeam & { emails: string[] }>(
+    `with heads as (
+       select st.id as team, st.coach_id as coach from scenic_teams st where st.coach_id is not null
+       union select st.id, c.coach_id from scenic_teams st join org_team_coaches c on c.team_id = st.org_team_id where c.role = 'HeadCoach'
+       union select st.id, s.coach_id from scenic_teams st join team_staff s on s.team_id = st.thunder_team_id where s.role = 'HeadCoach'),
+     g as (
+       select m.id, m.day, x.me as team
+         from scenic_matchups m cross join lateral (values (m.team_a), (m.team_b)) x (me)
+        where m.day >= $1::date and ($4::bigint is null or m.program_id = $4::bigint) and m.forfeit is null and m.starts is not null and m.court_key is not null and m.team_b is not null
+          and (m.day + m.starts + make_interval(mins => $3)) at time zone 'America/New_York' <= $2
+          and scenic_game_published(m.program_id, m.day, m.team_a)
+          and not exists (select 1 from scenic_team_off o where o.program_id = m.program_id and o.team_id = x.me and o.off in (m.day::text, 'program'))
+          and not exists (select 1 from official_ratings r join heads h on h.coach = r.coach_id and h.team = x.me where r.matchup_id = m.id))
+     select st.name as team,
+            coalesce((select o.name from org_teams ot join organizations o on o.slug = ot.org where ot.id = st.org_team_id),
+                     case when st.thunder_team_id is not null then 'Thunder' end, (select pa.name from partners pa where pa.id = st.partner_id), 'Solo') as org,
+            (select string_agg(u.first_name || ' ' || u.last_name, ', ' order by u.last_name) from heads h join users u on u.coach_id = h.coach where h.team = st.id) as coach,
+            (select u.cell from heads h join users u on u.coach_id = h.coach where h.team = st.id order by u.last_name limit 1) as cell,
+            array_agg(g.day::text order by g.day) as days,
+            coalesce((select array_agg(distinct lower(u.email)) from heads h join users u on u.coach_id = h.coach
+                       where h.team = st.id and u.active and u.email is not null and u.email <> ''), '{}') as emails
+       from g join scenic_teams st on st.id = g.team
+      where st.name not like '%(DEV)'
+      group by st.id, st.name, st.org_team_id, st.thunder_team_id, st.partner_id
+      order by count(*) desc, 2, lower(st.name)`,
+    [RATINGS_FROM, now, SCORE_AFTER_MIN, programId],
+  );
+  return r.rows;
 }
 
 // An officials group's Home (Earl, Dec 5; e.g. Scenic City Officials): its Owners, Admins and Director of Officials
@@ -302,6 +389,12 @@ export async function hostFacilityReview(q: Q, viewer: SessionUser, org: string)
 }
 
 async function loadReview(q: Q, scope?: Set<string>): Promise<Review> {
+  const { votes, info } = await loadVotes(q);
+  return analyze(votes, info, scope);
+}
+
+// Every rating with what the review needs (one query), and the officials' names and Levels.
+async function loadVotes(q: Q): Promise<{ votes: Vote[]; info: Map<string, OfficialInfo> }> {
   const r = await q.query<{
     game: string;
     coach: string;
@@ -369,5 +462,5 @@ async function loadReview(q: Q, scope?: Set<string>): Promise<Review> {
       nth: Object.fromEntries(Object.entries(x.nth ?? {}).map(([k, n]) => [k, Number(n)])),
     };
   });
-  return analyze(votes, info, scope);
+  return { votes, info };
 }

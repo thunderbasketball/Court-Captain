@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyze, kindOf, type Vote } from "./official-review";
+import { analyze, coachHabits, kindOf, type Vote } from "./official-review";
 
 const info = new Map([
   ["r1", { name: "Ann Ref", level: "Certified" }],
@@ -84,5 +84,25 @@ describe("Officiating Review", () => {
     expect(g.crews.map((c) => [c.a, c.b])).toEqual([["Ann Ref", "Bo Ref"]]);
     expect(g.slips.find((s) => s.title === "By official's Level")!.buckets).toEqual([{ label: "Student", avg: 3.5, n: 2 }]);
     expect(g.facilities.map((f) => [f.name, f.officials.map((o) => o.name)])).toEqual([["North Gym", ["Bo Ref"]]]);
+  });
+
+  it("Coach Habits: each coach's average against the League's, Tough, Typical or Easy once they have 3 votes", () => {
+    const g = (n: number) => `g${n}`;
+    const votes = [
+      ...[1, 2, 3, 4].map((n) => vote(g(n), "tough", 1, ["r1"])),
+      ...[1, 2, 3, 4].map((n) => vote(g(n), "easy", 5, ["r1"])),
+      ...[5, 6, 7].map((n) => vote(g(n), "mid", 3, ["r1"])),
+      vote(g(8), "new", 5, ["r1"]),
+    ];
+    const h = coachHabits(votes);
+    // League average 38/12 = 3.17; the tough coach's habit (1 - 3.17) x 4/6 = -1.44.
+    // Lowest average first; on a tie (easy and new both 5.00), more votes first.
+    expect(h.map((c) => [c.coach, c.grade])).toEqual([
+      ["tough", "Tough"],
+      ["mid", "Typical"],
+      ["easy", "Easy"],
+      ["new", "Too few"],
+    ]);
+    expect(h[0]).toMatchObject({ votes: 4, avg: 1, vsLeague: -1.44, spread: [4, 0, 0, 0, 0] });
   });
 });

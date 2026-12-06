@@ -35,8 +35,9 @@ const WEEK = (teams: string) => `
      and scenic_game_published(m.program_id, m.day, m.team_a)
      and not exists (select 1 from scenic_team_off o where o.program_id = m.program_id and o.team_id = x.me and o.off in (m.day::text, 'program'))`;
 
-export type WeekGame = ScheduledGame & { team: string; changed: boolean }; // changed: seen before, different now
-export type WeekToConfirm = { games: WeekGame[] };
+// changed: seen before, different now; added: new since they confirmed this week's games
+export type WeekGame = ScheduledGame & { team: string; changed: boolean; added?: boolean };
+export type WeekToConfirm = { games: WeekGame[]; change: boolean }; // change: a game changed or was added after they confirmed
 
 type Row = { team: string; matchup: string; at: Date; info: string; seen: string | null };
 
@@ -70,14 +71,15 @@ export async function weekToConfirm(q: Q, viewer: SessionUser, now: Date): Promi
   ]);
   const name = new Map(names.rows.map((t) => [t.id, t.name]));
   const row = new Map(rows.map((r) => [`${r.team}:${r.matchup}`, r]));
+  const confirmedBefore = rows.some((r) => r.seen !== null); // they'd confirmed this week's games (some version)
   const out: WeekGame[] = [];
   for (const [team, list] of Object.entries(games))
     for (const g of list) {
       const r = row.get(`${team}:${g.id}`);
-      if (r) out.push({ ...g, team: name.get(team) ?? "", changed: r.seen !== null && r.seen !== r.info });
+      if (r) out.push({ ...g, team: name.get(team) ?? "", changed: r.seen !== null && r.seen !== r.info, added: confirmedBefore && r.seen === null });
     }
   out.sort((a, b) => a.date.localeCompare(b.date) || (a.starts ?? "99").localeCompare(b.starts ?? "99") || a.team.localeCompare(b.team));
-  return { games: out };
+  return { games: out, change: out.some((g) => g.changed || g.added) };
 }
 
 // The green ✓: every game of the coach's week is seen as it is now (read again here, never from the browser).

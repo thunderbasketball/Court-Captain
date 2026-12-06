@@ -13,7 +13,9 @@ const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en
 
 // A Head or Assistant Coach within 96 hours of their next game: this week's games pop up until they tap the green ✓
 // (it can't be closed any other way). A game that changed since they last confirmed is marked Changed.
-export default function WeekGamesPopup({ games }: { games: WeekGame[] }) {
+// `change`: a game changed, or one was added, after they confirmed: a Schedule change pop-up asking them to confirm they
+// got the change (Earl, Dec 6).
+export default function WeekGamesPopup({ games, change = false }: { games: WeekGame[]; change?: boolean }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy, start] = useTransition();
@@ -31,13 +33,17 @@ export default function WeekGamesPopup({ games }: { games: WeekGame[] }) {
       <div className="flex max-h-[85vh] flex-col p-5">
         <div className="flex items-center gap-2">
           <span className="text-2xl" aria-hidden>
-            🏀
+            {change ? "⚠️" : "🏀"}
           </span>
-          <h2 id="week-games-title" className="text-lg font-semibold">
-            Your games this week
+          <h2 id="week-games-title" className={`text-lg font-semibold ${change ? "text-amber-700 dark:text-amber-400" : ""}`}>
+            {change ? "Schedule change" : "Your games this week"}
           </h2>
         </div>
-        <p className="mt-1 text-sm text-zinc-500">Check the days, times and places, then tap the green ✓ to confirm you&apos;ve seen them.</p>
+        <p className="mt-1 text-sm text-zinc-500">
+          {change
+            ? "A game changed (or was added) after you confirmed. Check the games marked in amber, pass the change on to your players and families, then tap the green ✓ to confirm you got it."
+            : "Check the days, times and places, then tap the green ✓ to confirm you've seen them."}
+        </p>
         <div className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto">
           {days.map((d) => (
             <section key={d}>
@@ -48,11 +54,13 @@ export default function WeekGamesPopup({ games }: { games: WeekGame[] }) {
                   .map((g) => (
                     <li
                       key={`${g.team}:${g.id}`}
-                      className={`rounded-xl p-3 text-sm ring-1 ${g.changed ? "bg-amber-50 ring-amber-300 dark:bg-amber-950/40 dark:ring-amber-700" : "bg-zinc-50 ring-zinc-950/5 dark:bg-zinc-800 dark:ring-white/10"}`}
+                      className={`rounded-xl p-3 text-sm ring-1 ${g.changed || g.added ? "bg-amber-50 ring-amber-300 dark:bg-amber-950/40 dark:ring-amber-700" : "bg-zinc-50 ring-zinc-950/5 dark:bg-zinc-800 dark:ring-white/10"}`}
                     >
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="font-semibold">{g.starts ? timeLabel(g.starts) : "Time TBD"}</span>
-                        {g.changed && <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white">Changed</span>}
+                        {(g.changed || g.added) && (
+                          <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white">{g.changed ? "Changed" : "New"}</span>
+                        )}
                       </div>
                       <p className="mt-0.5">
                         <span className="font-medium">{g.team}</span> {g.home ? "vs" : "at"} {g.opponent}
@@ -74,7 +82,7 @@ export default function WeekGamesPopup({ games }: { games: WeekGame[] }) {
           <button
             type="button"
             disabled={busy}
-            aria-label="Confirm I've seen my games"
+            aria-label={change ? "Confirm I've got the change" : "Confirm I've seen my games"}
             className="flex size-16 items-center justify-center rounded-full bg-emerald-500 text-3xl font-bold text-white shadow-md ring-4 ring-emerald-200 hover:bg-emerald-600 disabled:opacity-50 dark:ring-emerald-900"
             onClick={() =>
               start(async () => {
@@ -87,7 +95,7 @@ export default function WeekGamesPopup({ games }: { games: WeekGame[] }) {
           >
             {busy ? "…" : "✓"}
           </button>
-          <span className="text-xs text-zinc-500">I&apos;ve seen my games</span>
+          <span className="text-xs text-zinc-500">{change ? "I've got the change" : "I've seen my games"}</span>
         </div>
       </div>
     </dialog>

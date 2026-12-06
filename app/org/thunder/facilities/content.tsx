@@ -16,6 +16,7 @@ import { AddIcon } from "../../../CardIcons";
 import { HostingLeagues } from "../../../hosting/CourtSyncCard";
 import { RentalsContent } from "./rentals/content";
 import FacilityCalendar from "./FacilityCalendar";
+import GymBallsCheck from "../../../GymBallsCheck";
 
 import { PageFrame } from "../../../ui";
 
@@ -60,14 +61,10 @@ export async function FacilitiesContent({
               calendars={Object.fromEntries(
                 view.gyms.map((g) => [
                   g.id,
-                  <FacilityCalendar
-                    key={g.id}
-                    today={view.today}
-                    gyms={[g]}
-                    uses={view.uses}
-                    days={view.days}
-                    gameDays={view.gameDays}
-                  />,
+                  <div key={g.id}>
+                    <GymBallsCheck gymId={g.id} balls={g.balls} by={g.ballsBy} viewOnly={!!user.actingBy} />
+                    <FacilityCalendar today={view.today} gyms={[g]} uses={view.uses} days={view.days} gameDays={view.gameDays} />
+                  </div>,
                 ]),
               )}
             />

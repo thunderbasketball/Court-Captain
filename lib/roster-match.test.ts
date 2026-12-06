@@ -10,7 +10,7 @@ describe("the same player on two rosters", () => {
     expect(m(p("José", "O'Neal Jr."), p("Jose", "ONeal"))).toBe("Conflict");
   });
 
-  it("Likely: the year is wrong, month and day swapped, one digit off; a nickname, one letter off or the names swapped", () => {
+  it("Likely: the year is wrong, month and day swapped, one digit off, within 2 years; a nickname, one letter off or the names swapped", () => {
     expect(matchPlayers(p("Ava", "Smith"), p("Ava", "Smith", "2026-05-03"))).toEqual({
       strength: "Likely",
       why: "Same name, month and day; the year is different",
@@ -20,6 +20,8 @@ describe("the same player on two rosters", () => {
     expect(m(p("William", "Lee"), p("Will", "Lee"))).toBe("Likely");
     expect(m(p("Jayden", "Lee"), p("Jaden", "Lee"))).toBe("Likely");
     expect(m(p("Lee", "Jordan"), p("Jordan", "Lee"))).toBe("Likely");
+    // The same full name, birthdates within 2 years (King Greenhill: Mar 14 2015 and Mar 15 2014).
+    expect(matchPlayers(p("King", "Greenhill", "2015-03-14"), p("King", "Greenhill", "2014-03-15"))).toEqual({ strength: "Likely", why: "Same name; birthdates differ" });
   });
 
   it("Check: the same birthdate and one of the names, or the same name with a birthdate missing", () => {
@@ -28,8 +30,8 @@ describe("the same player on two rosters", () => {
     expect(m(p("Ava", "Smith", null), p("Ava", "Smith"))).toBe("Check");
   });
 
-  it("two players: the same name and different birthdates, a nickname without the birthdate, or just a birthdate", () => {
-    expect(m(p("Ava", "Smith", "2016-05-03"), p("Ava", "Smith", "2014-11-20"))).toBeNull();
+  it("two players: the same name and birthdates over 2 years apart, a nickname without the birthdate, or just a birthdate", () => {
+    expect(m(p("Ava", "Smith", "2016-05-03"), p("Ava", "Smith", "2013-11-20"))).toBeNull(); // more than 2 years apart
     expect(m(p("William", "Lee"), p("Will", "Lee", "2015-05-03"))).toBeNull();
     expect(m(p("Ava", "Smith"), p("Mia", "Jones"))).toBeNull();
     expect(m(p("", "Smith"), p("", "Smith"))).toBeNull();

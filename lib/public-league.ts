@@ -245,6 +245,7 @@ export type FollowedGame = {
   final: PublicFinal | null;
   hype: string | null; // its Game Day picture to share (see PublicGame)
   details: string | null; // its Game details (see PublicGame)
+  note?: string[] | null; // its gym's note (basketballs first), on games today or later
 };
 // games null: none of its level's schedule is posted. soon: its level has nothing coming published yet.
 // rules: where its rules open (lib/league-rules.ts), when it has them.
@@ -328,7 +329,7 @@ export async function followedTeams(q: Pick<Queryable, "query">, now: Date, ids:
           for (const g of d.games) {
             const home = g.homeId === r.team;
             if (!home && g.awayId !== r.team) continue;
-            games.push({ date: d.date, starts: g.starts, gym: g.gym, court: g.court, map: g.map, opponent: home ? g.away : g.home, home, final: g.final, hype: g.hype, details: g.details });
+            games.push({ date: d.date, starts: g.starts, gym: g.gym, court: g.court, map: g.map, opponent: home ? g.away : g.home, home, final: g.final, hype: g.hype, details: g.details, note: g.note });
           }
         }
       }
@@ -425,7 +426,7 @@ function gamesOf(schedule: PublicDay[], team: string): FollowedGame[] {
     for (const g of d.games) {
       const home = g.homeId === team;
       if (!home && g.awayId !== team) continue;
-      games.push({ date: d.date, starts: g.starts, gym: g.gym, court: g.court, map: g.map, opponent: home ? g.away : g.home, home, final: g.final, hype: g.hype, details: g.details });
+      games.push({ date: d.date, starts: g.starts, gym: g.gym, court: g.court, map: g.map, opponent: home ? g.away : g.home, home, final: g.final, hype: g.hype, details: g.details, note: g.note });
     }
   return games;
 }

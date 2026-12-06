@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computePi, type PiGame, type PiTeam } from "./power-index";
+import { computePi, consistency, type PiGame, type PiTeam } from "./power-index";
 
 const team = (id: string, grade: number, level = "REC"): PiTeam => ({ id, grade, level });
 const win = (a: PiTeam, b: PiTeam, scoreA = 30, scoreB = 20, bracket = false): PiGame => ({ a, b, scoreA, scoreB, forfeit: null, bracket });
@@ -28,18 +28,42 @@ describe("the Power Index", () => {
     expect(recBeatsComp.get("y")!.pi).toBeLessThan(lostSame); // COMP losing to REC costs the most
   });
 
-  it("margin counts up to the cap; a forfeit is a plain win; few games stay near 500; Brackets games weigh more", () => {
+  it("tough close wins count more than blowouts; a close loss costs less; a forfeit is a plain win; few games stay near 500; Brackets weigh more", () => {
     const [a, b] = [team("a", 5), team("b", 5)];
-    const by = (sa: number, sb: number) => pi([a, b], [win(a, b, sa, sb)]).get("a")!.pi;
-    expect(by(31, 30)).toBeLessThan(by(40, 30));
-    expect(by(60, 30)).toBe(by(45, 30)); // past 15 points, no more credit
+    const res = (sa: number, sb: number) => pi([a, b], [win(a, b, sa, sb)]);
+    const by = (sa: number, sb: number) => res(sa, sb).get("a")!.pi;
+    expect(by(31, 30)).toBeGreaterThan(by(40, 30)); // a 1-point win beats a 10-point win
+    expect(by(40, 30)).toBeGreaterThan(by(60, 30)); // a blowout counts least
+    expect(res(31, 30).get("b")!.pi).toBeGreaterThan(res(40, 30).get("b")!.pi); // a close loss costs less
     const ff = pi([a, b], [{ a, b, scoreA: null, scoreB: null, forfeit: "b", bracket: false }]).get("a")!;
     expect(ff).toMatchObject({ wins: 1, games: 1 });
     expect(ff.pi).toBeGreaterThan(500);
-    expect(ff.pi).toBeLessThanOrEqual(by(31, 30)); // no margin credit
     expect(by(40, 30)).toBeLessThan(560); // one game: pulled toward 500
     expect(pi([a, b], [win(a, b, 40, 30, true)]).get("a")!.pi).toBeGreaterThan(by(40, 30));
     // Unscored games don't count.
     expect(pi([a, b], [{ a, b, scoreA: null, scoreB: null, forfeit: null, bracket: false }]).get("a")!.games).toBe(0);
+  });
+
+  it("beating a strong team counts more than beating a weak one; opponents' opponents count too", () => {
+    const [x, y, strong, weak, s2, w2] = ["x", "y", "strong", "weak", "s2", "w2"].map((id) => team(id, 5));
+    // strong and weak each played one other game first: strong won, weak lost.
+    const first = [win(strong, s2), win(w2, weak)];
+    const r1 = pi([x, strong, weak, s2, w2], [...first, win(x, strong)]);
+    const r2 = pi([x, strong, weak, s2, w2], [...first, win(x, weak)]);
+    expect(r1.get("x")!.pi).toBeGreaterThan(r2.get("x")!.pi);
+    // Same results for x and y; only y's opponent's opponent is stronger.
+    const [o1, o2, t1, t2] = ["o1", "o2", "t1", "t2"].map((id) => team(id, 5));
+    const base = pi([x, y, o1, o2, t1, t2], [win(o1, t1), win(o2, t2), win(t2, team("z", 5)), win(t2, team("z2", 5)), win(x, o1), win(y, o2)]);
+    expect(base.get("y")!.pi).toBeGreaterThan(base.get("x")!.pi);
+    void weak;
+  });
+
+  it("steady results earn up to +20; swinging between upsets costs up to 20; no credit for steadily losing", () => {
+    expect(consistency([0.3, 0.3])).toBe(0); // under 3 games
+    expect(consistency([0.3, 0.3, 0.3])).toBeCloseTo(12); // steady: 20 × 3/5
+    expect(consistency([0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3])).toBeCloseTo(16); // more games, nearer 20
+    expect(consistency([0.9, -0.9, 0.9, -0.9])).toBeLessThan(-10); // big upsets both ways
+    expect(consistency([-0.3, -0.3, -0.3])).toBe(0); // steadily losing: no credit
+    expect(consistency([-0.9, 0.9, -0.9])).toBeLessThan(0);
   });
 });

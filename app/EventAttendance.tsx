@@ -104,7 +104,7 @@ export function EventLine({
   teamId: string;
   kind: string;
   eventId: string;
-  date: string;
+  date: ReactNode; // its date badge
   dim: boolean;
   staff: boolean;
   mine: MyPlayer[];
@@ -150,7 +150,7 @@ export function EventLine({
   const absent = players?.filter((p) => p.status === "absent").length ?? 0;
   const line = (
     <>
-      <span className="w-14 shrink-0 text-zinc-500">{date}</span>
+      <span className="w-16 shrink-0">{date}</span>
       <span className="min-w-0 flex-1">{children}</span>
     </>
   );

@@ -10,6 +10,7 @@ import { PageTitle } from "../../../ui";
 import SubCard from "../../../SubCard";
 import { HostingLeagues } from "../../../hosting/CourtSyncCard";
 import OrgGyms from "./OrgGyms";
+import GymBallsCheck from "../../../GymBallsCheck";
 import { GymToolIcons, GymToolPanels } from "../../../GymTools";
 import { followRename } from "@/lib/org-rename";
 
@@ -68,15 +69,10 @@ export async function OrgFacilitiesContent({
                 ? Object.fromEntries(
                     view.gyms.map((g) => [
                       g.id,
-                      <FacilityCalendar
-                        key={g.id}
-                        org={slug}
-                        today={view.today}
-                        gyms={[g]}
-                        uses={view.uses}
-                        days={view.days}
-                        gameDays={view.gameDays}
-                      />,
+                      <div key={g.id}>
+                        <GymBallsCheck gymId={g.id} balls={g.balls} by={g.ballsBy} viewOnly={!!user.actingBy} />
+                        <FacilityCalendar org={slug} today={view.today} gyms={[g]} uses={view.uses} days={view.days} gameDays={view.gameDays} />
+                      </div>,
                     ]),
                   )
                 : undefined

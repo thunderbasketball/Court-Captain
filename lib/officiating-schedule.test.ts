@@ -1,8 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb, grant } from "./testing/db";
 import { answerGame, assignOfficial, myOfficiating, officialsBoard, officiatingSummary, removeOfficialFrom } from "./officiating-schedule";
+import type { OfficialsBoard } from "./officiating-schedule";
+
+// Open spots on games starting within 96 hours (what flashes red), from the board.
+const soonOf = (b: OfficialsBoard) =>
+  b.days.flatMap((d) => d.gyms.flatMap((g) => g.games)).reduce((n, x) => n + (x.soon ? x.spots.filter((p) => !p.official).length : 0), 0);
 import { addScrimmage, updateScrimmage, upcomingScrimmages } from "./scrimmages";
 import { gymScoresheets } from "./scoresheets";
+import { playedGames, setWorked } from "./officials-worked";
 
 const ORG = "sc-officials";
 
@@ -97,7 +103,7 @@ describe("scheduling officials on games", () => {
     expect(await assignOfficial(deps(), otto, ORG, { gameId: id, position: 2, officialId: "5550101" })).toMatchObject({ ok: false, message: expect.stringContaining("one official") });
     expect(await assignOfficial(deps(), otto, ORG, { gameId: id, position: 1, officialId: "5550101" })).toEqual({ ok: true });
     const board = (await officialsBoard(deps(), otto, ORG))!;
-    expect(await officiatingSummary(deps(), otto, ORG)).toEqual({ games: board.days.reduce((n, d) => n + d.games, 0), open: board.open });
+    expect(await officiatingSummary(deps(), otto, ORG)).toEqual({ games: board.days.reduce((n, d) => n + d.games, 0), open: board.open, soon: soonOf(board) });
   });
 
   it("never back to back at different gyms: at least one game's length between; the same gym back to back is fine", async () => {
@@ -237,8 +243,12 @@ describe("scheduling officials on games", () => {
     await assignOfficial(deps(), otto, ORG, { gameId: g1, position: 1, officialId: "5550101" });
     await assignOfficial(deps(), otto, ORG, { gameId: g3, position: 2, officialId: "5550102" });
     const board = (await officialsBoard(deps(), otto, ORG))!;
-    expect(await officiatingSummary(deps(), otto, ORG)).toEqual({ games: board.days.reduce((n, d) => n + d.games, 0), open: board.open });
-    expect(await officiatingSummary(deps(), otto, ORG)).toEqual({ games: 3, open: 4 });
+    expect(await officiatingSummary(deps(), otto, ORG)).toEqual({ games: board.days.reduce((n, d) => n + d.games, 0), open: board.open, soon: soonOf(board) });
+    expect(await officiatingSummary(deps(), otto, ORG)).toEqual({ games: 3, open: 4, soon: 4 }); // Saturday's games: within 96 hours
+    // Six days out: the same open spots, but none within 96 hours, so nothing flashes red.
+    const early = { pool: db.pool, now: () => new Date("2026-11-08T15:00:00Z") };
+    expect(await officiatingSummary(early, otto, ORG)).toEqual({ games: 3, open: 4, soon: 0 });
+    expect(soonOf((await officialsBoard(early, otto, ORG))!)).toBe(0);
     expect(await officiatingSummary(deps(), director, ORG)).toBeNull();
   });
 
@@ -295,5 +305,62 @@ describe("scheduling officials on games", () => {
     // Moved to another time on the Grid: its officials come off.
     await db.pool.query("update scenic_matchups set starts = '12:00' where id = $1", [m]);
     expect(await myOfficiating(deps(), "5550102")).toEqual([]);
+  });
+  it("after a game: its Assigners put down who actually officiated (last 14 days); ratings and the mark follow", async () => {
+    const prog = (
+      await db.pool.query<{ id: string }>(
+        `insert into scenic_programs (kind, name, starts_on, ends_on, reg_opens, reg_closes, created_by, updated_by)
+         values ('League', 'Winter League', '2026-11-01', '2027-02-28', '2026-10-01', '2027-02-14', 't', 't') returning id::text`,
+      )
+    ).rows[0].id;
+    await db.pool.query(
+      `insert into partners (name, kind, hosts_games, registers_teams, approved, created_by) values ('Baylor School', 'School', true, false, true, 't');
+       insert into partner_gyms (partner_id, name, address, created_by) select id, 'Main Gym', '171 Baylor School Rd', 't' from partners;
+       insert into partner_courts (gym_id, name, created_by) select id, 'Court 1', 't' from partner_gyms;
+       insert into scenic_divisions (program_id, gender, grade_low, grade_high) values (${prog}, 'Boys', 5, 5);
+       insert into scenic_grade_groups (division_id, grade, level) select id, 5, 'COMP' from scenic_divisions;
+       insert into scenic_pools (group_id, name) select id, 'A' from scenic_grade_groups;
+       insert into scenic_teams (name, gender, grade_low, grade, level, owner_coach_id, coach_id, created_by, updated_by)
+         values ('Hawks', 'Boys', 5, 5, 'COMP', '5550001', '5550001', 't', 't'), ('Magic', 'Boys', 5, 5, 'COMP', '5550001', '5550001', 't', 't');
+       insert into scenic_registrations (program_id, team_id, pool_id, registered_by) select ${prog}, id, (select id from scenic_pools), 't' from scenic_teams;`,
+    );
+    const gym = (await db.pool.query<{ id: string }>("select id::text from partner_gyms")).rows[0].id;
+    const court = (await db.pool.query<{ id: string }>("select id::text from partner_courts")).rows[0].id;
+    const [a, b] = (await db.pool.query<{ id: string }>("select id::text from scenic_teams order by id")).rows.map((r) => r.id);
+    const m = (
+      await db.pool.query<{ id: string }>(
+        `insert into scenic_matchups (program_id, division_id, day, team_a, team_b, created_by, home_side, court_key, starts)
+         select $1, id, '2026-11-14', $2, $3, 't', 'a', $4, '11:00' from scenic_divisions returning id::text`,
+        [prog, a, b, court],
+      )
+    ).rows[0].id;
+    const key = `m${m}`;
+    await db.pool.query("insert into gym_officials (org, gym_key, officials_org, set_by) values ('scenic-city', $1, $2, 't')", [`p${gym}`, ORG]);
+    await db.pool.query("insert into official_ratings (matchup_id, coach_id, rating) values ($1, '5550001', 4)", [m]);
+    const after = { pool: db.pool, now: () => new Date("2026-11-14T20:00:00Z") }; // 3 PM, the game played
+    // Before it starts: the board, not here.
+    expect(await setWorked(deps(), otto, ORG, { gameId: key, position: 1, officialId: "5550101" })).toMatchObject({ ok: false, message: expect.stringContaining("hasn't started") });
+    expect(await playedGames(after, person("5550102"), ORG)).toBeNull();
+    expect(await setWorked(after, person("5550102"), ORG, { gameId: key, position: 1, officialId: "5550101" })).toMatchObject({ ok: false });
+    const list = (await playedGames(after, otto, ORG))!;
+    expect(list.games.find((g) => g.id === key)).toMatchObject({ home: "Hawks", spots: [{ official: null }, { official: null }] });
+    expect(list.officials.map((o) => o.id)).toEqual(["5550101", "5550102"]); // no Recruit
+    expect(await setWorked(after, otto, ORG, { gameId: key, position: 1, officialId: "5550103" })).toMatchObject({ ok: false, message: expect.stringContaining("Recruit") });
+    expect(await setWorked(after, otto, ORG, { gameId: key, position: 1, officialId: "5550101" })).toEqual({ ok: true });
+    expect(await setWorked(after, otto, ORG, { gameId: key, position: 2, officialId: "5550101" })).toMatchObject({ ok: false, message: expect.stringContaining("other spot") });
+    expect(await setWorked(after, otto, ORG, { gameId: key, position: 2, officialId: "5550102" })).toEqual({ ok: true });
+    const game = (await playedGames(after, otto, ORG))!.games.find((g) => g.id === key)!;
+    expect(game.spots.map((s) => [s.official?.id, s.fixedBy])).toEqual([
+      ["5550101", "P 5550008"],
+      ["5550102", "P 5550008"],
+    ]);
+    expect((await db.pool.query("select officials from official_ratings where matchup_id = $1", [m])).rows[0].officials).toEqual(["5550101", "5550102"]);
+    // Nobody in spot 2 after all.
+    expect(await setWorked(after, otto, ORG, { gameId: key, position: 2, officialId: null })).toEqual({ ok: true });
+    expect((await db.pool.query("select officials from official_ratings where matchup_id = $1", [m])).rows[0].officials).toEqual(["5550101"]);
+    // More than 14 days later: no longer.
+    const late = { pool: db.pool, now: () => new Date("2026-12-01T20:00:00Z") };
+    expect(await setWorked(late, otto, ORG, { gameId: key, position: 2, officialId: "5550102" })).toMatchObject({ ok: false, message: expect.stringContaining("14 days") });
+    expect((await playedGames(late, otto, ORG))!.games.some((g) => g.id === key)).toBe(false);
   });
 });

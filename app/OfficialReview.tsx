@@ -1,10 +1,10 @@
-import type { Bucket, Facility, GameLine, HostReview, OfficialLine, Review, Sure } from "@/lib/official-review";
+import type { Bucket, CoachHabit, Facility, GameLine, HostReview, OfficialLine, Review, Sure, UnratedTeam } from "@/lib/official-review";
 import SubCard from "./SubCard";
 import GymScope from "./GymScope";
 
 // Scenic City Home's Officiating Review (lib/official-review.ts; Earl only while the data is checked): a few numbers on
 // top, then cards that open in place: Fair Whistle Score, Both Benches, Needs a look, Crew Chemistry, Where it slips.
-// Coaches stay anonymous everywhere.
+// Coaches stay anonymous everywhere but Coach Habits (Earl's only): each coach's averages, never a game's vote.
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const tone = (n: number) => (n >= 4 ? "text-emerald-700 dark:text-emerald-400" : n >= 3 ? "text-zinc-800 dark:text-zinc-100" : "text-red-700 dark:text-red-400");
 const barTone = (n: number) => (n >= 4 ? "bg-emerald-500" : n >= 3 ? "bg-amber-400" : "bg-red-500");
@@ -76,7 +76,15 @@ function Buckets({ list }: { list: Bucket[] }) {
 }
 
 // note: who sees it (Earl's own; an officials group's: its officials only).
-export default function OfficialReview({ r, note = "Only you see this while the data is checked. Coaches are never named." }: { r: Review; note?: string }) {
+export default function OfficialReview({
+  r,
+  note = "Only you see this while the data is checked. Coaches are named only in Coach Habits (their averages, never what they gave a game).",
+  unrated,
+}: {
+  r: Review;
+  note?: string;
+  unrated?: UnratedTeam[] | null; // Scenic City's review: teams whose Head Coach hasn't rated a played game
+}) {
   if (!r.votes) return <p className="text-sm text-zinc-500">No ratings yet: Head Coaches rate each game&apos;s officiating after they play.</p>;
   const bench = r.slips.find((s) => s.title === "Winning or losing bench")?.buckets ?? [];
   const won = bench.find((b) => b.label === "Winning bench");
@@ -199,7 +207,103 @@ export default function OfficialReview({ r, note = "Only you see this while the 
           <p className="text-[11px] text-zinc-500">Each bar is the plain average (1-5) and how many votes. Level and game of the day count a vote once for each official on it.</p>
         </div>
       </SubCard>
+      {r.coaches && <CoachHabits list={r.coaches} average={r.average} />}
+      {unrated && <NotRated list={unrated} />}
     </div>
+  );
+}
+
+// Coach Habits (Earl, Dec 6; Earl's review only): how each Head Coach typically rates, lowest average first: their average,
+// how far from the League once few votes are pulled in, Tough, Typical or Easy grader, and how many of each 1-5.
+const GRADE: Record<CoachHabit["grade"], [string, string]> = {
+  Tough: ["🥶 Tough", "bg-red-50 text-red-700 ring-red-600/20 dark:bg-red-500/10 dark:text-red-300"],
+  Typical: ["Typical", "bg-zinc-50 text-zinc-600 ring-zinc-500/20 dark:bg-white/5 dark:text-zinc-300"],
+  Easy: ["😊 Easy", "bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300"],
+  "Too few": ["Too few to tell", "bg-zinc-50 text-zinc-500 ring-zinc-500/10 dark:bg-white/5 dark:text-zinc-400"],
+};
+function CoachHabits({ list, average }: { list: CoachHabit[]; average: number }) {
+  const count = (g: CoachHabit["grade"]) => list.filter((c) => c.grade === g).length;
+  return (
+    <SubCard title="Coach Habits" count={`${count("Tough")} tough · ${count("Typical")} typical · ${count("Easy")} easy`}>
+      <p className="mb-2 text-xs text-zinc-500">
+        How each Head Coach typically rates, lowest average first, against the League average ({average.toFixed(2)}). Tough or Easy: half a point or more from it, once a coach
+        has 3+ votes (few votes count for less). The Fair Whistle Score already evens this out. Only you see this; it never shows what a coach gave a game
+        or an official.
+      </p>
+      <ul className="divide-y divide-zinc-100 text-sm dark:divide-white/5">
+        {list.map((c, i) => (
+          <li key={`${c.name}-${i}`} className="flex items-center justify-between gap-2 py-1.5">
+            <span className="min-w-0">
+              <span className="block font-medium">{c.name}</span>
+              <span className="block truncate text-xs text-zinc-500">
+                {c.teams.join(", ") || "No team now"} · {c.votes} vote{c.votes === 1 ? "" : "s"} ·{" "}
+                <span className="tabular-nums" title="How many of each: 1, 2, 3, 4, 5">
+                  {c.spread.map((n, k) => `${k + 1}s ${n}`).join(" ")}
+                </span>
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              <span className="text-right tabular-nums">
+                <span className={`block font-semibold ${tone(c.avg)}`}>{c.avg.toFixed(2)}</span>
+                <span className="block text-[11px] text-zinc-500">
+                  {c.vsLeague >= 0 ? "+" : ""}
+                  {c.vsLeague.toFixed(2)}
+                </span>
+              </span>
+              <span className={`w-24 rounded-full px-2 py-0.5 text-center text-xs font-semibold ring-1 ${GRADE[c.grade][1]}`}>{GRADE[c.grade][0]}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </SubCard>
+  );
+}
+
+// Teams whose Head Coach hasn't rated a played game (Earl, Dec 6), by organization: whoever to nudge, never what anyone rated.
+function NotRated({ list }: { list: UnratedTeam[] }) {
+  const games = list.reduce((n, t) => n + t.days.length, 0);
+  const orgs = [...new Set(list.map((t) => t.org))].sort((a, b) => a.localeCompare(b));
+  const when = (days: string[]) => {
+    const by = new Map<string, number>();
+    for (const d of days) by.set(d, (by.get(d) ?? 0) + 1);
+    return [...by].map(([d, n]) => `${day(d)}${n > 1 ? ` (${n} games)` : ""}`).join(", ");
+  };
+  return (
+    <SubCard title="Not rated yet" count={list.length ? `${list.length} teams · ${games} games` : "everyone rated"} warn={list.length > 0}>
+      <p className="mb-2 text-xs text-zinc-500">
+        Teams whose Head Coach hasn&apos;t rated a game they played. The app asks them in a pop-up the next time they open it (games of the last 14 days).
+      </p>
+      <div className="space-y-2">
+        {orgs.map((o) => {
+          const teams = list.filter((t) => t.org === o);
+          return (
+            <SubCard key={o} title={o} count={teams.length}>
+              <ul className="divide-y divide-zinc-100 text-sm dark:divide-white/5">
+                {teams.map((t) => (
+                  <li key={t.team} className="flex items-baseline justify-between gap-2 py-1.5">
+                    <span className="min-w-0">
+                      <span className="block font-medium">{t.team}</span>
+                      <span className="block text-xs text-zinc-500">
+                        {t.coach ?? "No Head Coach in the app"}
+                        {t.cell && (
+                          <>
+                            {" · "}
+                            <a href={`sms:${t.cell}`} className="text-thunder-blue hover:underline dark:text-blue-400">
+                              Text
+                            </a>
+                          </>
+                        )}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right text-xs text-zinc-500">{when(t.days)}</span>
+                  </li>
+                ))}
+              </ul>
+            </SubCard>
+          );
+        })}
+      </div>
+    </SubCard>
   );
 }
 

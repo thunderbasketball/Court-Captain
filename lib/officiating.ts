@@ -22,6 +22,14 @@ export async function officiatesGames(q: Pick<Queryable, "query">, org: OrgSlug)
   const has = await orgFeatureKeys(q, org);
   return has.has("court-sync") && syncPart(has) === "Officials";
 }
+// Schedules officials on games: an Officials Group, or an organization with CourtOfficials that a League picked as the
+// officials group of one of its gyms (the City of Chattanooga: a League that also officiates its own gyms). Its Games to
+// officiate card (and Played games) shows on Home.
+export async function schedulesGames(q: Pick<Queryable, "query">, org: OrgSlug): Promise<boolean> {
+  if (await officiatesGames(q, org)) return true;
+  if (!(await orgFeatureKeys(q, org)).has("court-officials")) return false;
+  return !!(await q.query("select 1 from gym_officials where officials_org = $1 limit 1", [org])).rowCount;
+}
 // A league that schedules its games (CourtSync Scheduler).
 const isLeague = async (q: Pick<Queryable, "query">, org: OrgSlug) => (await orgFeatures(q, org)).has("hosting-partners");
 const groupSide = (q: Pick<Queryable, "query">, viewer: SessionUser, org: OrgSlug) => orgHasArea(q, viewer.coachId, org, "officials");

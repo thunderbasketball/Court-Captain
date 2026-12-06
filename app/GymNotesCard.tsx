@@ -18,7 +18,7 @@ export default function GymNotesCard({ gyms, viewOnly = false }: { gyms: GymNote
   if (!gyms.length) return <p className="text-sm text-zinc-500">Add your gyms (Facilities) to post notes on their games.</p>;
   return (
     <div className="space-y-2">
-      <p className="text-xs text-zinc-500">A note shows on every game at that gym (team cards, Game Days, Scores, the public schedule) until it ends.</p>
+      <p className="text-xs text-zinc-500">A note shows on every game at that gym (team cards, Game Days, Scores, the public schedule) until it ends. Who brings the basketballs is set on each gym in Facilities → Gyms.</p>
       <ul className="space-y-2">
         {gyms.map((g) => (
           <GymRow key={`${g.gymId}:${g.setAt ?? ""}`} g={g} viewOnly={viewOnly} />
@@ -71,6 +71,7 @@ function GymRow({ g, viewOnly }: { g: GymNoteRow; viewOnly: boolean }) {
           </button>
         )}
       </div>
+      {!edit && err && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{err}</p>}
       {edit && (
         <div className="mt-2 space-y-2">
           {[

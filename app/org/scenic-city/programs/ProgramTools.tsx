@@ -1,6 +1,7 @@
 "use client";
 
 import { PLUS_BTN, PlusIcon } from "../../../PageMenus";
+import WeeklyEmailsSetup from "./WeeklyEmailsSetup";
 
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -1428,7 +1429,8 @@ export function GradesAccepted({ programId, rows }: { programId: string; rows: G
 }
 
 // Directors of Events: the program's gear (top right of its card) opens its settings right under the card's title as
-// cards (no pop-ups): Edit (type, name, dates, registration and options), Logo, Rules (a League), Grades accepted,
+// cards (no pop-ups): Edit (type, name, dates, registration and options), Logo, Rules and Officials and Weekly Emails
+// Setup (a League), Grades accepted,
 // Grade requirements, REC open to, and Delete (with no teams registered). Tap the gear again to close.
 export const programSettingsPanel = (id: string) => `program-settings-${id}`;
 export function ProgramGearIcon({ program }: { program: { id: string; name: string } }) {
@@ -1487,6 +1489,7 @@ export function ProgramSettings({
           </div>
         </SubCard>
       )}
+      {program.kind === "League" && <WeeklyEmailsSetup id={program.id} />}
       {children}
       {/* Delete only with no teams registered (the server refuses it too). */}
       {teams === 0 && (

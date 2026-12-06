@@ -12,6 +12,8 @@ import * as clubs from "@/lib/scenic-club-teams";
 import * as matchups from "@/lib/scenic-matchups";
 import { reftownPlaces, saveReftownPlaces, setRefAssignor } from "@/lib/reftown";
 import { officialPay, setOfficialPay } from "@/lib/official-pay";
+import { saveWeeklyEmail, sendWeeklyTest, weeklyEmailLog, weeklyEmails } from "@/lib/weekly-emails";
+import { isLiveSite } from "@/lib/email";
 import * as removals from "@/lib/schedule-removal";
 import * as grid from "@/lib/scenic-grid";
 import * as courts from "@/lib/scenic-courts";
@@ -135,6 +137,26 @@ export async function loadOfficialPay(id: string) {
 }
 export async function saveOfficialPay(id: string, rates: Record<string, string>) {
   return guarded((u) => setOfficialPay(deps, u, id, rates), "programs");
+}
+// A League's Weekly Emails Setup (its gear; Directors of Events, checked in lib/weekly-emails).
+export async function loadWeeklyEmails(id: string) {
+  return guarded((u) => weeklyEmails(deps, u, id), "programs");
+}
+export async function saveWeeklyEmailAction(
+  id: string,
+  kind: string,
+  input: { enabled: boolean; weekday: number; weekdays?: number[]; time: string; message: string },
+) {
+  return guarded((u) => saveWeeklyEmail(deps, u, id, kind, input), "programs");
+}
+export async function loadWeeklyEmailLog(id: string, kind: string) {
+  return guarded((u) => weeklyEmailLog(deps, u, id, kind), "programs");
+}
+export async function sendWeeklyTestAction(id: string, kind: string) {
+  return guarded(
+    (u) => sendWeeklyTest({ ...deps, sendMail, live: isLiveSite(), appUrl: process.env.APP_URL || "http://localhost:3000" }, u, id, kind),
+    "programs",
+  );
 }
 export async function saveRefAssignor(id: string, name: string) {
   return guarded((u) => setRefAssignor(deps, u, id, name), "programs");

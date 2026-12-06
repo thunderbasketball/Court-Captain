@@ -5,6 +5,7 @@ import GameItem from "../../GameDetails";
 import FinalScore from "../../FinalScore";
 import DirectionsLink from "../../DirectionsLink";
 import SubCard from "../../SubCard";
+import GymNote from "../../GymNote";
 import { genderBg, genderOf } from "../../ui";
 
 const weekday = (iso: string) =>
@@ -34,6 +35,8 @@ export default function OurGyms({ gyms, day }: { gyms: PublicGym[]; day: HostDay
                 <DirectionsLink href={g.map} />
               </p>
             )}
+            {/* The gym's note (who brings the basketballs, then any note), once for its games. */}
+            {g.games.length > 0 && <GymNote note={g.games[0].note} className="mb-2" />}
             {g.games.length ? (
               <ul className="divide-y divide-zinc-100 text-sm dark:divide-white/5">
                 {g.games.map((x, i) => (

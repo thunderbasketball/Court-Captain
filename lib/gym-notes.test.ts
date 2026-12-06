@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
-import { cleanBullet, gymNotes, noteEnds, saveGymNote } from "./gym-notes";
+import { cleanBullet, gymNotes, noteEnds, saveGymNote, setGymBalls } from "./gym-notes";
 import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser =>
@@ -58,6 +58,13 @@ describe("gym notes: posting and showing on games", () => {
     expect(await gymNotes(db.pool, fay, "host", now)).toMatchObject([{ gym: "Host Gym", bullets: ["Park in back", "Doors open 8:30"], setBy: "Fay X" }]);
     // Ended: no longer shown.
     expect((await gymNotes(db.pool, fay, "host", new Date("2026-12-06T05:00:00Z")))![0].bullets).toBeNull();
+    // Basketballs: only its Facilities managers; the gym provides them, or coaches bring their own; stays until changed.
+    expect(await setGymBalls(deps, sam, gym, "gym")).toMatchObject({ ok: false });
+    expect(await setGymBalls(deps, fay, gym, "balls")).toMatchObject({ ok: false });
+    expect(await setGymBalls(deps, fay, gym, "coaches")).toEqual({ ok: true });
+    expect(await gymNotes(db.pool, fay, "host", now)).toMatchObject([{ balls: "coaches", ballsBy: "Fay X" }]);
+    expect(await setGymBalls(deps, fay, gym, "gym")).toEqual({ ok: true });
+    expect((await gymNotes(db.pool, fay, "host", new Date("2027-06-01T12:00:00Z")))![0].balls).toBe("gym");
     // Taken down.
     expect(await saveGymNote(deps, fay, gym, { bullets: [] })).toEqual({ ok: true });
     expect((await gymNotes(db.pool, fay, "host", now))![0].bullets).toBeNull();

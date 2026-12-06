@@ -30,10 +30,13 @@ export type BoardGame = {
   start: string; // ISO
   end: string;
   started: boolean;
+  soon: boolean; // starts within SOON_HOURS (not started yet): an open spot on it flashes red
   gym: string; // its gym's key (back to back at another gym isn't allowed)
   court: string | null; // a League game's court in its gym ("Main", "Aux"); null: a scrimmage (the whole gym)
   spots: BoardSpot[];
 };
+// Open referee spots only flash red (the card, its day, its gym) on games starting within this many hours (Earl, Dec 6).
+export const SOON_HOURS = 96;
 export type BoardGym = { key: string; place: string; address: string | null; orgName: string; games: BoardGame[]; open: number };
 export type BoardDay = { date: string; gyms: BoardGym[]; games: number; open: number };
 // Each official's games (this group's and any other's), for "already on a game then" and back to back at another gym.
@@ -122,6 +125,7 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
       start: r.starts_at.toISOString(),
       end: new Date(r.starts_at.getTime() + r.minutes * 60_000).toISOString(),
       started: r.starts_at.getTime() <= now,
+      soon: r.starts_at.getTime() > now && r.starts_at.getTime() <= now + SOON_HOURS * 3_600_000,
       gym: r.gym,
       court,
       spots,
@@ -358,16 +362,18 @@ export async function answerGame(deps: Deps, viewer: SessionUser, input: { gameI
 
 // For the Games to officiate card's title (without building the board): how many coming games the group has, and how
 // many referee spots are still open on those that haven't started. Null for anyone but its Admins and Assigners.
-export async function officiatingSummary(deps: Deps, viewer: SessionUser, officialsOrg: string): Promise<{ games: number; open: number } | null> {
+// soon: the open spots on games starting within SOON_HOURS (what makes the card flash red).
+export async function officiatingSummary(deps: Deps, viewer: SessionUser, officialsOrg: string): Promise<{ games: number; open: number; soon: number } | null> {
   if (!(await schedulesOfficials(deps.pool, viewer, officialsOrg))) return null;
-  const r = await deps.pool.query<{ games: number; open: number }>(
-    `select count(*)::int as games,
-            coalesce(sum(case when g.starts_at > $2 then g.spots - (select count(*) from game_officials x
-                                                                          where x.game_key = g.key and x.officials_org = g.officials_org)
-                          else 0 end), 0)::int as open
+  const r = await deps.pool.query<{ games: number; open: number; soon: number }>(
+    `select count(*)::int as games, coalesce(sum(o.open), 0)::int as open,
+            coalesce(sum(o.open) filter (where g.starts_at <= $2 + make_interval(hours => $3)), 0)::int as soon
        from officiated_games g
+       cross join lateral (select case when g.starts_at > $2 then g.spots - (select count(*) from game_officials x
+                                                                where x.game_key = g.key and x.officials_org = g.officials_org)
+                                       else 0 end as open) o
       where g.officials_org = $1 and g.starts_at + make_interval(mins => g.minutes) > $2`,
-    [officialsOrg, deps.now()],
+    [officialsOrg, deps.now(), SOON_HOURS],
   );
   return r.rows[0];
 }

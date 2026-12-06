@@ -38,7 +38,7 @@ async function nextGameDay(q: Q, org: string, today: string): Promise<string | n
 }
 
 // Each team's Head Coach and Team Manager (a League team: from wherever it's kept), for the teams given.
-async function rosterStaff(q: Q, org: string, ids: string[]): Promise<{ team: string; coach_id: string }[]> {
+export async function rosterStaff(q: Q, org: string, ids: string[]): Promise<{ team: string; coach_id: string }[]> {
   if (!ids.length) return [];
   const sql =
     org === "scenic-city"
@@ -55,7 +55,7 @@ async function rosterStaff(q: Q, org: string, ids: string[]): Promise<{ team: st
 
 // Who's copied on each team's reminders: its whole staff (any role; a Solo team: its coach and owner) and its organization's
 // Owners, Admins and Directors of Programs. Emails by team.
-async function teamCopies(q: Q, org: string, ids: string[]): Promise<Map<string, string[]>> {
+export async function teamCopies(q: Q, org: string, ids: string[]): Promise<Map<string, string[]>> {
   if (!ids.length) return new Map();
   const sql =
     org === "scenic-city"

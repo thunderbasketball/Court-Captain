@@ -3,9 +3,9 @@ import type { TeamPractice } from "@/lib/practice/schedule";
 import type { OwnPractice } from "@/lib/team-practices";
 import type { TeamScrimmage } from "@/lib/scrimmages";
 import { eventHours, type Rsvp } from "@/lib/event-attendance";
-import { shortDate } from "@/lib/program-options";
 import { easternDate, zonedTime } from "@/lib/time";
 import { EventLine } from "./EventAttendance";
+import DateBadge from "./DateBadge";
 import { scheduleItems } from "./LeagueGames";
 import GameShare from "./GameShare";
 import { card } from "./ui";
@@ -75,7 +75,7 @@ export default function NextSevenDays({
                 teamId={team.teamId}
                 kind={x.event.kind}
                 eventId={x.event.id}
-                date={shortDate(x.date)}
+                date={<DateBadge date={x.date} past={x.date < today} />}
                 dim={x.date < today}
                 staff={staff}
                 mine={mine.map((p) => ({ ...p, rsvp: rsvps[key]?.[p.player] ?? null }))}

@@ -12,6 +12,7 @@ import DirectionsLink from "./DirectionsLink";
 import GameShare from "./GameShare";
 import GameItem from "./GameDetails";
 import GymNote from "./GymNote";
+import DateBadge from "./DateBadge";
 
 // Where and when a League game is: "9:00 AM · East Hamilton High School · Main", or not set yet.
 export function GamePlace({ g }: { g: ScheduledGame }) {
@@ -203,7 +204,9 @@ export function ScheduleList({
     <ul className="divide-y divide-zinc-100 rounded-xl bg-zinc-50 px-3 text-sm dark:divide-white/5 dark:bg-white/5">
       {items.map((x, i) => (
         <GameItem id={x.details ?? null} key={i} className={`flex flex-wrap gap-x-3 py-1.5 ${x.date < today ? "opacity-50" : ""}`}>
-          <span className="w-14 shrink-0 text-zinc-500">{shortDate(x.date)}</span>
+          <span className="w-16 shrink-0">
+            <DateBadge date={x.date} past={x.date < today} />
+          </span>
           <span className="min-w-0 flex-1">{x.node}</span>
           {x.share && x.date >= today && <GameShare id={x.share.id} text={x.share.text} v={x.share.v} />}
         </GameItem>

@@ -91,6 +91,8 @@ export type FacilitiesView = {
     pinLat: number | null; // its hand-set pin (Directions go there)
     pinLng: number | null;
     pinAddress: string | null;
+    balls: "gym" | "coaches" | null; // who brings the game basketballs (lib/gym-notes.ts)
+    ballsBy: string | null;
   }[];
   days: Record<string, CourtDay>; // key `${gymId}:${YYYY-MM-DD}`, today on
   gameDays: Record<string, string>; // YYYY-MM-DD → who plays then ("Scenic City"): leagues that approved this host
@@ -103,7 +105,7 @@ export async function facilitiesView(deps: Deps, viewer: SessionUser, org: OrgSl
     availableUses(deps.pool, org),
     deps.pool.query<FacilitiesView["gyms"][number]>(
       `select g.id::text, g.name, g.short_name as short, g.address, g.lat, g.lng, g.place_id as "placeId",
-              g.pin_lat as "pinLat", g.pin_lng as "pinLng", g.pin_address as "pinAddress",
+              g.pin_lat as "pinLat", g.pin_lng as "pinLng", g.pin_address as "pinAddress", g.balls, g.balls_by as "ballsBy",
               array(select c.name from courts c where c.gym_id = g.id and c.active order by length(c.name), c.name) as courts
        from gyms g where g.active and g.org = $1 order by lower(g.name)`,
       [org],

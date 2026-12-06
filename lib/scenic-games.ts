@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 import { directionsUrl } from "./directions";
 import { gradeLabel } from "./scenic-teams";
 import { confirmedSides } from "./game-confirm-sides";
+import { BALL_LINES } from "./gym-notes";
 
 export type ScheduledGame = {
   id: string; // the matchup
@@ -29,10 +30,12 @@ export type ScheduledGame = {
 // Where a game is: its gym, court and address, and where Directions go (map_lat, map_lng, map_place): the Scheduler's own
 // pin for that gym (scheduler_gym_pins, the program's organization), else the host's Directions pin, else the host's
 // Google place. A gym the Scheduler typed in for an outside host has only the Scheduler's pin. gym_note: the gym's note
-// while it lasts (lib/gym-notes.ts), 1 or 2 bullet points, on games today or later; else null.
+// on games today or later (lib/gym-notes.ts): who brings the basketballs (coaches, unless the gym says it provides them;
+// always, so every game tells its coaches), then the gym's note while it lasts (1 or 2 bullet points); else null.
 export const PLACE_SQL = `left join lateral (
     select g.name as gym, c.name as court, g.address,
-           sp.pin_lat as map_lat, sp.pin_lng as map_lng, null::text as map_place, null::text[] as gym_note
+           sp.pin_lat as map_lat, sp.pin_lng as map_lng, null::text as map_place,
+           case when m.day >= (now() at time zone 'America/New_York')::date then array['${BALL_LINES.coaches}'] end as gym_note
       from partner_courts c join partner_gyms g on g.id = c.gym_id
       left join scheduler_gym_pins sp on sp.gym_key = 'p' || g.id
         and sp.org = (select sx.org from scenic_programs sx where sx.id = m.program_id)
@@ -41,7 +44,9 @@ export const PLACE_SQL = `left join lateral (
     select g.name, coalesce(c.name, 'Main'), coalesce(g.address, g.pin_address),
            coalesce(sp.pin_lat, g.pin_lat, g.lat), coalesce(sp.pin_lng, g.pin_lng, g.lng),
            case when sp.pin_lat is null and g.pin_lat is null then g.place_id end,
-           (select n.bullets from gym_notes n where n.gym_id = g.id and n.expires_at > now() and m.day >= (now() at time zone 'America/New_York')::date)
+           case when m.day >= (now() at time zone 'America/New_York')::date then
+             case when g.balls = 'gym' then array['${BALL_LINES.gym}'] else array['${BALL_LINES.coaches}'] end
+               || coalesce((select n.bullets from gym_notes n where n.gym_id = g.id and n.expires_at > now()), '{}') end
       from gyms g
       left join courts c on c.id::text = split_part(substr(m.court_key, 2), '-', 2)
       left join scheduler_gym_pins sp on sp.gym_key = 'o' || g.id

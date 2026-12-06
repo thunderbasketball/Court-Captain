@@ -122,6 +122,8 @@ describe("coaches confirm their week's games", () => {
     // The 1 PM game moves to 2 PM: it pops up again, that game marked Changed.
     await db.pool.query("update scenic_matchups set starts = '14:00' where id = $1", [late]);
     expect((await weekToConfirm(db.pool, hal, now))!.games.map((g) => `${g.starts} ${g.changed}`)).toEqual(["09:00 false", "14:00 true"]);
+    expect((await weekToConfirm(db.pool, hal, now))!.change).toBe(true); // a Schedule change pop-up
+    expect((await weekToConfirm(db.pool, ann, now))!.change).toBe(false); // Ann never confirmed: her plain week
     expect(await confirmedSides(db.pool, [late])).toEqual(new Set()); // changed: not confirmed until they look again
     expect(await weekConfirmed(db.pool, org, now)).toMatchObject({ using: 0, total: 2 });
     await confirmWeek(deps(), hal);

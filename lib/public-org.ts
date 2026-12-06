@@ -37,7 +37,7 @@ export async function hostGyms(q: Q, org: string): Promise<PublicGym[]> {
   return r.rows.map((g) => ({ name: g.name, address: g.address, map: directionsUrl(g.lat, g.lng, g.place) }));
 }
 
-export type HostGame = { starts: string | null; gym: string | null; court: string | null; group: string; home: string; away: string; final: PublicFinal | null; hype: string | null; details: string }; // hype: its Game Day picture; details: its id, for Game details
+export type HostGame = { starts: string | null; gym: string | null; court: string | null; group: string; home: string; away: string; final: PublicFinal | null; hype: string | null; details: string; note?: string[] | null }; // hype: its Game Day picture; details: its id, for Game details; note: the gym note (basketballs first)
 export type HostDay = { date: string; games: HostGame[] };
 
 // The coming day of published games at its gyms (any organization's League), by time; null when none.
@@ -58,12 +58,13 @@ export async function hostGames(q: Q, now: Date, org: string): Promise<HostDay |
     score_b: number | null;
     forfeit: "a" | "b" | null;
     scored_at: Date | null;
+    gym_note: string[] | null;
   }>(
     `with at as (
        select m.id, m.day from scenic_matchups m
          join gyms gy on gy.id = case when m.court_key ~ '^o[0-9]+' then split_part(substr(m.court_key, 2), '-', 1)::bigint end
         where gy.org = $1 and m.day >= $2::date and m.team_b is not null and scenic_game_published(m.program_id, m.day, m.team_a))
-     select m.id::text, m.score_a, m.score_b, m.forfeit, m.scored_at, m.day::text as day, to_char(m.starts, 'HH24:MI') as starts, place.gym, place.court, g.grade, d.gender, g.level,
+     select m.id::text, m.score_a, m.score_b, m.forfeit, m.scored_at, m.day::text as day, to_char(m.starts, 'HH24:MI') as starts, place.gym, place.court, place.gym_note, g.grade, d.gender, g.level,
             ta.name as a, tb.name as b, m.home_side
        from at join scenic_matchups m on m.id = at.id
        join scenic_teams ta on ta.id = m.team_a join scenic_teams tb on tb.id = m.team_b
@@ -90,6 +91,7 @@ export async function hostGames(q: Q, now: Date, org: string): Promise<HostDay |
         final: finalOf(m, now),
         hype: m.starts && m.score_a === null && !m.forfeit ? m.id : null,
         details: m.id,
+        note: m.gym_note,
       };
     }),
   };

@@ -125,7 +125,7 @@ describe("gym locations", () => {
     const where = async () =>
       (
         await db.pool.query(
-          `select place.address, place.map_lat, place.map_lng, place.map_place from (values ($1::text, $2::bigint)) m (court_key, program_id) ${PLACE_SQL}`,
+          `select place.address, place.map_lat, place.map_lng, place.map_place from (values ($1::text, $2::bigint, current_date)) m (court_key, program_id, day) ${PLACE_SQL}`,
           [`o${gym}-gym`, program],
         )
       ).rows[0];

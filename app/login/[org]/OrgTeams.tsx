@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { OrgPublicTeam } from "@/lib/public-league";
-import { FollowStar, GameLine, useFollowed, type Game } from "../../FollowTeams";
+import { DayGroups, FollowStar, useFollowed, type Game } from "../../FollowTeams";
 import SubCard from "../../SubCard";
 import RulesLinks from "../../RulesLinks";
 import { LevelTag, genderOf, genderTint } from "../../ui";
@@ -72,7 +72,7 @@ function TeamList({ org, teams, today }: { org: string; teams: OrgPublicTeam[]; 
   );
 }
 
-// One team: its name and event, the next game, ☆; tap for every game (past ones faded).
+// One team: its name and event, its latest final and every coming game (a card per date), ☆; tap for every game.
 function TeamRow({ org, team, today }: { org: string; team: OrgPublicTeam; today: string }) {
   const [open, setOpen] = useState(false);
   const games: Game[] = team.programs
@@ -103,16 +103,10 @@ function TeamRow({ org, team, today }: { org: string; team: OrgPublicTeam; today
       </div>
       <RulesLinks rules={team.programs.flatMap((p) => (p.rules ? [{ id: p.id, name: p.name, href: p.rules }] : []))} className="mt-1.5" />
       {posted && (open ? games.length > 0 : !!next || !!last) && (
-        <ul className="mt-2 space-y-1.5 text-sm">
-          {open ? (
-            games.map((g, i) => <GameLine key={i} g={g} past={g.date < today} />)
-          ) : (
-            <>
-              {last && <GameLine g={last} past />}
-              {next && <GameLine g={next} />}
-            </>
-          )}
-        </ul>
+        <div className="mt-2">
+          {/* A card per date: coming ones open, past ones faded and closed (tap to look back). */}
+          <DayGroups games={open ? games : [...(last ? [last] : []), ...games.filter((g) => g.date >= today && !g.final)]} today={today} />
+        </div>
       )}
     </li>
   );

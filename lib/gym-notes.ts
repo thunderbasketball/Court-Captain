@@ -3,7 +3,9 @@
 // points of up to 100 characters, shown on every game at that gym (team cards, Game Days, Scores, the week's games,
 // public schedules) until it expires: "Just today" (11:59 PM Eastern that day) or a date and time they pick (within a
 // year). One note per gym (a new one replaces it); who posted it recorded (gym_notes, 245). PLACE_SQL (lib/scenic-games)
-// carries a game's live note as place.gym_note.
+// carries a game's live note as place.gym_note. Basketballs (Dec 6; gyms.balls, 246): each gym also says whether the gym
+// provides the game basketballs or the coaches bring their own; it stays until changed and leads the note on its games
+// (BALL_LINES).
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { isOrgSlug } from "./orgs";
@@ -16,7 +18,18 @@ type Result = { ok: true } | { ok: false; message: string };
 export const NOTE_MAX = 100; // characters per bullet
 const YEAR = 366 * 86_400_000;
 
-export type GymNoteRow = { gymId: string; gym: string; bullets: string[] | null; expiresAt: string | null; setBy: string | null; setAt: string | null };
+export type Balls = "gym" | "coaches";
+export const BALL_LINES: Record<Balls, string> = { gym: "🏀 The gym provides the basketballs: NO outside balls allowed in the gym", coaches: "🏀 Coaches bring their own basketballs" };
+export type GymNoteRow = {
+  gymId: string;
+  gym: string;
+  bullets: string[] | null;
+  expiresAt: string | null;
+  setBy: string | null;
+  setAt: string | null;
+  balls: Balls | null;
+  ballsBy: string | null;
+};
 
 // One bullet: trimmed, its own "•", "-" or "*" taken off, one line; "" when empty; null when too long.
 export function cleanBullet(v: unknown): string | null {
@@ -47,7 +60,8 @@ export function noteEnds(input: { ends?: unknown; date?: unknown; time?: unknown
 export async function gymNotes(q: Pick<Queryable, "query">, viewer: SessionUser, org: string, now: Date): Promise<GymNoteRow[] | null> {
   if (!isOrgSlug(org) || !(await managesGyms(q, viewer, org))) return null;
   const r = await q.query<GymNoteRow>(
-    `select g.id::text as "gymId", g.name as gym, n.bullets, n.expires_at::text as "expiresAt", n.set_by as "setBy", n.set_at::text as "setAt"
+    `select g.id::text as "gymId", g.name as gym, n.bullets, n.expires_at::text as "expiresAt", n.set_by as "setBy", n.set_at::text as "setAt",
+            g.balls, g.balls_by as "ballsBy"
        from gyms g left join gym_notes n on n.gym_id = g.id and n.expires_at > $2
       where g.org = $1 order by lower(g.name)`,
     [org, now],
@@ -86,6 +100,24 @@ export async function saveGymNote(
        on conflict (gym_id) do update set bullets = excluded.bullets, expires_at = excluded.expires_at, set_by = excluded.set_by, set_at = excluded.set_at`,
       [gymId, bullets, ends, `${viewer.firstName} ${viewer.lastName}`, deps.now()],
     );
+    return { ok: true as const };
+  });
+}
+
+// Say who brings the basketballs at a gym ("gym" or "coaches"; null: not said). The gym's Facilities managers.
+export async function setGymBalls(deps: Deps, viewer: SessionUser, gymId: unknown, balls: unknown): Promise<Result> {
+  if (viewer.actingBy) return { ok: false, message: "Viewing as someone else: view only." };
+  if (typeof gymId !== "string" || !/^\d{1,18}$/.test(gymId)) return { ok: false, message: "That gym wasn't found." };
+  if (balls !== null && balls !== "gym" && balls !== "coaches") return { ok: false, message: "Pick who brings the basketballs." };
+  return withTx(deps.pool, async (q) => {
+    const gym = (await q.query<{ org: string }>("select org from gyms where id = $1 for update", [gymId])).rows[0];
+    if (!gym || !(await managesGyms(q, viewer, gym.org))) return { ok: false as const, message: "Only the gym's Facilities managers can set this." };
+    await q.query("update gyms set balls = $2, balls_by = $3, balls_at = $4 where id = $1", [
+      gymId,
+      balls,
+      balls === null ? null : `${viewer.firstName} ${viewer.lastName}`,
+      deps.now(),
+    ]);
     return { ok: true as const };
   });
 }

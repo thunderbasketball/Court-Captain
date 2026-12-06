@@ -381,8 +381,9 @@ function GradeCard({
           </div>
           <p className="px-2 pt-1 text-xs text-zinc-500">
             PI: Power Index (0–1000), from this season&apos;s scores. Everyone
-            starts at 500; wins against stronger teams (or playing up a grade or
-            level) count more.
+            starts at 500. Wins against stronger teams (or playing up a grade or
+            level) and close wins count most; it also counts your opponents&apos;
+            opponents and how steady your results are.
           </p>
         </section>
         <section>

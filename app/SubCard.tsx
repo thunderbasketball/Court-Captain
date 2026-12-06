@@ -21,6 +21,7 @@ export default function SubCard({
   open = false,
   action,
   actionWhenOpen = false,
+  sub,
   children,
 }: {
   actionWhenOpen?: boolean; // show `action` (e.g. a gear) only while the card is open
@@ -30,6 +31,7 @@ export default function SubCard({
   warn?: boolean;
   open?: boolean;
   action?: ReactNode;
+  sub?: ReactNode; // a line under the title, shown closed too (e.g. a gym's key indicators)
   children: ReactNode;
 }) {
   return (
@@ -50,6 +52,7 @@ export default function SubCard({
           >
             {title}
             {count !== undefined && count !== null && <span className={`font-normal ${warn ? "text-amber-700 dark:text-amber-400" : "text-zinc-500"}`}> ({count})</span>}
+            {sub && <span className="mt-1 block font-normal">{sub}</span>}
           </span>
           <Chevron />
         </summary>

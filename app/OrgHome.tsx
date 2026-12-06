@@ -13,7 +13,7 @@ import { orgMetrics, practiceMetrics, teamsMissing } from "@/lib/org-metrics";
 import { orgInfo } from "@/lib/org-registry";
 import { followRename } from "@/lib/org-rename";
 import { isOrgSlug, type OrgSlug } from "@/lib/orgs";
-import { gymsWithoutOfficials, officiatesGames, officiatingRequests } from "@/lib/officiating";
+import { gymsWithoutOfficials, officiatesGames, officiatingRequests, schedulesGames } from "@/lib/officiating";
 import { officiatingSummary } from "@/lib/officiating-schedule";
 import { managesOfficials } from "@/lib/officials";
 import { directorAlerts } from "@/lib/director-alerts";
@@ -49,9 +49,11 @@ import OwnerRemovalCard from "./OwnerRemovalCard";
 import { myOwnerRemovals } from "@/lib/owner-removal";
 import ScoresList from "./scores/ScoresList";
 import OfficialReview, { HostOfficialReview } from "./OfficialReview";
+import GameDayReport from "./GameDayReport";
 import GymNotesCard from "./GymNotesCard";
 import { gymNotes } from "@/lib/gym-notes";
-import { groupReview, hostFacilityReview, officialReview } from "@/lib/official-review";
+import { groupReview, hostFacilityReview, officialReview, unratedTeams } from "@/lib/official-review";
+import { gameDayReport, gymFlags } from "@/lib/gameday-report";
 import OfficialsDay from "./OfficialsDay";
 import { scoresheetDay, type SheetGym } from "@/lib/scoresheet-days";
 import { scoreOpensAt, SCORE_AFTER_MIN } from "@/lib/scores";
@@ -278,7 +280,8 @@ async function HomeCards({
     leagueFacilities ? gymsWithoutOfficials(db, org) : 0,
     // Officials groups asking to officiate its games (a League's Admins and Schedulers or Programs).
     has("hosting-partners") ? officiatingRequests({ pool: db }, user, org) : null,
-    (await officiatesGames(db, org)) ? officiatingSummary({ pool: db, now: () => now }, user, org) : null,
+    // Games to officiate: an Officials Group, or an organization a League picked to officiate one of its gyms.
+    (await schedulesGames(db, org)) ? officiatingSummary({ pool: db, now: () => now }, user, org) : null,
     assignerCount(db, org),
     // People asking to join (Admins), as kept for a League.
     admin ? db.query<{ n: number }>("select count(*)::int as n from access_requests where org = $1", [org]).then((r) => r.rows[0].n) : 0,
@@ -323,10 +326,68 @@ async function HomeCards({
   const todayGames = scoreList?.filter((g) => g.day === easternDate(now)) ?? [];
   // Officiating Review (lib/official-review.ts): Scenic City's Home, Earl only while the data is checked.
   const review = org === "scenic-city" ? await officialReview(db, user) : null;
+  // Teams whose Head Coach hasn't rated a played game (Earl only, with the review).
+  const unrated = review ? await unratedTeams(db, user, now) : null;
   // A hosting site's Owners: the officiating at its own gyms (the Facilities part of it).
   const hostReview = review ? null : await hostFacilityReview(db, user, org);
   // An officials group (CourtOfficials): its Owners, Admins and Director of Officials see the review for its own officials.
   const crewReview = org === "scenic-city" ? null : await groupReview(db, user, org);
+  // 📋 Game Day Report (lib/gameday-report.ts): the League's Owners, Admins and Directors of Events (every gym), a hosting
+  // site's Owners (its gyms); from the first tip-off of the latest Game Day for 7 days. A problem never breaks Home.
+  const report = await gameDayReport(db, user, org, now).catch((e) => {
+    console.error("Game Day Report failed:", e);
+    return null;
+  });
+  const reportFlags = report ? report.gyms.filter((g) => gymFlags(g).length).length : 0;
+  const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  // 📊 Reports' parts, in order (the card's count lists each one's summary).
+  const reports: { key: string; title: string; count: string; summary: string; warn?: boolean; body: React.ReactNode }[] = [
+    ...(review
+      ? [
+          {
+            key: "official-review",
+            title: "🦓 Officiating Report",
+            count: review.votes ? `${review.votes} votes · ${review.average.toFixed(2)} avg` : "no ratings yet",
+            summary: review.votes ? `Officiating ${review.average.toFixed(2)} avg` : "Officiating",
+            body: <OfficialReview r={review} unrated={unrated} />,
+          },
+        ]
+      : []),
+    ...(crewReview
+      ? [
+          {
+            key: "group-review",
+            title: "🦓 Officiating Report",
+            count: crewReview.votes ? `${crewReview.officials.length} of our officials · ${crewReview.votes} votes` : "no ratings yet",
+            summary: crewReview.votes ? `Officiating ${crewReview.votes} votes` : "Officiating",
+            body: <OfficialReview r={crewReview} note="Our officials' games only, measured against the whole League. Head Coaches rate each game's officiating 1-5; coaches are never named." />,
+          },
+        ]
+      : []),
+    ...(hostReview
+      ? [
+          {
+            key: "host-review",
+            title: "🦓 Officiating Report: our gyms",
+            count: `${hostReview.votes} votes`,
+            summary: `Officiating ${hostReview.votes} votes`,
+            body: <HostOfficialReview r={hostReview} />,
+          },
+        ]
+      : []),
+    ...(report
+      ? [
+          {
+            key: "gameday-report",
+            title: "📋 Game Day Report",
+            count: `${shortDay(report.day)} · ${reportFlags ? `${reportFlags} of ${report.gyms.length} gyms to look at` : "all set"}`,
+            summary: `Game Day ${shortDay(report.day)}${reportFlags ? `: ${reportFlags} to look at` : ""}`,
+            warn: reportFlags > 0,
+            body: <GameDayReport r={report} org={org} />,
+          },
+        ]
+      : []),
+  ];
   // 📌 Gym notes (lib/gym-notes.ts): the top card for its Facilities managers, when it has gyms.
   const notes = await gymNotes(db, user, org, now);
   const liveNotes = notes?.filter((g) => g.bullets?.length).length ?? 0;
@@ -385,7 +446,7 @@ async function HomeCards({
     noOfficials,
     officiating,
     officiatingWait,
-    officialsGroup: !!toOfficiate,
+    officialsGroup: !!toOfficiate && (await officiatesGames(db, org)), // an Officials Group (not a League that officiates its gyms)
   };
   const facilitiesBody = (
     <div className="space-y-2">
@@ -674,7 +735,7 @@ async function HomeCards({
             key: "games",
             title: "Games to officiate",
             count: toOfficiate.games,
-            alert: toOfficiate.open > 0, // referee spots still open
+            alert: toOfficiate.soon > 0, // referee spots still open on games within 96 hours
             body: <GamesToOfficiateCard org={org} user={user} />,
           },
         ]
@@ -724,22 +785,26 @@ async function HomeCards({
           },
         ]
       : []),
-    ...(review
-      ? [{ key: "official-review", title: "🦓 Officiating Review", count: review.votes ? `${review.votes} votes · ${review.average.toFixed(2)} avg` : "no ratings yet", wide: true, body: <OfficialReview r={review} /> }]
-      : []),
-    ...(crewReview
+    // 📊 Reports (Earl, Dec 6): one card holding the reports each person sees, each opening in place: 🦓 Officiating
+    // Report (Scenic City's, an officials group's, or a hosting site's at its gyms), then 📋 Game Day Report.
+    ...(reports.length
       ? [
           {
-            key: "group-review",
-            title: "🦓 Officiating Review",
-            count: crewReview.votes ? `${crewReview.officials.length} of our officials · ${crewReview.votes} votes` : "no ratings yet",
+            key: "reports",
+            title: "📊 Reports",
+            count: reports.map((x) => x.summary).join(" · "),
             wide: true,
-            body: <OfficialReview r={crewReview} note="Our officials' games only, measured against the whole League. Head Coaches rate each game's officiating 1-5; coaches are never named." />,
+            body: (
+              <div className="space-y-2">
+                {reports.map((x) => (
+                  <SubCard key={x.key} title={x.title} count={x.count} warn={x.warn}>
+                    {x.body}
+                  </SubCard>
+                ))}
+              </div>
+            ),
           },
         ]
-      : []),
-    ...(hostReview
-      ? [{ key: "official-review", title: "🦓 Officiating at our gyms", count: `${hostReview.votes} votes`, body: <HostOfficialReview r={hostReview} /> }]
       : []),
     // What's New: highlighted from their next login until they open it, then for the rest of that login; after that it's in
     // Support. (Viewing as someone shows what they'd see, and marks nothing.)
@@ -761,10 +826,9 @@ async function HomeCards({
   // The gate's Coaches check-in is open while a coach is waiting.
   // On a Game Day: Coaches check-in first, then Scoresheets or Scores, then Officials, then the rest (from the Friday before:
   // Scoresheets first).
-  const first = ["gym-notes", "checkin", "scoresheets", "scores", "officials-today"];
-  const ordered = gateToday || todayGames.length || showSheets
-    ? [...first.flatMap((k) => cards.filter((c) => c.key === k)), ...cards.filter((c) => !first.includes(c.key))]
-    : cards;
+  // 📊 Reports sits just above What's New (Earl, Dec 6): its place in the list of cards.
+  const first = [...(gateToday || todayGames.length || showSheets ? ["gym-notes", "checkin", "scoresheets", "scores", "officials-today"] : [])];
+  const ordered = [...first.flatMap((k) => cards.filter((c) => c.key === k)), ...cards.filter((c) => !first.includes(c.key))];
   // Teams standing under Centers: a link to the Teams card (?open=teams) opens Centers.
   // (A Center Director's: their first Center's own card.)
   const centersKey = ownCenters.length ? `center-${ownCenters[0].id}` : "centers";

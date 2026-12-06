@@ -8,6 +8,8 @@ import FinalScore from "./FinalScore";
 import GameShare from "./GameShare";
 import GameItem from "./GameDetails";
 import DirectionsLink from "./DirectionsLink";
+import GymNote from "./GymNote";
+import DateBadge from "./DateBadge";
 import RulesLinks from "./RulesLinks";
 import { JerseyNumber, LevelTag, genderOf, genderTint } from "./ui";
 
@@ -183,9 +185,12 @@ export type Game = FollowedGame & { program: string; team: string; group: string
 export function GameLine({ g, past = false, noDate = false }: { g: Game; past?: boolean; noDate?: boolean }) {
   return (
     <GameItem id={g.details ?? null} className={`flex flex-wrap gap-x-2 ${past && !g.final ? "opacity-50" : ""}`}>
-      <span className={`${noDate ? "w-16" : "w-24"} shrink-0 text-zinc-500`}>
-        {!noDate && day(g.date)}
-        <span className={noDate ? "block text-sm tabular-nums" : "block text-xs"}>{g.starts ? timeLabel(g.starts) : "Time TBA"}</span>
+      <span className={`${noDate ? "w-16" : "w-20"} shrink-0 text-zinc-500`}>
+        {/* The date pops: a solid badge (blue coming, gray played). */}
+        {!noDate && <DateBadge date={g.date} past={past} />}
+        <span className={noDate ? "block text-sm tabular-nums" : "mt-0.5 block text-sm font-semibold text-zinc-700 tabular-nums dark:text-zinc-200"}>
+          {g.starts ? timeLabel(g.starts) : "Time TBA"}
+        </span>
       </span>
       <span className="min-w-0">
         <span className="flex flex-wrap items-center gap-x-2">
@@ -203,37 +208,51 @@ export function GameLine({ g, past = false, noDate = false }: { g: Game; past?: 
             <DirectionsLink href={g.map} />
           </span>
         )}
+        {!past && <GymNote note={g.note} />}
         <FinalScore final={g.final} first={g.team} second={g.opponent} firstIs={g.home ? "home" : "away"} group={g.group} />
       </span>
     </GameItem>
   );
 }
 
-// Games by day: a card for each day (its date as the title), its games inside (time only); closed but the next day.
-function DayGroups({ games, today }: { games: Game[]; today: string }) {
+// Games by day (Earl, Dec 6): a card for each date with its games inside (time only). The next date has a solid blue heading
+// and is open; later ones a light blue one with the time (open on a tap); past ones are faded and closed, to open and look back.
+export function DayGroups({ games, today }: { games: Game[]; today: string }) {
   const days = [...new Set(games.map((g) => g.date))];
-  const next = days.find((d) => d >= today) ?? days.at(-1);
+  const next = days.find((d) => d >= today);
   return (
-    <div className="space-y-2 text-sm">
-      {days.map((d) => (
-        <details key={d} open={d === next} className="group/day overflow-hidden rounded-lg bg-white ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
-          <summary
-            className={`flex cursor-pointer list-none items-center justify-between px-3 py-1.5 font-semibold [&::-webkit-details-marker]:hidden ${d < today ? "text-zinc-400" : ""}`}
+    <div className="space-y-1.5 text-sm">
+      {days.map((d) => {
+        const past = d < today;
+        const list = games.filter((g) => g.date === d);
+        return (
+          <details
+            key={d}
+            open={d === next}
+            className={`group/day overflow-hidden rounded-lg bg-white ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10 ${past ? "opacity-60" : ""}`}
           >
-            {day(d)}
-            <span aria-hidden className="text-xs text-zinc-400 transition group-open/day:rotate-90">
-              ▶
-            </span>
-          </summary>
-          <ul className="space-y-1.5 border-t border-zinc-100 px-3 py-2 dark:border-white/5">
-            {games
-              .filter((g) => g.date === d)
-              .map((g, i) => (
-                <GameLine key={i} g={g} past={g.date < today} noDate />
+            <summary
+              className={`flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-1.5 font-bold [&::-webkit-details-marker]:hidden ${past ? "bg-zinc-100 text-zinc-600 dark:bg-white/5 dark:text-zinc-300" : d === next ? "bg-thunder-blue text-white" : "bg-blue-50 text-thunder-blue dark:bg-blue-500/10 dark:text-blue-300"}`}
+            >
+              <span>
+                {day(d)}
+                {past && <span className="font-normal"> · {list.length === 1 ? (list[0].final ? "Final" : "Played") : `${list.length} games`}</span>}
+                {!past && d !== next && (
+                  <span className="font-normal"> · {list.length === 1 ? (list[0].starts ? timeLabel(list[0].starts) : "Time TBA") : `${list.length} games`}</span>
+                )}
+              </span>
+              <span aria-hidden className={`text-xs transition group-open/day:rotate-90 ${past ? "text-zinc-400" : d === next ? "text-white/80" : "text-blue-400"}`}>
+                ▶
+              </span>
+            </summary>
+            <ul className="space-y-1.5 px-3 py-2">
+              {list.map((g, i) => (
+                <GameLine key={i} g={g} noDate />
               ))}
-          </ul>
-        </details>
-      ))}
+            </ul>
+          </details>
+        );
+      })}
     </div>
   );
 }
@@ -305,10 +324,11 @@ function TeamCard({
 
       {/* Collapsed: the next 21 days (hidden while the full schedule is open, so no game shows twice). */}
       <div className={`px-3 pb-3 ${panel === "schedule" ? "hidden" : ""}`}>
+        {/* Its latest final as a closed, faded date card (tap to look back). */}
         {last && (
-          <ul className="mt-1 text-sm">
-            <GameLine g={last} past />
-          </ul>
+          <div className="mt-1">
+            <DayGroups games={[last]} today={today} />
+          </div>
         )}
         {soon.length ? (
           <div className="mt-1">

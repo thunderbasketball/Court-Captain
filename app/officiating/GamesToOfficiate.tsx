@@ -514,7 +514,11 @@ function GymBadges({ g, levelOf }: { g: BoardGym; levelOf: Levels }) {
         </span>
       )}
       {g.open > 0 ? (
-        <span className="rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700 dark:bg-red-500/15 dark:text-red-300">{g.open} open</span>
+        <span
+          className={`rounded-full px-2 py-0.5 font-semibold ${soonOpen(g.games) ? "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300" : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"}`}
+        >
+          {g.open} open
+        </span>
       ) : (
         <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">Full</span>
       )}
@@ -583,12 +587,16 @@ function SidePool({
   );
 }
 
-// A day's card: its games and open spots (flashing while any are open), the gyms inside.
+// Open spots on games starting within 96 hours (lib SOON_HOURS): the only ones that flash red.
+const soonOpen = (games: BoardGame[]) => games.reduce((n, x) => n + (x.soon ? x.spots.filter((s) => !s.official).length : 0), 0);
+
+// A day's card: its games and open spots (flashing red only while a game within 96 hours has one), the gyms inside.
 function Day({ d, children }: { d: BoardDay; children: React.ReactNode }) {
+  const urgent = soonOpen(d.gyms.flatMap((g) => g.games)) > 0;
   return (
     <details className="group overflow-hidden rounded-2xl bg-zinc-50 ring-1 ring-zinc-950/10 dark:bg-white/5 dark:ring-white/10">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-        <span className={`font-semibold ${d.open ? "animate-pulse text-red-600 dark:text-red-400" : ""}`}>{dayLabel(d.date)}</span>
+        <span className={`font-semibold ${urgent ? "animate-pulse text-red-600 dark:text-red-400" : ""}`}>{dayLabel(d.date)}</span>
         <span className="flex items-center gap-2 text-xs text-zinc-500">
           {plural(d.games, "game")} · {d.open ? `${d.open} open` : "all set"}
           {chevron}

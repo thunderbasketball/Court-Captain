@@ -76,6 +76,7 @@ export function oneOff(a: string, b: string): boolean {
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
 }
 
+const SAME_NAME_DAYS = 731; // about 2 years
 const monthDay = (d: string) => d.slice(5);
 const dayMonth = (d: string) => `${d.slice(8)}-${d.slice(5, 7)}`;
 const digitsOff = (a: string, b: string) => [...a].filter((x, i) => x !== b[i]).length;
@@ -94,6 +95,9 @@ export function matchPlayers(a: Entry, b: Entry): { strength: Strength; why: str
     if (monthDay(a.dob!) === monthDay(b.dob!)) return { strength: "Likely", why: "Same name, month and day; the year is different" };
     if (a.dob!.slice(0, 4) === b.dob!.slice(0, 4) && monthDay(a.dob!) === dayMonth(b.dob!)) return { strength: "Likely", why: "Same name; month and day swapped" };
     if (digitsOff(a.dob!, b.dob!) === 1) return { strength: "Likely", why: "Same name; birthdate one digit off" };
+    // The same full name with birthdates within 2 years (Earl, Dec 6: King Greenhill, Mar 14 2015 and Mar 15 2014): one
+    // of them is likely a typo. Marked "Different players" once if they really are two.
+    if (Math.abs(Date.parse(a.dob!) - Date.parse(b.dob!)) <= SAME_NAME_DAYS * 86_400_000) return { strength: "Likely", why: "Same name; birthdates differ" };
     return null;
   }
   if (!sameD) return null;
