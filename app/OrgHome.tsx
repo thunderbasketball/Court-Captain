@@ -48,6 +48,8 @@ import { newsFor } from "@/lib/whats-new-seen";
 import OwnerRemovalCard from "./OwnerRemovalCard";
 import { myOwnerRemovals } from "@/lib/owner-removal";
 import ScoresList from "./scores/ScoresList";
+import OfficialReview, { HostOfficialReview } from "./OfficialReview";
+import { hostFacilityReview, officialReview } from "@/lib/official-review";
 import OfficialsDay from "./OfficialsDay";
 import { scoresheetDay, type SheetGym } from "@/lib/scoresheet-days";
 import { scoreOpensAt, SCORE_AFTER_MIN } from "@/lib/scores";
@@ -317,6 +319,10 @@ async function HomeCards({
   );
   // Officials (under Scores, only on a Game Day): today's games at its gyms, the officials on them, and what it owes each.
   const todayGames = scoreList?.filter((g) => g.day === easternDate(now)) ?? [];
+  // Officiating Review (lib/official-review.ts): Scenic City's Home, Earl only while the data is checked.
+  const review = org === "scenic-city" ? await officialReview(db, user) : null;
+  // A hosting site's Owners: the officiating at its own gyms (the Facilities part of it).
+  const hostReview = review ? null : await hostFacilityReview(db, user, org);
   const todayRefs = todayGames.length
     ? await hostOfficials(db, todayGames.map((g) => g.id)).catch((e) => {
         console.error("Game Day officials failed:", e);
@@ -699,6 +705,12 @@ async function HomeCards({
             body: <OfficialsDay officials={todayRefs} games={todayGames} />,
           },
         ]
+      : []),
+    ...(review
+      ? [{ key: "official-review", title: "🦓 Officiating Review", count: review.votes ? `${review.votes} votes · ${review.average.toFixed(2)} avg` : "no ratings yet", wide: true, body: <OfficialReview r={review} /> }]
+      : []),
+    ...(hostReview
+      ? [{ key: "official-review", title: "🦓 Officiating at our gyms", count: `${hostReview.votes} votes`, body: <HostOfficialReview r={hostReview} /> }]
       : []),
     // What's New: highlighted from their next login until they open it, then for the rest of that login; after that it's in
     // Support. (Viewing as someone shows what they'd see, and marks nothing.)

@@ -24,6 +24,26 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.30.1",
+    kind: "minor",
+    date: "2026-12-05",
+    title: "Officiating at your gyms",
+    items: [
+      {
+        key: "host-official-ratings",
+        title: "🦓 Officiating at our gyms",
+        purpose: "For hosting sites' Owners: how the coaches rate the officiating at your gyms, against the whole League.",
+        how: [
+          "Open your Home: 🦓 Officiating at our gyms shows once a rated League game has been played at one of your gyms.",
+          "Open a gym: its average against the League's, games both benches were unhappy (😠) or happy (😀) with, morning, midday and afternoon, and each official who worked there with their average at your gym.",
+          "Both Head Coaches rate each game 1 (worst) to 5 (best). Coaches are never named.",
+        ],
+        who: ["owner"],
+        needs: ["sync-host"],
+      },
+    ],
+  },
+  {
     version: "1.7.29.1",
     kind: "minor",
     date: "2026-12-05",
