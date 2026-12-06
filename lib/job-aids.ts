@@ -34,8 +34,8 @@ export type JobAidRole = "coach" | "host" | "league" | "officials";
 // Who an aid is for (lib/job-aid-groups.ts works out which a person has): a Head or Assistant Coach; a hosting site's
 // Owners, Admins and Directors of Facilities ("host"); its Gate Workers too ("gate"); its Owners, Admins and Scorers
 // ("scores"); a League's Directors of Events and Schedulers ("league"); an officials group's Directors of Officials and
-// Schedulers ("officials").
-export type JobAidNeed = "coach" | "host" | "gate" | "scores" | "league" | "officials";
+// Schedulers ("officials"); anyone who officiates for a group ("referee").
+export type JobAidNeed = "coach" | "host" | "gate" | "scores" | "league" | "officials" | "referee";
 export type JobAid = { key: string; title: string; who: JobAidRole; need: readonly JobAidNeed[]; intro: string; sections: JobAidSection[] };
 
 // The groups, in this order.
@@ -43,7 +43,7 @@ export const JOB_AID_GROUPS: readonly { key: JobAidRole; title: string }[] = [
   { key: "coach", title: "Coaches" },
   { key: "host", title: "Hosting sites" },
   { key: "league", title: "League staff" },
-  { key: "officials", title: "Officials groups" },
+  { key: "officials", title: "Officials" },
 ];
 
 export const JOB_AIDS: readonly JobAid[] = [
@@ -213,6 +213,8 @@ export const JOB_AIDS: readonly JobAid[] = [
           "Home and Away: a running score 1–100, then the roster with numbers, 5 foul boxes and points by quarter for each player.",
           "Timeouts, team fouls by period, and lines for the two referees, the scorekeeper and the timekeeper.",
           "A team still TBD has blank lines to write in.",
+          "Each team's name has its level in front: REC (black letters in a black outline) or COMP (white letters on a black box).",
+          "⛔ A player or coach suspended for that game (after an ejection) is boxed under their team's name with the rule, and a suspended player's line says ⛔ SUSPENDED. Don't let them play or coach.",
         ],
       },
       {
@@ -223,6 +225,7 @@ export const JOB_AIDS: readonly JobAid[] = [
           ["No Scoresheets card", "It shows from the Friday before the Game Day, for games placed at your gyms. Once the first game starts it moves onto the Scores card until every game is entered."],
           ["A roster is missing players", "Players are added on the team's own page; print again after. Write in anyone added at the gym."],
           ["Need a spare", "Home → Documents → Blank scoresheet."],
+          ["Players were written in at the table", "When you enter the score, tap + Players written in under the game and say who: the team's organization and the League fix the roster."],
         ],
       },
     ],
@@ -286,6 +289,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         items: [
           "A team didn't play: check Forfeit beside that team, then Save forfeit. A forfeit can be entered any time, even before 45 minutes.",
           "Wrong score: tap the game, tap Change, fix it and Save. Who changed it is recorded.",
+          "After the Game Day (once the Scores card is gone): Home → 📅 Game Days → the played day → ✏️ Correct scores. It's there for 7 days.",
           "Keep the paper scoresheets after the day in case the League asks.",
         ],
       },
@@ -501,6 +505,292 @@ export const JOB_AIDS: readonly JobAid[] = [
           "No email? They're asked for it at their first login too.",
         ],
         shots: { 2: "tbd-name" },
+      },
+    ],
+  },
+  {
+    key: "host-incidents",
+    title: "Technicals, ejections and players written in",
+    who: "host",
+    need: ["scores"],
+    intro: "When you enter a score, note any technical fouls or ejections, and any players the team wrote in on the scoresheet. The League's suspension rules follow from what you note.",
+    sections: [
+      {
+        title: "Note a technical or ejection",
+        kind: "steps",
+        lead: "Under each game on Scores (or ✏️ Correct scores after the Game Day). Add as many as happened.",
+        items: [
+          "Tap + Technical or ejection under the game.",
+          "Pick the team, then 🟨 Technical or 🟥 Ejection.",
+          "Pick who it's on: Player or Coach (then pick the name from the team's list), or Bench or Fan (type the name). Who it's on is required.",
+          "Add a note if you like (what happened), then tap Add. The form stays open for the next one; Close when done.",
+        ],
+        note: "Noted by mistake? Tap ✕ on it, until the officials have answered it.",
+      },
+      {
+        title: "The officials confirm it",
+        kind: "bullets",
+        items: [
+          "Each one shows ⏳ Waiting for the officials to confirm. The game's officials are asked the next time they open the app.",
+          "✓ Confirmed by (their name) once they agree; ⚠ Rejected by (their name) and why if they don't. The League then settles it.",
+          "When an official reports one, you get a pop-up to check it: ✓ Confirm (a note if you like), or type what's wrong and ✗ Reject.",
+          "If you both report the same one, it's confirmed on its own.",
+        ],
+      },
+      {
+        title: "Ejections and suspensions",
+        kind: "table",
+        lead: "The League's rules. The app counts each person's ejections in the League as soon as one is noted.",
+        head: ["Ejection", "Suspension"],
+        rows: [
+          ["1st", "The team's next game. A coach may watch from the stands; a player may sit on the bench, not dressed out."],
+          ["2nd or later", "OUT of the gym for the League's next 3 Game Days. A coach misses every team they coach."],
+        ],
+        note: "Suspended players and coaches show on the scoresheet, Game Days, the officials' games and the coaches' schedules.",
+      },
+      {
+        title: "Players written in",
+        kind: "steps",
+        lead: "A team wrote players on the scoresheet who weren't on the printed roster.",
+        items: [
+          "Under the game, tap + Players written in.",
+          "Pick the team, then type the details: who (name and number) and why. Tap Report.",
+          "It goes to To Do (red) for the team's organization and the League. They fix the roster and tap Fixed ✓.",
+        ],
+      },
+    ],
+  },
+  {
+    key: "host-gym-notes",
+    title: "Gym notes and basketballs",
+    who: "host",
+    need: ["host"],
+    intro: "Tell every team playing at your gym what they need to know (parking, doors, a court change), and whether your gym provides the game basketballs.",
+    sections: [
+      {
+        title: "Post a gym note",
+        kind: "steps",
+        lead: "Owners, Admins and Directors of Facilities.",
+        items: [
+          "Home → 📌 Gym notes (the top card): tap + Note (or Edit) on the gym.",
+          "Type 1 or 2 bullet points.",
+          "Pick when it ends: Just today, or Until a date and time. Tap Save note.",
+        ],
+        note: "It shows on every game at that gym (team cards, Game Days, Scores, the week's games, the public schedule) until it ends. Edit or Remove note any time.",
+      },
+      {
+        title: "Basketballs",
+        kind: "bullets",
+        items: [
+          "Home → Facilities → Gyms → open the gym: tick 🏀 We provide the game basketballs, or tap coaches bring their own.",
+          "Every game at the gym then tells its coaches which it is: \"🏀 Coaches bring their own basketballs\" or \"🏀 The gym provides the basketballs: NO outside balls allowed in the gym\".",
+        ],
+      },
+    ],
+  },
+  {
+    key: "host-reports",
+    title: "Game Day Report and officiating at your gyms",
+    who: "host",
+    need: ["host", "league"],
+    intro: "After a Game Day, check that everything was taken care of at each gym, and see how coaches rated the officiating.",
+    sections: [
+      {
+        title: "📋 Game Day Report",
+        kind: "steps",
+        lead: "The League's Owners, Admins and Directors of Events see every gym; a hosting site's Owners see their own gyms. From the first tip-off, for a week.",
+        items: [
+          "Home → 📊 Reports (just above What's New) → 📋 Game Day Report.",
+          "The tiles on top: scores in and how fast, coaches checked in, forfeits, games short of officials, teams that confirmed, the officiating average, late scores.",
+          "Each gym shows green (on target), amber (close) or red (needs work) chips, including 🟨 technicals and 🟥 ejections. Open a gym for every game.",
+          "Below: Missing scores, Forfeits, No coach checked in, Short of officials, Technicals & ejections and 📝 Officials' notes.",
+          "Share (the round icon at the top) makes the League's picture to send to organizations: Share on a phone, or Save.",
+        ],
+      },
+      {
+        title: "🦓 Officiating Report",
+        kind: "bullets",
+        items: [
+          "Home → 📊 Reports → 🦓 Officiating Report (at a hosting site: Officiating at our gyms).",
+          "Head Coaches rate each game 1 (worst) to 5 (best). Coaches are never named.",
+          "Open a gym for its average against the League's, games both benches were unhappy or happy with, and each official who worked there. All gyms compares every League gym (yours marked ⭐).",
+          "League staff also see Coach Habits: how each coach usually rates, so a tough or easy grader is easy to spot.",
+        ],
+      },
+    ],
+  },
+  {
+    key: "league-weekly-emails",
+    title: "Weekly emails to coaches",
+    who: "league",
+    need: ["league"],
+    intro: "The League's reminder emails go out on their own each week, only to the coaches (and staff) who still need to act. Set them once.",
+    sections: [
+      {
+        title: "Set them up",
+        kind: "steps",
+        items: [
+          "Open the League's gear → 📧 Weekly Emails Setup.",
+          "For each email: tick On, then pick the day(s) and time (Eastern). Changes save at once.",
+          "Open ✉️ The email to read it. Send test to me sends it only to you.",
+        ],
+      },
+      {
+        title: "The emails",
+        kind: "table",
+        head: ["Email", "Who and when"],
+        rows: [
+          ["📅 Confirm your schedule", "Coaches who haven't confirmed their week: from the day and time set, then every 12 hours until they confirm or the game starts."],
+          ["⚠️ Schedule change", "Coaches whose game changed after they confirmed: Thursday and Friday, noon and midnight, until they confirm the change."],
+          ["📋 Roster not complete", "Coaches and organization staff of teams with a game coming and a roster not finished: every day at the time set."],
+          ["📝 Get Registered", "Teams not ALL Season that haven't registered for the next Game Day: on the days set, telling them to register by 9 PM the Sunday before."],
+          ["🦓 Rate the officiating", "Head Coaches who haven't rated a game they played: once a week."],
+        ],
+      },
+      {
+        title: "Check what went out",
+        kind: "bullets",
+        items: [
+          "📜 Sent log under each email (it shows the last time it went out): every send, newest first. Tap one to see who it went to.",
+          "Not sent, and why, if the email service refused it. Nobody to send to: nothing goes out.",
+        ],
+      },
+    ],
+  },
+  {
+    key: "league-settle",
+    title: "Settling technicals, ejections and roster errors",
+    who: "league",
+    need: ["league", "officials"],
+    intro: "When the Scorer and the officials disagree about a technical or ejection, or players were written in on a scoresheet, it comes to you to settle.",
+    sections: [
+      {
+        title: "Technicals & ejections to settle",
+        kind: "steps",
+        lead: "The League: Home → To Do (Owners and Admins). An officials group's Schedulers: the top of Games to officiate.",
+        items: [
+          "Open Technicals & ejections to settle. Each shows the game, who it's on, who reported it, and who rejected it and why.",
+          "Check with both sides (and the scoresheet).",
+          "Tap It stands, or Remove it. Removed, it counts for nothing, suspension included. Who settled it is kept.",
+        ],
+      },
+      {
+        title: "Players written in",
+        kind: "steps",
+        lead: "Home → To Do → Players written in (red): for the team's organization and the League.",
+        items: [
+          "Read the details: the game, the team and who was written in.",
+          "Fix the team's roster (add the player, or sort out why they played).",
+          "Tap Fixed ✓. Who fixed it shows on the game.",
+        ],
+      },
+    ],
+  },
+  {
+    key: "coach-suspensions",
+    title: "Schedule changes, gym notes and suspensions",
+    who: "coach",
+    need: ["coach"],
+    intro: "Your schedule tells you more than the time and gym: changes after you confirmed, what to know about the gym, and anyone suspended.",
+    sections: [
+      {
+        title: "On each game",
+        kind: "bullets",
+        items: [
+          "⚠️ Schedule change: if a game changes (or one is added) after you confirmed your week, the pop-up comes back with it marked Changed or New. Pass it on to your families, then tap the green check.",
+          "📌 The gym's note (parking, doors, a court change) and 🏀 who brings the basketballs.",
+          "⛔ Suspended: a player or coach who can't play or coach that game after an ejection, by name.",
+        ],
+      },
+      {
+        title: "Suspension rules",
+        kind: "table",
+        head: ["Ejection", "Suspension"],
+        rows: [
+          ["1st", "Your team's next game. A coach may watch from the stands; a player may sit on the bench, not dressed out."],
+          ["2nd or later", "OUT of the gym for the League's next 3 Game Days. A coach misses every team they coach."],
+        ],
+        note: "Think it's wrong? Ask the League: the Scorer and the officials both check each one.",
+      },
+    ],
+  },
+  {
+    key: "officials-board",
+    title: "Games to officiate: red games and who worked",
+    who: "officials",
+    need: ["officials"],
+    intro: "Keep every game covered, fix who really worked after the day, and settle disagreements about technicals and ejections.",
+    sections: [
+      {
+        title: "What red means",
+        kind: "bullets",
+        items: [
+          "Games to officiate flashes red, and so does its day, only while a game within the next 96 hours (4 days) has an open referee spot.",
+          "Open spots on later games show \"n open\" in amber on the gym, without flashing.",
+        ],
+      },
+      {
+        title: "Played games: who worked",
+        kind: "steps",
+        items: [
+          "Home → Games to officiate → Played games (the last 14 days, newest first).",
+          "In each referee spot, pick who actually officiated, or Nobody. It saves at once.",
+        ],
+        note: "Pay, game counts and the Officiating Report go by it.",
+      },
+      {
+        title: "Your group's Officiating Report",
+        kind: "bullets",
+        items: [
+          "Home → 🦓 Officiating Review (Owners, Admins, Director of Officials): how coaches rate your officials' games against the League.",
+          "Technicals & ejections to settle sits at the top of Games to officiate when the Scorer and an official disagree: tap It stands or Remove it.",
+        ],
+      },
+    ],
+  },
+  {
+    key: "referee-report",
+    title: "Reporting technicals, ejections and game notes",
+    who: "officials",
+    need: ["referee"],
+    intro: "After a League game you worked, report any technical or ejection, and leave a note for the League and the host if something needs their attention.",
+    sections: [
+      {
+        title: "Report a technical or ejection",
+        kind: "steps",
+        lead: "My Games → Past games: 🟨 technicals, ejections & notes (your League games from the past 7 days).",
+        items: [
+          "Find the game and tap + Technical or ejection.",
+          "Pick the team, then 🟨 Technical or 🟥 Ejection.",
+          "Pick who it's on: Player or Coach (pick the name from the list), or Bench or Fan (type the name).",
+          "Add a note if you like, then tap Add. Add as many as happened; Close when done.",
+        ],
+        note: "The Scorer confirms it. If the Scorer already noted the same one, yours confirms theirs.",
+      },
+      {
+        title: "Check the Scorer's",
+        kind: "bullets",
+        items: [
+          "When the Scorer notes one on your game, a pop-up asks you the next time you open the app.",
+          "✓ Confirm (add a note if you like), or type what's wrong and ✗ Reject. A rejected one goes to the League and your Schedulers to settle.",
+          "You can't close the pop-up until each one is answered.",
+        ],
+      },
+      {
+        title: "Leave a game note",
+        kind: "steps",
+        items: [
+          "Under the game, tap + Game note.",
+          "Type it (a delay, the court, a bench, the crowd, equipment) and tap Save note.",
+          "The League and the hosting site's staff see it in the Game Day Report and on Scores. ✕ takes off your own.",
+        ],
+      },
+      {
+        title: "Suspensions",
+        kind: "bullets",
+        items: [
+          "⛔ Anyone suspended for a game you're on shows under it on My Games and on the scoresheet. They can't play or coach it.",
+        ],
       },
     ],
   },

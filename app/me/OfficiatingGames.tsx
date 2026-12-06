@@ -1,5 +1,7 @@
 "use client";
 
+import Suspensions from "../Suspensions";
+import type { GameSuspension } from "@/lib/suspensions";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { answerGameAction } from "../officiating/actions";
@@ -21,6 +23,7 @@ export type MyGame = {
   partner: string | null;
   answer: Answer;
   started: boolean;
+  suspended?: GameSuspension[]; // who's suspended for it
 };
 
 // Games to officiate on the dashboard: a card per date, each game one line (time, place, ✓ and ✗) that opens for the
@@ -94,6 +97,7 @@ export default function OfficiatingGames({ games, canAnswer, expanded = false }:
                           <p className="text-xs text-zinc-500">
                             Referee {g.position} · {g.partner ? `with ${g.partner}` : "partner not set yet"} · {g.group}
                           </p>
+                          <Suspensions list={g.suspended} />
                         </div>
                       </details>
                       {g.started ? (

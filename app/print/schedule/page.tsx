@@ -53,7 +53,7 @@ async function Schedule({ searchParams }: { searchParams: PageProps<"/print/sche
   const view = sp.view === "facility" ? "facility" : "division";
   if (!isOrgSlug(org) || !day || !(await orgHasArea(db, user.coachId, org, "teams", "facilities", "programs", "scheduling")))
     return <p className="p-6 text-sm text-zinc-600">This schedule isn&apos;t available to you.</p>;
-  const [info, d] = await Promise.all([orgInfo(db, org), orgGameDays(db, org, new Date())]);
+  const [info, d] = await Promise.all([orgInfo(db, org), orgGameDays(db, org, new Date(), true)]);
   const g = d?.days.find((x) => x.day === day);
   if (!d || !g) return <p className="p-6 text-sm text-zinc-600">No games on that day.</p>;
   const games = view === "facility" ? g.atGyms : g.ours;

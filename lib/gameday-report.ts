@@ -6,6 +6,8 @@
 // Owners see their own gyms. Shown on Home from the first tip-off of the most recent Game Day for 7 days. Read-only.
 import type { SessionUser } from "./auth/service";
 import { confirmedSides } from "./game-confirm-sides";
+import { gameIncidents, type Incident } from "./game-incidents";
+import { officialNotes, type OfficialNote } from "./official-notes";
 import { isOrgSlug } from "./orgs";
 import { orgHasArea } from "./org-admin";
 import type { Queryable } from "./sql";
@@ -36,6 +38,8 @@ export type ReportGame = {
   needed: number; // the game's official spots: 1 for Kindergarten and 1st Grade divisions, else 2 (as Games to Officiate)
   saidNo: number; // assigned officials who said they can't make it
   ratings: number[]; // Head Coaches' 1-5 ratings of the officiating (never who)
+  technicals: number; // noted with the score (lib/game-incidents)
+  ejections: number;
 };
 export type ReportGym = {
   key: string;
@@ -57,6 +61,8 @@ export type ReportGym = {
   rated: number; // games with a rating
   average: number | null;
   note: string[] | null;
+  technicals: number;
+  ejections: number;
 };
 export type GameDayReport = {
   day: string;
@@ -64,6 +70,8 @@ export type GameDayReport = {
   total: ReportGym; // every gym together (key "all")
   gyms: ReportGym[]; // by name
   games: ReportGame[]; // by gym, then time, then court
+  officialNotes: OfficialNote[]; // the officials' notes on its games (lib/official-notes)
+  incidents: Incident[]; // the technicals and ejections noted, each with which ejection of theirs it is and the penalty
 };
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -95,6 +103,8 @@ export function gymLine(key: string, name: string, games: readonly ReportGame[],
     rated: games.filter((g) => g.ratings.length).length,
     average: a === null ? null : Math.round(a * 100) / 100,
     note,
+    technicals: games.reduce((n, g) => n + g.technicals, 0),
+    ejections: games.reduce((n, g) => n + g.ejections, 0),
   };
 }
 
@@ -201,7 +211,11 @@ export async function gameDayReport(q: Q, viewer: SessionUser, org: string, now:
       order by lower(g.gym), g.gym_key, g.starts, g.court, g.id`,
     [day, org, league, dayStart, dayEnd],
   );
-  const seen = await confirmedSides(q, r.rows.map((x) => x.id));
+  const [seen, incidents, notes_] = await Promise.all([
+    confirmedSides(q, r.rows.map((x) => x.id)),
+    gameIncidents(q, r.rows.map((x) => x.id)),
+    officialNotes(q, r.rows.map((x) => x.id)),
+  ]);
   const notes = new Map<string, string[] | null>();
   const games: ReportGame[] = r.rows.map((x) => {
     const aHome = x.home_side === "a";
@@ -227,12 +241,14 @@ export async function gameDayReport(q: Q, viewer: SessionUser, org: string, now:
       needed: x.needed,
       saidNo: x.refs_no,
       ratings: x.ratings,
+      technicals: incidents.filter((i) => i.matchupId === x.id && i.kind === "technical").length,
+      ejections: incidents.filter((i) => i.matchupId === x.id && i.kind === "ejection").length,
     };
   });
   const byGym = new Map<string, ReportGame[]>();
   for (const g of games) (byGym.get(g.gymKey) ?? byGym.set(g.gymKey, []).get(g.gymKey)!).push(g);
   const gyms = [...byGym].map(([key, list]) => gymLine(key, list[0].gym, list, notes.get(key) ?? null));
-  return { day, scope, total: gymLine("all", "All gyms", games), gyms, games };
+  return { day, scope, total: gymLine("all", "All gyms", games), gyms, games, incidents, officialNotes: notes_ };
 }
 
 // ---- The share picture (Earl, Dec 6): where the Game Day succeeded and where it fell short ----
@@ -282,5 +298,7 @@ export function gymIndicators(g: ReportGym): Indicator[] {
       ? [{ label: "🦓", value: g.average.toFixed(2), grade: (g.average >= 4 ? "good" : g.average >= 3 ? "fair" : "poor") as Grade }]
       : []),
     ...(g.forfeits ? [{ label: "Forfeits", value: String(g.forfeits), grade: (pct(g.forfeits, g.games) <= 3 ? "fair" : "poor") as Grade }] : []),
+    ...(g.technicals ? [{ label: "🟨 Technicals", value: String(g.technicals), grade: "fair" as Grade }] : []),
+    ...(g.ejections ? [{ label: "🟥 Ejections", value: String(g.ejections), grade: "poor" as Grade }] : []),
   ];
 }

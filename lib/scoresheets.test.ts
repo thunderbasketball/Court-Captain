@@ -80,6 +80,7 @@ describe("printable scoresheets", () => {
     expect(r.sheets[1]).toMatchObject({ league: "Winter League", division: "Boys 5th–6th", minutes: 55, address: "171 Baylor School Rd" });
     expect(r.sheets[1].home).toEqual({
       name: "Hawks 5B",
+      level: "COMP",
       coach: "Sam Lee",
       players: [
         { jersey: "4", name: "Al Brown" },
@@ -87,7 +88,65 @@ describe("printable scoresheets", () => {
         { jersey: null, name: "Cy Cole" },
       ],
     });
-    expect(r.sheets[1].away).toEqual({ name: "Magic", coach: "Bo Fay", players: [] });
+    expect(r.sheets[1].away).toEqual({ name: "Magic", level: "COMP", coach: "Bo Fay", players: [] });
+    expect(r.sheets[1].suspended).toEqual([]);
     expect((await gymScoresheets(deps(), fay, "2026-12-12", `p${gym}`))!.sheets).toEqual([]);
+  });
+
+  it("a suspended player or coach is noted by name: a 1st ejection sits out the team's next game, a 2nd the League's next 3 Game Days (a coach: all their teams)", async () => {
+    await db.pool.query("insert into director_areas (coach_id, org, area, granted_by) values ('5550004', 'scenic-city', 'scheduling', 't')");
+    const first = (
+      await db.pool.query<{ id: string; prog: string; div: string; a: string; b: string; side: string; ck: string }>(
+        "select id::text, program_id::text as prog, division_id::text as div, team_a::text as a, team_b::text as b, home_side as side, court_key as ck from scenic_matchups where team_b is not null",
+      )
+    ).rows[0];
+    const c1 = (await db.pool.query<{ ck: string }>("select court_key as ck from scenic_matchups where team_b is null")).rows[0].ck;
+    const team = async (n: string) => (await db.pool.query<{ id: string }>("select id::text from scenic_teams where name = $1", [n])).rows[0].id;
+    const [hawks, magic, solo] = [await team("Hawks 5B"), await team("Magic"), await team("Solo")];
+    const game = async (day: string, a = first.a, b = first.b, side = first.side, ck = first.ck) =>
+      (
+        await db.pool.query<{ id: string }>(
+          `insert into scenic_matchups (program_id, division_id, day, team_a, team_b, created_by, home_side, court_key, starts)
+           values ($1, $2, $3, $4, $5, 't', $6, $7, '10:00') returning id::text`,
+          [first.prog, first.div, day, a, b, side, ck],
+        )
+      ).rows[0].id;
+    const d12 = await game("2026-12-12");
+    for (const d of ["2026-12-19", "2027-01-09", "2027-01-23"]) await game(d);
+    // Bo (Magic's Head Coach) also coaches Solo: Solo hosts the Hawks on Court 1 on Jan 16 (home either way).
+    const [sa, sb] = [solo, hawks].sort((x, y) => Number(x) - Number(y));
+    await game("2027-01-16", sa, sb, sa === solo ? "a" : "b", c1);
+    const eject = (m: string, teamId: string, who: string, key: string, name: string) =>
+      db.pool.query(
+        "insert into game_incidents (matchup_id, team_id, kind, who, person_key, person_name, noted_by, noted_by_id, noted_at) values ($1, $2, 'ejection', $3, $4, $5, 'Fay X', '5550004', now())",
+        [m, teamId, who, key, name],
+      );
+    await eject(first.id, hawks, "player", "o1", "#4 Al Brown");
+    await eject(first.id, magic, "coach", "c5550003", "Bo Fay (Head Coach)");
+    const hawksSide = (first.side === "a") === (first.a === hawks) ? "home" : "away";
+    const magicSide = hawksSide === "home" ? "away" : "home";
+    const on = async (day: string) =>
+      (await gymScoresheets(deps(), fay, day, `p${gym}`))!.sheets.flatMap((s) => (s.suspended ?? []).map((x) => [s.court, x.side, x.line]));
+    expect(await on("2026-12-05")).toEqual([]); // not before
+    expect(await on("2026-12-12")).toEqual([
+      ["Court 2", magicSide, "SUSPENDED: Bo Fay (coach). 1st ejection (Dec 5): sits out this game. May attend in the stands, not on the bench."],
+      ["Court 2", hawksSide, "SUSPENDED: #4 Al Brown. 1st ejection (Dec 5): sits out this game. May sit on the bench, not dressed out."],
+    ]);
+    expect(await on("2026-12-19")).toEqual([]); // served
+    await eject(d12, hawks, "player", "o1", "#4 Al Brown"); // his 2nd
+    await eject(d12, magic, "coach", "c5550003", "Bo Fay (Head Coach)"); // his 2nd
+    const coach2 = "SUSPENDED: Bo Fay (coach). 2nd ejection (Dec 12): out for 3 Game Days (through Jan 16), OUT of the gym, all their teams.";
+    const player2 = "SUSPENDED: #4 Al Brown. 2nd ejection (Dec 12): out for 3 Game Days (through Jan 16), OUT of the gym.";
+    expect(await on("2026-12-19")).toEqual([
+      ["Court 2", magicSide, coach2],
+      ["Court 2", hawksSide, player2],
+    ]);
+    expect(await on("2027-01-09")).toHaveLength(2);
+    // The 3rd Game Day: Bo's other team (Solo) too.
+    expect(await on("2027-01-16")).toEqual([
+      ["Court 1", "home", coach2], // Solo hosts
+      ["Court 1", "away", player2],
+    ]);
+    expect(await on("2027-01-23")).toEqual([]); // past 3 Game Days
   });
 });

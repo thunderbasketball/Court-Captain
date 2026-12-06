@@ -24,6 +24,106 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.35.1",
+    kind: "minor",
+    date: "2026-12-06",
+    title: "Technicals and ejections",
+    items: [
+      {
+        key: "game-incidents",
+        title: "🟨 Technicals and 🟥 ejections noted with the score",
+        purpose: "For those who enter scores (the gym's or the League's Scorers, Owners and Admins): note any technical fouls or ejections in a game, so the League's rules can follow.",
+        how: [
+          "Home → Scores, open the Game Day, and find the game (once it can be scored).",
+          "Tap + Technical or ejection under it. Pick the team, Technical or Ejection, and who it's on: a Player or Coach from the team's list, or the Bench or a Fan (type their name). A note is optional. Tap Add.",
+          "The form stays open: add as many as needed, then Close. ✕ takes one off if it was noted by mistake.",
+          "An ejection shows the League's rule: the 1st is a 1-game suspension (a coach may sit in the stands, a player on the bench not dressed out); the 2nd or later, out of the gym for the League's next 3 Game Days (a coach: every team they coach).",
+          "They show in the 📋 Game Day Report (🟨/🟥 on each gym and a list) and to the teams' organizations on their 📅 Game Days card.",
+        ],
+        who: managers,
+      },
+      {
+        key: "game-days-played",
+        title: "📅 Game Days keeps the day just played",
+        purpose: "For organizations' staff: look back at your last Game Day for a week, including any technicals or ejections for your teams.",
+        how: [
+          "Home → 📅 Game Days: the latest played day shows first (marked played) for 7 days, then the coming days.",
+          "Open it for its games and a Technicals & ejections list for your teams.",
+        ],
+        who: managers,
+      },
+      {
+        key: "incidents-both-sides",
+        title: "🦓 Officials report technicals and ejections; each side confirms the other's",
+        purpose: "For officials, Scorers, the League and officials' Schedulers: technicals and ejections checked by both sides for accuracy.",
+        how: [
+          "Officials: My Games (or My dashboard) → Past games: 🟨 technicals, ejections & notes lists your League games from the past 7 days. Tap + Technical or ejection under a game, as Scorers do.",
+          "Whatever one side reports, the other side is asked in a pop-up the next time they open the app: ✓ Confirm (with a note if they like), or type what's wrong and ✗ Reject. A Scorer's report goes to the game's officials; an official's to the game's Scorers.",
+          "If both sides report the same one, it's confirmed on its own (no double).",
+          "A rejected one goes to the League's To Do and the officials' Games to officiate as Technicals & ejections to settle: tap It stands, or Remove it (it then counts for nothing, suspension included).",
+          "Each one shows where it stands: ⏳ waiting, ✓ confirmed by whom, or ⚠ rejected and why.",
+        ],
+        who: [...managers, "official"],
+      },
+      {
+        key: "job-aids-dec-6",
+        title: "🧰 New Job Aids for this week's changes",
+        purpose: "For everyone with a role: step-by-step help for the newest features, by role.",
+        how: [
+          "Tap 🧰 Job Aids beside your name.",
+          "Coaches: Schedule changes, gym notes and suspensions. Hosting sites: Technicals, ejections and players written in; Gym notes and basketballs; Game Day Report and officiating at your gyms (Entering scores and Printing scoresheets updated). League staff: Weekly emails to coaches; Settling technicals, ejections and roster errors.",
+          "Officials (now for every official too): Reporting technicals, ejections and game notes; Games to officiate: red games and who worked.",
+        ],
+        who: [...managers, "coach", "official"],
+      },
+      {
+        key: "official-game-notes",
+        title: "📝 Officials' game notes for the League and the host",
+        purpose: "For officials, and the League's and hosting organizations' staff: anything about a game the League or the host should know.",
+        how: [
+          "Officials: My Games → Past games: 🟨 technicals, ejections & notes. Under a game, tap + Game note, type it and Save note. Add as many as needed; ✕ takes off your own.",
+          "The League and the hosting organization's staff see them in 📋 Game Day Report → 📝 Officials' notes, and under the game on Scores (✏️ Correct scores too).",
+        ],
+        who: [...managers, "official"],
+      },
+      {
+        key: "players-written-in",
+        title: "✍️ Players written in: roster errors to fix",
+        purpose: "For those who enter scores, and the teams' organizations and the League (Owners and Admins): when players were written in on a scoresheet, the roster gets fixed.",
+        how: [
+          "When scoring (Home → Scores, or 📅 Game Days → ✏️ Correct scores), tap + Players written in under the game.",
+          "Pick the team and type the details: who was written in (name, number) and why. Tap Report.",
+          "It shows on To Do (red) for the team's organization and the League, with the game, team and details. Fix the roster, then tap Fixed ✓ (who fixed it is kept).",
+        ],
+        who: managers,
+      },
+      {
+        key: "scoresheet-level-suspensions",
+        title: "🖨 Scoresheets: REC or COMP, and who's suspended",
+        purpose: "For whoever prints scoresheets and the table crew: see each team's level at a glance, and who can't play.",
+        how: [
+          "Each team's name has its level in front: REC in black on white with a black outline, COMP in white on a black box.",
+          "A suspended player or coach is printed under their team's name, boxed, with the rule: a 1st ejection sits out the team's next game (a coach may watch from the stands; a player may sit on the bench, not dressed out); a 2nd or later is OUT of the gym for the League's next 3 Game Days, and a coach misses every team they coach.",
+          "Suspensions also show under the game on the organizations' 📅 Game Days card, officials' games (and the Games to officiate board), and coaches' week of games and team schedules.",
+          "A suspended player's roster line is also marked ⛔ SUSPENDED.",
+        ],
+        who: managers,
+      },
+      {
+        key: "correct-scores",
+        title: "✏️ Correct scores after a Game Day",
+        purpose: "For those who enter scores: fix a score or forfeit, or note a technical or ejection, after the Game Day, once the Scores card has gone.",
+        how: [
+          "Home → 📅 Game Days, open the day just played (it stays 7 days).",
+          "Tap ✏️ Correct scores beside 🖨 By facility and 🖨 By division: that day's games open in place.",
+          "Tap a score to change it and Save, or use + Technical or ejection under a game. Close when done.",
+          "Saved scores now stand out in white on a colored box: the winner's blue, the other's gray (here and on Scores).",
+        ],
+        who: managers,
+      },
+    ],
+  },
+  {
     version: "1.7.34.1",
     kind: "minor",
     date: "2026-12-06",

@@ -1,5 +1,6 @@
 "use client";
 
+import Suspensions from "../Suspensions";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { BoardDay, BoardGame, BoardGym, BoardOfficial, OfficialsBoard } from "@/lib/officiating-schedule";
@@ -294,6 +295,7 @@ export function GamesToOfficiate({
                             </span>
                           )}
                         </p>
+                        <Suspensions list={x.suspended} />
                         <div className={`mt-1.5 grid gap-2 ${x.spots.length === 1 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2"}`}>
                           {x.spots.map((s) => {
                             const key = `spot:${x.id}:${s.position}`;

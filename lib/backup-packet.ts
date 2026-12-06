@@ -11,7 +11,7 @@ import type { Mail } from "./email";
 import { LEAGUE_STAFF_SQL } from "./org-metrics";
 import { orgGameDays, type DayGame, type GameDay } from "./org-game-days";
 import { formatCell } from "./phone";
-import { gymScoresheets, type Scoresheet, type SheetTeam } from "./scoresheets";
+import { gymScoresheets, type Scoresheet, type SheetSuspension, type SheetTeam } from "./scoresheets";
 import { easternDate } from "./time";
 
 type Deps = { pool: Pool; now: () => Date; mail: (m: Mail) => Promise<void> };
@@ -93,21 +93,26 @@ const fitRows = (home: number, away: number) => {
   const total = Math.max(FIT, home + away);
   return { home: home + Math.ceil(extra / 2), away: away + Math.floor(extra / 2), px: Math.floor((ROW_PX * FIT) / total) };
 };
-function teamBlock(side: string, t: SheetTeam | null, count: number, px: number) {
+// REC: black on white in a black box; COMP: white on black (as on the printed scoresheet).
+const level = (t: SheetTeam | null) =>
+  t?.level ? `<span style="display:inline-block;border:1px solid #000;padding:0 3px;margin-right:5px;font-size:10px;font-weight:bold;${t.level === "COMP" ? "background:#000;color:#fff" : "background:#fff;color:#000"};-webkit-print-color-adjust:exact;print-color-adjust:exact">${t.level}</span>` : "";
+const bare = (n: string) => n.replace(/^#\S+\s+/, "").trim().toLowerCase();
+function teamBlock(side: string, t: SheetTeam | null, count: number, px: number, out: SheetSuspension[] = []) {
+  const sitting = new Set(out.filter((x) => x.who === "player").map((x) => bare(x.name)));
   const font = px < 14 ? `;font-size:${Math.max(7, px - 3)}px;line-height:1` : "";
   const rows = Array.from({ length: count }, (_, i) => {
     const p = t?.players[i];
-    return `<tr style="height:${px}px${font}"><td style="text-align:center;padding-top:0;padding-bottom:0">${esc(p?.jersey)}</td><td style="padding-top:0;padding-bottom:0">${esc(p?.name)}</td>${"<td></td>".repeat(5)}${"<td></td>".repeat(5)}<td></td></tr>`;
+    return `<tr style="height:${px}px${font}"><td style="text-align:center;padding-top:0;padding-bottom:0">${esc(p?.jersey)}</td><td style="padding-top:0;padding-bottom:0">${esc(p?.name)}${p && sitting.has(bare(p.name)) ? " <b>⛔ SUSPENDED</b>" : ""}</td>${"<td></td>".repeat(5)}${"<td></td>".repeat(5)}<td></td></tr>`;
   }).join("");
-  return `<p style="margin:6px 0 2px;font-weight:bold;font-size:13px">${side}: ${esc(t?.name ?? "TBD")}${t?.coach ? ` <span class="small" style="font-weight:normal">· Coach ${esc(t.coach)}</span>` : ""}</p>
+  return `<p style="margin:6px 0 2px;font-weight:bold;font-size:13px">${side}: ${level(t)}${esc(t?.name ?? "TBD")}${t?.coach ? ` <span class="small" style="font-weight:normal">· Coach ${esc(t.coach)}</span>` : ""}</p>${out.map((x) => `<p style="margin:0 0 2px;border:2px solid #000;padding:1px 4px;font-weight:bold">⛔ ${esc(x.line)}</p>`).join("")}
 <table class="small"><tr><th style="width:0.35in">#</th><th>Player</th><th colspan="5" style="width:1in">Fouls</th><th>1</th><th>2</th><th>3</th><th>4</th><th>OT</th><th style="width:0.45in">Pts</th></tr>${rows}</table>`;
 }
 function sheet(s: Scoresheet, n: number) {
   const lines = [["Referee", s.officials[0]], ["Referee", s.officials[1]], ["Scorekeeper", null], ["Timekeeper", null]] as const;
   return `<section class="page sheet small" style="break-inside:avoid"><div class="top" style="display:flex;justify-content:space-between;gap:12px"><div><div style="font-size:17px;font-weight:bold">Official Scoresheet</div><div>${esc(s.league)} · ${esc(s.division)}</div></div><div style="text-align:right"><b>${esc(longDate(s.date))} · ${clock(s.starts)}</b><div>${esc([s.gym, s.court, `Game ${n}`].filter(Boolean).join(" · "))}</div>${s.address ? `<div style="font-size:10px">${esc(s.address)}</div>` : ""}</div></div>
-<table><tr><th>Score by period</th><th>1</th><th>2</th><th>3</th><th>4</th><th>OT</th><th>Final</th></tr>${[s.home?.name ?? "Home", s.away?.name ?? "Away"].map((t) => `<tr style="height:20px"><td>${esc(t)}</td>${"<td></td>".repeat(6)}</tr>`).join("")}</table>
+<table><tr><th>Score by period</th><th>1</th><th>2</th><th>3</th><th>4</th><th>OT</th><th>Final</th></tr>${([[s.home, "Home"], [s.away, "Away"]] as const).map(([t, f]) => `<tr style="height:20px"><td>${level(t)}${esc(t?.name ?? f)}</td>${"<td></td>".repeat(6)}</tr>`).join("")}</table>
 <p>Winner: ______________________________ &nbsp; Final score: ______ to ______</p>
-${(() => { const f = fitRows(s.home?.players.length ?? 0, s.away?.players.length ?? 0); return teamBlock("Home", s.home, f.home, f.px) + teamBlock("Away", s.away, f.away, f.px); })()}
+${(() => { const f = fitRows(s.home?.players.length ?? 0, s.away?.players.length ?? 0); const out = s.suspended ?? []; return teamBlock("Home", s.home, f.home, f.px, out.filter((x) => x.side === "home")) + teamBlock("Away", s.away, f.away, f.px, out.filter((x) => x.side === "away")); })()}
 <table style="margin-top:8px;border:0">${[0, 2].map((i) => `<tr>${[lines[i], lines[i + 1]].map(([r, name]) => `<td style="border:0;padding:8px 4px 0">${r}: <b>${esc(name)}</b> ____________________</td>`).join("")}</tr>`).join("")}</table></section>`;
 }
 export function scoresheets(day: string, gyms: { gym: string; sheets: Scoresheet[] }[], now: Date): string {

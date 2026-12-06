@@ -7,6 +7,9 @@ import { timeLabel } from "@/lib/time";
 import DirectionsLink from "../DirectionsLink";
 import { saveGameScore } from "./actions";
 import GymNote from "../GymNote";
+import Incidents from "./Incidents";
+import WrittenIn from "./WrittenIn";
+import OfficialNotes from "./OfficialNotes";
 
 const weekday = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
@@ -14,7 +17,8 @@ const box =
   "w-14 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-center text-base tabular-nums dark:border-white/15 dark:bg-zinc-900";
 
 // The Scores card's games, by Game Day (newest first; today's open). Each game: away and home with a score box each,
-// or a forfeit, and Save. Saved ones show the final and who entered it (tap to change).
+// or a forfeit, and Save. Saved ones show the final and who entered it (tap to change). Under each: its technicals and
+// ejections, and + Technical or ejection (app/scores/Incidents).
 // viewOnly: viewing the app as someone else: their games as they see them, nothing saved (the server refuses it too).
 export default function ScoresList({ games, today, viewOnly = false }: { games: ScoreGame[]; today: string; viewOnly?: boolean }) {
   if (!games.length) return <p className="text-sm text-zinc-500">No games to score yet: they show here on their Game Day.</p>;
@@ -45,6 +49,15 @@ export default function ScoresList({ games, today, viewOnly = false }: { games: 
         );
       })}
     </div>
+  );
+}
+
+// A saved score (Earl, Dec 6): white on a colored box so it stands out; the winner's blue, the other's gray.
+function ScoreBox({ n, won }: { n: number | null; won: boolean }) {
+  return (
+    <span className={`ml-1 inline-block min-w-9 rounded-md px-2 py-0.5 text-center font-bold tabular-nums text-white ${won ? "bg-thunder-blue" : "bg-zinc-500 dark:bg-zinc-600"}`}>
+      {n}
+    </span>
   );
 }
 
@@ -114,9 +127,9 @@ function ScoreRow({ g, viewOnly }: { g: ScoreGame; viewOnly: boolean }) {
               </>
             ) : (
               <>
-                <span className="font-medium">{g.away}</span> <span className="tabular-nums">{g.awayScore}</span>
+                <span className="font-medium">{g.away}</span> <ScoreBox n={g.awayScore} won={(g.awayScore ?? 0) > (g.homeScore ?? 0)} />
                 <span className="text-zinc-500"> at </span>
-                <span className="font-medium">{g.home}</span> <span className="tabular-nums">{g.homeScore}</span>
+                <span className="font-medium">{g.home}</span> <ScoreBox n={g.homeScore} won={(g.homeScore ?? 0) > (g.awayScore ?? 0)} />
               </>
             )}
             {g.scoredBy && <span className="block text-xs text-zinc-400">Final · entered by {g.scoredBy}</span>}
@@ -165,6 +178,13 @@ function ScoreRow({ g, viewOnly }: { g: ScoreGame; viewOnly: boolean }) {
           {err && <p className="text-xs text-red-600 dark:text-red-400">{err}</p>}
         </div>
       )}
+      {/* Technicals and ejections: once there's a result, or while entering one (optional; as many as needed). */}
+      {(done || edit) && !locked && <Incidents gameId={g.id} home={g.home} away={g.away} list={g.incidents} viewOnly={viewOnly} />}
+      {locked && g.incidents.length > 0 && <Incidents gameId={g.id} home={g.home} away={g.away} list={g.incidents} viewOnly />}
+      {/* Players written in on the scoresheet (lib/written-in): to the team's organization and the League's To Do. */}
+      {(done || edit) && !locked && <WrittenIn gameId={g.id} home={g.home} away={g.away} list={g.writtenIn} viewOnly={viewOnly} />}
+      {/* The officials' notes on it (read only here). */}
+      <OfficialNotes gameId={g.id} list={g.officialNotes} />
     </li>
   );
 }

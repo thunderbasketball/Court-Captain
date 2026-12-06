@@ -1,5 +1,6 @@
 // Scenic City League games for teams (SPEC.md section 13, step 7): each matchup with its opponent and, once placed on
 // the Scheduler's Grid, the gym, court and start time. Shown on the Scheduler's Teams tab and on each team's card.
+import { suspensionMap, type GameSuspension } from "./suspensions";
 import type { Pool } from "pg";
 import { directionsUrl } from "./directions";
 import { gradeLabel } from "./scenic-teams";
@@ -24,6 +25,7 @@ export type ScheduledGame = {
   published: boolean; // its League's schedule is published (a Director of Events or a Scheduler did)
   // Published: whether each side's coaches confirmed it as it is now (lib/game-confirm; the checks beside team names).
   seen?: { us: boolean; them: boolean };
+  suspended?: GameSuspension[]; // who's suspended for it (lib/suspensions), either team
 };
 
 // Where a game slot is: a partner's court ("123"), or an organization's gym court ("o39-12") or whole gym ("o39-gym").
@@ -86,12 +88,13 @@ export async function scheduledGames(q: Pick<Pool, "query">, teamIds: string[]):
       order by m.day, m.starts nulls last, lower(coalesce(o.name, 'TBD'))`,
     [teamIds],
   );
-  const seen = await confirmedSides(q, r.rows.filter((g) => g.published).map((g) => g.id));
+  const [seen, out_] = await Promise.all([confirmedSides(q, r.rows.filter((g) => g.published).map((g) => g.id)), suspensionMap(q, r.rows.map((g) => g.id))]);
   const out: Record<string, ScheduledGame[]> = {};
   for (const { team, other, grade, level, map_lat, map_lng, map_place, ...g } of r.rows)
     (out[team] ??= []).push({
       ...g,
       ...(g.published ? { seen: { us: seen.has(`${g.id}:${team}`), them: !!other && seen.has(`${g.id}:${other}`) } } : {}),
+      ...(out_.has(g.id) ? { suspended: out_.get(g.id) } : {}),
       map: directionsUrl(map_lat, map_lng, map_place),
       opponentGroup: grade === null ? "" : `${gradeLabel(grade, grade)} ${level}`,
     });

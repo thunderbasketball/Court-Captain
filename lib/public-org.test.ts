@@ -149,6 +149,11 @@ describe("a host's public page (no login)", () => {
     expect(d.days[0]).toMatchObject({ waiting: 0, atGyms: [{ home: "Hoops", away: "Magic", group: "5th Boys COMP", starts: "09:00", gym: "Main Gym" }] });
     expect(d.leagues[0].url).toMatch(/^https:\/\/docs\.google\.com\//);
     expect(JSON.stringify(d)).not.toMatch(/4235550|Sam|Lee/);
+    // The day after: only with past, the played day stays (for 7 days), marked played.
+    const after = new Date("2026-12-06T15:00:00Z");
+    expect((await orgGameDays(db.pool, "thunder", after))?.days.some((x) => x.day === "2026-12-05") ?? false).toBe(false);
+    expect((await orgGameDays(db.pool, "thunder", after, true))!.days[0]).toMatchObject({ day: "2026-12-05", played: true });
+    expect((await orgGameDays(db.pool, "thunder", new Date("2026-12-13T15:00:00Z"), true))?.days.some((x) => x.day === "2026-12-05") ?? false).toBe(false);
   }, 60_000);
 
   it("a program's numbers leave out simulated teams and teams sitting out; a stand-alone team isn't an organization", async () => {

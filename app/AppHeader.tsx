@@ -27,6 +27,8 @@ import WeekGamesPopup from "./WeekGamesPopup";
 import RulesReadPopup from "./RulesReadPopup";
 import NameNeededPopup from "./NameNeededPopup";
 import RateOfficialsPopup from "./RateOfficialsPopup";
+import IncidentReviewPopup from "./IncidentReviewPopup";
+import { incidentsToAnswer } from "@/lib/game-incidents";
 import { gamesToRate } from "@/lib/official-ratings";
 import { nameToFinish } from "@/lib/name-needed";
 import { rulesToRead } from "@/lib/rules-read";
@@ -100,7 +102,7 @@ export default async function AppHeader({
   const thunder = !platform && org === "thunder" && user.hasThunderRole;
   // Alerts first: the pop-ups are only read when something is unread.
   const unreading = platform ? Promise.resolve(0) : unreadCount(deps, user); // alerts from every organization
-  const [orgs, here, { contexts }, features, unread, myEvents, popups, chatUnread, featureRows, week, rules, toRate] = await Promise.all([
+  const [orgs, here, { contexts }, features, unread, myEvents, popups, chatUnread, featureRows, week, rules, toRate, toAnswer] = await Promise.all([
     listOrgs(db),
     platform ? null : orgInfo(db, org),
     currentContexts(user),
@@ -133,6 +135,13 @@ export default async function AppHeader({
       : gamesToRate(db, user, new Date()).catch((e) => {
           console.error("Officiating ratings pop-up failed:", e);
           return null;
+        }),
+    // Scorers and officials: technicals and ejections the other side reported, to confirm or reject (not while viewed as).
+    user.actingBy || platform
+      ? []
+      : incidentsToAnswer(db, user, new Date()).catch((e) => {
+          console.error("Technicals and ejections pop-up failed:", e);
+          return [];
         }),
   ]);
   const needName = nameToFinish(user);
@@ -566,10 +575,11 @@ export default async function AppHeader({
           until they confirm. Then rating the officiating of games played (Head Coaches), their name when it's TBD,
           announcements, then the League's rules. */}
       {week && <WeekGamesPopup games={week.games} change={week.change} />}
-      {!week && toRate && <RateOfficialsPopup games={toRate} />}
-      {!week && !toRate && needName && <NameNeededPopup first={user.firstName} last={user.lastName} need={needName} />}
-      {!week && !toRate && !needName && popups.length > 0 && <AnnouncementPopup items={popups} />}
-      {!week && !toRate && !needName && popups.length === 0 && rules && <RulesReadPopup {...rules} />}
+      {!week && toAnswer.length > 0 && <IncidentReviewPopup items={toAnswer} />}
+      {!week && !toAnswer.length && toRate && <RateOfficialsPopup games={toRate} />}
+      {!week && !toAnswer.length && !toRate && needName && <NameNeededPopup first={user.firstName} last={user.lastName} need={needName} />}
+      {!week && !toAnswer.length && !toRate && !needName && popups.length > 0 && <AnnouncementPopup items={popups} />}
+      {!week && !toAnswer.length && !toRate && !needName && popups.length === 0 && rules && <RulesReadPopup {...rules} />}
 
       {/* Phones: a tab bar along the bottom, every tab visible, within thumb reach. Kept outside the header,
         whose blur effect would otherwise pin it to the header instead of the screen. */}

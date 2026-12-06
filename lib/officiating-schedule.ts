@@ -4,6 +4,7 @@
 // Both come from the `officiated_games` view, each named by a key ('s12' a scrimmage, 'm34' a League game). Shown as a
 // card per day with games, a card per gym inside. Never a Recruit; never one official on two games at once (any
 // group's); a game that has started stays as it is. Checked here, on the server, in a transaction.
+import { suspensionMap, type GameSuspension } from "./suspensions";
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
 import { canOfficiate, type OfficialLevel } from "./official-levels";
@@ -34,6 +35,7 @@ export type BoardGame = {
   gym: string; // its gym's key (back to back at another gym isn't allowed)
   court: string | null; // a League game's court in its gym ("Main", "Aux"); null: a scrimmage (the whole gym)
   spots: BoardSpot[];
+  suspended?: GameSuspension[]; // a League game: who's suspended for it (lib/suspensions)
 };
 // Open referee spots only flash red (the card, its day, its gym) on games starting within this many hours (Earl, Dec 6).
 export const SOON_HOURS = 96;
@@ -105,6 +107,8 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
   }
   const days = new Map<string, Map<string, BoardGym>>();
   const now = deps.now().getTime();
+  // League games (key "m<id>"): who's suspended for each.
+  const out_ = await suspensionMap(deps.pool, games.rows.filter((r) => r.key.startsWith("m")).map((r) => r.key.slice(1)));
   for (const r of games.rows) {
     const gyms = days.get(r.day) ?? days.set(r.day, new Map()).get(r.day)!;
     // A League game's place is "Gym · Court": the gym's card takes the gym's name, each game its court.
@@ -129,6 +133,7 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
       gym: r.gym,
       court,
       spots,
+      ...(out_.has(r.key.slice(1)) && r.key.startsWith("m") ? { suspended: out_.get(r.key.slice(1)) } : {}),
     });
     gym.open += spots.filter((x) => !x.official).length;
   }
@@ -290,6 +295,7 @@ export type MyOfficiatingGame = {
   partner: string | null; // the other referee, if one is set
   answer: Answer;
   started: boolean;
+  suspended?: GameSuspension[]; // a League game: who's suspended for it (lib/suspensions)
 };
 export async function myOfficiating(deps: Pick<Deps, "pool" | "now">, coachId: string): Promise<MyOfficiatingGame[]> {
   const r = await deps.pool.query<{
@@ -317,6 +323,7 @@ export async function myOfficiating(deps: Pick<Deps, "pool" | "now">, coachId: s
       order by g.starts_at, g.key`,
     [coachId, deps.now()],
   );
+  const out_ = await suspensionMap(deps.pool, r.rows.filter((g) => g.key.startsWith("m")).map((g) => g.key.slice(1)));
   return r.rows.map((g) => ({
     id: g.key,
     kind: g.kind,
@@ -332,6 +339,7 @@ export async function myOfficiating(deps: Pick<Deps, "pool" | "now">, coachId: s
     partner: g.partner,
     answer: g.response,
     started: g.starts_at.getTime() <= deps.now().getTime(),
+    ...(g.key.startsWith("m") && out_.has(g.key.slice(1)) ? { suspended: out_.get(g.key.slice(1)) } : {}),
   }));
 }
 

@@ -15,6 +15,7 @@ const day: GameDay = {
   atGyms: [game("1", "B Gym", "10:00", "Hawks", "Owls"), game("2", "A Gym", "09:00", "<b>Bad</b>", "Storm")],
   ours: [game("1", "B Gym", "10:00", "Hawks", "Owls"), game("2", "A Gym", "09:00", "<b>Bad</b>", "Storm", "Coed K–1st")],
   waiting: 3,
+  played: false,
 };
 
 describe("Game Day backup packet", () => {

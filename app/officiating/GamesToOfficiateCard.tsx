@@ -4,15 +4,29 @@ import { officialsBoard } from "@/lib/officiating-schedule";
 import { playedGames } from "@/lib/officials-worked";
 import { GamesToOfficiate } from "./GamesToOfficiate";
 import PlayedGames from "./PlayedGames";
+import { incidentsToSettle } from "@/lib/game-incidents";
+import { schedulesOfficials } from "@/lib/officials";
+import SettleList from "../scores/SettleList";
+import SubCard from "../SubCard";
 
 // The Games to officiate card's inside: the board, built only while the card is open; then Played games (who actually
-// officiated the last 14 days' games, to fix).
+// officiated the last 14 days' games, to fix). On top, for its Schedulers: technicals and ejections rejected by the other
+// side on its officials' games, to settle (lib/game-incidents).
 export default async function GamesToOfficiateCard({ org, user }: { org: string; user: SessionUser }) {
   const deps = { pool: db, now: () => new Date() };
-  const [board, played] = await Promise.all([officialsBoard(deps, user, org), playedGames(deps, user, org)]);
+  const [board, played, toSettle] = await Promise.all([
+    officialsBoard(deps, user, org),
+    playedGames(deps, user, org),
+    schedulesOfficials(db, user, org).then((may) => (may ? incidentsToSettle(db, org) : [])),
+  ]);
   if (!board) return null;
   return (
     <>
+      {toSettle.length > 0 && (
+        <SubCard title="Technicals & ejections to settle" count={toSettle.length} alert open>
+          <SettleList list={toSettle} canAct={!user.actingBy} />
+        </SubCard>
+      )}
       <GamesToOfficiate org={org} board={board} />
       {played && <PlayedGames org={org} played={played} />}
     </>

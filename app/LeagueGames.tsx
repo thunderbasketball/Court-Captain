@@ -12,6 +12,7 @@ import DirectionsLink from "./DirectionsLink";
 import GameShare from "./GameShare";
 import GameItem from "./GameDetails";
 import GymNote from "./GymNote";
+import Suspensions from "./Suspensions";
 import DateBadge from "./DateBadge";
 
 // Where and when a League game is: "9:00 AM · East Hamilton High School · Main", or not set yet.
@@ -23,6 +24,7 @@ export function GamePlace({ g }: { g: ScheduledGame }) {
       {g.address && <span className="text-zinc-500"> · {g.address}</span>}
       <DirectionsLink href={g.map} />
       <GymNote note={g.note} />
+      <Suspensions list={g.suspended} />
     </span>
   ) : (
     <span className="block font-normal text-zinc-400 italic">Time and gym not set yet</span>

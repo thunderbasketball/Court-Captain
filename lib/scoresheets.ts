@@ -11,11 +11,15 @@ import { orgInfo } from "./org-registry";
 import { TZ } from "./time";
 import { seesSchedule } from "./scenic-programs";
 import { gradeRange } from "./scenic-teams";
+import { suspensionLine, suspensionsFor } from "./suspensions";
 
 type Deps = { pool: Pool; now?: () => Date };
 
 export type SheetPlayer = { jersey: string | null; name: string };
-export type SheetTeam = { name: string; coach: string | null; players: SheetPlayer[] };
+// level: printed before the name (Earl, Dec 6): REC black on white in a black box, COMP white on black.
+export type SheetTeam = { name: string; level?: "REC" | "COMP" | null; coach: string | null; players: SheetPlayer[] };
+// A player or coach suspended for the game (lib/game-incidents suspensionsFor), noted by name under their team.
+export type SheetSuspension = { side: "home" | "away"; who: "player" | "coach"; name: string; line: string };
 export type Scoresheet = {
   id: string;
   league: string;
@@ -30,6 +34,7 @@ export type Scoresheet = {
   away: SheetTeam | null;
   brand?: { name: string; logo: string | null }; // an organization's own game (a scrimmage): its name and logo on top
   officials: string[]; // the game's assigned referees, by spot
+  suspended?: SheetSuspension[];
 };
 export type GymScoresheets = { gym: string; host: string; date: string; sheets: Scoresheet[] };
 
@@ -102,8 +107,8 @@ export async function gymScoresheets(deps: Deps, viewer: SessionUser, day: unkno
       [teamIds],
     );
     const lockedOf = new Map(locked.rows.map((x) => [x.key, x.players]));
-    const r = await deps.pool.query<{ id: string; name: string; coach: string | null; players: SheetPlayer[] }>(
-      `select t.id::text, t.name, nullif(trim(coalesce(u.first_name, t.coach_first, '') || ' ' || coalesce(u.last_name, t.coach_last, '')), '') as coach,
+    const r = await deps.pool.query<{ id: string; name: string; level: string | null; coach: string | null; players: SheetPlayer[] }>(
+      `select t.id::text, t.name, t.level, nullif(trim(coalesce(u.first_name, t.coach_first, '') || ' ' || coalesce(u.last_name, t.coach_last, '')), '') as coach,
               coalesce(
                 (select json_agg(json_build_object('jersey', x.jersey, 'name', x.first_name || ' ' || x.last_name)
                                  order by nullif(x.jersey, '')::int nulls last, lower(x.last_name), lower(x.first_name))
@@ -123,7 +128,7 @@ export async function gymScoresheets(deps: Deps, viewer: SessionUser, day: unkno
     for (const program of new Set(games.rows.map((g) => g.program)))
       for (const t of r.rows) {
         const key = `${program}:${t.id}`;
-        teams.set(key, { name: t.name, coach: t.coach, players: lockedOf.get(key) ?? t.players });
+        teams.set(key, { name: t.name, level: t.level === "REC" || t.level === "COMP" ? t.level : null, coach: t.coach, players: lockedOf.get(key) ?? t.players });
       }
   }
   // The games' assigned referees (the officials group scheduling that gym), by spot.
@@ -138,6 +143,8 @@ export async function gymScoresheets(deps: Deps, viewer: SessionUser, day: unkno
     );
     for (const x of r.rows) refs.set(x.game, [...(refs.get(x.game) ?? []), x.name]);
   }
+  // Suspensions from earlier ejections, by game.
+  const susp = await suspensionsFor(deps.pool, games.rows.map((g) => g.id));
   return {
     gym: gym.name,
     host: gym.host,
@@ -155,6 +162,9 @@ export async function gymScoresheets(deps: Deps, viewer: SessionUser, day: unkno
       home: g.home ? (teams.get(`${g.program}:${g.home}`) ?? null) : null,
       away: g.away ? (teams.get(`${g.program}:${g.away}`) ?? null) : null,
       officials: refs.get(g.id) ?? [],
+      suspended: susp
+        .filter((x) => x.matchupId === g.id)
+        .map((x) => ({ side: x.teamId === g.home ? ("home" as const) : ("away" as const), who: x.who, name: x.name, line: suspensionLine(x) })),
     })),
   };
 }

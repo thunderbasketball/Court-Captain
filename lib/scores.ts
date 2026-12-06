@@ -11,6 +11,9 @@ import { PLACE_SQL } from "./scenic-games";
 import { gradeLabel } from "./scenic-teams";
 import { withTx, type Queryable } from "./sql";
 import { centerGymsFor } from "./centers";
+import { gameIncidents, type Incident } from "./game-incidents";
+import { gameWrittenIn, type WrittenIn } from "./written-in";
+import { officialNotes, type OfficialNote } from "./official-notes";
 import { isOrgSlug } from "./orgs";
 import { easternDate, zonedTime } from "./time";
 
@@ -36,6 +39,24 @@ const CENTER_SCORER = (who: string) =>
               and exists (select 1 from org_features f where f.org = c.org and f.feature = 'court-centers')
               and (exists (select 1 from org_center_staff s where s.center_id = c.id and s.coach_id = ${who} and s.role = 'scores')
                    or exists (select 1 from org_center_directors d where d.center_id = c.id and d.coach_id = ${who})))`;
+
+// A game this person may score (as saveScore checks it): its program, day, teams and home side; null: not theirs, or
+// not a League game with both teams. lib/game-incidents uses it for technicals and ejections.
+export async function scorableGame(
+  q: Pick<Queryable, "query">,
+  coachId: string,
+  matchupId: string,
+): Promise<{ program_id: string; day: string; team_a: string; team_b: string; home_side: "a" | "b" } | null> {
+  const r = await q.query<{ program_id: string; day: string; team_a: string; team_b: string; home_side: "a" | "b"; may: boolean }>(
+    `select m.program_id::text, m.day::text, m.team_a::text, m.team_b::text, coalesce(m.home_side, 'a') as home_side,
+            (${SCORER("$2", "p.org")} or coalesce(${SCORER("$2", GYM_ORG)}, false) or ${CENTER_SCORER("$2")}) as may
+       from scenic_matchups m join scenic_programs p on p.id = m.program_id
+      where m.id = $1 and m.team_b is not null`,
+    [matchupId, coachId],
+  );
+  const m = r.rows[0];
+  return m?.may ? m : null;
+}
 
 // Whether this person enters scores for this organization (its Home's Scores card).
 export async function scoresFor(q: Pick<Queryable, "query">, viewer: SessionUser, org: string): Promise<boolean> {
@@ -71,6 +92,9 @@ export type ScoreGame = {
   forfeit: "home" | "away" | null;
   scoredBy: string | null;
   note: string[] | null; // the gym's note while it lasts (lib/gym-notes.ts)
+  incidents: Incident[]; // technicals and ejections noted (lib/game-incidents)
+  writtenIn: (WrittenIn & { fixedBy: string | null })[]; // players written in on the scoresheet (lib/written-in)
+  officialNotes: OfficialNote[]; // the officials' notes on it (lib/official-notes)
 };
 
 // The games this organization scores (played at its gyms, or every game of its own Leagues) up to today, newest Game
@@ -117,9 +141,14 @@ export async function scoreGames(q: Pick<Queryable, "query">, viewer: SessionUse
       order by m.day desc, m.starts nulls last, lower(place.gym), lower(place.court), m.id`,
     [org, today, gyms],
   );
+  const played = r.rows.filter((m) => m.score_a !== null || m.forfeit || m.day <= today).map((m) => m.id);
+  const [incidents, writtenIn, notes] = await Promise.all([gameIncidents(q, played), gameWrittenIn(q, played), officialNotes(q, played)]);
   return r.rows.map((m) => {
     const aHome = (m.home_side ?? "a") === "a";
     return {
+      incidents: incidents.filter((x) => x.matchupId === m.id),
+      writtenIn: writtenIn.filter((x) => x.matchupId === m.id),
+      officialNotes: notes.filter((x) => x.matchupId === m.id),
       id: m.id,
       scoreOpens: scoreOpensAt(m.day, m.starts)?.getTime() ?? null,
       day: m.day,

@@ -6,6 +6,7 @@ import type { WeekGame } from "@/lib/game-confirm";
 import { timeLabel } from "@/lib/time";
 import { dialogCls } from "./client-ui";
 import GymNote from "./GymNote";
+import Suspensions from "./Suspensions";
 import DirectionsLink from "./DirectionsLink";
 import { confirmMyWeek } from "./game-confirm-actions";
 
@@ -71,6 +72,7 @@ export default function WeekGamesPopup({ games, change = false }: { games: WeekG
                         <DirectionsLink href={g.map} />
                       </p>
                       <GymNote note={g.note} />
+                      <Suspensions list={g.suspended} />
                     </li>
                   ))}
               </ul>

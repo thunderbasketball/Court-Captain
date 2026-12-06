@@ -30,6 +30,7 @@ export type GameDay = {
   atGyms: DayGame[]; // published games at its gyms, by time
   ours: DayGame[]; // its teams' published games, by grade then time
   waiting: number; // its teams' or its gyms' games not published yet
+  played: boolean; // before today: the most recent Game Day, kept a week (past: true) to fix scores and see technicals
 };
 // rules: its PDF's name; url: its rules link (a Google Doc); page: its rules page in the app (/rules/<id>, with a search).
 // league: the organization runs these Leagues (Scenic City): every game of theirs counts, at every gym.
@@ -37,8 +38,11 @@ export type OrgGameDays = { leagues: { id: string; name: string; rules: string |
 
 // Null when it has no teams in a League and hosts no games. The organization that runs Leagues (Scenic City) sees all of
 // their games, at every gym.
-export async function orgGameDays(q: Pick<Queryable, "query">, org: string, now: Date): Promise<OrgGameDays | null> {
+// past: also the most recent Game Day played in the last 7 days (the Game Days card and its print pages).
+export const PLAYED_DAYS = 7;
+export async function orgGameDays(q: Pick<Queryable, "query">, org: string, now: Date, past = false): Promise<OrgGameDays | null> {
   const today = easternDate(now);
+  const from = past ? new Date(Date.parse(`${today}T12:00:00Z`) - PLAYED_DAYS * 86_400_000).toISOString().slice(0, 10) : today;
   const league = !!(await q.query("select 1 from scenic_programs where org = $1 and kind = 'League' and ends_on >= $2::date limit 1", [org, today])).rowCount;
   const mine = org === "thunder" ? "st.thunder_team_id is not null" : "st.org_team_id in (select id from org_teams where org = $2)";
   const r = await q.query<{
@@ -62,20 +66,20 @@ export async function orgGameDays(q: Pick<Queryable, "query">, org: string, now:
         and (($3 and p.org = $2) or exists (select 1 from gyms g where m.court_key like 'o%' and g.id::text = split_part(substr(m.court_key, 2), '-', 1) and g.org = $2)
              or exists (select 1 from scenic_teams st where st.id in (m.team_a, m.team_b) and ${mine}))
       order by m.day, m.starts nulls last, lower(place.gym), lower(ta.name)`,
-    [today, org, league],
+    [from, org, league],
   );
   // Its Leagues: the ones its teams are registered in (not ended), and the ones with games at its gyms.
   const leagues = await q.query<{ id: string; name: string; rules: string | null; url: string | null; page: boolean; day: string | null }>(
     `select p.id::text, p.name, case when p.rules is not null then coalesce(p.rules_name, 'Rules.pdf') end as rules, p.rules_url as url,
             p.rules_md is not null as page, gd.day::text as day
        from scenic_programs p left join program_game_days pg on pg.program_id = p.id and pg.kind = 'game'
-       left join game_days gd on gd.id = pg.game_day_id and gd.day >= $1::date
+       left join game_days gd on gd.id = pg.game_day_id and gd.day >= $4::date
       where p.kind = 'League' and p.ends_on >= $1::date
         and (($3 and p.org = $2) or exists (select 1 from scenic_registrations rg join scenic_teams st on st.id = rg.team_id where rg.program_id = p.id and rg.removed_by is null and ${mine})
              or exists (select 1 from scenic_matchups m join gyms g on m.court_key like 'o%' and g.id::text = split_part(substr(m.court_key, 2), '-', 1)
                          where m.program_id = p.id and g.org = $2))
       order by p.starts_on, lower(p.name), gd.day`,
-    [today, org, league],
+    [today, org, league, from],
   );
   if (!leagues.rows.length) return null;
   const relevant = r.rows;
@@ -100,7 +104,10 @@ export async function orgGameDays(q: Pick<Queryable, "query">, org: string, now:
       note: m.gym_note,
     };
   };
-  const dates = [...new Set(leagues.rows.flatMap((l) => (l.day ? [l.day] : [])))].sort();
+  // The coming Game Days, and (past) the latest one before today with games of ours.
+  const all = [...new Set(leagues.rows.flatMap((l) => (l.day ? [l.day] : [])))].sort();
+  const lastPlayed = all.filter((x) => x < today && relevant.some((m) => m.day === x && m.published)).at(-1);
+  const dates = all.filter((x) => x >= today || x === lastPlayed);
   const days: GameDay[] = dates.map((day) => {
     const list = relevant.filter((m) => m.day === day);
     const gyms = new Map<string, { key: string; name: string; games: number }>();
@@ -116,6 +123,7 @@ export async function orgGameDays(q: Pick<Queryable, "query">, org: string, now:
         .map(game)
         .sort((x, y) => rank(x.gender) - rank(y.gender) || x.grade - y.grade || (x.starts ?? "99").localeCompare(y.starts ?? "99")),
       waiting: list.filter((m) => !m.published).length,
+      played: day < today,
     };
   });
   const seen = new Map<string, OrgGameDays["leagues"][number]>();

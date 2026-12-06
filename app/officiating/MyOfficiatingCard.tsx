@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { myOfficiating } from "@/lib/officiating-schedule";
 import { TZ } from "@/lib/time";
 import OfficiatingGames from "../me/OfficiatingGames";
+import OfficialIncidents from "./OfficialIncidents";
 
 const clock = (d: Date) => d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
 
@@ -10,27 +11,38 @@ const clock = (d: Date) => d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "
 // Directions, their referee spot and partner. Answering is theirs only (never while someone views as them).
 export default async function MyOfficiatingCard({ user }: { user: SessionUser }) {
   const games = await myOfficiating({ pool: db, now: () => new Date() }, user.coachId);
-  if (!games.length) return <p className="text-sm text-zinc-500">No games assigned to you yet. They show here as soon as an assigner puts you on one.</p>;
+  // Under the coming games: the past week's League games, to report technicals and ejections (app/officiating/OfficialIncidents).
+  if (!games.length)
+    return (
+      <div className="space-y-2">
+        <p className="text-sm text-zinc-500">No coming games assigned to you yet. They show here as soon as an assigner puts you on one.</p>
+        <OfficialIncidents user={user} />
+      </div>
+    );
   return (
-    <OfficiatingGames
-      canAnswer={!user.actingBy}
-      games={games.map((g) => ({
-        id: g.id,
-        kind: g.kind,
-        group: g.group,
-        orgName: g.orgName,
-        home: g.home,
-        away: g.away,
-        day: g.start.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" }),
-        time: clock(g.start),
-        place: g.place,
-        address: g.address,
-        directions: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(g.address ?? g.place)}`,
-        position: g.position,
-        partner: g.partner,
-        answer: g.answer,
-        started: g.started,
-      }))}
-    />
+    <div className="space-y-2">
+      <OfficiatingGames
+        canAnswer={!user.actingBy}
+        games={games.map((g) => ({
+          id: g.id,
+          kind: g.kind,
+          group: g.group,
+          orgName: g.orgName,
+          home: g.home,
+          away: g.away,
+          day: g.start.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" }),
+          time: clock(g.start),
+          place: g.place,
+          address: g.address,
+          directions: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(g.address ?? g.place)}`,
+          position: g.position,
+          partner: g.partner,
+          answer: g.answer,
+          started: g.started,
+          suspended: g.suspended,
+        }))}
+      />
+      <OfficialIncidents user={user} />
+    </div>
   );
 }

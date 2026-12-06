@@ -26,6 +26,8 @@ import { leagueTeamTexts, teamTexts } from "@/lib/team-use-text";
 import { hasFeature } from "@/lib/features";
 import { ordinal } from "@/lib/grades";
 import type { ReactNode } from "react";
+import WrittenInTodoList from "./scores/WrittenInTodo";
+import SettleList from "./scores/SettleList";
 
 const ROLE_NEEDED = {
   scores: { name: "Scorer", why: "You host games, so you need at least one Scorer to enter the scores played at your gyms." },
@@ -47,6 +49,8 @@ export function todoCounts(m: Metrics) {
     unpublished: m.unpublished.length,
     roles: m.missingRoles.length,
     corrections: m.corrections.length,
+    writtenIn: m.writtenIn.length,
+    toSettle: m.toSettle.length,
     duplicates: m.duplicates.length,
     busy: m.busy.length,
     conflicts: openCount(m.rosterConflicts),
@@ -176,6 +180,18 @@ export default async function OrgMetrics({
               )}
             </SubCard>
           ))}
+          {/* Technicals and ejections rejected by the other side (lib/game-incidents): to settle. */}
+          {m.toSettle.length > 0 && (
+            <SubCard title="Technicals & ejections to settle" count={m.toSettle.length} alert open>
+              <SettleList list={m.toSettle} canAct={canAct} />
+            </SubCard>
+          )}
+          {/* Players written in on scoresheets (lib/written-in): roster errors until marked fixed. */}
+          {m.writtenIn.length > 0 && (
+            <SubCard title="Players written in" count={m.writtenIn.length} alert open>
+              <WrittenInTodoList list={m.writtenIn} canAct={canAct} />
+            </SubCard>
+          )}
           {m.corrections.length > 0 && (
             <SubCard title="Games to correct" count={m.corrections.length} alert open>
               <CorrectList list={m.corrections} canAct={canAct} />

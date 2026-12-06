@@ -4,6 +4,8 @@ import { timeLabel } from "@/lib/time";
 import SubCard from "./SubCard";
 import GymNote from "./GymNote";
 import GameDayShare from "./GameDayShare";
+import { IncidentList } from "./scores/Incidents";
+import OfficialNotes from "./scores/OfficialNotes";
 
 // 📋 Game Day Report (lib/gameday-report.ts): after a Game Day, did everything get taken care of? A few numbers on top,
 // then each gym as a card that opens in place (amber while something needs a look), then the forfeits and the games
@@ -167,7 +169,58 @@ export default function GameDayReport({ r, org }: { r: Report; org: string }) {
         <List title="No coach checked in" games={nobody} empty="Every game had a coach checked in." />
         <List title="Short of officials" games={short} empty="Every game had its officials (1 for K and 1st, else 2)." />
         {league && <List title="Officiating rated 2 or lower" games={low} empty="No game rated that low." />}
+        <Incidents r={r} />
+        <Notes r={r} />
       </div>
     </div>
+  );
+}
+
+// The officials' notes on the day's games (lib/official-notes), by game. Amber while there are any.
+function Notes({ r }: { r: Report }) {
+  const games = r.games.filter((g) => r.officialNotes.some((x) => x.matchupId === g.id));
+  return (
+    <SubCard title="📝 Officials' notes" count={r.officialNotes.length} warn={r.officialNotes.length > 0}>
+      {games.length ? (
+        <ul className="space-y-2">
+          {games.map((g) => (
+            <li key={g.id} className="space-y-1 text-xs">
+              <p className="text-zinc-500">
+                {g.gym} · {timeLabel(g.starts)} · {g.court} · {g.away} at {g.home}
+              </p>
+              <OfficialNotes gameId={g.id} list={r.officialNotes.filter((x) => x.matchupId === g.id)} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-zinc-500">No notes from the officials.</p>
+      )}
+    </SubCard>
+  );
+}
+
+// Technicals and ejections noted with the scores (lib/game-incidents), by game: each with who it was on, and for an
+// ejection which of theirs it is in the League and the rule's penalty. Red while any ejection, amber for technicals.
+function Incidents({ r }: { r: Report }) {
+  const games = r.games.filter((g) => g.technicals || g.ejections);
+  const ej = r.total.ejections;
+  const count = r.total.technicals + ej ? `${r.total.technicals} technical${r.total.technicals === 1 ? "" : "s"} · ${ej} ejection${ej === 1 ? "" : "s"}` : 0;
+  return (
+    <SubCard title="Technicals & ejections" count={count} warn={!!count}>
+      {games.length ? (
+        <ul className="space-y-2">
+          {games.map((g) => (
+            <li key={g.id} className="space-y-1 text-xs">
+              <p className="text-zinc-500">
+                {g.gym} · {timeLabel(g.starts)} · {g.court} · {g.away} at {g.home}
+              </p>
+              <IncidentList list={r.incidents.filter((x) => x.matchupId === g.id)} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-zinc-500">None noted with the scores.</p>
+      )}
+    </SubCard>
   );
 }

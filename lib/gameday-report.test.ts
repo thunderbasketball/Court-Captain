@@ -26,6 +26,8 @@ const game = (over: Partial<ReportGame>): ReportGame => ({
   needed: 2,
   saidNo: 0,
   ratings: [4, 5],
+  technicals: 0,
+  ejections: 0,
   ...over,
 });
 

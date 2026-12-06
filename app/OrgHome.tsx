@@ -570,7 +570,7 @@ async function HomeCards({
           {
             key: "game-days",
             title: "Game Days",
-            body: <GameDaysCard org={org} now={now} reftown={has("programs") && (programsArea || schedulingArea)} />,
+            body: <GameDaysCard org={org} now={now} reftown={has("programs") && (programsArea || schedulingArea)} scores={scoreList} viewOnly={!!user.actingBy} />,
           },
         ]
       : []),

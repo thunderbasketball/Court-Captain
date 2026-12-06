@@ -10,9 +10,16 @@ import RefTownButton from "./RefTownButton";
 import { confirmedSides } from "@/lib/game-confirm-sides";
 import { checkTone } from "@/lib/game-confirm-tone";
 import GymNote from "./GymNote";
+import Suspensions from "./Suspensions";
+import { gameIncidents } from "@/lib/game-incidents";
+import { suspensionMap, type GameSuspension } from "@/lib/suspensions";
+import { IncidentList } from "./scores/Incidents";
+import CorrectScores from "./scores/CorrectScores";
+import type { ScoreGame } from "@/lib/scores";
+import { easternDate } from "@/lib/time";
 
 // Each team's check on a game (green: its coaches confirmed it; yellow Thursday, red Friday morning while not).
-type Checks = { seen: Set<string>; now: Date };
+type Checks = { seen: Set<string>; now: Date; out: Map<string, GameSuspension[]> }; // out: who's suspended for each game
 // Of these games' teams (each side, TBD left out), how many have confirmed: "18 of 26 have confirmed game times".
 const confirmedOf = (c: Checks, games: DayGame[]) => {
   const sides = games.flatMap((g) => [g.homeId, g.awayId].flatMap((id) => (id ? [`${g.id}:${id}`] : [])));
@@ -21,7 +28,13 @@ const confirmedOf = (c: Checks, games: DayGame[]) => {
 const check = (c: Checks, g: DayGame, id: string | null, name: string) =>
   id && <ConfirmCheck tone={checkTone(c.seen.has(`${g.id}:${id}`), g.day, c.now)} team={name} />;
 
-const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const dayLabel = (d: string) =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
 
 function GameRows({ games, showGym = true, checks }: { games: DayGame[]; showGym?: boolean; checks: Checks }) {
   return (
@@ -40,6 +53,7 @@ function GameRows({ games, showGym = true, checks }: { games: DayGame[]; showGym
               {showGym && g.gym && ` · ${g.gym}${g.court && g.court !== "Main" ? `, ${g.court}` : ""}`}
             </span>
             {showGym && <GymNote note={g.note} />}
+            <Suspensions list={checks.out.get(g.id)} />
           </span>
         </li>
       ))}
@@ -49,13 +63,37 @@ function GameRows({ games, showGym = true, checks }: { games: DayGame[]; showGym
 
 // An organization's Game Days card (Home): the Leagues' rules to read and print, then a card per coming Game Day with its
 // scoresheets to print (from the Friday before), the schedule at its gyms, and its teams' games by gender and grade.
-const printBtn = "rounded-full bg-white px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:bg-zinc-900 dark:text-blue-400";
+const printBtn =
+  "rounded-full bg-white px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:bg-zinc-900 dark:text-blue-400";
 
 // reftown: the League's Schedulers and Directors of Events get ⬇ RefTown on each Game Day (app/reftown, lib/reftown).
-export default async function GameDaysCard({ org, now, reftown = false }: { org: string; now: Date; reftown?: boolean }) {
-  const d = await orgGameDays(db, org, now);
+// scores: the games this person may score (lib/scores scoreGames; null: none): a played day gets ✏️ Correct scores.
+export default async function GameDaysCard({
+  org,
+  now,
+  reftown = false,
+  scores = null,
+  viewOnly = false,
+}: {
+  org: string;
+  now: Date;
+  reftown?: boolean;
+  scores?: ScoreGame[] | null;
+  viewOnly?: boolean;
+}) {
+  const d = await orgGameDays(db, org, now, true);
   if (!d) return <p className="text-sm text-zinc-500">No League games yet: they show here once your teams are registered or your gyms host games.</p>;
-  const checks: Checks = { seen: await confirmedSides(db, d.days.flatMap((x) => [...x.atGyms, ...x.ours].map((g) => g.id))), now };
+  const ids = d.days.flatMap((x) => [...x.atGyms, ...x.ours].map((g) => g.id));
+  const [seen, incidents, out] = await Promise.all([
+    confirmedSides(db, ids),
+    gameIncidents(
+      db,
+      d.days.filter((x) => x.played).flatMap((x) => x.ours.map((g) => g.id)),
+    ),
+    suspensionMap(db, ids),
+  ]);
+  const checks: Checks = { seen, now, out };
+  const firstComing = d.days.find((x) => !x.played);
   const withRules = d.leagues.filter((l) => l.rules || l.url || l.page);
   return (
     <div className="space-y-2">
@@ -81,16 +119,33 @@ export default async function GameDaysCard({ org, now, reftown = false }: { org:
                     <span className="text-sm font-semibold">{l.name}</span>
                     <span className="flex gap-2">
                       {l.url && (
-                        <a href={l.url} target="_blank" rel="noopener" className="rounded-full px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400">
+                        <a
+                          href={l.url}
+                          target="_blank"
+                          rel="noopener"
+                          className="rounded-full px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400"
+                        >
                           Open
                         </a>
                       )}
-                      <a href={print} target="_blank" rel="noopener" className="rounded-full px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400">
+                      <a
+                        href={print}
+                        target="_blank"
+                        rel="noopener"
+                        className="rounded-full px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400"
+                      >
                         🖨 Print
                       </a>
                     </span>
                   </div>
-                  {view && <iframe src={view} title={`${l.name} rules`} loading="lazy" className="h-[70vh] w-full rounded-lg bg-white ring-1 ring-zinc-950/10 dark:ring-white/10" />}
+                  {view && (
+                    <iframe
+                      src={view}
+                      title={`${l.name} rules`}
+                      loading="lazy"
+                      className="h-[70vh] w-full rounded-lg bg-white ring-1 ring-zinc-950/10 dark:ring-white/10"
+                    />
+                  )}
                 </div>
               );
             })}
@@ -106,28 +161,55 @@ export default async function GameDaysCard({ org, now, reftown = false }: { org:
           <SubCard
             key={day.day}
             title={dayLabel(day.day)}
-            count={d.league ? `${day.ours.length} games` : `${day.ours.length} of our games${day.atGyms.length ? ` · ${day.atGyms.length} at our gyms` : ""}`}
-            open={day === d.days[0]}
+            count={`${day.played ? "played · " : ""}${d.league ? `${day.ours.length} games` : `${day.ours.length} of our games${day.atGyms.length ? ` · ${day.atGyms.length} at our gyms` : ""}`}`}
+            open={day === firstComing}
           >
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {day.leagues.length > 0 && <p className="text-xs text-zinc-500">{day.leagues.join(" · ")}</p>}
-                {/* A clean schedule to print (app/print/schedule): by facility (our gyms; the League: every gym) or by division. */}
-                <span className="flex flex-wrap gap-1.5">
-                  {day.atGyms.length > 0 && (
-                    <a href={`/print/schedule?org=${encodeURIComponent(org)}&day=${day.day}&view=facility`} target="_blank" rel="noopener" className={printBtn}>
-                      🖨 By facility
-                    </a>
-                  )}
-                  {day.ours.length > 0 && (
-                    <a href={`/print/schedule?org=${encodeURIComponent(org)}&day=${day.day}&view=division`} target="_blank" rel="noopener" className={printBtn}>
-                      🖨 By division
-                    </a>
-                  )}
-                  {reftown && d.league && <RefTownButton org={org} day={day.day} className={printBtn} />}
-                </span>
+                {/* A clean schedule to print (app/print/schedule): by facility (our gyms; the League: every gym) or by division;
+                    a played day: ✏️ Correct scores for those who score its games (opens them in place). */}
+                {(() => {
+                  const buttons = (
+                    <>
+                      {day.atGyms.length > 0 && (
+                        <a
+                          href={`/print/schedule?org=${encodeURIComponent(org)}&day=${day.day}&view=facility`}
+                          target="_blank"
+                          rel="noopener"
+                          className={printBtn}
+                        >
+                          🖨 By facility
+                        </a>
+                      )}
+                      {day.ours.length > 0 && (
+                        <a
+                          href={`/print/schedule?org=${encodeURIComponent(org)}&day=${day.day}&view=division`}
+                          target="_blank"
+                          rel="noopener"
+                          className={printBtn}
+                        >
+                          🖨 By division
+                        </a>
+                      )}
+                      {reftown && d.league && <RefTownButton org={org} day={day.day} className={printBtn} />}
+                    </>
+                  );
+                  const fix = day.played ? (scores ?? []).filter((g) => g.day === day.day) : [];
+                  return fix.length ? (
+                    <CorrectScores games={fix} today={easternDate(now)} viewOnly={viewOnly} btnClass={printBtn}>
+                      {buttons}
+                    </CorrectScores>
+                  ) : (
+                    <span className="flex flex-wrap gap-1.5">{buttons}</span>
+                  );
+                })()}
               </div>
-              {day.waiting > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{day.waiting} game{day.waiting === 1 ? "" : "s"} not published yet: they show once the League publishes them.</p>}
+              {day.waiting > 0 && (
+                <p className="text-xs text-amber-700 dark:text-amber-300">
+                  {day.waiting} game{day.waiting === 1 ? "" : "s"} not published yet: they show once the League publishes them.
+                </p>
+              )}
               {d.league ? (
                 // The League's own card: every game, by gym (each with its games by time).
                 <SubCard title="By gym" count={day.atGyms.length ? `${day.atGyms.length} · ${confirmedOf(checks, day.atGyms)}` : 0}>
@@ -156,7 +238,10 @@ export default async function GameDaysCard({ org, now, reftown = false }: { org:
                   </SubCard>
                 )
               )}
-              <SubCard title={d.league ? "By grade" : "Our teams by grade"} count={day.ours.length ? `${day.ours.length} · ${confirmedOf(checks, day.ours)}` : 0}>
+              <SubCard
+                title={d.league ? "By grade" : "Our teams by grade"}
+                count={day.ours.length ? `${day.ours.length} · ${confirmedOf(checks, day.ours)}` : 0}
+              >
                 {day.ours.length ? (
                   <div className="space-y-2">
                     {/* A card per grade (its games by time), each with how many teams have confirmed. */}
@@ -173,6 +258,33 @@ export default async function GameDaysCard({ org, now, reftown = false }: { org:
                   <p className="text-sm text-zinc-500">No games published for our teams yet.</p>
                 )}
               </SubCard>
+              {/* Technicals and ejections noted with our teams' scores (lib/game-incidents): with each ejection's penalty. */}
+              {day.played &&
+                (() => {
+                  const mine = incidents.filter((x) => day.ours.some((g) => g.id === x.matchupId));
+                  if (!mine.length) return null;
+                  const ej = mine.filter((x) => x.kind === "ejection").length;
+                  return (
+                    <SubCard
+                      title="Technicals & ejections"
+                      count={`${mine.length - ej} technical${mine.length - ej === 1 ? "" : "s"} · ${ej} ejection${ej === 1 ? "" : "s"}`}
+                      warn
+                    >
+                      <div className="space-y-2">
+                        {day.ours
+                          .filter((g) => mine.some((x) => x.matchupId === g.id))
+                          .map((g) => (
+                            <div key={g.id} className="space-y-1 text-xs">
+                              <p className="text-zinc-500">
+                                {g.starts ? timeLabel(g.starts) : "Time TBA"} · {g.gym ?? "Gym to be set"} · {g.away} at {g.home}
+                              </p>
+                              <IncidentList list={mine.filter((x) => x.matchupId === g.id)} />
+                            </div>
+                          ))}
+                      </div>
+                    </SubCard>
+                  );
+                })()}
             </div>
           </SubCard>
         );

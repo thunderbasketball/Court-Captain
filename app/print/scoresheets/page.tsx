@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { currentUser, devBypass } from "@/lib/auth/server";
 import { db } from "@/lib/db";
-import { gymScoresheets, scrimmageScoresheet, type Scoresheet, type SheetTeam } from "@/lib/scoresheets";
+import { gymScoresheets, scrimmageScoresheet, type Scoresheet, type SheetSuspension, type SheetTeam } from "@/lib/scoresheets";
 import PrintButton from "./PrintButton";
 import FitOnePage from "./FitOnePage";
 
@@ -175,13 +175,13 @@ function Sheet({ s, n }: { s: Scoresheet; n: number | null }) {
           {s.address && <p className="text-[10px]">{s.address}</p>}
         </div>
       </header>
-      <ScoreByPeriod home={s.home?.name ?? "Home"} away={s.away?.name ?? "Away"} />
+      <ScoreByPeriod home={s.home} away={s.away} />
       {(() => {
         const f = fitRows(s.home?.players.length ?? 0, s.away?.players.length ?? 0);
         return (
           <>
-            <TeamBlock side="Home" team={s.home} blank={blank} rows={f.home} px={f.px} />
-            <TeamBlock side="Away" team={s.away} blank={blank} rows={f.away} px={f.px} />
+            <TeamBlock side="Home" team={s.home} blank={blank} rows={f.home} px={f.px} out={(s.suspended ?? []).filter((x) => x.side === "home")} />
+            <TeamBlock side="Away" team={s.away} blank={blank} rows={f.away} px={f.px} out={(s.suspended ?? []).filter((x) => x.side === "away")} />
           </>
         );
       })()}
@@ -206,7 +206,25 @@ function Sheet({ s, n }: { s: Scoresheet; n: number | null }) {
 }
 
 // At the top: the score by period, with the winner and final score beside it.
-function ScoreByPeriod({ home, away }: { home: string; away: string }) {
+// REC or COMP before a team's name (Earl, Dec 6): REC black text in a black outlined box; COMP white text on a black box.
+function Level({ level }: { level?: "REC" | "COMP" | null }) {
+  if (!level) return null;
+  return (
+    <span
+      className={`mr-1.5 inline-block border border-black px-1 align-middle text-[10px] font-bold leading-tight tracking-wide ${level === "COMP" ? "bg-black text-white" : "bg-white text-black"}`}
+    >
+      {level}
+    </span>
+  );
+}
+const TeamName = ({ team, fallback }: { team: SheetTeam | null; fallback: string }) => (
+  <>
+    <Level level={team?.level} />
+    {team?.name ?? fallback}
+  </>
+);
+
+function ScoreByPeriod({ home, away }: { home: SheetTeam | null; away: SheetTeam | null }) {
   return (
     <div className="mb-2 grid grid-cols-[1fr_11rem] gap-3">
       <table>
@@ -223,7 +241,9 @@ function ScoreByPeriod({ home, away }: { home: string; away: string }) {
         <tbody>
           {[home, away].map((t, i) => (
             <tr key={i} className="h-5">
-              <td className="px-1">{t}</td>
+              <td className="px-1">
+                <TeamName team={t} fallback={i ? "Away" : "Home"} />
+              </td>
               {[0, 1, 2, 3, 4, 5].map((c) => (
                 <td key={c} />
               ))}
@@ -251,14 +271,36 @@ const fitRows = (home: number, away: number) => {
   const extra = Math.max(0, FIT - home - away);
   return { home: home + Math.ceil(extra / 2), away: away + Math.floor(extra / 2), px: Math.floor((ROW_PX * FIT) / Math.max(FIT, home + away)) };
 };
-function TeamBlock({ side, team, blank = false, rows, px }: { side: "Home" | "Away"; team: SheetTeam | null; blank?: boolean; rows: number; px: number }) {
+// out: its players or coaches suspended for this game (by name, with the rule), and a suspended player's row marked.
+const bare = (n: string) => n.replace(/^#\S+\s+/, "").trim().toLowerCase();
+function TeamBlock({
+  side,
+  team,
+  blank = false,
+  rows,
+  px,
+  out = [],
+}: {
+  side: "Home" | "Away";
+  team: SheetTeam | null;
+  blank?: boolean;
+  rows: number;
+  px: number;
+  out?: SheetSuspension[];
+}) {
   const players = team?.players ?? [];
+  const sitting = new Set(out.filter((x) => x.who === "player").map((x) => bare(x.name)));
   const small = px < ROW_PX ? { fontSize: Math.max(7, px - 4), lineHeight: 1 } : {};
   return (
     <div className="mb-2">
       <p className="mb-0.5 text-[13px] font-bold">
-        {side}: {team?.name ?? (blank ? <Line w="w-56" /> : "TBD")}
+        {side}: {team ? <TeamName team={team} fallback="TBD" /> : blank ? <Line w="w-56" /> : "TBD"}
       </p>
+      {out.map((x, i) => (
+        <p key={i} className="mb-0.5 border-2 border-black px-1 py-0.5 text-[11px] font-bold">
+          ⛔ {x.line}
+        </p>
+      ))}
       <RunningScore />
       <table>
         <thead>
@@ -282,7 +324,10 @@ function TeamBlock({ side, team, blank = false, rows, px }: { side: "Home" | "Aw
             return (
               <tr key={i} style={{ height: px, ...small }}>
                 <td className="text-center font-semibold">{p?.jersey ?? ""}</td>
-                <td className="px-1">{p?.name ?? ""}</td>
+                <td className="px-1">
+                  {p?.name ?? ""}
+                  {p && sitting.has(bare(p.name)) && <span className="ml-1 font-bold">⛔ SUSPENDED</span>}
+                </td>
                 {[1, 2, 3, 4, 5].map((f) => (
                   <td key={f} className="w-[17px] text-center text-[8px] text-zinc-400">
                     {f}
