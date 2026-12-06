@@ -268,9 +268,9 @@ export async function officialReview(q: Q, viewer: SessionUser): Promise<Review 
   return loadReview(q);
 }
 
-// A hosting site's Home (Earl, Dec 5): its Owners (CourtCaptain's too) see the Facilities part for its own gyms, measured
-// against the whole League's average. Null when they aren't its Owner or no rated game was played at its gyms.
-export type HostReview = { average: number; votes: number; facilities: Facility[] };
+// A hosting site's Home (Earl, Dec 5): its Owners (CourtCaptain's too) see the Facilities part, Our gyms (its own) or
+// All gyms (every League gym, its own marked), measured against the whole League's average. Null when they aren't its Owner or no rated game was played at its gyms.
+export type HostReview = { average: number; votes: number; facilities: Facility[]; all: Facility[] }; // facilities: its own; all: every gym (Our gyms or All gyms)
 export async function hostFacilityReview(q: Q, viewer: SessionUser, org: string): Promise<HostReview | null> {
   const ok = (
     await q.query<{ ok: boolean }>(
@@ -284,7 +284,7 @@ export async function hostFacilityReview(q: Q, viewer: SessionUser, org: string)
   if (!ok) return null;
   const r = await loadReview(q);
   const facilities = r.facilities.filter((f) => f.host === org);
-  return facilities.length ? { average: r.average, votes: facilities.reduce((n, f) => n + f.votes, 0), facilities } : null;
+  return facilities.length ? { average: r.average, votes: facilities.reduce((n, f) => n + f.votes, 0), facilities, all: r.facilities } : null;
 }
 
 async function loadReview(q: Q): Promise<Review> {

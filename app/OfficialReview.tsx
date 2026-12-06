@@ -1,5 +1,6 @@
 import type { Bucket, Facility, GameLine, HostReview, OfficialLine, Review, Sure } from "@/lib/official-review";
 import SubCard from "./SubCard";
+import GymScope from "./GymScope";
 
 // Scenic City Home's Officiating Review (lib/official-review.ts; Earl only while the data is checked): a few numbers on
 // top, then cards that open in place: Fair Whistle Score, Both Benches, Needs a look, Crew Chemistry, Where it slips.
@@ -202,7 +203,7 @@ export default function OfficialReview({ r }: { r: Review }) {
 }
 
 // Each gym, best average first, a card each (the League's review, and a hosting site's own gyms).
-function Facilities({ list, average }: { list: Facility[]; average: number }) {
+function Facilities({ list, average, ours }: { list: Facility[]; average: number; ours?: string }) {
   return (
     <>
       <p className="mb-2 text-xs text-zinc-500">Each gym&apos;s games, best average first: against the League average, both-bench games, the time of day, and the officials who worked there.</p>
@@ -210,7 +211,7 @@ function Facilities({ list, average }: { list: Facility[]; average: number }) {
         {list.map((f) => (
           <SubCard
             key={f.name}
-            title={f.name}
+            title={ours && f.host === ours ? `${f.name} ⭐` : f.name}
             count={
               <>
                 <span className={`font-semibold ${tone(f.avg)}`}>{f.avg.toFixed(2)}</span> · {f.games} game{f.games === 1 ? "" : "s"}
@@ -247,14 +248,19 @@ function Facilities({ list, average }: { list: Facility[]; average: number }) {
   );
 }
 
-// A hosting site's Home (its Owners): how the officiating at its own gyms is rated, against the whole League.
+// A hosting site's Home (its Owners): how the officiating is rated at its own gyms, or every League gym (its own ⭐),
+// against the whole League.
 export function HostOfficialReview({ r }: { r: HostReview }) {
   return (
     <div className="space-y-2">
       <p className="text-xs text-zinc-500">
         After each game both Head Coaches rate the officiating 1 (worst) to 5 (best). Coaches are never named. League average {r.average.toFixed(2)}.
       </p>
-      <Facilities list={r.facilities} average={r.average} />
+      <GymScope
+        ours={<Facilities list={r.facilities} average={r.average} />}
+        all={<Facilities list={r.all} average={r.average} ours={r.facilities[0]?.host ?? undefined} />}
+        counts={[r.facilities.length, r.all.length]}
+      />
     </div>
   );
 }

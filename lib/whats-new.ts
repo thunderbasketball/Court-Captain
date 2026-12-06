@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.31.1",
+    kind: "minor",
+    date: "2026-12-05",
+    title: "Officiating: Our gyms or All gyms",
+    items: [
+      {
+        key: "host-official-ratings-all",
+        title: "Our gyms or All gyms",
+        purpose: "For hosting sites' Owners: compare the officiating at your gyms with every other gym in the League.",
+        how: [
+          "Open Home → 🦓 Officiating at our gyms.",
+          "Tap All gyms to see every League gym, best average first (yours marked ⭐); Our gyms goes back to yours.",
+        ],
+        who: ["owner"],
+        needs: ["sync-host"],
+      },
+    ],
+  },
+  {
     version: "1.7.30.1",
     kind: "minor",
     date: "2026-12-05",
