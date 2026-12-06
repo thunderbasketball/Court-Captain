@@ -75,7 +75,8 @@ function Buckets({ list }: { list: Bucket[] }) {
   );
 }
 
-export default function OfficialReview({ r }: { r: Review }) {
+// note: who sees it (Earl's own; an officials group's: its officials only).
+export default function OfficialReview({ r, note = "Only you see this while the data is checked. Coaches are never named." }: { r: Review; note?: string }) {
   if (!r.votes) return <p className="text-sm text-zinc-500">No ratings yet: Head Coaches rate each game&apos;s officiating after they play.</p>;
   const bench = r.slips.find((s) => s.title === "Winning or losing bench")?.buckets ?? [];
   const won = bench.find((b) => b.label === "Winning bench");
@@ -84,7 +85,7 @@ export default function OfficialReview({ r }: { r: Review }) {
   const paired = b.unhappy + b.split + b.happy + b.mixed;
   return (
     <div className="space-y-2">
-      <p className="text-xs text-zinc-500">Only you see this while the data is checked. Coaches are never named.</p>
+      <p className="text-xs text-zinc-500">{note}</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Tile label="Votes" value={String(r.votes)} note={`${r.games} games`} />
         <Tile label="League average" value={r.average.toFixed(2)} note="out of 5" />

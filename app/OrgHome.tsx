@@ -51,7 +51,7 @@ import ScoresList from "./scores/ScoresList";
 import OfficialReview, { HostOfficialReview } from "./OfficialReview";
 import GymNotesCard from "./GymNotesCard";
 import { gymNotes } from "@/lib/gym-notes";
-import { hostFacilityReview, officialReview } from "@/lib/official-review";
+import { groupReview, hostFacilityReview, officialReview } from "@/lib/official-review";
 import OfficialsDay from "./OfficialsDay";
 import { scoresheetDay, type SheetGym } from "@/lib/scoresheet-days";
 import { scoreOpensAt, SCORE_AFTER_MIN } from "@/lib/scores";
@@ -325,6 +325,8 @@ async function HomeCards({
   const review = org === "scenic-city" ? await officialReview(db, user) : null;
   // A hosting site's Owners: the officiating at its own gyms (the Facilities part of it).
   const hostReview = review ? null : await hostFacilityReview(db, user, org);
+  // An officials group (CourtOfficials): its Owners, Admins and Director of Officials see the review for its own officials.
+  const crewReview = org === "scenic-city" ? null : await groupReview(db, user, org);
   // 📌 Gym notes (lib/gym-notes.ts): the top card for its Facilities managers, when it has gyms.
   const notes = await gymNotes(db, user, org, now);
   const liveNotes = notes?.filter((g) => g.bullets?.length).length ?? 0;
@@ -724,6 +726,17 @@ async function HomeCards({
       : []),
     ...(review
       ? [{ key: "official-review", title: "🦓 Officiating Review", count: review.votes ? `${review.votes} votes · ${review.average.toFixed(2)} avg` : "no ratings yet", wide: true, body: <OfficialReview r={review} /> }]
+      : []),
+    ...(crewReview
+      ? [
+          {
+            key: "group-review",
+            title: "🦓 Officiating Review",
+            count: crewReview.votes ? `${crewReview.officials.length} of our officials · ${crewReview.votes} votes` : "no ratings yet",
+            wide: true,
+            body: <OfficialReview r={crewReview} note="Our officials' games only, measured against the whole League. Head Coaches rate each game's officiating 1-5; coaches are never named." />,
+          },
+        ]
       : []),
     ...(hostReview
       ? [{ key: "official-review", title: "🦓 Officiating at our gyms", count: `${hostReview.votes} votes`, body: <HostOfficialReview r={hostReview} /> }]

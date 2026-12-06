@@ -10,6 +10,7 @@
 //  - Trend: each official's average by Game Day.
 import type { SessionUser } from "./auth/service";
 import { RATINGS_VIEWERS } from "./official-ratings";
+import { managesOfficials } from "./officials";
 import type { Queryable } from "./sql";
 
 type Q = Pick<Queryable, "query">;
@@ -89,12 +90,16 @@ export function kindOf(ratings: number[]): GameLine["kind"] | null {
   return "mixed";
 }
 
-export function analyze(votes: Vote[], info: Map<string, OfficialInfo>): Review {
-  const mean = avg(votes.map((v) => v.rating));
+// scope: an officials group's own officials (its Home): the League average and each coach's habit still come from every
+// vote, but only games one of them worked count, and only they are listed (a crew: either of the two).
+export function analyze(allVotes: Vote[], info: Map<string, OfficialInfo>, scope?: Set<string>): Review {
+  const mean = avg(allVotes.map((v) => v.rating));
   const name = (id: string) => info.get(id)?.name ?? "Unknown";
+  const ours = (id: string) => !scope || scope.has(id);
+  const votes = scope ? allVotes.filter((v) => v.officials.some(ours)) : allVotes;
   // Each coach's habit: how far their votes sit from the League average (pulled in for coaches with few votes).
   const byCoach = new Map<string, number[]>();
-  for (const v of votes) byCoach.set(v.coach, [...(byCoach.get(v.coach) ?? []), v.rating]);
+  for (const v of allVotes) byCoach.set(v.coach, [...(byCoach.get(v.coach) ?? []), v.rating]);
   const habit = new Map([...byCoach].map(([c, rs]) => [c, ((avg(rs) - mean) * rs.length) / (rs.length + COACH_PRIOR)]));
   const adjusted = (v: Vote) => v.rating - (habit.get(v.coach) ?? 0);
 
@@ -112,7 +117,7 @@ export function analyze(votes: Vote[], info: Map<string, OfficialInfo>): Review 
   }
 
   // Each official.
-  const ids = [...new Set(votes.flatMap((v) => v.officials))];
+  const ids = [...new Set(votes.flatMap((v) => v.officials))].filter(ours);
   const officials: OfficialLine[] = ids.map((id) => {
     const mine = votes.filter((v) => v.officials.includes(id));
     const games = [...new Set(mine.map((v) => v.game))];
@@ -164,6 +169,7 @@ export function analyze(votes: Vote[], info: Map<string, OfficialInfo>): Review 
     const o = [...v.officials].sort();
     for (let i = 0; i < o.length; i++)
       for (let j = i + 1; j < o.length; j++) {
+        if (!ours(o[i]) && !ours(o[j])) continue;
         const k = `${o[i]}|${o[j]}`;
         const c = crewMap.get(k) ?? { a: o[i], b: o[j], games: new Set<string>(), rs: [] };
         c.games.add(v.game);
@@ -193,7 +199,7 @@ export function analyze(votes: Vote[], info: Map<string, OfficialInfo>): Review 
     {
       title: "By official's Level",
       buckets: bucketed(
-        votes.flatMap((v) => v.officials.map((o) => [info.get(o)?.level ?? "No Level", v.rating] as [string, number])),
+        votes.flatMap((v) => v.officials.filter(ours).map((o) => [info.get(o)?.level ?? "No Level", v.rating] as [string, number])),
         ["Certified", "Experienced", "Student", "No Level"],
       ),
     },
@@ -216,7 +222,7 @@ export function analyze(votes: Vote[], info: Map<string, OfficialInfo>): Review 
     {
       title: "Official's game of the day",
       buckets: bucketed(
-        votes.flatMap((v) => v.officials.map((o) => [nth(v.nth[o] ?? 1), v.rating] as [string, number])),
+        votes.flatMap((v) => v.officials.filter(ours).map((o) => [nth(v.nth[o] ?? 1), v.rating] as [string, number])),
         ["1st game of the day", "2nd game", "3rd game or later"],
       ),
     },
@@ -231,7 +237,7 @@ export function analyze(votes: Vote[], info: Map<string, OfficialInfo>): Review 
       const games = [...new Set(mine.map((v) => v.game))];
       const kinds = games.map((x) => kindOf(byGame.get(x)!.map((v) => v.rating)));
       const a = avg(mine.map((v) => v.rating));
-      const refs = [...new Set(mine.flatMap((v) => v.officials))].map((id) => {
+      const refs = [...new Set(mine.flatMap((v) => v.officials))].filter(ours).map((id) => {
         const rs = mine.filter((v) => v.officials.includes(id)).map((v) => v.rating);
         return { name: name(id), avg: round(avg(rs)), n: rs.length };
       });
@@ -268,6 +274,14 @@ export async function officialReview(q: Q, viewer: SessionUser): Promise<Review 
   return loadReview(q);
 }
 
+// An officials group's Home (Earl, Dec 5; e.g. Scenic City Officials): its Owners, Admins and Director of Officials
+// (lib/officials.ts managesOfficials) see the whole review for its own officials (org_officials), against the League.
+export async function groupReview(q: Q, viewer: SessionUser, org: string): Promise<Review | null> {
+  if (!(await managesOfficials(q, viewer, org))) return null;
+  const ids = (await q.query<{ id: string }>("select coach_id as id from org_officials where org = $1", [org])).rows.map((x) => x.id);
+  return loadReview(q, new Set(ids));
+}
+
 // A hosting site's Home (Earl, Dec 5): its Owners (CourtCaptain's too) see the Facilities part, Our gyms (its own) or
 // All gyms (every League gym, its own marked), measured against the whole League's average. Null when they aren't its Owner or no rated game was played at its gyms.
 export type HostReview = { average: number; votes: number; facilities: Facility[]; all: Facility[] }; // facilities: its own; all: every gym (Our gyms or All gyms)
@@ -287,7 +301,7 @@ export async function hostFacilityReview(q: Q, viewer: SessionUser, org: string)
   return facilities.length ? { average: r.average, votes: facilities.reduce((n, f) => n + f.votes, 0), facilities, all: r.facilities } : null;
 }
 
-async function loadReview(q: Q): Promise<Review> {
+async function loadReview(q: Q, scope?: Set<string>): Promise<Review> {
   const r = await q.query<{
     game: string;
     coach: string;
@@ -355,5 +369,5 @@ async function loadReview(q: Q): Promise<Review> {
       nth: Object.fromEntries(Object.entries(x.nth ?? {}).map(([k, n]) => [k, Number(n)])),
     };
   });
-  return analyze(votes, info);
+  return analyze(votes, info, scope);
 }

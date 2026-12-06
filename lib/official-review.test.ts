@@ -75,5 +75,14 @@ describe("Officiating Review", () => {
     expect(r.facilities[1].times).toEqual([{ label: "Afternoon (2 on)", avg: 1.5, n: 2 }]);
     expect(r.facilities[0].officials.map((o) => [o.name, o.n])).toEqual([["Ann Ref", 4], ["Bo Ref", 2]]);
     expect(slip("By official's Level").map((b) => b.label)).toEqual(["Certified", "Experienced", "Student"]);
+
+    // An officials group with only Bo: its games only, against the whole League's average.
+    const g = analyze(votes, info, new Set(["r2"]));
+    expect([g.average, g.votes, g.games]).toEqual([r.average, 2, 1]);
+    expect(g.officials.map((o) => o.name)).toEqual(["Bo Ref"]);
+    expect(g.needsLook).toEqual([]);
+    expect(g.crews.map((c) => [c.a, c.b])).toEqual([["Ann Ref", "Bo Ref"]]);
+    expect(g.slips.find((s) => s.title === "By official's Level")!.buckets).toEqual([{ label: "Student", avg: 3.5, n: 2 }]);
+    expect(g.facilities.map((f) => [f.name, f.officials.map((o) => o.name)])).toEqual([["North Gym", ["Bo Ref"]]]);
   });
 });

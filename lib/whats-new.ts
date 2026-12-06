@@ -24,6 +24,27 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.33.1",
+    kind: "minor",
+    date: "2026-12-05",
+    title: "Officiating Review for officials groups",
+    items: [
+      {
+        key: "group-official-review",
+        title: "🦓 Officiating Review on your officials group's Home",
+        purpose: "For an officials group's Owners, Admins and Director of Officials: how coaches rate your officials' games, to coach your officials and pair your crews.",
+        how: [
+          "Open your officials group's Home: 🦓 Officiating Review.",
+          "Fair Whistle Score ranks your officials (adjusted for tough and easy graders; the dot says how many votes back it). Facilities, Both Benches, Needs a look, Crew Chemistry and Where it slips open in place.",
+          "Only games your officials worked count, measured against the whole League. Head Coaches rate each game 1 (worst) to 5 (best); coaches are never named.",
+        ],
+        who: managers,
+        needs: ["court-officials"],
+        areas: ["officials"],
+      },
+    ],
+  },
+  {
     version: "1.7.32.1",
     kind: "minor",
     date: "2026-12-05",
