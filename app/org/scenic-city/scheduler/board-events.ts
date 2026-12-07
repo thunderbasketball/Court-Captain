@@ -24,3 +24,16 @@ export function onShowTeam(fn: (shown: ShownTeam) => void): () => void {
   window.addEventListener(SHOW, h);
   return () => window.removeEventListener(SHOW, h);
 }
+
+// Grid → Matchups (Earl, Dec 6): the game just clicked on a Game Day's Grid (game null: none), so its matchup lights up,
+// its division opens and (Scheduler View) it scrolls into view.
+export type ShownGame = { day: string; game: string | null };
+const GAME = "scheduler:game";
+export function showGame(shown: ShownGame) {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent<ShownGame>(GAME, { detail: shown }));
+}
+export function onShowGame(fn: (shown: ShownGame) => void): () => void {
+  const h = (e: Event) => fn((e as CustomEvent<ShownGame>).detail);
+  window.addEventListener(GAME, h);
+  return () => window.removeEventListener(GAME, h);
+}

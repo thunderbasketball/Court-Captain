@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.39.1",
+    kind: "minor",
+    date: "2026-12-06",
+    title: "A game clicked on the Grid lights up its matchup",
+    items: [
+      {
+        key: "grid-to-matchup",
+        title: "Click a game on the Grid: its matchup lights up",
+        purpose: "For the League's Schedulers: find a game's matchup at once, to swap a team or check the pair.",
+        how: [
+          "Scheduler (or Scheduler View): click a game on the Grid. In Matchups, its division opens and the matchup turns bright yellow with an orange ring (Scheduler View scrolls to it).",
+          "Click the game again, or another one, to clear or move it. Tapping a team in Matchups still lights its games on the Grid.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+    ],
+  },
+  {
     version: "1.7.38.1",
     kind: "minor",
     date: "2026-12-06",

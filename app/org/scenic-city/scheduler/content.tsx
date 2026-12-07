@@ -421,7 +421,7 @@ export async function SchedulerView({ searchParams }: { searchParams: PageProps<
         <p className="p-4 text-sm text-zinc-500">No upcoming Game Days. A Director of Events adds them on each League&apos;s page.</p>
       ) : (
         <main className="flex flex-col gap-3 p-3 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[auto_minmax(0,1fr)]">
-          <details open className="group/list min-w-0 lg:min-h-0 lg:overflow-y-auto lg:open:w-[26rem]">
+          <details open data-matchups-pane className="group/list min-w-0 lg:min-h-0 lg:overflow-y-auto lg:open:w-[26rem]">
             <summary className="mb-2 cursor-pointer list-none text-sm font-semibold text-thunder-blue select-none dark:text-blue-400 [&::-webkit-details-marker]:hidden">
               <span className="group-open/list:hidden">» Lists</span>
               <span className="hidden group-open/list:inline">« Hide the lists</span>

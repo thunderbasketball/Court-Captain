@@ -3,7 +3,7 @@
 import { CoachBadge, LevelTag, TeamName, type CoachTag } from "../../../ui";
 import { UnusedCheckbox } from "./UnusedGyms";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { onGameChanges, onShowTeam } from "./board-events";
+import { onGameChanges, onShowTeam, showGame } from "./board-events";
 import { useRouter } from "next/navigation";
 import { Alert, useConfirm } from "../../../client-ui";
 import { placeGame, unscheduleGym } from "../actions";
@@ -146,6 +146,8 @@ export function GridBoard({
   const [shown, setShown] = useState<{ team: string; at: number } | null>(null);
   useEffect(() => onShowTeam((s) => s.day === day && setShown(s.team ? { team: s.team, at: Date.now() } : null)), [day]);
   const [picked, setPicked] = useState<string | null>(null);
+  // The game clicked (picked) lights up its matchup in Matchups; none picked, none lit.
+  useEffect(() => showGame({ day, game: picked }), [day, picked]);
   // Shift-click (or Cmd/Ctrl-click) picks several games to move together.
   const [selected, setSelected] = useState<string[]>([]);
   const [dragging, setDragging] = useState<string | null>(null);

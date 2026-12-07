@@ -1,11 +1,11 @@
 "use client";
 
 import { CoachBadge, LevelTag, TeamName, type CoachTag } from "../../../ui";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, useConfirm } from "../../../client-ui";
 import { addGame, clearMatchups, createMatchups, fillTbd, saveMatchups, switchHome } from "../actions";
-import { announce, showTeam } from "./board-events";
+import { announce, onShowGame, showTeam } from "./board-events";
 import { useTouchDrag } from "../../../touch-drag";
 
 // group: "4th REC"; level: REC or COMP; coach: set when its coach has another team playing that day.
@@ -80,6 +80,18 @@ export function MatchupBoard({
       setPicked(null);
     }
   }
+  // The game clicked on the Grid: its matchup lights up (yellow, orange ring), its division opens and, in Scheduler View's
+  // Matchups pane, it scrolls into view (Earl, Dec 6).
+  const [lit, setLit] = useState<string | null>(null);
+  useEffect(() => onShowGame((s) => s.day === day && setLit(s.game)), [day]);
+  useEffect(() => {
+    if (!lit || !games.some((g) => g.id === lit)) return;
+    const el = document.querySelector<HTMLElement>(`[data-matchup="${CSS.escape(lit)}"]`);
+    if (!el) return;
+    const card = el.closest("details");
+    if (card && !card.open) card.open = true;
+    if (el.closest("[data-matchups-pane]")) setTimeout(() => el.scrollIntoView({ block: "nearest", behavior: "smooth" }), 60);
+  }, [lit, games]);
   const [over, setOver] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null); // the team being dragged
   // The team being dragged or tapped: every team it already plays lights up (other Game Days amber, today red).
@@ -437,7 +449,17 @@ export function MatchupBoard({
           const wrong = g.wrong;
           const mixed = !wrong && g.a && g.b && !g.fill && team.get(g.a)?.level !== team.get(g.b)?.level;
           return (
-            <li key={g.key} className={`rounded-lg p-1 ${wrong ? "bg-red-50 ring-1 ring-red-300 dark:bg-red-500/10" : "bg-zinc-50 dark:bg-white/5"}`}>
+            <li
+              key={g.key}
+              data-matchup={g.id}
+              className={`rounded-lg p-1 ${
+                g.id && g.id === lit
+                  ? "animate-pulse bg-yellow-200 ring-4 ring-orange-500 dark:bg-yellow-400/30"
+                  : wrong
+                    ? "bg-red-50 ring-1 ring-red-300 dark:bg-red-500/10"
+                    : "bg-zinc-50 dark:bg-white/5"
+              }`}
+            >
               {/* A tag only when something needs attention: REC against COMP (an old game: no longer allowed), the pair meets on another Game Day, or twice today. */}
               {wrong && <p className="mb-1 px-1 text-[11px] font-semibold text-red-700 dark:text-red-300">⚠ To correct: {wrong}</p>}
               {(met || twice || mixed) && (
