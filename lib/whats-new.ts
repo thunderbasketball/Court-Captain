@@ -24,6 +24,21 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.37.1",
+    kind: "minor",
+    date: "2026-12-06",
+    title: "Matchups: TBD games at the bottom",
+    items: [
+      {
+        key: "tbd-matchups-last",
+        title: "Matchups still playing TBD at the bottom",
+        purpose: "For the League's Schedulers: see at a glance which matchups still need an opponent.",
+        how: ["Scheduler → a division's matchups: each level's games against TBD now list last, under the full matchups."],
+        who: managers,
+      },
+    ],
+  },
+  {
     version: "1.7.36.1",
     kind: "minor",
     date: "2026-12-06",

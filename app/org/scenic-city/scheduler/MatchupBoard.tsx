@@ -413,7 +413,8 @@ export function MatchupBoard({
         Day, <span className="font-semibold text-red-600 dark:text-red-400">red</span> today.
       </p>
       {has.map((level) => {
-        const list = games.filter((g) => levelOf(g) === level);
+        // A game still playing TBD (one side empty) goes to the bottom (Earl, Dec 6); the rest keep their order.
+        const list = games.filter((g) => levelOf(g) === level).sort((x, y) => Number(!x.a !== !x.b) - Number(!y.a !== !y.b));
         return (
       <section key={level} className="space-y-2">
       <h4 className="flex items-center gap-2 text-sm font-semibold">
