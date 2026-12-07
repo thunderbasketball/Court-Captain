@@ -651,7 +651,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         title: "Check what went out",
         kind: "bullets",
         items: [
-          "📜 Sent log under each email (it shows the last time it went out): every send, newest first. Tap one to see who it went to.",
+          "📜 Sent log under each email (it shows the last time it went out): every send, newest first, with ✓ how many teams took action since (confirmed, rosters done, registered, rated). Tap one to see who it went to: a green ✓ beside each team that did it.",
           "Not sent, and why, if the email service refused it. Nobody to send to: nothing goes out.",
         ],
       },
@@ -750,11 +750,32 @@ export const JOB_AIDS: readonly JobAid[] = [
   },
   {
     key: "referee-report",
-    title: "Reporting technicals, ejections and game notes",
+    title: "Accepting games, team conflicts, and reporting technicals, ejections and notes",
     who: "officials",
     need: ["referee"],
     intro: "After a League game you worked, report any technical or ejection, and leave a note for the League and the host if something needs their attention.",
     sections: [
+      {
+        title: "Accept your games",
+        kind: "steps",
+        lead: "When an assigner puts you on a game, the app asks you the next time you open it.",
+        items: [
+          "🦓 Your new games to officiate pops up: each game's day, time, gym, teams, your referee spot and partner.",
+          "Tap ✓ Accept, or ✗ Can't make it, for each game, or ✓ Accept all at the top. It closes once each is answered.",
+          "Changed your mind? My Games → tap ✓ or ✗ beside the game, until it starts. Your assigner sees it on the board.",
+        ],
+      },
+      {
+        title: "Mark a team conflict",
+        kind: "steps",
+        lead: "A team you shouldn't officiate: a family member plays on it, you coach it…",
+        items: [
+          "My Games (or My dashboard) → 🚫 My team conflicts → + Add conflict.",
+          "Pick the team: the teams in the Leagues your group officiates, by grade.",
+          "Say what the conflict is (required), then Save. ✕ takes it off.",
+        ],
+        note: "Your assigners see it on the board, and the app won't put you on that team's games.",
+      },
       {
         title: "Report a technical or ejection",
         kind: "steps",

@@ -5,6 +5,7 @@
 // card per day with games, a card per gym inside. Never a Recruit; never one official on two games at once (any
 // group's); a game that has started stays as it is. Checked here, on the server, in a transaction.
 import { suspensionMap, type GameSuspension } from "./suspensions";
+import { boardConflicts, conflictWith } from "./official-conflicts";
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
 import { canOfficiate, type OfficialLevel } from "./official-levels";
@@ -43,7 +44,13 @@ export type BoardGym = { key: string; place: string; address: string | null; org
 export type BoardDay = { date: string; gyms: BoardGym[]; games: number; open: number };
 // Each official's games (this group's and any other's), for "already on a game then" and back to back at another gym.
 export type BusyTime = { gameId: string; start: string; end: string; gym: string };
-export type OfficialsBoard = { officials: BoardOfficial[]; days: BoardDay[]; busy: Record<string, BusyTime[]>; open: number };
+export type OfficialsBoard = {
+  officials: BoardOfficial[];
+  days: BoardDay[];
+  busy: Record<string, BusyTime[]>;
+  open: number;
+  conflicts?: Record<string, Record<string, string>>; // official → League game key → "Team: what the conflict is" (lib/official-conflicts)
+};
 
 // An official's spots that count: on a game still in the view, for the group that put them there (a game that changed
 // group, or a League game moved off the gym's group, no longer counts).
@@ -141,10 +148,12 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
     const list = [...gyms.values()];
     return { date, gyms: list, games: list.reduce((n, g) => n + g.games.length, 0), open: list.reduce((n, g) => n + g.open, 0) };
   });
+  const conflicts = await boardConflicts(deps.pool, ids, games.rows.map((r) => r.key));
   return {
     officials: officials.rows.filter((o) => canOfficiate(o.level)),
     days: out,
     busy,
+    conflicts,
     open: out.reduce((n, d) => n + d.open, 0),
   };
 }
@@ -210,6 +219,9 @@ export async function assignOfficial(
     const season = seasonOf(easternDate(game.starts_at));
     if (!o.seasons.includes(season)) return { ok: false as const, message: `${o.name} isn't marked for ${season}; tap ${season} on their badges first.` };
     if (!canOfficiate(o.level)) return { ok: false as const, message: `${o.name} is a Recruit; Recruits can't be scheduled to officiate games.` };
+    // A team conflict they marked (a family member on a team...): never on that team's games.
+    const conflict = await conflictWith(q, String(officialId), gameId);
+    if (conflict) return { ok: false as const, message: `${o.name} has a conflict with this game (${conflict}).` };
     const clash = (
       // On this game, on a game at the same time, or (at another gym) back to back: less than one game's length between.
       await q.query<{ label: string; same: boolean; overlap: boolean }>(
@@ -384,4 +396,13 @@ export async function officiatingSummary(deps: Deps, viewer: SessionUser, offici
     [officialsOrg, deps.now(), SOON_HOURS],
   );
   return r.rows[0];
+}
+
+// Pop-up (Earl, Dec 6): the games an official was put on and hasn't answered yet (✓ / ✗), not started, by start. Never
+// while someone views as them. Each answered with answerGame.
+export async function assignmentsToAccept(deps: Pick<Deps, "pool" | "now">, viewer: SessionUser): Promise<MyOfficiatingGame[]> {
+  if (viewer.actingBy) return [];
+  const has = await deps.pool.query("select 1 from game_officials where coach_id = $1 and response is null limit 1", [viewer.coachId]);
+  if (!has.rowCount) return []; // most people: one quick look
+  return (await myOfficiating(deps, viewer.coachId)).filter((g) => g.answer === null && !g.started);
 }

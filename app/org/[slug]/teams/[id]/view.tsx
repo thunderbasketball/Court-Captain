@@ -288,7 +288,7 @@ async function TeamBody({
       {/* On this event's schedule: no Withdraw; it asks the Scheduler to take it off (TBD in its games). */}
       {p.registered && onSchedule?.programId === p.id && progs?.canRegister && (
         <div className="w-full">
-          <RequestRemovalButton programId={onSchedule.programId} teamId={onSchedule.teamId} requested={onSchedule.requested} />
+          <RequestRemovalButton programId={onSchedule.programId} teamId={onSchedule.teamId} requested={onSchedule.requested} program={onSchedule.program} />
         </div>
       )}
     </li>

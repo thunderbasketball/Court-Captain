@@ -463,10 +463,15 @@ describe("PIN only (until go-live)", () => {
     });
   });
 
-  it("Forgot PIN says to ask the Director", async () => {
-    await addUser({});
+  it("Forgot PIN emails a code to a verified email; without one, says to ask the Director", async () => {
+    await addUser({ verified: false });
     expectError(await auth.startForgot(deps, CELL), MSG.askDirector);
     expect(mail.sent).toHaveLength(0);
+    await db.pool.query("update users set verified_email = email");
+    expect(await auth.startForgot(deps, CELL)).toEqual({ step: "resetCode", maskedEmail: expect.any(String) });
+    expect(mail.sent).toHaveLength(1);
+    const s = await auth.completeReset(deps, CELL, mail.lastCode(), "8642", "8642");
+    expect(s).toMatchObject({ step: "loggedIn" });
   });
 });
 

@@ -24,6 +24,89 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.36.1",
+    kind: "minor",
+    date: "2026-12-06",
+    title: "Job Aids for where you are; Forgot PIN emails a code",
+    items: [
+      {
+        key: "removal-asks-first",
+        title: "Request removal from the schedule asks first",
+        purpose: "For team managers: no team is taken off a League's schedule by an accidental tap.",
+        how: [
+          "On a scheduled team's registration, Request removal from the schedule is now a small outlined button.",
+          "Tapping it asks: Take this team off the <League> schedule? Tap Yes, ask the Scheduler to send it, or Cancel.",
+        ],
+        who: managers,
+      },
+      {
+        key: "email-took-action",
+        title: "📜 Weekly emails: who took action",
+        purpose: "For the League's Directors of Events: see whether each weekly email worked.",
+        how: [
+          "A League's gear → 📧 Weekly Emails Setup → 📜 Sent log under an email: each send shows ✓ n of m teams took action since it went out.",
+          "Tap a send: Teams, each ✓ done or ⏳ not yet (not yet first) with who it went to for that team, then Sent to (everyone it went to). Confirm emails: a coach confirmed; Roster: it's complete now; Get Registered: registered; Rate: rated.",
+          "📈 Your emails are working pops up when you open the app (at most every 6 hours) while a weekly email's latest send (past 7 days) has teams that acted on it: how many of its teams, a bar, and Which teams.",
+        ],
+        who: managers,
+      },
+      {
+        key: "official-conflicts",
+        title: "🚫 Officials mark team conflicts",
+        purpose: "For officials and their assigners: an official is never put on a game of a team they shouldn't officiate (a family member plays on it, they coach it…).",
+        how: [
+          "Officials: My Games (or My dashboard) → 🚫 My team conflicts → + Add conflict. Pick the team (the Leagues your group officiates, by grade), type what the conflict is (required), Save. ✕ takes one off.",
+          "Assigners: on Games to officiate, tap or drag that official: their conflict team's games turn red with the reason, and the app won't put them there. Already on one: a red 🚫 CONFLICT beside the name.",
+        ],
+        who: [...managers, "official"],
+      },
+      {
+        key: "accept-assignments",
+        title: "🦓 Officials accept each game they're put on",
+        purpose: "For officials and their assigners: every assignment is accepted (or turned down) right away, so no game is left uncovered.",
+        how: [
+          "When an assigner puts you on a game, a pop-up asks you the next time you open the app: 🦓 Your new games to officiate.",
+          "For each game (day, time, gym, teams, your referee spot and partner): ✓ Accept, or ✗ Can't make it; or ✓ Accept all at the top. It closes once each is answered.",
+          "Assigners see it on the Games to officiate board: a solid green ✓ beside the name once accepted, ⏳ until they answer, ✕ Can't if they can't make it. A game moved to a new time asks again.",
+        ],
+        who: [...managers, "official"],
+      },
+      {
+        key: "board-availability",
+        title: "Officials' availability on Games to officiate",
+        purpose: "For officials groups' assigners: see who's available while you assign from Home, not only in the Scheduler View.",
+        how: [
+          "Home → Games to officiate → open a gym: under each name in Available officials, the hours they said for that day (green), All day, or Not available (red), or Not set (gray).",
+          "An official who can't make it: their name turns red with a solid ✕ CAN'T on the spot, and a red ⚠ n can't on that day's and gym's cards until you replace them.",
+          "Tap (or start dragging) an official: each open spot turns green if they're available for the whole game, red if not (or Two Students), amber for Two Certified.",
+          "+ Add <name> on the next game is only offered when they're available for that whole game.",
+        ],
+        who: managers,
+      },
+      {
+        key: "job-aids-by-org",
+        title: "🧰 Job Aids for the organization you're on",
+        purpose: "For Owners, Admins and anyone with roles in more than one organization: only the help that fits where you are.",
+        how: [
+          "Tap 🧰 Job Aids beside your name: on an officials group's page you see the Officials aids; at a hosting site, Hosting sites; at a League, League staff.",
+          "Tap All roles at the bottom to see every one of yours; Just this organization's goes back.",
+        ],
+        who: [...managers, "coach", "official"],
+      },
+      {
+        key: "forgot-pin-email",
+        title: "Forgot PIN? sends a code to your email",
+        purpose: "For everyone: choose a new PIN yourself instead of waiting on the Director.",
+        how: [
+          "On the login, enter your cell, then tap Forgot PIN?",
+          "A code goes to your confirmed email. Enter it and choose a new PIN (twice). You're logged in.",
+          "No confirmed email on file? It still says to contact the Director.",
+        ],
+        who: ["coach", "staff", "parent", "official", ...managers],
+      },
+    ],
+  },
+  {
     version: "1.7.35.1",
     kind: "minor",
     date: "2026-12-06",

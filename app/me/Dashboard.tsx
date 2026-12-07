@@ -10,6 +10,7 @@ import SupportCards from "../support/SupportCards";
 import FamilyPlayers, { PlayerCard } from "../family/FamilyPlayers";
 import OfficiatingGames from "./OfficiatingGames";
 import OfficialIncidents from "../officiating/OfficialIncidents";
+import OfficialConflicts from "../officiating/OfficialConflicts";
 import { Chip, EmailLink, PageTitle, PhoneLink, card } from "../ui";
 
 const clock = (d: Date) => d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
@@ -121,6 +122,7 @@ export default async function Dashboard({ user, coachId }: { user: SessionUser; 
         )}
         {/* Officials: the past week's League games, to report technicals and ejections (only when there are some). */}
         <OfficialIncidents user={user} />
+        <OfficialConflicts user={user} />
 
         {!(user.isFamily && !user.hasThunderRole && !d.teams.length && !d.scenicTeams.length && !d.partners.length) && <section>
           <h2 className={h2}>{own ? "Your" : "Their"} teams</h2>

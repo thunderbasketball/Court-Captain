@@ -674,6 +674,8 @@ export type LogEntry = {
   recipients: number; // a test: how many it would have gone to
   sentTo: SentTo[] | null; // null: sent before the log kept names
   error: string | null;
+  // Took action since (Earl, Dec 6): of the teams it went out about, those that did what it asked after it was sent.
+  acted: { teams: number; done: string[] } | null; // null: a test, or names not recorded
 };
 export const LOG_MAX = 50;
 
@@ -687,8 +689,79 @@ export async function weeklyEmailLog(deps: Deps, viewer: SessionUser, programId:
       where program_id = $1 and kind = $2 and (test or recipients > 0) order by sent_at desc, id desc limit ${LOG_MAX}`,
     [programId, kind],
   );
+  const sends = r.rows.filter((x) => !x.test && x.sent_to && !x.error);
+  const done = await actedSince(deps.pool, kind, programId, sends.map((x) => ({ at: x.at, teams: [...new Set(x.sent_to!.flatMap((p) => p.teams))] })), deps.now());
   return {
     ok: true,
-    log: r.rows.map((x) => ({ at: x.at.toISOString(), scheduled: !x.test, by: x.by, recipients: x.recipients, sentTo: x.sent_to, error: x.error })),
+    log: r.rows.map((x) => {
+      const teams = x.sent_to ? [...new Set(x.sent_to.flatMap((p) => p.teams))] : [];
+      return {
+        at: x.at.toISOString(),
+        scheduled: !x.test,
+        by: x.by,
+        recipients: x.recipients,
+        sentTo: x.sent_to,
+        error: x.error,
+        acted: !x.test && x.sent_to && !x.error ? { teams: teams.length, done: teams.filter((t) => done.has(`${x.at.toISOString()}|${t}`)).sort((a, b) => a.localeCompare(b)) } : null,
+      };
+    }),
   };
+}
+
+// Which teams did what an email asked after it went out (keys "<sent ISO>|<team>"). Teams are matched by name among the
+// League's teams. Confirm your schedule and a schedule change: one of its Head or Assistant Coaches confirmed one of its
+// League games after the send. Rate the officiating: one of them rated one of its games after. Get Registered: the team
+// registered a Game Day after. Roster not complete: its roster is complete now (no time on a roster being done).
+async function actedSince(q: Q, kind: Kind, programId: string, sends: { at: Date; teams: string[] }[], now: Date): Promise<Set<string>> {
+  const pairs = sends.flatMap((x) => x.teams.map((team) => ({ at: x.at, team })));
+  const out = new Set<string>();
+  if (!pairs.length) return out;
+  if (kind === "roster-incomplete") {
+    const open = new Set((await rosterTeams(q, "scenic-city", now)).filter((t) => t.missing.length).map((t) => t.name));
+    for (const p of pairs) if (!open.has(p.team)) out.add(`${p.at.toISOString()}|${p.team}`);
+    return out;
+  }
+  const did =
+    kind === "get-registered"
+      ? `exists (select 1 from scenic_registration_days d where d.program_id = $1 and d.team_id = t.id and d.registered_at > p.at)`
+      : kind === "rate-officials"
+        ? `exists (select 1 from official_ratings x join scenic_matchups m on m.id = x.matchup_id and m.program_id = $1 and t.id in (m.team_a, m.team_b)
+                     join k on k.team = t.id and k.coach = x.coach_id where x.rated_at > p.at)`
+        : `exists (select 1 from coach_game_seen x join scenic_matchups m on m.id = x.matchup_id and m.program_id = $1 and t.id in (m.team_a, m.team_b)
+                     join k on k.team = t.id and k.coach = x.coach_id where x.seen_at > p.at)`;
+  const r = await q.query<{ at: Date; team: string }>(
+    `with k as (${COACHES_SQL}),
+          p as (select * from unnest($2::timestamptz[], $3::text[]) as p (at, team))
+     select distinct p.at, p.team from p
+       join scenic_teams t on t.name = p.team
+       join scenic_registrations rg on rg.team_id = t.id and rg.program_id = $1
+      where ${did}`,
+    [programId, pairs.map((p) => p.at), pairs.map((p) => p.team)],
+  );
+  for (const x of r.rows) out.add(`${x.at.toISOString()}|${x.team}`);
+  return out;
+}
+
+// The impact pop-up (Earl, Dec 6): for the League's Directors of Events, each weekly email's latest send that went out
+// (the past 7 days, a League still running) that at least one team has acted on since: how many of its teams, and which.
+export type EmailImpact = { id: string; program: string; kind: Kind; title: string; at: string; coaches: number; teams: number; done: string[] };
+export async function emailImpact(deps: Deps, viewer: SessionUser): Promise<EmailImpact[]> {
+  if (viewer.actingBy || !(await isProgramsDirector(deps.pool, viewer))) return [];
+  const now = deps.now();
+  const r = await deps.pool.query<{ id: string; program_id: string; program: string; kind: Kind; at: Date; recipients: number; sent_to: SentTo[] }>(
+    `select distinct on (s.program_id, s.kind) s.id::text, s.program_id::text, p.name as program, s.kind, s.sent_at as at, s.recipients, s.sent_to
+       from program_weekly_email_sends s join scenic_programs p on p.id = s.program_id and p.kind = 'League' and p.ends_on >= $2::date
+      where not s.test and s.recipients > 0 and s.error is null and s.sent_to is not null and s.sent_at > $1::timestamptz - interval '7 days'
+      order by s.program_id, s.kind, s.sent_at desc, s.id desc`,
+    [now, easternDate(now)],
+  );
+  const out: EmailImpact[] = [];
+  for (const x of r.rows) {
+    const teams = [...new Set(x.sent_to.flatMap((p) => p.teams))];
+    const acted = await actedSince(deps.pool, x.kind, x.program_id, [{ at: x.at, teams }], now);
+    const done = teams.filter((t) => acted.has(`${x.at.toISOString()}|${t}`)).sort((a, b) => a.localeCompare(b));
+    if (done.length)
+      out.push({ id: x.id, program: x.program, kind: x.kind, title: WEEKLY[x.kind].title, at: x.at.toISOString(), coaches: x.recipients, teams: teams.length, done });
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at) || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
 }

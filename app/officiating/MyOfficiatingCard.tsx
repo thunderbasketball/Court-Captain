@@ -4,6 +4,7 @@ import { myOfficiating } from "@/lib/officiating-schedule";
 import { TZ } from "@/lib/time";
 import OfficiatingGames from "../me/OfficiatingGames";
 import OfficialIncidents from "./OfficialIncidents";
+import OfficialConflicts from "./OfficialConflicts";
 
 const clock = (d: Date) => d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
 
@@ -17,6 +18,7 @@ export default async function MyOfficiatingCard({ user }: { user: SessionUser })
       <div className="space-y-2">
         <p className="text-sm text-zinc-500">No coming games assigned to you yet. They show here as soon as an assigner puts you on one.</p>
         <OfficialIncidents user={user} />
+        <OfficialConflicts user={user} />
       </div>
     );
   return (
@@ -43,6 +45,7 @@ export default async function MyOfficiatingCard({ user }: { user: SessionUser })
         }))}
       />
       <OfficialIncidents user={user} />
+      <OfficialConflicts user={user} />
     </div>
   );
 }

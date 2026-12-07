@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import type { BoardDay, BoardGame, BoardGym, BoardOfficial, OfficialsBoard } from "@/lib/officiating-schedule";
 import { balanceOf, pairOf, type Levels } from "@/lib/official-pairing";
 import type { GroupAvailability } from "@/lib/official-availability";
-import { TZ } from "@/lib/time";
+import { TZ, easternDate } from "@/lib/time";
 import { useTouchDrag } from "../touch-drag";
 import { assignOfficialAction, removeOfficialFromAction } from "./actions";
 
@@ -43,11 +43,14 @@ export function GamesToOfficiate({
   org,
   board: fromServer,
   scheduler,
+  availability: availabilityProp,
 }: {
   org: string;
   board: OfficialsBoard;
   scheduler?: { day: string; availability: GroupAvailability };
+  availability?: GroupAvailability; // the regular board (Home): each day's availability, as the Scheduler View has (Earl, Dec 6)
 }) {
+  const availability = scheduler?.availability ?? availabilityProp;
   const router = useRouter();
   // Changes show at once (the name lands in the spot as it's dropped); the server's answer then replaces them, or puts
   // them back with its reason.
@@ -94,6 +97,9 @@ export function GamesToOfficiate({
   const blocked = (g: BoardGame): string | null => {
     if (!active) return null;
     if (g.started) return "Started";
+    // A team conflict they marked (lib/official-conflicts): the reason shows in the spot.
+    const conflict = board.conflicts?.[active.officialId]?.[g.id];
+    if (conflict) return `Conflict: ${conflict}`;
     if (g.spots.some((s) => s.official?.id === active.officialId && s.position !== (active.from?.gameId === g.id ? active.from.position : -1)))
       return "Already on it";
     const others = (board.busy[active.officialId] ?? []).filter((b) => b.gameId !== g.id && b.gameId !== active.from?.gameId);
@@ -123,6 +129,15 @@ export function GamesToOfficiate({
     );
   };
   // The next game in this gym after the one just filled, when its same spot is open and the official is free then.
+  // Whether an official said they're available that day but not for every hour this game touches (Eastern).
+  const outsideHours = (officialId: string, g: BoardGame): boolean => {
+    const a = availability?.[officialId]?.[scheduler?.day ?? easternDate(new Date(g.start))];
+    if (!a || a.allDay) return false;
+    const first = easternHour(g.start);
+    const last = easternHour(new Date(Date.parse(g.end) - 60_000).toISOString());
+    for (let h = first; h <= last; h++) if (!a.hours.includes(h)) return true;
+    return false;
+  };
   const offerFor = (games: BoardGame[]): { gameId: string; position: number; officialId: string } | null => {
     if (!last || active) return null;
     const i = games.findIndex((g) => g.id === last.gameId);
@@ -133,6 +148,8 @@ export function GamesToOfficiate({
     const busy = (board.busy[last.officialId] ?? []).some((b) => b.gameId !== next.id && b.start < next.end && next.start < b.end);
     const prev = games[i];
     const overlapsLast = prev.start < next.end && next.start < prev.end; // the game just filled (until the page refreshes)
+    // Not offered outside the hours they said they're available (Earl, Dec 6), or on a team they marked a conflict with.
+    if (outsideHours(last.officialId, next) || board.conflicts?.[last.officialId]?.[next.id]) return null;
     return busy || overlapsLast ? null : { gameId: next.id, position: last.position, officialId: last.officialId };
   };
 
@@ -197,7 +214,7 @@ export function GamesToOfficiate({
       place(picked, to?.gameId ?? null, to?.position ?? null);
     },
   });
-  const chip = (m: Moving, label: string, sub: string | null, extra = "") => {
+  const chip = (m: Moving, label: string, sub: string | null, extra = "", cant = false) => {
     const on = active?.officialId === m.officialId && active?.from?.gameId === m.from?.gameId && active?.from?.position === m.from?.position;
     return (
       <button
@@ -216,11 +233,15 @@ export function GamesToOfficiate({
           setPicked(on ? null : m);
         }}
         className={`max-w-full cursor-grab touch-manipulation rounded-md px-2 py-1 text-left text-xs shadow-sm ring-1 select-none [-webkit-touch-callout:none] active:cursor-grabbing ${
-          on ? "bg-scenic-navy text-white ring-scenic-navy" : "bg-white ring-zinc-950/10 dark:bg-zinc-800 dark:ring-white/15"
+          on
+            ? "bg-scenic-navy text-white ring-scenic-navy"
+            : cant // said ✕ Can't (Earl, Dec 6): the whole name block red
+              ? "bg-red-600 text-white ring-red-700"
+              : "bg-white ring-zinc-950/10 dark:bg-zinc-800 dark:ring-white/15"
         } ${extra}`}
       >
         <span className="font-semibold">{label}</span>
-        {sub && <span className={on ? "text-white/80" : "text-zinc-500"}> {sub}</span>}
+        {sub && <span className={on || cant ? "text-white/80" : "text-zinc-500"}> {sub}</span>}
       </button>
     );
   };
@@ -230,13 +251,8 @@ export function GamesToOfficiate({
   // a Certified yellow (Two Certified). No hours set: no limit (green).
   type Fit = { tone: "green" | "yellow" | "red"; text: string };
   const fitFor = (g: BoardGame, position: number): Fit | null => {
-    if (!scheduler || !active) return null;
-    const a = scheduler.availability[active.officialId]?.[scheduler.day];
-    if (a && !a.allDay) {
-      const first = easternHour(g.start);
-      const last = easternHour(new Date(Date.parse(g.end) - 60_000).toISOString());
-      for (let h = first; h <= last; h++) if (!a.hours.includes(h)) return { tone: "red", text: "Not available then" };
-    }
+    if (!availability || !active) return null;
+    if (outsideHours(active.officialId, g)) return { tone: "red", text: "Not available then" };
     const mine = levelOf(active.officialId);
     const partner = g.spots.find((x) => x.position !== position && x.official && x.official.id !== active.officialId)?.official;
     const theirs = partner ? levelOf(partner.id, partner.level) : null;
@@ -315,14 +331,33 @@ export function GamesToOfficiate({
                                       names.get(s.official.id) ?? s.official.name,
                                       null,
                                       "min-w-0 flex-1 truncate",
+                                      s.answer === "no",
                                     )}
+                                    {board.conflicts?.[s.official.id]?.[x.id] && !x.started && (
+                                      <span
+                                        title={`Conflict: ${board.conflicts[s.official.id][x.id]}`}
+                                        className="shrink-0 rounded-md bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white uppercase"
+                                      >
+                                        🚫 Conflict
+                                      </span>
+                                    )}
+                                    {/* Their answer (Earl, Dec 6): a solid green check once accepted; ⏳ until they answer. */}
                                     {s.answer === "yes" && (
-                                      <span title="Good for this game" aria-label="Good for this game" className="shrink-0 text-sm font-bold text-emerald-600">
+                                      <span
+                                        title="Accepted"
+                                        aria-label="Accepted"
+                                        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white"
+                                      >
                                         ✓
                                       </span>
                                     )}
+                                    {s.answer === null && !x.started && (
+                                      <span title="Hasn't accepted yet" aria-label="Hasn't accepted yet" className="shrink-0 text-xs text-zinc-400">
+                                        ⏳
+                                      </span>
+                                    )}
                                     {s.answer === "no" && (
-                                      <span title="Can't make this game" className="shrink-0 rounded bg-red-100 px-1 text-[10px] font-bold text-red-700 dark:bg-red-500/15 dark:text-red-300">
+                                      <span title="Can't make this game" className="shrink-0 rounded-md bg-red-600 px-2 py-1 text-xs font-bold text-white uppercase shadow-sm">
                                         ✕ Can&apos;t
                                       </span>
                                     )}
@@ -493,7 +528,15 @@ export function GamesToOfficiate({
                 </span>
               </summary>
               <div className="space-y-3 border-t border-zinc-100 p-3 dark:border-white/5">
-                <Pool officials={board.officials} day={d} gymGames={g.games} chip={chip} dropProps={target(`pool:${g.key}`, null, false)} cls={ring(`pool:${g.key}`, null)} />
+                <Pool
+                  officials={board.officials}
+                  day={d}
+                  gymGames={g.games}
+                  chip={chip}
+                  dropProps={target(`pool:${g.key}`, null, false)}
+                  cls={ring(`pool:${g.key}`, null)}
+                  availability={availability}
+                />
                 {gameList(g)}
               </div>
             </details>
@@ -504,12 +547,24 @@ export function GamesToOfficiate({
   );
 }
 
+// Officials who said ✕ Can't on games not started yet (Earl, Dec 6): warned on the day's and the gym's cards.
+const cantCount = (games: BoardGame[]) => games.reduce((n, x) => n + (x.started ? 0 : x.spots.filter((s) => s.official && s.answer === "no").length), 0);
+function CantBadge({ n }: { n: number }) {
+  if (!n) return null;
+  return (
+    <span title="Officials who can't make a game they're on: replace them" className="rounded-full bg-red-600 px-2 py-0.5 font-bold text-white">
+      ⚠ {n} can&apos;t
+    </span>
+  );
+}
+
 // A gym's games, its referee balance and its open spots (or Full).
 function GymBadges({ g, levelOf }: { g: BoardGym; levelOf: Levels }) {
   const bal = balanceOf(g.games, levelOf);
   return (
     <span className="flex shrink-0 items-center gap-2 text-xs">
       <span className="text-zinc-500">{plural(g.games.length, "game")}</span>
+      <CantBadge n={cantCount(g.games)} />
       {bal && (
         <span className={`rounded-full px-2 py-0.5 font-semibold ${bal.cls}`} title="Certified 3, Experienced 2, Student 1: each game's two should add up to about 4">
           {bal.label}
@@ -600,6 +655,7 @@ function Day({ d, children }: { d: BoardDay; children: React.ReactNode }) {
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
         <span className={`font-semibold ${urgent ? "animate-pulse text-red-600 dark:text-red-400" : ""}`}>{dayLabel(d.date)}</span>
         <span className="flex items-center gap-2 text-xs text-zinc-500">
+          <CantBadge n={cantCount(d.gyms.flatMap((g) => g.games))} />
           {plural(d.games, "game")} · {d.open ? `${d.open} open` : "all set"}
           {chevron}
         </span>
@@ -609,8 +665,8 @@ function Day({ d, children }: { d: BoardDay; children: React.ReactNode }) {
   );
 }
 
-// Available officials (a drop area too: drop one from a spot here to take them off), each with their level and how many
-// games they have that day.
+// Available officials (a drop area too: drop one from a spot here to take them off), each with their level, how many
+// games they have that day, and the hours they said they're available (Not available: dimmed).
 function Pool({
   officials,
   day,
@@ -618,6 +674,7 @@ function Pool({
   chip,
   dropProps,
   cls,
+  availability,
 }: {
   officials: BoardOfficial[];
   day: BoardDay;
@@ -625,6 +682,7 @@ function Pool({
   chip: (m: Moving, label: string, sub: string | null, extra?: string) => React.ReactNode;
   dropProps: object;
   cls: string;
+  availability?: GroupAvailability;
 }) {
   const today = new Map<string, number>();
   for (const g of day.gyms) for (const x of g.games) for (const s of x.spots) if (s.official) today.set(s.official.id, (today.get(s.official.id) ?? 0) + 1);
@@ -649,8 +707,16 @@ function Pool({
                   {/* Side by side, wrapping only when the panel is full: as few rows as possible. */}
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     {list.map((o) => (
-                      <span key={o.id} className={`flex max-w-full justify-center ${here.has(o.id) ? "opacity-60" : ""}`}>
+                      <span key={o.id} className={`flex max-w-full flex-col items-center ${here.has(o.id) ? "opacity-60" : ""}`}>
                         {chip({ officialId: o.id, from: null }, `${o.first} ${o.last}`, today.get(o.id) ? `${today.get(o.id)} today` : null, "px-3 py-1.5 text-center")}
+                        {/* Under the name, what they said for the day: hours or All day (green), Not available (red), Not set (gray). */}
+                        {availability &&
+                          (() => {
+                            const set = availability[o.id]?.[day.date];
+                            const t = set ? availText(set) : { text: "Not set", off: false };
+                            const tone = !set ? "text-zinc-400" : t.off ? "font-semibold text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400";
+                            return <span className={`mt-0.5 text-[10px] ${tone}`}>{t.text}</span>;
+                          })()}
                       </span>
                     ))}
                     {!list.length && <span className="py-1 text-xs text-zinc-400">None</span>}

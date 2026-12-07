@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb, grant } from "./testing/db";
-import { answerGame, assignOfficial, myOfficiating, officialsBoard, officiatingSummary, removeOfficialFrom } from "./officiating-schedule";
+import { answerGame, assignOfficial, assignmentsToAccept, myOfficiating, officialsBoard, officiatingSummary, removeOfficialFrom } from "./officiating-schedule";
 import type { OfficialsBoard } from "./officiating-schedule";
+import { addConflict, conflictTeams, myConflicts, removeConflict } from "./official-conflicts";
 
 // Open spots on games starting within 96 hours (what flashes red), from the board.
 const soonOf = (b: OfficialsBoard) =>
@@ -219,11 +220,16 @@ describe("scheduling officials on games", () => {
     await assignOfficial(deps(), otto, ORG, { gameId: g3, position: 1, officialId: "5550101" });
     const rita = person("5550101");
     const sam = person("5550102");
+    // The pop-up: both new games to accept; nothing for someone on none; never while viewed as.
+    expect((await assignmentsToAccept(deps(), rita)).map((g) => g.id)).toEqual([g1, g3]);
+    expect(await assignmentsToAccept(deps(), sam)).toEqual([]);
+    expect(await assignmentsToAccept(deps(), Object.assign({}, rita, { actingBy: "x" }))).toEqual([]);
     expect(await answerGame(deps(), sam, { gameId: g1, answer: "yes" })).toMatchObject({ ok: false }); // not on it
     expect(await answerGame(deps(), rita, { gameId: g1, answer: "maybe" })).toMatchObject({ ok: false });
     expect(await answerGame(deps(), rita, { gameId: g1, answer: "yes" })).toEqual({ ok: true });
     expect(await answerGame(deps(), rita, { gameId: g3, answer: "no" })).toEqual({ ok: true });
     expect((await myOfficiating(deps(), "5550101")).map((g) => g.answer)).toEqual(["yes", "no"]);
+    expect(await assignmentsToAccept(deps(), rita)).toEqual([]); // answered: no pop-up
     const board = (await officialsBoard(deps(), otto, ORG))!;
     const spot = (id: string) => board.days[0].gyms.flatMap((g) => g.games).find((x) => x.id === id)!.spots[0];
     expect([spot(g1).answer, spot(g3).answer]).toEqual(["yes", "no"]);
@@ -234,6 +240,8 @@ describe("scheduling officials on games", () => {
     const f1 = (await upcomingScrimmages(deps(), "thunder", program)).find((s) => s.id === n1)!.form;
     expect(await updateScrimmage(deps(), director, "thunder", n1, { ...f1, away: "", gymId: "", time: "09:30" })).toMatchObject({ ok: true });
     expect((await myOfficiating(deps(), "5550101")).map((g) => g.answer)).toEqual([null, "no"]);
+    expect((await assignmentsToAccept(deps(), rita)).map((g) => g.id)).toEqual([g1]); // asked again
+    expect(await assignmentsToAccept({ pool: db.pool, now: () => new Date("2026-11-14T15:00:00Z") }, rita)).toEqual([]); // started
     // Once a game has started, no more answers.
     const later = { pool: db.pool, now: () => new Date("2026-11-14T15:00:00Z") };
     expect(await answerGame(later, rita, { gameId: g1, answer: "yes" })).toMatchObject({ ok: false, message: expect.stringContaining("started") });
@@ -306,6 +314,65 @@ describe("scheduling officials on games", () => {
     await db.pool.query("update scenic_matchups set starts = '12:00' where id = $1", [m]);
     expect(await myOfficiating(deps(), "5550102")).toEqual([]);
   });
+  it("team conflicts: an official marks a League team with the reason; the board shows it and they can't be put on its games", async () => {
+    const prog = (
+      await db.pool.query<{ id: string }>(
+        `insert into scenic_programs (kind, name, starts_on, ends_on, reg_opens, reg_closes, created_by, updated_by)
+         values ('League', 'Winter League', '2026-11-01', '2027-02-28', '2026-10-01', '2027-02-14', 't', 't') returning id::text`,
+      )
+    ).rows[0].id;
+    await db.pool.query(
+      `insert into partners (name, kind, hosts_games, registers_teams, approved, created_by) values ('Baylor School', 'School', true, false, true, 't');
+       insert into partner_gyms (partner_id, name, address, created_by) select id, 'Main Gym', '171 Baylor School Rd', 't' from partners;
+       insert into partner_courts (gym_id, name, created_by) select id, 'Court 1', 't' from partner_gyms;
+       insert into scenic_divisions (program_id, gender, grade_low, grade_high) values (${prog}, 'Boys', 5, 5);
+       insert into scenic_grade_groups (division_id, grade, level) select id, 5, 'COMP' from scenic_divisions;
+       insert into scenic_pools (group_id, name) select id, 'A' from scenic_grade_groups;
+       insert into scenic_teams (name, gender, grade_low, grade, level, owner_coach_id, coach_id, created_by, updated_by)
+         values ('Hawks', 'Boys', 5, 5, 'COMP', '5550001', '5550001', 't', 't'), ('Magic', 'Boys', 5, 5, 'COMP', '5550001', '5550001', 't', 't');
+       insert into scenic_registrations (program_id, team_id, pool_id, registered_by) select ${prog}, id, (select id from scenic_pools), 't' from scenic_teams;`,
+    );
+    const gym = (await db.pool.query<{ id: string }>("select id::text from partner_gyms")).rows[0].id;
+    const court = (await db.pool.query<{ id: string }>("select id::text from partner_courts")).rows[0].id;
+    const [a, b] = (await db.pool.query<{ id: string }>("select id::text from scenic_teams order by id")).rows.map((r) => r.id);
+    const m = (
+      await db.pool.query<{ id: string }>(
+        `insert into scenic_matchups (program_id, division_id, day, team_a, team_b, created_by, home_side, court_key, starts)
+         select $1, id, '2026-11-15', $2, $3, 't', 'a', $4, '11:00' from scenic_divisions returning id::text`,
+        [prog, a, b, court],
+      )
+    ).rows[0].id;
+    const key = `m${m}`;
+    await db.pool.query("insert into gym_officials (org, gym_key, officials_org, set_by) values ('scenic-city', $1, $2, 't')", [`p${gym}`, ORG]);
+    const rita = person("5550101");
+    // The teams to pick from: only the Leagues the group officiates for (approved); a reason is required; only officials.
+    expect(await conflictTeams(db.pool, "5550101", "2026-11-12")).toEqual([]);
+    expect(await addConflict(deps(), rita, b, "My son plays on Magic")).toMatchObject({ ok: false, message: expect.stringContaining("officiates") });
+    await db.pool.query("insert into officiating_partnerships (officials_org, for_org, status, requested_by) values ($1, 'scenic-city', 'approved', 't')", [ORG]);
+    expect(await conflictTeams(db.pool, "5550101", "2026-11-12")).toEqual([
+      { id: a, label: "Hawks", group: "Winter League · 5th Boys COMP" },
+      { id: b, label: "Magic", group: "Winter League · 5th Boys COMP" },
+    ]);
+    expect(await conflictTeams(db.pool, "5550104", "2026-11-12")).toEqual([]); // not an official
+    expect(await addConflict(deps(), rita, b, "  ")).toMatchObject({ ok: false });
+    expect(await addConflict(deps(), person("5550104"), b, "my son")).toEqual({ ok: false, message: "Only officials mark team conflicts." });
+    expect(await addConflict(deps(), rita, b, "My son plays on Magic")).toEqual({ ok: true });
+    const mine = await myConflicts(db.pool, "5550101");
+    expect(mine).toMatchObject([{ teamId: b, team: "Magic · 5th Boys COMP", reason: "My son plays on Magic" }]);
+    // The board knows; assigning is refused; another official is fine.
+    const board = (await officialsBoard(deps(), otto, ORG))!;
+    expect(board.conflicts).toEqual({ "5550101": { [key]: "Magic: My son plays on Magic" } });
+    expect(await assignOfficial(deps(), otto, ORG, { gameId: key, position: 1, officialId: "5550101" })).toEqual({
+      ok: false,
+      message: "Rita Ref has a conflict with this game (Magic: My son plays on Magic).",
+    });
+    expect(await assignOfficial(deps(), otto, ORG, { gameId: key, position: 1, officialId: "5550102" })).toEqual({ ok: true });
+    // Only the official takes theirs off; then they can be assigned.
+    expect(await removeConflict(deps(), otto, mine[0].id)).toMatchObject({ ok: false });
+    expect(await removeConflict(deps(), rita, mine[0].id)).toEqual({ ok: true });
+    expect(await assignOfficial(deps(), otto, ORG, { gameId: key, position: 2, officialId: "5550101" })).toEqual({ ok: true });
+  });
+
   it("after a game: its Assigners put down who actually officiated (last 14 days); ratings and the mark follow", async () => {
     const prog = (
       await db.pool.query<{ id: string }>(

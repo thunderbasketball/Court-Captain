@@ -18,7 +18,7 @@ import { featureGroup } from "@/lib/org-groups";
 import OrgLogo from "./OrgLogo";
 import RememberBrand from "./RememberBrand";
 import { myPracticesToday } from "@/lib/practice-attendance";
-import { localParts, zonedTime } from "@/lib/time";
+import { TZ, localParts, zonedTime } from "@/lib/time";
 import { recordVisit } from "@/lib/site-visits";
 import { syncIfStale } from "@/lib/teamsnap/scheduler";
 import { stopActing } from "./act-as/actions";
@@ -28,6 +28,11 @@ import RulesReadPopup from "./RulesReadPopup";
 import NameNeededPopup from "./NameNeededPopup";
 import RateOfficialsPopup from "./RateOfficialsPopup";
 import IncidentReviewPopup from "./IncidentReviewPopup";
+import AcceptAssignmentsPopup from "./AcceptAssignmentsPopup";
+import EmailImpactPopup from "./EmailImpactPopup";
+import { cookies } from "next/headers";
+import { emailImpact } from "@/lib/weekly-emails";
+import { assignmentsToAccept } from "@/lib/officiating-schedule";
 import { incidentsToAnswer } from "@/lib/game-incidents";
 import { gamesToRate } from "@/lib/official-ratings";
 import { nameToFinish } from "@/lib/name-needed";
@@ -102,7 +107,7 @@ export default async function AppHeader({
   const thunder = !platform && org === "thunder" && user.hasThunderRole;
   // Alerts first: the pop-ups are only read when something is unread.
   const unreading = platform ? Promise.resolve(0) : unreadCount(deps, user); // alerts from every organization
-  const [orgs, here, { contexts }, features, unread, myEvents, popups, chatUnread, featureRows, week, rules, toRate, toAnswer] = await Promise.all([
+  const [orgs, here, { contexts }, features, unread, myEvents, popups, chatUnread, featureRows, week, rules, toRate, toAnswer, toAccept, impact] = await Promise.all([
     listOrgs(db),
     platform ? null : orgInfo(db, org),
     currentContexts(user),
@@ -141,6 +146,36 @@ export default async function AppHeader({
       ? []
       : incidentsToAnswer(db, user, new Date()).catch((e) => {
           console.error("Technicals and ejections pop-up failed:", e);
+          return [];
+        }),
+    // Officials: games they were put on and haven't accepted yet (not while viewed as); a problem never breaks the page.
+    user.actingBy || platform
+      ? []
+      : assignmentsToAccept({ pool: db, now: () => new Date() }, user)
+          .then((list) =>
+            list.map((g) => ({
+              id: g.id,
+              kind: g.kind,
+              day: g.start.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" }),
+              time: g.start.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }),
+              place: g.address ? `${g.place} · ${g.address}` : g.place,
+              home: g.home,
+              away: g.away,
+              position: g.position,
+              partner: g.partner,
+              group: g.group,
+            })),
+          )
+          .catch((e) => {
+            console.error("Assignments pop-up failed:", e);
+            return [];
+          }),
+    // Directors of Events: the weekly emails' impact (teams that acted since); a problem never breaks the page.
+    // Shown once per visit: the pop-up sets a 6-hour cookie, and until it ends this isn't read again.
+    user.actingBy || platform || (await cookies()).has("email_impact_seen")
+      ? []
+      : emailImpact({ pool: db, now: () => new Date() }, user).catch((e) => {
+          console.error("Email impact pop-up failed:", e);
           return [];
         }),
   ]);
@@ -495,7 +530,7 @@ export default async function AppHeader({
               {user.firstName} {user.lastName}
             </Link>
             {/* 🧰 Job Aids for every role this person has, grouped by role (read when tapped). */}
-            {!platform && <JobAidsDrop />}
+            {!platform && <JobAidsDrop org={org ?? undefined} />}
             {orgChips.length > 1 && (
               <RoleChips
                 chips={orgChips.map((c) => ({ key: c.key, label: c.label, thunder: c.org === "thunder" }))}
@@ -576,10 +611,12 @@ export default async function AppHeader({
           announcements, then the League's rules. */}
       {week && <WeekGamesPopup games={week.games} change={week.change} />}
       {!week && toAnswer.length > 0 && <IncidentReviewPopup items={toAnswer} />}
-      {!week && !toAnswer.length && toRate && <RateOfficialsPopup games={toRate} />}
-      {!week && !toAnswer.length && !toRate && needName && <NameNeededPopup first={user.firstName} last={user.lastName} need={needName} />}
-      {!week && !toAnswer.length && !toRate && !needName && popups.length > 0 && <AnnouncementPopup items={popups} />}
-      {!week && !toAnswer.length && !toRate && !needName && popups.length === 0 && rules && <RulesReadPopup {...rules} />}
+      {!week && !toAnswer.length && toAccept.length > 0 && <AcceptAssignmentsPopup items={toAccept} />}
+      {!week && !toAnswer.length && !toAccept.length && toRate && <RateOfficialsPopup games={toRate} />}
+      {!week && !toAnswer.length && !toAccept.length && !toRate && needName && <NameNeededPopup first={user.firstName} last={user.lastName} need={needName} />}
+      {!week && !toAnswer.length && !toAccept.length && !toRate && !needName && popups.length > 0 && <AnnouncementPopup items={popups} />}
+      {!week && !toAnswer.length && !toAccept.length && !toRate && !needName && popups.length === 0 && rules && <RulesReadPopup {...rules} />}
+      {!week && !toAnswer.length && !toAccept.length && !toRate && !needName && popups.length === 0 && !rules && impact.length > 0 && <EmailImpactPopup items={impact} />}
 
       {/* Phones: a tab bar along the bottom, every tab visible, within thumb reach. Kept outside the header,
         whose blur effect would otherwise pin it to the header instead of the screen. */}

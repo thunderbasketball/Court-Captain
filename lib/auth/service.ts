@@ -570,18 +570,18 @@ export async function completeVerify(deps: Deps, cellInput: unknown, pin: unknow
   });
 }
 
-// Forgot PIN: code goes only to the verified email. Works while locked out.
+// Forgot PIN: code goes only to the verified email. Works while locked out. PIN-only too (Earl, Dec 6): with a verified
+// email the code goes there; without one, ask the Director.
 export async function startForgot(deps: Deps, cellInput: unknown): Promise<Step> {
   const cell = typeof cellInput === "string" ? normalizeCell(cellInput) : null;
   if (!cell) return err(MSG.badPhone);
-  if (deps.pinOnly) return err(MSG.askDirector);
   return withTx(deps.pool, async (q) => {
     await lockCell(q, cell);
     const user = await findUser(q, cell);
     if (!user) return { step: "create" };
     const blocked = gate(user);
     if (blocked) return blocked;
-    if (!isVerified(user)) return err(MSG.noVerifiedEmail);
+    if (!isVerified(user)) return err(deps.pinOnly ? MSG.askDirector : MSG.noVerifiedEmail);
     const email = user.verified_email!.trim().toLowerCase();
     const fail = await issueCode(deps, q, cell, "reset", email);
     return fail ?? { step: "resetCode", maskedEmail: maskEmail(email) };

@@ -6,6 +6,7 @@ import { decideOfficiating, requestOfficiating, setGymOfficials } from "@/lib/of
 import { answerGame, assignOfficial, removeOfficialFrom } from "@/lib/officiating-schedule";
 import { setAvailability } from "@/lib/official-availability";
 import { setWorked } from "@/lib/officials-worked";
+import { addConflict, removeConflict } from "@/lib/official-conflicts";
 
 // Session checked here; who may (each side) in lib/officiating.
 async function guarded<T>(fn: (u: NonNullable<Awaited<ReturnType<typeof currentUser>>>) => Promise<T>) {
@@ -52,4 +53,12 @@ export async function setAvailabilityAction(org: string, date: string, allDay: b
 // Who actually officiated a played game's spot (checked in lib/officials-worked).
 export async function setWorkedAction(officialsOrg: string, input: { gameId: string; position: number; officialId: string | null }) {
   return guarded((u) => setWorked({ pool: db, now: () => new Date() }, u, officialsOrg, input));
+}
+
+// Team conflicts (lib/official-conflicts): the official's own.
+export async function addConflictAction(teamId: string, reason: string) {
+  return guarded((u) => addConflict({ pool: db, now: () => new Date() }, u, teamId, reason));
+}
+export async function removeConflictAction(id: string) {
+  return guarded((u) => removeConflict({ pool: db, now: () => new Date() }, u, id));
 }

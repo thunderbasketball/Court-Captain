@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import type { LogEntry, WeeklyEmail } from "@/lib/weekly-emails";
+import type { LogEntry, SentTo, WeeklyEmail } from "@/lib/weekly-emails";
 import {
   loadWeeklyEmailLog,
   loadWeeklyEmails,
@@ -298,6 +298,44 @@ function EmailCard({
   );
 }
 
+// What "took action" means for each email (lib/weekly-emails.ts actedSince).
+const ACTION: Record<string, string> = {
+  "confirm-schedule": "Confirmed their games",
+  "schedule-change": "Confirmed the change",
+  "roster-incomplete": "Roster complete",
+  "get-registered": "Registered",
+  "rate-officials": "Rated their games",
+};
+
+// Opened send (Earl, Dec 6): the teams it was about, each ✓ done since it went out or ⏳ not yet (not done first, by
+// name), with who it went to for that team; then everyone it went to.
+function TeamsActed({ sentTo, done }: { sentTo: SentTo[]; done: string[] }) {
+  const people = new Map<string, string[]>();
+  for (const p of sentTo) for (const t of p.teams) people.set(t, [...(people.get(t) ?? []), p.name || p.email]);
+  const teams = [...people.keys()].sort((a, b) => Number(done.includes(a)) - Number(done.includes(b)) || a.localeCompare(b));
+  return (
+    <div className="mb-1">
+      <p className="mb-1 font-semibold text-zinc-700 dark:text-zinc-200">
+        Teams ({teams.length}): <span className="text-emerald-700 dark:text-emerald-400">✓ {done.length} done</span> ·{" "}
+        <span className="text-amber-700 dark:text-amber-400">⏳ {teams.length - done.length} not yet</span>
+      </p>
+      <ul className="divide-y divide-zinc-100 dark:divide-white/5">
+        {teams.map((t) => {
+          const ok = done.includes(t);
+          return (
+            <li key={t} className="flex flex-wrap justify-between gap-x-2 py-0.5">
+              <span className={ok ? "font-semibold text-emerald-700 dark:text-emerald-400" : "font-medium"}>
+                {ok ? "✓" : "⏳"} {t}
+              </span>
+              <span className="text-zinc-500">{people.get(t)!.join(", ")}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 // An email's 📜 Sent log, folded away and loaded when opened (lib/weekly-emails.ts weeklyEmailLog): each send, newest
 // first: when, Scheduled or a test (by whom), how many; each opens in place to who it went to (name, teams, email). Its
 // title shows the last time it really went out (not a test).
@@ -378,6 +416,20 @@ function SentLog({
                 {s.scheduled
                   ? `${s.recipients} coach${s.recipients === 1 ? "" : "es"}`
                   : `Test to ${s.by.replace(/ \(test\)$/, "")}`}
+                {/* Took action since (Earl, Dec 6): teams that did what it asked after it went out. */}
+                {s.acted && s.acted.teams > 0 && (
+                  <span
+                    className={`ml-1.5 rounded-full px-1.5 py-0.5 font-semibold ${
+                      s.acted.done.length === s.acted.teams
+                        ? "bg-emerald-600 text-white"
+                        : s.acted.done.length
+                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
+                          : "bg-zinc-100 text-zinc-600 dark:bg-white/10 dark:text-zinc-300"
+                    }`}
+                  >
+                    ✓ {s.acted.done.length} of {s.acted.teams} teams took action
+                  </span>
+                )}
                 {s.error && (
                   <span className="font-semibold text-red-600">
                     {" "}
@@ -400,6 +452,15 @@ function SentLog({
                   {s.recipients}).
                 </p>
               )}
+              {s.acted && s.acted.teams > 0 && (
+                <p className="mb-1 text-zinc-500">
+                  {ACTION[kind] ?? "Took action"} since it went out: {s.acted.done.length} of {s.acted.teams} teams ({Math.round((100 * s.acted.done.length) / s.acted.teams)}%).
+                </p>
+              )}
+              {s.acted && s.acted.teams > 0 && s.sentTo && <TeamsActed sentTo={s.sentTo} done={s.acted.done} />}
+              {s.acted && s.acted.teams > 0 && (
+                <p className="mt-2 mb-1 font-semibold text-zinc-700 dark:text-zinc-200">Sent to ({s.sentTo?.length ?? 0})</p>
+              )}
               {s.sentTo ? (
                 <ul className="divide-y divide-zinc-100 dark:divide-white/5">
                   {s.sentTo.map((p) => (
@@ -412,7 +473,21 @@ function SentLog({
                         {p.teams.length > 0 && (
                           <span className="text-zinc-500">
                             {" "}
-                            · {p.teams.join(", ")}
+                            ·{" "}
+                            {p.teams.map((t, j) => (
+                              <span key={t}>
+                                {j > 0 && ", "}
+                                {s.acted ? (
+                                  s.acted.done.includes(t) ? (
+                                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">✓ {t}</span>
+                                  ) : (
+                                    <span>{t}</span>
+                                  )
+                                ) : (
+                                  t
+                                )}
+                              </span>
+                            ))}
                           </span>
                         )}
                       </span>

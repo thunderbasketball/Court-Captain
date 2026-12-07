@@ -3,7 +3,7 @@ import type { SessionUser } from "./auth/service";
 import type { Mail } from "./email";
 import { createTestDb, grant } from "./testing/db";
 import { confirmWeek } from "./game-confirm";
-import { lastSlot, nextSlot, regDeadline, runWeeklyEmails, saveWeeklyEmail, sendWeeklyTest, weeklyEmailLog, weeklyEmails } from "./weekly-emails";
+import { emailImpact, lastSlot, nextSlot, regDeadline, runWeeklyEmails, saveWeeklyEmail, sendWeeklyTest, weeklyEmailLog, weeklyEmails } from "./weekly-emails";
 
 const person = (coachId: string, firstName: string): SessionUser =>
   ({ coachId, firstName, lastName: "X", isDirector: false, isCoach: false, requestPending: false, hasThunderRole: false }) as SessionUser;
@@ -112,13 +112,21 @@ describe("weekly emails: Rate the officiating", () => {
     expect(log).toEqual({
       ok: true,
       log: [
-        { at: sunday.toISOString(), scheduled: false, by: "Eve X (test)", recipients: 1, sentTo: [{ name: "Eve X", teams: [], email: "eve@example.com" }], error: null },
-        { at: sunday.toISOString(), scheduled: true, by: "Scheduled", recipients: 1, sentTo: [{ name: "Bo X", teams: ["5B Bolts"], email: "bo@example.com" }], error: null },
+        { at: sunday.toISOString(), scheduled: false, by: "Eve X (test)", recipients: 1, sentTo: [{ name: "Eve X", teams: [], email: "eve@example.com" }], error: null, acted: null },
+        { at: sunday.toISOString(), scheduled: true, by: "Scheduled", recipients: 1, sentTo: [{ name: "Bo X", teams: ["5B Bolts"], email: "bo@example.com" }], error: null, acted: { teams: 1, done: [] } },
       ],
     });
 
-    // Everyone rated: next week nothing goes.
-    await db.pool.query("insert into official_ratings (matchup_id, coach_id, rating) values ($1, '5550903', 3)", [g]);
+    // Everyone rated: next week nothing goes. The Sent log counts the Bolts as having taken action (rated after the send).
+    await db.pool.query("insert into official_ratings (matchup_id, coach_id, rating, rated_at) values ($1, '5550903', 3, '2026-12-07T15:00:00Z')", [g]);
+    const after = await weeklyEmailLog(deps(sunday), eve, prog, "rate-officials");
+    expect(after.ok && after.log[1].acted).toEqual({ teams: 1, done: ["5B Bolts"] });
+    // The impact pop-up: Directors of Events only; the latest send that teams acted on (the past 7 days).
+    expect(await emailImpact(deps(new Date("2026-12-07T16:00:00Z")), sam)).toEqual([]);
+    expect(await emailImpact(deps(new Date("2026-12-07T16:00:00Z")), eve)).toEqual([
+      { id: expect.any(String), program: "Winter", kind: "rate-officials", title: "🦓 Rate the officiating", at: sunday.toISOString(), coaches: 1, teams: 1, done: ["5B Bolts"] },
+    ]);
+    expect(await emailImpact(deps(new Date("2026-12-14T16:00:00Z")), eve)).toEqual([]); // over a week old
     mail.length = 0;
     expect((await runWeeklyEmails(deps(new Date("2026-12-13T23:05:00Z")))).sent).toEqual([]);
     expect(mail).toEqual([]);
@@ -149,6 +157,12 @@ describe("weekly emails: Rate the officiating", () => {
     expect(c2.ok && c2.emails.find((x) => x.kind === "confirm-schedule")!.now).toMatchObject({ emails: 0, teams: 0 });
     const bo = person("5550903", "Bo");
     await confirmWeek({ pool: db.pool, now: () => new Date("2026-12-10T12:00:00Z") }, bo);
+    // The Sent log: both sends to the Bolts' coach show the Bolts took action (confirmed after each).
+    const cl = await weeklyEmailLog(deps(new Date("2026-12-10T12:30:00Z")), eve, prog, "confirm-schedule");
+    expect(cl.ok && cl.log.map((x) => x.acted)).toEqual([
+      { teams: 1, done: ["5B Bolts"] },
+      { teams: 1, done: ["5B Bolts"] },
+    ]);
     expect(await confirmSent(new Date("2026-12-10T23:05:00Z"))).toEqual([]); // Thursday 6 PM: everyone confirmed
 
     // ⚠️ A schedule change: just on or off; Thursday and Friday at noon and midnight; only teams that had confirmed.
@@ -197,6 +211,7 @@ describe("weekly emails: Rate the officiating", () => {
     expect(await roster(new Date("2026-12-11T23:05:00Z"))).toEqual([{ program: prog, kind: "roster-incomplete", recipients: 1 }]); // Friday again
     const rl = await weeklyEmailLog(deps(fri0), eve, prog, "roster-incomplete");
     expect(rl.ok && rl.log[0].sentTo).toEqual([{ name: "Sam X", teams: ["5B Aces"], email: "sam@example.com" }]);
+    expect(rl.ok && rl.log[0].acted).toEqual({ teams: 1, done: [] }); // the Aces' roster isn't complete yet
     // After the last game: no game coming up, nothing goes.
     expect(await roster(new Date("2026-12-13T23:05:00Z"))).toEqual([]);
 

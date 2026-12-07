@@ -4,6 +4,7 @@ import { officialsBoard } from "@/lib/officiating-schedule";
 import { playedGames } from "@/lib/officials-worked";
 import { GamesToOfficiate } from "./GamesToOfficiate";
 import PlayedGames from "./PlayedGames";
+import { groupAvailability } from "@/lib/official-availability";
 import { incidentsToSettle } from "@/lib/game-incidents";
 import { schedulesOfficials } from "@/lib/officials";
 import SettleList from "../scores/SettleList";
@@ -20,6 +21,8 @@ export default async function GamesToOfficiateCard({ org, user }: { org: string;
     schedulesOfficials(db, user, org).then((may) => (may ? incidentsToSettle(db, org) : [])),
   ]);
   if (!board) return null;
+  // What each official said they're available for, for the board's days (as the Scheduler View shows).
+  const availability = await groupAvailability(db, org, board.days.map((d) => d.date));
   return (
     <>
       {toSettle.length > 0 && (
@@ -27,7 +30,7 @@ export default async function GamesToOfficiateCard({ org, user }: { org: string;
           <SettleList list={toSettle} canAct={!user.actingBy} />
         </SubCard>
       )}
-      <GamesToOfficiate org={org} board={board} />
+      <GamesToOfficiate org={org} board={board} availability={availability} />
       {played && <PlayedGames org={org} played={played} />}
     </>
   );
