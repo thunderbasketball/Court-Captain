@@ -13,7 +13,7 @@ import { orgMetrics, practiceMetrics, teamsMissing } from "@/lib/org-metrics";
 import { orgInfo } from "@/lib/org-registry";
 import { followRename } from "@/lib/org-rename";
 import { isOrgSlug, type OrgSlug } from "@/lib/orgs";
-import { gymsWithoutOfficials, officiatesGames, officiatingRequests, schedulesGames } from "@/lib/officiating";
+import { gamesAsks, gymsWithoutOfficials, officiatesGames, officiatingRequests, schedulesGames } from "@/lib/officiating";
 import { officiatingSummary } from "@/lib/officiating-schedule";
 import { managesOfficials } from "@/lib/officials";
 import { directorAlerts } from "@/lib/director-alerts";
@@ -51,6 +51,7 @@ import ScoresList from "./scores/ScoresList";
 import OfficialReview, { HostOfficialReview } from "./OfficialReview";
 import GameDayReport from "./GameDayReport";
 import GymNotesCard from "./GymNotesCard";
+import OutsideGamesCard from "./games/OutsideGamesCard";
 import { gymNotes } from "@/lib/gym-notes";
 import { groupReview, hostFacilityReview, officialReview, unratedTeams } from "@/lib/official-review";
 import { gameDayReport, gymFlags } from "@/lib/gameday-report";
@@ -439,6 +440,7 @@ async function HomeCards({
     </div>
   );
   // CourtSync's parts (each for who may see it), gathered in one card inside Facilities.
+  const officialsGroup = !!toOfficiate && (await officiatesGames(db, org)); // an Officials Group (not a League that officiates its gyms)
   const courtSync: CourtSyncParts = {
     host: hostsGames,
     documents: !!documents,
@@ -446,7 +448,8 @@ async function HomeCards({
     noOfficials,
     officiating,
     officiatingWait,
-    officialsGroup: !!toOfficiate && (await officiatesGames(db, org)), // an Officials Group (not a League that officiates its gyms)
+    officialsGroup,
+    gamesWait: officialsGroup ? ((await gamesAsks({ pool: db }, user, org)) ?? []).filter((r) => r.status === "pending").length : 0,
   };
   const facilitiesBody = (
     <div className="space-y-2">
@@ -573,6 +576,10 @@ async function HomeCards({
             body: <GameDaysCard org={org} now={now} reftown={has("programs") && (programsArea || schedulingArea)} scores={scoreList} viewOnly={!!user.actingBy} />,
           },
         ]
+      : []),
+    // CourtGames: games its teams play in another league, for an officials group that accepted it (lib/outside-games).
+    ...(has("games") && (admin || teamsArea || facilitiesArea || programsArea || schedulingArea)
+      ? [{ key: "other-league-games", title: "🦓 Other league games", body: <OutsideGamesCard org={org} user={user} /> }]
       : []),
     // Invoices: League invoices with a balance due (whoever manages its teams), with View and Pay. Cart: what this person
     // picked to register here, not paid for yet (their own). The card is named for what's in it.

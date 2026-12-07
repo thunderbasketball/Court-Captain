@@ -472,6 +472,7 @@ export type ScheduleDay = {
     otherDays: Record<string, string[]>; // pair "a-b" (lower id first) → the League's other Game Days they play
     fills: Record<string, string[]>; // team → the Game Days it filled in for a TBD this season
     homeRate: Record<string, { home: number; games: number }>; // team → its games this season (both teams known) and how many at home
+    pi: Record<string, number>; // team → its Power Index (0–1000) in this League (none: no stored PI yet)
     hosts: Record<string, string[] | null>; // each school or organization with courts open that day → the divisions they take (null: any)
     // Each team's matchups on every Game Day of the League (past ones too), soonest first.
     teamGames: Record<string, ScheduledGame[]>;
@@ -509,6 +510,11 @@ export async function gameDaySchedule(deps: Deps, viewer: SessionUser, played = 
             m.court_key as court, to_char(m.starts, 'HH24:MI') as starts, m.placed_by as "placedBy"
        from scenic_matchups m where m.program_id = any($1::bigint[])
       order by m.day, m.id`,
+    [ids.rows.map((r) => r.id)],
+  );
+  // Each team's Power Index in these Leagues, as stored after each score (scenic_pi; Earl, Dec 6: shown on matchup cards).
+  const piRows = await deps.pool.query<{ program: string; team: string; pi: number }>(
+    "select program_id::text as program, team_id::text as team, pi from scenic_pi where program_id = any($1::bigint[])",
     [ids.rows.map((r) => r.id)],
   );
   const pair = (m: { programId: string; a: string; b: string | null }) => `${m.programId}:${pairOf(m.a, m.b)}`;
@@ -594,6 +600,7 @@ export async function gameDaySchedule(deps: Deps, viewer: SessionUser, played = 
         otherDays,
         fills,
         homeRate,
+        pi: Object.fromEntries(piRows.rows.filter((x) => x.program === p.id).map((x) => [x.team, Math.round(Number(x.pi))])),
         hosts: hostsOn.get(e.date) ?? {},
         teamGames: e.bracket ? {} : games,
       });

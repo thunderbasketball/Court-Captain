@@ -199,7 +199,11 @@ export function GridBoard({
   const clashOf = (x: GridGame) => {
     if (!onGrid(x)) return null;
     const y = games.find((o) => o.id !== x.id && onGrid(o) && overlaps(o.starts!, x.starts!) && shares(x, o));
-    if (!y) return null;
+    // A placed game (published too) at a time one of its teams asked not to play, or the League blocked (Earl, Dec 6).
+    if (!y) {
+      const asked = askedOff(x, x.starts!);
+      return asked ? `${asked} (schedule request)` : null;
+    }
     const names = (g: GridGame) => [g.home, g.away].flatMap((t) => (t ? [t.name] : [])).join(" vs ");
     return `Same time as ${names(y)} (${courts.get(y.court!)?.gym.name ?? "another gym"}): ${sharesTeam(x, y) ? "a team" : "a coach"} plays in both`;
   };
@@ -506,6 +510,11 @@ export function GridBoard({
     const on = active === x.id || selected.includes(x.id);
     const clash = clashOf(x);
     const lit = !on && !!shown && ids(x).includes(shown.team); // the team tapped in Matchups plays in it
+    // A conflict or a game to correct: solid red, white text and a pulsing ⚠, so it can't be missed (Earl, Dec 6).
+    const alarm = !on && !lit && !!(x.wrong || clash);
+    const warn = (x.wrong || clash) && (
+      <span aria-label={clash ?? "To correct"} className={`mr-1 inline-block rounded bg-white px-1 text-[10px] leading-4 font-black text-red-700 ${alarm ? "animate-pulse" : ""}`}>⚠ {!clash ? "FIX" : clash.includes("schedule request") ? "REQUEST" : "CONFLICT"}</span>
+    );
     const tbd = { ...(x.home ?? x.away)!, name: "TBD" };
     const [h, v] = [x.home ?? tbd, x.away ?? tbd];
     // Linked to the picked game: one of its teams, or one of its coaches (or a bound team), plays in this one too.
@@ -515,10 +524,10 @@ export function GridBoard({
     );
     const name = (t: GridTeam | null, n: string) => (t ? <TeamName name={n} className="font-semibold" /> : <TbdTag />);
     const home = hostId && isHome(x, hostId) && (
-      <span className={`font-semibold ${on ? "" : "text-emerald-700 dark:text-emerald-300"}`}> (H)</span>
+      <span className={`font-semibold ${on || alarm ? "" : "text-emerald-700 dark:text-emerald-300"}`}> (H)</span>
     );
     const sub = (
-      <span className={`text-[11px] ${on ? "text-white/80" : "text-zinc-500"}`}>
+      <span className={`text-[11px] ${on || alarm ? "text-white/80" : "text-zinc-500"}`}>
         {full ? " · " : ""}
         {h.group === v.group ? h.group : `${h.group}/${v.group}`}
         {x.league && ` · ${x.league}`}
@@ -559,7 +568,7 @@ export function GridBoard({
             ? "bg-scenic-navy text-white ring-scenic-navy"
             : lit
               ? "bg-yellow-300 text-zinc-950 ring-4 ring-orange-500 dark:bg-yellow-400"
-              : x.wrong || clash ? "bg-red-100 ring-2 ring-red-600 dark:bg-red-500/25" : genderCls(x)
+              : alarm ? "bg-red-600 text-white ring-4 ring-red-300 dark:ring-red-400/60" : genderCls(x)
         } ${lit ? "animate-pulse" : link ? "outline-3 outline-offset-[-3px] outline-fuchsia-600" : !x.home || !x.away ? "outline-2 outline-offset-[-2px] outline-amber-500 outline-dashed" : ""}`}
       >
         {full ? (
@@ -567,13 +576,13 @@ export function GridBoard({
           <>
             <span className="block truncate">
               <GameLevel x={x} /> {linkTag}
-              {(x.wrong || clash) && <span aria-label={clash ?? "To correct"}>⚠ </span>}
+              {warn}
               {x.locked && <span aria-label="Published">🔒 </span>}
               {name(x.home, h.name)} <CoachBadge tag={x.home?.coach} />
               {home}
             </span>
             <span className="block truncate">
-              <span className={on ? "text-white/80" : "text-zinc-500"}>vs </span>
+              <span className={on || alarm ? "text-white/80" : "text-zinc-500"}>vs </span>
               {name(x.away, v.name)} <CoachBadge tag={x.away?.coach} />
               {sub}
             </span>
@@ -583,13 +592,13 @@ export function GridBoard({
           <>
             <span className="block">
               {linkTag}
-              {(x.wrong || clash) && <span aria-label={clash ?? "To correct"}>⚠ </span>}
+              {warn}
               {x.locked && <span aria-label="Published">🔒 </span>}
               <GameLevel x={x} /> {name(x.home, h.name)} <CoachBadge tag={x.home?.coach} />
               {home}
             </span>
             <span className="block">
-              <span className={on ? "text-white/80" : "text-zinc-500"}>vs </span>
+              <span className={on || alarm ? "text-white/80" : "text-zinc-500"}>vs </span>
               {name(x.away, v.name)} <CoachBadge tag={x.away?.coach} />
             </span>
             <span className="block">{sub}</span>
@@ -677,10 +686,12 @@ export function GridBoard({
           `${x.starts ? label(x.starts) : ""} ${courts.get(x.court!)?.gym.name ?? ""}: ${[x.home, x.away].flatMap((t) => (t ? [t.name] : [])).join(" vs ")}`;
         return (
           <Alert tone="red">
-            <span className="block font-semibold">⚠ {both.length} games at the same time as another of their team&apos;s or coach&apos;s (red below)</span>
+            <span className="block font-semibold">
+              ⚠ {both.length} game{both.length === 1 ? "" : "s"} with a conflict: a team or coach playing twice at once, or a team&apos;s schedule request not met (red below)
+            </span>
             {both.map((x) => (
               <span key={x.id} className="block text-xs">
-                {line(x)}
+                {line(x)} · {clashOf(x)}
               </span>
             ))}
           </Alert>

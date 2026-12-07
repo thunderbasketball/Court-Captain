@@ -3,7 +3,7 @@
 // The admin role belongs to no organization; it's re-read from `platform_admins` on every request.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
-import { FEATURES, READY_FOR_ANY_ORG, featuresChanged, syncPart, type FeatureKey } from "./features";
+import { FEATURES, READY_FOR_ANY_ORG, REQUIRES, featuresChanged, syncPart, type FeatureKey } from "./features";
 import { memo } from "./request-memo";
 import { coachUse, type CoachUse } from "./coach-use";
 import { listDirectors, type DirectorRow } from "./org-admin";
@@ -214,13 +214,17 @@ export async function setOrgFeature(
   // A registered organization can only get features that work for it today.
   if (on && !(BUILT_IN as readonly string[]).includes(org) && !READY_FOR_ANY_ORG.has(f.key))
     return { ok: false, message: `${f.name} isn't ready for registered organizations yet.` };
+  // A feature that needs another (REQUIRES: CourtGames needs CourtSync): on turns that on too; off takes what needs it off too.
+  const keys = on
+    ? [f.key, ...(REQUIRES[f.key] ? [REQUIRES[f.key]!] : [])]
+    : [f.key, ...Object.entries(REQUIRES).flatMap(([k, needs]) => (needs === f.key ? [k] : []))];
   if (on)
     await deps.pool.query(
-      `insert into org_features (org, feature, source, turned_on_by, turned_on_at) values ($1, $2, 'comp', $3, $4)
+      `insert into org_features (org, feature, source, turned_on_by, turned_on_at) select $1, k, 'comp', $3, $4 from unnest($2::text[]) k
        on conflict (org, feature) do nothing`,
-      [org, f.key, viewer.coachId, deps.now()],
+      [org, keys, viewer.coachId, deps.now()],
     );
-  else await deps.pool.query("delete from org_features where org = $1 and feature = $2", [org, f.key]);
+  else await deps.pool.query("delete from org_features where org = $1 and feature = any($2::text[])", [org, keys]);
   featuresChanged();
   return { ok: true };
 }

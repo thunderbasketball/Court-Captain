@@ -8,10 +8,8 @@ import { Toast } from "./client-ui";
 import SubCard from "./SubCard";
 import { saveLeagueHourBlock, saveScheduleRequest, setScheduleSitOut } from "./schedule-requests/actions";
 
-const day = (iso: string) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-const short = (iso: string) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const short = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 // Schedule (top of a team's Games card; its Head and Assistant Coaches and the Scheduler): every upcoming date the team
 // plays in its League, then the Brackets. Each date has Sit out; Game Days that take requests also have the League's time
@@ -29,8 +27,7 @@ export default function ScheduleRequests({ teamId, days: initial }: { teamId: st
 
   async function toggle(d: RequestDay, key: string) {
     const blocks = d.blocks.includes(key) ? d.blocks.filter((b) => b !== key) : [...d.blocks, key];
-    if (blocks.length > d.max)
-      return setError(`Check up to ${d.max} of the ${d.options.length} times; the team must be free for the others.`);
+    if (blocks.length > d.max) return setError(`Check up to ${d.max} of the ${d.options.length} times; the team must be free for the others.`);
     setDays((list) => list.map((x) => (same(d)(x) ? { ...x, blocks } : x)));
     const r = await saveScheduleRequest(teamId, d.programId, d.day, blocks);
     if (!r.ok) {
@@ -72,27 +69,37 @@ export default function ScheduleRequests({ teamId, days: initial }: { teamId: st
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           {anyRequests && (
             <>
-              Check up to {limit} time{limit === 1 ? "" : "s"} the team <span className="font-semibold">can&apos;t</span> play; it must be
-              available for the others.{" "}
+              Check up to {limit} time{limit === 1 ? "" : "s"} the team <span className="font-semibold">can&apos;t</span> play; it must be available for the
+              others.{" "}
             </>
           )}
-          Check <span className="font-semibold">Sit out</span> if the team won&apos;t play that week. No time requests during
-          the Brackets.
+          Check <span className="font-semibold">Sit out</span> if the team won&apos;t play that week. No time requests during the Brackets.
         </p>
         {anyRequests && (
           <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 ring-1 ring-amber-600/20 ring-inset dark:bg-amber-500/10 dark:text-amber-300">
             {RULES_NOTE}
           </p>
         )}
-        <ul className="divide-y divide-zinc-950/5 dark:divide-white/5">
+        {/* Each date its own card (Earl, Dec 6): the date on a band at the top, its requests and League blocks inside. */}
+        <ul className="space-y-3">
           {days.map((d) => {
             const bracket = d.day === "brackets";
             const out = !!d.off;
             const many = days.some((x) => x.programId !== d.programId);
             return (
-              <li key={`${d.programId}-${d.day}`} className="py-2">
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <span className={`text-sm font-semibold ${out ? "text-zinc-400 line-through" : ""}`}>
+              <li
+                key={`${d.programId}-${d.day}`}
+                className={`overflow-hidden rounded-xl ring-1 ${out ? "ring-red-300 dark:ring-red-500/40" : "ring-zinc-950/10 dark:ring-white/15"}`}
+              >
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 ${
+                    out ? "bg-red-50 dark:bg-red-500/10" : "bg-zinc-100 dark:bg-white/10"
+                  }`}
+                >
+                  <span className={`text-base font-bold ${out ? "text-zinc-400 line-through" : ""}`}>
+                    <span aria-hidden className="mr-1">
+                      📅
+                    </span>
                     {bracket ? "Brackets" : day(d.day)}
                     <span className="ml-1 font-normal text-zinc-500">
                       {bracket
@@ -118,67 +125,68 @@ export default function ScheduleRequests({ teamId, days: initial }: { teamId: st
                     {d.off === "league" ? "Taken out by the League" : "Sit out"}
                   </label>
                 </div>
-                {d.requests && !out && (
-                  <>
-                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                      {d.options.map((b) => {
-                        const off = d.blocks.includes(b.key);
-                        return (
-                          <label
-                            key={b.key}
-                            className={`flex items-center gap-1.5 py-0.5 text-sm ${off ? "font-medium text-red-700 dark:text-red-400" : ""} ${
-                              d.open ? "cursor-pointer" : "opacity-60"
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              className="size-4 accent-red-600"
-                              checked={off}
-                              disabled={!d.open}
-                              onChange={() => toggle(d, b.key)}
-                            />
-                            {b.label}
-                          </label>
-                        );
-                      })}
+                <div className="space-y-1 px-3 py-2">
+                  {d.requests && !out && (
+                    <>
+                      <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-300">Times the team can&apos;t play</p>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1">
+                        {d.options.map((b) => {
+                          const off = d.blocks.includes(b.key);
+                          return (
+                            <label
+                              key={b.key}
+                              className={`flex items-center gap-1.5 py-0.5 text-sm ${off ? "font-medium text-red-700 dark:text-red-400" : ""} ${
+                                d.open ? "cursor-pointer" : "opacity-60"
+                              }`}
+                            >
+                              <input type="checkbox" className="size-4 accent-red-600" checked={off} disabled={!d.open} onChange={() => toggle(d, b.key)} />
+                              {b.label}
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <p className="text-xs text-zinc-400">
+                        {d.staffOnly
+                          ? `Closed to the team ${day(d.closes)} night · still open to you (League staff)`
+                          : d.open
+                            ? `Requests close ${day(d.closes)} night`
+                            : "Requests closed"}
+                        {d.blocks.length > 0 && ` · can't play checked times · ${d.setBy}`}
+                      </p>
+                    </>
+                  )}
+                  {!d.requests && !bracket && !out && <p className="text-xs text-zinc-400">No time requests this day</p>}
+                  {d.league && !out && d.league.options.length > 0 && (
+                    <div className="mt-2 rounded-lg bg-violet-50 px-2.5 py-2 ring-1 ring-violet-600/20 ring-inset dark:bg-violet-500/10">
+                      <p className="text-xs font-semibold text-violet-800 dark:text-violet-300">
+                        League blocks for {bracket ? "the Brackets" : day(d.day)}{" "}
+                        <span className="font-normal">· only League staff see these · tap the hours the team can&apos;t play</span>
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {d.league.options.map((h) => {
+                          const on = d.league!.hours.includes(h);
+                          return (
+                            <button
+                              key={h}
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() => toggleHour(d, h)}
+                              className={`rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ring-1 ${
+                                on
+                                  ? "bg-red-600 text-white ring-red-600"
+                                  : "bg-white text-zinc-700 ring-zinc-300 dark:bg-zinc-900 dark:text-zinc-200 dark:ring-white/20"
+                              }`}
+                            >
+                              {hourLabel(h)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {d.league.hours.length > 0 && <p className="mt-1 text-xs text-zinc-500">Blocked by {d.league.setBy}</p>}
                     </div>
-                    <p className="text-xs text-zinc-400">
-                      {d.staffOnly
-                        ? `Closed to the team ${day(d.closes)} night · still open to you (League staff)`
-                        : d.open
-                          ? `Requests close ${day(d.closes)} night`
-                          : "Requests closed"}
-                      {d.blocks.length > 0 && ` · can't play checked times · ${d.setBy}`}
-                    </p>
-                  </>
-                )}
-                {!d.requests && !bracket && !out && <p className="text-xs text-zinc-400">No time requests this day</p>}
-                {d.league && !out && d.league.options.length > 0 && (
-                  <div className="mt-2 rounded-lg bg-violet-50 px-2.5 py-2 ring-1 ring-violet-600/20 ring-inset dark:bg-violet-500/10">
-                    <p className="text-xs font-semibold text-violet-800 dark:text-violet-300">
-                      League blocks <span className="font-normal">· only League staff see these · tap the hours the team can&apos;t play</span>
-                    </p>
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      {d.league.options.map((h) => {
-                        const on = d.league!.hours.includes(h);
-                        return (
-                          <button
-                            key={h}
-                            type="button"
-                            aria-pressed={on}
-                            onClick={() => toggleHour(d, h)}
-                            className={`rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ring-1 ${
-                              on ? "bg-red-600 text-white ring-red-600" : "bg-white text-zinc-700 ring-zinc-300 dark:bg-zinc-900 dark:text-zinc-200 dark:ring-white/20"
-                            }`}
-                          >
-                            {hourLabel(h)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {d.league.hours.length > 0 && <p className="mt-1 text-xs text-zinc-500">Blocked by {d.league.setBy}</p>}
-                  </div>
-                )}
+                  )}
+                  {out && <p className="text-xs text-red-700 dark:text-red-400">The team isn&apos;t scheduled this week.</p>}
+                </div>
               </li>
             );
           })}

@@ -86,7 +86,7 @@ export default function OfficiatingGames({ games, canAnswer, expanded = false }:
                             <span className="mr-1.5 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-orange-800 uppercase dark:bg-orange-500/15 dark:text-orange-300">
                               {g.kind}
                             </span>
-                            {g.home} vs {g.away} <span className="text-zinc-500">· {g.orgName}</span>
+                            {g.away ? `${g.home} vs ${g.away}` : g.home} <span className="text-zinc-500">· {g.orgName}</span>
                           </p>
                           <p className="text-zinc-500">
                             {g.address ?? g.place} ·{" "}

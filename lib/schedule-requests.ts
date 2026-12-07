@@ -8,6 +8,7 @@ import type { SessionUser } from "./auth/service";
 import { TEAM_COACHES, isProgramsDirector, isScheduler, leagueEntry, seesSchedule } from "./scenic-programs";
 import { withTx, type Queryable } from "./sql";
 import { easternDate } from "./time";
+import { PLACE_SQL } from "./scenic-games";
 import {
   DEFAULT_SETTINGS,
   RULES_NOTE,
@@ -403,4 +404,34 @@ export async function requestsOff(q: Pick<Queryable, "query">, day: string): Pro
   const l = await q.query<{ team: string; hours: number[] }>("select team_id::text as team, hours from scenic_league_blocks where day = $1::date", [day]);
   for (const x of l.rows) out.set(x.team, [...(out.get(x.team) ?? []), ...hourRuns(x.hours).map((b) => ({ ...b, label: `${b.label} (League)` }))]);
   return out;
+}
+
+// Home's To Do (Earl, Dec 6): a League organization's games still to come, placed on the Grid (published too), at a time
+// one of its teams asked not to play or the League blocked for it. Gone once the game is moved. The caller has checked who may see them.
+export type RequestNotMet = { id: string; day: string; starts: string; gym: string | null; game: string; why: string; published: boolean };
+export async function requestsNotMet(q: Pick<Queryable, "query">, org: string, now: Date): Promise<RequestNotMet[]> {
+  const r = await q.query<{ id: string; day: string; starts: string; minutes: number; gym: string | null; a: string; a_name: string; b: string | null; b_name: string | null; published: boolean }>(
+    `select m.id::text, m.day::text, to_char(m.starts, 'HH24:MI') as starts, coalesce(gd.minutes_override, p.game_minutes, 55)::int as minutes, place.gym,
+            m.team_a::text as a, ta.name as a_name, m.team_b::text as b, tb.name as b_name, scenic_game_published(m.program_id, m.day, m.team_a) as published
+       from scenic_matchups m join scenic_programs p on p.id = m.program_id left join game_days gd on gd.day = m.day
+       join scenic_teams ta on ta.id = m.team_a left join scenic_teams tb on tb.id = m.team_b
+       ${PLACE_SQL}
+      where p.org = $1 and m.day >= $2::date and m.starts is not null and m.court_key is not null and m.score_a is null and m.forfeit is null
+        and (exists (select 1 from scenic_schedule_requests s where s.day = m.day and s.team_id in (m.team_a, m.team_b))
+          or exists (select 1 from scenic_league_blocks s where s.day = m.day and s.team_id in (m.team_a, m.team_b)))
+      order by m.day, m.starts, lower(ta.name)`,
+    [org, easternDate(now)],
+  );
+  const offs = new Map<string, Map<string, AskedOff[]>>();
+  for (const day of new Set(r.rows.map((g) => g.day))) offs.set(day, await requestsOff(q, day));
+  const toMin = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+  return r.rows.flatMap((g) => {
+    const s = toMin(g.starts);
+    for (const [id, name] of [[g.a, g.a_name], [g.b, g.b_name]] as const) {
+      const hit = (id ? offs.get(g.day)?.get(id) : undefined)?.filter((b) => s < b.end && b.start < s + g.minutes) ?? [];
+      if (hit.length)
+        return [{ id: g.id, day: g.day, starts: g.starts, gym: g.gym, published: g.published, game: `${g.a_name} vs ${g.b_name ?? "TBD"}`, why: `${name} asked not to play ${hit.map((b) => b.label).join(" or ")}` }];
+    }
+    return [];
+  });
 }

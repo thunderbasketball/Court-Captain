@@ -27,7 +27,7 @@ export default async function MyOfficiatingCard({ user }: { user: SessionUser })
         canAnswer={!user.actingBy}
         games={games.map((g) => ({
           id: g.id,
-          kind: g.kind,
+          kind: g.league ?? g.kind,
           group: g.group,
           orgName: g.orgName,
           home: g.home,

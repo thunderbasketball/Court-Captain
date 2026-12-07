@@ -155,7 +155,7 @@ export default async function AppHeader({
           .then((list) =>
             list.map((g) => ({
               id: g.id,
-              kind: g.kind,
+              kind: g.league ?? g.kind,
               day: g.start.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" }),
               time: g.start.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }),
               place: g.address ? `${g.place} · ${g.address}` : g.place,

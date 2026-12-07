@@ -2,6 +2,7 @@
 // CourtSync Scheduler: CourtEvents + CourtSync) to officiate its games. The group's Admins and Directors of Officials ask;
 // the league's Admins and Schedulers or Programs approve or decline. Next: the league assigns an approved
 // group to each gym of a program.
+import { isLeagueColor, type LeagueColor } from "./league-colors";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { orgFeatureKeys, orgFeatures, syncPart } from "./features";
@@ -36,20 +37,20 @@ const groupSide = (q: Pick<Queryable, "query">, viewer: SessionUser, org: OrgSlu
 const leagueSide = (q: Pick<Queryable, "query">, viewer: SessionUser, org: OrgSlug) =>
   orgHasArea(q, viewer.coachId, org, "scheduling", "programs");
 
-export type OfficiatingOffer = { org: OrgSlug; name: string; status: OfficiatingStatus; requestedBy: string | null; decidedBy: string | null };
+export type OfficiatingOffer = { org: OrgSlug; name: string; status: OfficiatingStatus; requestedBy: string | null; decidedBy: string | null; color: LeagueColor | null };
 
 // For the Officials Group: every league, and where things stand with each.
 export async function officiatingOffers(deps: Pick<Deps, "pool">, viewer: SessionUser, officialsOrg: OrgSlug): Promise<OfficiatingOffer[] | null> {
   if (!(await officiatesGames(deps.pool, officialsOrg)) || !(await groupSide(deps.pool, viewer, officialsOrg))) return null;
-  const r = await deps.pool.query<{ for_org: OrgSlug; status: OfficiatingStatus; requested_by: string; decided_by: string | null }>(
-    "select for_org, status, requested_by, decided_by from officiating_partnerships where officials_org = $1",
+  const r = await deps.pool.query<{ for_org: OrgSlug; status: OfficiatingStatus; requested_by: string; decided_by: string | null; color: LeagueColor | null }>(
+    "select for_org, status, requested_by, decided_by, color from officiating_partnerships where officials_org = $1",
     [officialsOrg],
   );
   const out: OfficiatingOffer[] = [];
   for (const { slug: org, name } of await listOrgs(deps.pool)) {
     if (org === officialsOrg || !(await isLeague(deps.pool, org))) continue;
     const p = r.rows.find((x) => x.for_org === org);
-    out.push({ org, name, status: p?.status ?? "none", requestedBy: p?.requested_by ?? null, decidedBy: p?.decided_by ?? null });
+    out.push({ org, name, status: p?.status ?? "none", requestedBy: p?.requested_by ?? null, decidedBy: p?.decided_by ?? null, color: p?.color ?? null });
   }
   return out;
 }
@@ -83,6 +84,7 @@ export type OfficiatingRequest = {
   requestedBy: string;
   requestedAt: Date;
   decidedBy: string | null;
+  color?: LeagueColor | null; // the officials group's pick for this organization's games on its board (gamesAsks)
 };
 
 // For the league: the officials groups that asked, waiting ones first; null for anyone who doesn't decide.
@@ -103,13 +105,17 @@ export async function officiatingRequests(deps: Pick<Deps, "pool">, viewer: Sess
 export async function decideOfficiating(deps: Deps, viewer: SessionUser, id: unknown, approve: boolean): Promise<Result> {
   if (!isId(id)) return { ok: false, message: "That request no longer exists." };
   return withTx(deps.pool, async (q) => {
-    const r = await q.query<{ for_org: OrgSlug; status: string }>(
-      "select for_org, status from officiating_partnerships where id = $1 for update",
+    const r = await q.query<{ for_org: OrgSlug; officials_org: OrgSlug; status: string; asked_by_side: "officials" | "org" }>(
+      "select for_org, officials_org, status, asked_by_side from officiating_partnerships where id = $1 for update",
       [id],
     );
     const p = r.rows[0];
     if (!p) return { ok: false as const, message: "That request no longer exists." };
-    if (!(await leagueSide(q, viewer, p.for_org)))
+    // A CourtGames organization asked (lib/outside-games): the officials group decides; else the League does.
+    if (p.asked_by_side === "org") {
+      if (!(await groupSide(q, viewer, p.officials_org)))
+        return { ok: false as const, message: `Only a ${await orgShort(q, p.officials_org)} Admin or Director of Officials can do that.` };
+    } else if (!(await leagueSide(q, viewer, p.for_org)))
       return { ok: false as const, message: `Only a ${await orgShort(q, p.for_org)} Admin or Scheduler or Programs can do that.` };
     if (p.status !== "pending") return { ok: false as const, message: "That request was already answered." };
     await q.query("update officiating_partnerships set status = $2, decided_by = $3, decided_at = $4 where id = $1", [
@@ -196,4 +202,70 @@ export async function gymsWithoutOfficials(q: Pick<Queryable, "query">, org: Org
     [org],
   );
   return r.rows[0].n;
+}
+
+// ---- CourtGames organizations ask an officials group (Earl, Dec 6; lib/outside-games) ----
+
+export type GroupAsk = { org: OrgSlug; name: string; status: OfficiatingStatus; requestedBy: string | null; decidedBy: string | null };
+
+// For a CourtGames organization: every officials group working games on CourtCaptain, and where things stand with each.
+export async function groupsToAsk(q: Pick<Queryable, "query">, org: OrgSlug): Promise<GroupAsk[]> {
+  const r = await q.query<{ officials_org: OrgSlug; status: OfficiatingStatus; requested_by: string; decided_by: string | null }>(
+    "select officials_org, status, requested_by, decided_by from officiating_partnerships where for_org = $1",
+    [org],
+  );
+  const out: GroupAsk[] = [];
+  for (const { slug, name } of await listOrgs(q)) {
+    if (slug === org || !(await officiatesGames(q, slug))) continue;
+    const p = r.rows.find((x) => x.officials_org === slug);
+    out.push({ org: slug, name, status: p?.status ?? "none", requestedBy: p?.requested_by ?? null, decidedBy: p?.decided_by ?? null });
+  }
+  return out;
+}
+
+// A CourtGames organization asks an officials group to officiate its games (again, after a decline). `mayAsk`: its
+// Owners, Admins and Directors (lib/outside-games mayEnter), checked by the caller.
+export async function askOfficialsGroup(deps: Deps, viewer: SessionUser, org: OrgSlug, officialsOrg: unknown): Promise<Result> {
+  if (!isOrgSlug(officialsOrg) || officialsOrg === org) return { ok: false, message: "Pick an officials group." };
+  return withTx(deps.pool, async (q) => {
+    if (!(await officiatesGames(q, officialsOrg))) return { ok: false as const, message: "That isn't an officials group on CourtCaptain." };
+    const r = await q.query(
+      `insert into officiating_partnerships (officials_org, for_org, status, requested_by, requested_at, asked_by_side) values ($1, $2, 'pending', $3, $4, 'org')
+       on conflict (officials_org, for_org) do update
+         set status = 'pending', requested_by = $3, requested_at = $4, decided_by = null, decided_at = null, asked_by_side = 'org'
+         where officiating_partnerships.status = 'declined'`,
+      [officialsOrg, org, by(viewer), deps.now()],
+    );
+    if (!r.rowCount) return { ok: false as const, message: `You've already asked ${await orgName(q, officialsOrg)}.` };
+    return { ok: true as const };
+  });
+}
+
+// For the officials group: the organizations that asked it (CourtGames), waiting ones first; null for anyone who doesn't decide.
+export async function gamesAsks(deps: Pick<Deps, "pool">, viewer: SessionUser, officialsOrg: OrgSlug): Promise<OfficiatingRequest[] | null> {
+  if (!(await officiatesGames(deps.pool, officialsOrg)) || !(await groupSide(deps.pool, viewer, officialsOrg))) return null;
+  const r = await deps.pool.query<OfficiatingRequest>(
+    `select p.id::text, p.for_org as "officialsOrg", o.name, p.status, p.requested_by as "requestedBy",
+            p.requested_at as "requestedAt", p.decided_by as "decidedBy", p.color
+       from officiating_partnerships p join organizations o on o.slug = p.for_org
+      where p.officials_org = $1 and p.asked_by_side = 'org'
+      order by array_position(array['pending', 'approved', 'declined'], p.status), lower(o.name)`,
+    [officialsOrg],
+  );
+  return r.rows;
+}
+
+// The officials group picks a league's (or a CourtGames organization's) slot color on its Games to officiate board
+// (Earl, Dec 6); null goes back to the board's pick. Only the group's deciders, and only for one it officiates.
+export async function setLeagueColor(deps: Pick<Deps, "pool">, viewer: SessionUser, officialsOrg: unknown, forOrg: unknown, color: unknown): Promise<Result> {
+  if (viewer.actingBy) return { ok: false, message: "View only." };
+  if (typeof officialsOrg !== "string" || typeof forOrg !== "string") return { ok: false, message: "Not found." };
+  if (color !== null && !isLeagueColor(color)) return { ok: false, message: "Pick one of the colors." };
+  if (!(await officiatesGames(deps.pool, officialsOrg as OrgSlug)) || !(await groupSide(deps.pool, viewer, officialsOrg as OrgSlug)))
+    return { ok: false, message: "Only the officials group's Admins or Director of Officials can do that." };
+  const r = await deps.pool.query(
+    "update officiating_partnerships set color = $3, color_set_by = $4 where officials_org = $1 and for_org = $2 and status = 'approved'",
+    [officialsOrg, forOrg, color, by(viewer)],
+  );
+  return r.rowCount ? { ok: true } : { ok: false, message: "Only for a league you officiate." };
 }

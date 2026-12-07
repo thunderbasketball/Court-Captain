@@ -9,7 +9,7 @@ import { announce, showTeam } from "./board-events";
 import { useTouchDrag } from "../../../touch-drag";
 
 // group: "4th REC"; level: REC or COMP; coach: set when its coach has another team playing that day.
-export type BoardTeam = { id: string; name: string; group: string; level: string; coach?: CoachTag; need: number; division?: string; grade?: number; gender?: string };
+export type BoardTeam = { id: string; name: string; group: string; level: string; coach?: CoachTag; need: number; division?: string; grade?: number; gender?: string; pi?: number };
 // A game: two sides; one empty side is TBD (no opponent yet). home: the home side as saved (unknown once changed).
 // fill: the team in it filling in for a TBD (an extra game for it). id, placed: as saved.
 type Game = { key: string; a: string | null; b: string | null; home: Side | null; fill: string | null; id?: string; placed?: boolean; tbd?: boolean; wrong?: string | null };
@@ -285,6 +285,12 @@ export function MatchupBoard({
         <span className={`block text-[11px] ${on || dragging === id ? "text-white/80" : "text-zinc-500"}`}>
           {t && <LevelTag level={t.level} className="mr-1" />}
           {t?.group.replace(/ (REC|COMP)$/, "")}
+          {/* Its Power Index (Earl, Dec 6): 500 to start, from this season's scores. */}
+          {t?.pi !== undefined && (
+            <span title="Power Index (0–1000), from this season's scores" className={`ml-1 font-semibold ${on || dragging === id ? "text-white" : "text-zinc-700 dark:text-zinc-200"}`}>
+              · PI {t.pi}
+            </span>
+          )}
           {today && <span className="ml-1 font-semibold text-red-700 dark:text-red-300">· Plays today</span>}
           {before && (
             <span className="ml-1 font-semibold text-amber-800 dark:text-amber-300">

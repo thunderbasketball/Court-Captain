@@ -942,10 +942,11 @@ function Matchups({ day, coaches, who, published, wrong, readOnly = false }: { d
                             need: t.entry!.perDate[p.date],
                             grade: t.groupGrade,
                             gender: t.divisionName.split(" ")[0],
+                            pi: p.pi[t.teamId],
                           }))}
                           everyone={p.teams
                             .filter((t) => !t.removedBy && !t.out)
-                            .map((t) => ({ id: t.teamId, name: t.name, group: t.group, level: t.level, coach: coaches.get(t.teamId), need: 0, division: t.divisionName, grade: t.groupGrade, gender: t.divisionName.split(" ")[0] }))}
+                            .map((t) => ({ id: t.teamId, name: t.name, group: t.group, level: t.level, coach: coaches.get(t.teamId), need: 0, division: t.divisionName, grade: t.groupGrade, gender: t.divisionName.split(" ")[0], pi: p.pi[t.teamId] }))}
                           // The home team always on the left (a TBD game whose team is away: TBD on the left).
                           initial={games.map((m) => {
                             const a = m.ta && !m.ta.removedBy && !m.ta.out ? m.a : null;

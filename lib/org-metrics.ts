@@ -15,6 +15,7 @@ import { coachUse, type CoachUse } from "./coach-use";
 import { weekConfirmed, type WeekConfirmed } from "./game-confirm";
 import { rulesReadMetric, type RulesReadMetric } from "./rules-read";
 import { rostersDone } from "./roster-done";
+import { requestsNotMet, type RequestNotMet } from "./schedule-requests";
 import { gamesToCorrect, type GameToCorrect } from "./schedule-corrections";
 import { writtenInTodo, type WrittenInTodo } from "./written-in";
 import { incidentsToSettle, type IncidentToAnswer } from "./game-incidents";
@@ -64,6 +65,7 @@ export type OrgMetrics = {
   unpublished: { programId: string; program: string; day: string; bracket: boolean; levels: string[] }[];
   // Its Leagues' games to correct (a team changed grade or level after they were made).
   corrections: GameToCorrect[];
+  requestsNotMet: RequestNotMet[]; // its Leagues' placed games at a time a team asked not to play (or the League blocked)
   toSettle: IncidentToAnswer[]; // technicals and ejections rejected by the other side: its Leagues' games, or (officials) its games
   writtenIn: WrittenInTodo[]; // players written in on scoresheets: its teams' and (a League) its games'
   // Its current Leagues' possible roster conflicts still to look at (a Conflict or Likely).
@@ -92,7 +94,7 @@ export async function orgMetrics(deps: Deps, viewer: SessionUser, org: string): 
   const has = await orgFeatures(q, org);
   const thunder = org === "thunder";
   const teamsOn = has.has("team-building");
-  const [registrations, teams, notOnTeam, missing, uniforms, practices, coaches, waiting, teamUse, unpublished, rosterConflicts, missingRoles, duplicates, teamConflicts, corrections, use, busy, rosters, weekGames, rulesRead, writtenIn, toSettle] = await Promise.all([
+  const [registrations, teams, notOnTeam, missing, uniforms, practices, coaches, waiting, teamUse, unpublished, rosterConflicts, missingRoles, duplicates, teamConflicts, corrections, use, busy, rosters, weekGames, rulesRead, writtenIn, toSettle, notMet] = await Promise.all([
     thunder && has.has("player-registration") ? registrationMetrics(q, now) : null,
     teamsOn ? teamCounts(q, org) : null,
     thunder && has.has("player-registration") ? notOnTeamMetrics(q) : null,
@@ -128,8 +130,9 @@ export async function orgMetrics(deps: Deps, viewer: SessionUser, org: string): 
       : null,
     teamsOn || has.has("programs") ? writtenInTodo(q, org) : [],
     has.has("programs") || has.has("officials") ? incidentsToSettle(q, org) : [],
+    has.has("programs") ? requestsNotMet(q, org, now) : [],
   ]);
-  return { registrations, teams, notOnTeam, missing, uniforms, practices, coaches, waiting, teamUse, unpublished, rosterConflicts, missingRoles, duplicates, teamConflicts, corrections, coachUse: use, busy, rosters, weekGames, rulesRead, writtenIn, toSettle };
+  return { registrations, teams, notOnTeam, missing, uniforms, practices, coaches, waiting, teamUse, unpublished, rosterConflicts, missingRoles, duplicates, teamConflicts, corrections, coachUse: use, busy, rosters, weekGames, rulesRead, writtenIn, toSettle, requestsNotMet: notMet };
 }
 
 async function rolesNeeded(deps: Deps, viewer: SessionUser, org: string): Promise<OrgMetrics["missingRoles"]> {

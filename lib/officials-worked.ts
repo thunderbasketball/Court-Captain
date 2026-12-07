@@ -20,9 +20,9 @@ export type PlayedGame = { id: string; day: string; start: string; place: string
 export type PlayedOfficial = { id: string; name: string; level: OfficialLevel | null };
 export type PlayedGames = { officials: PlayedOfficial[]; games: PlayedGame[] }; // games newest first
 
-const GAME = /^[sm]\d{1,18}$/;
+const GAME = /^[smx]\d{1,18}$/; // a scrimmage, a League game (matchup), or an other league game (258)
 const COACH = /^\d{7}$/;
-const column = (key: string) => (key[0] === "s" ? "scrimmage_id" : "matchup_id");
+const column = (key: string) => (key[0] === "s" ? "scrimmage_id" : key[0] === "x" ? "outside_game_id" : "matchup_id");
 
 // The group's played games of the last 14 days with who's down as working each spot, and its officials who can officiate
 // (any season: it's who was there). Null for anyone who doesn't schedule its officials.

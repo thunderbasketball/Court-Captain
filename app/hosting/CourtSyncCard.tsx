@@ -10,7 +10,7 @@ import { ChatToggle } from "../InlineToggle";
 import { ChatIcon, iconBtn } from "../CardIcons";
 import { RequestHostingButton } from "./HostingButtons";
 import DocumentsCard from "../documents/DocumentsCard";
-import { OfficiatingOffersCard, OfficiatingRequestsCard } from "../officiating/OfficiatingCards";
+import { GamesAsksCard, OfficiatingOffersCard, OfficiatingRequestsCard } from "../officiating/OfficiatingCards";
 import { GameDaysContent } from "../org/scenic-city/game-days/content";
 import { CourtsContent } from "../org/scenic-city/courts/content";
 import { PartnersContent } from "../org/scenic-city/partners/content";
@@ -72,15 +72,17 @@ export type CourtSyncParts = {
   officiating: unknown[] | null; // Officials Groups asking to officiate its games (a League)
   officiatingWait: number;
   officialsGroup: boolean; // an Officials Group asking leagues to officiate
+  gamesWait: number; // organizations waiting for the officials group to accept their other league games (CourtGames)
 };
 export const anyCourtSync = (p: CourtSyncParts) => p.host || p.documents || p.league || !!p.officiating || p.officialsGroup;
-export const courtSyncAlert = (p: CourtSyncParts) => p.noOfficials > 0 || p.officiatingWait > 0;
+export const courtSyncAlert = (p: CourtSyncParts) => p.noOfficials > 0 || p.officiatingWait > 0 || p.gamesWait > 0;
 
 export default function CourtSyncCard({ org, user, parts: p }: { org: OrgSlug; user: SessionUser; parts: CourtSyncParts }): ReactNode {
   if (!anyCourtSync(p)) return null;
   const waiting = [
     p.noOfficials ? `${p.noOfficials} ${p.noOfficials === 1 ? "gym" : "gyms"} without officials` : null,
     p.officiatingWait ? `${p.officiatingWait} waiting` : null,
+    p.gamesWait ? `${p.gamesWait} to accept` : null,
   ].filter(Boolean);
   return (
     <SubCard title="CourtSync" count={waiting.length ? waiting.join(" · ") : undefined} alert={courtSyncAlert(p)}>
@@ -122,8 +124,11 @@ export default function CourtSyncCard({ org, user, parts: p }: { org: OrgSlug; u
           </SubCard>
         )}
         {p.officialsGroup && (
-          <SubCard title="Leagues to officiate">
+          <SubCard title="Leagues to officiate" count={p.gamesWait ? `${p.gamesWait} to accept` : undefined} alert={p.gamesWait > 0} open={p.gamesWait > 0}>
             <OfficiatingOffersCard org={org} user={user} />
+            <div className="mt-3">
+              <GamesAsksCard org={org} user={user} />
+            </div>
           </SubCard>
         )}
       </div>

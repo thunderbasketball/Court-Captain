@@ -1,3 +1,4 @@
+import { timeLabel } from "@/lib/time";
 import BusyCoachList from "./BusyCoachList";
 import Link from "next/link";
 import type { SessionUser } from "@/lib/auth/service";
@@ -49,6 +50,7 @@ export function todoCounts(m: Metrics) {
     unpublished: m.unpublished.length,
     roles: m.missingRoles.length,
     corrections: m.corrections.length,
+    notMet: m.requestsNotMet.length,
     writtenIn: m.writtenIn.length,
     toSettle: m.toSettle.length,
     duplicates: m.duplicates.length,
@@ -195,6 +197,25 @@ export default async function OrgMetrics({
           {m.corrections.length > 0 && (
             <SubCard title="Games to correct" count={m.corrections.length} alert open>
               <CorrectList list={m.corrections} canAct={canAct} />
+            </SubCard>
+          )}
+          {/* Placed games at a time a team asked not to play (lib/schedule-requests requestsNotMet): gone once moved. */}
+          {m.requestsNotMet.length > 0 && (
+            <SubCard title="Schedule requests not met" count={m.requestsNotMet.length} alert open>
+              <p className="mb-2 text-xs text-zinc-500">These games are at a time a team asked not to play. Move them on the Schedule Grid (unpublish first if published).</p>
+              <ul className="space-y-2">
+                {m.requestsNotMet.map((g) => (
+                  <li key={g.id} className="space-y-1 rounded-xl p-2.5 text-sm ring-2 ring-red-500">
+                    <p className="font-semibold">{g.game}</p>
+                    <p className="text-xs text-zinc-500">
+                      {new Date(`${g.day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })} · {timeLabel(g.starts)}
+                      {g.gym ? ` at ${g.gym}` : ""}
+                      {g.published && <span className="font-semibold text-red-600 dark:text-red-400"> · published</span>}
+                    </p>
+                    <p className="text-xs font-semibold text-red-700 dark:text-red-300">⚠ {g.why}</p>
+                  </li>
+                ))}
+              </ul>
             </SubCard>
           )}
           {m.duplicates.length > 0 && (

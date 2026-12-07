@@ -2,7 +2,7 @@
 
 import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
-import { decideOfficiating, requestOfficiating, setGymOfficials } from "@/lib/officiating";
+import { decideOfficiating, requestOfficiating, setGymOfficials, setLeagueColor } from "@/lib/officiating";
 import { answerGame, assignOfficial, removeOfficialFrom } from "@/lib/officiating-schedule";
 import { setAvailability } from "@/lib/official-availability";
 import { setWorked } from "@/lib/officials-worked";
@@ -61,4 +61,8 @@ export async function addConflictAction(teamId: string, reason: string) {
 }
 export async function removeConflictAction(id: string) {
   return guarded((u) => removeConflict({ pool: db, now: () => new Date() }, u, id));
+}
+
+export async function setLeagueColorAction(officialsOrg: string, forOrg: string, color: string | null) {
+  return guarded((u) => setLeagueColor({ pool: db }, u, officialsOrg, forOrg, color));
 }

@@ -3,6 +3,7 @@
 import Suspensions from "../Suspensions";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { LEAGUE_COLORS, colorsFor, type LeagueColor } from "@/lib/league-colors";
 import type { BoardDay, BoardGame, BoardGym, BoardOfficial, OfficialsBoard } from "@/lib/officiating-schedule";
 import { balanceOf, pairOf, type Levels } from "@/lib/official-pairing";
 import type { GroupAvailability } from "@/lib/official-availability";
@@ -39,6 +40,9 @@ const decode = (s: string): Moving | null => {
 // `scheduler`: the Officials Scheduler View (a page of its own, the whole screen): one day at a time, the officials down
 // the left side in three sections (Certified, Experienced, Student, with what each said they're available for that day),
 // every gym's games and open spots in the main part, all open.
+// A game's league: a League game's organization, or an other league game's (CourtGames); none for scrimmages.
+const leagueOf = (x: BoardGame) => (x.kind === "League" ? x.orgName : x.kind === "Other league" ? (x.league ?? x.orgName) : null);
+
 export function GamesToOfficiate({
   org,
   board: fromServer,
@@ -290,7 +294,7 @@ export function GamesToOfficiate({
                             ? "bg-red-50 ring-2 ring-red-500 dark:bg-red-500/10"
                             : pair?.tone === "yellow"
                               ? "bg-amber-50 ring-2 ring-amber-400 dark:bg-amber-500/10"
-                              : "bg-zinc-50 dark:bg-white/5"
+                              : (tintOf(x)?.card ?? "bg-zinc-50 dark:bg-white/5")
                         } ${x.started ? "opacity-60" : ""}`}
                       >
                         <p className="text-sm">
@@ -298,11 +302,14 @@ export function GamesToOfficiate({
                             {time(x.start)}
                           </span>{" "}
                           {x.kind !== "League" && (
-                            <span className="mr-1 rounded bg-orange-100 px-1 text-[10px] font-bold text-orange-800 uppercase dark:bg-orange-500/15 dark:text-orange-300">
-                              {x.kind}
+                            <span
+                              title={x.league ? `An other league game (${x.league})` : undefined}
+                              className={`mr-1 rounded px-1 text-[10px] font-bold uppercase ${x.league ? (tintOf(x)?.tag ?? "") : "bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300"}`}
+                            >
+                              {x.league ?? x.kind}
                             </span>
                           )}
-                          {x.home} vs {x.away}
+                          {x.away ? `${x.home} vs ${x.away}` : x.home}
                           {showCourt && x.court && <span className="ml-1 text-xs text-zinc-500">· {x.court}</span>}
                           {x.spots.length === 1 && <span className="ml-1 text-xs text-zinc-500">· 1 official (K–1st)</span>}
                           {pair && (
@@ -445,6 +452,29 @@ export function GamesToOfficiate({
     return <p className="text-sm text-zinc-500">No games to officiate yet. They show here when an organization picks your group.</p>;
   // An assigned official's level: from the server, or (just placed) from the officials list.
   const levelOf: Levels = (id, given) => given ?? board.officials.find((o) => o.id === id)?.level ?? null;
+  // Each league its own slot color (Earl, Dec 6): the one the group picked in CourtSync → Leagues to officiate, else
+  // the first no other league uses (lib/league-colors).
+  const picks = new Map<string, LeagueColor | null>();
+  for (const x of board.days.flatMap((d) => d.gyms.flatMap((g) => g.games))) {
+    const n = leagueOf(x);
+    if (n && !picks.get(n)) picks.set(n, x.color ?? null);
+  }
+  const colors = colorsFor([...picks].map(([name, color]) => ({ name, color })));
+  const leagues = [...colors.keys()].sort();
+  const tintOf = (x: BoardGame) => {
+    const n = leagueOf(x);
+    return n ? LEAGUE_COLORS[colors.get(n)!] : null;
+  };
+  const legend = leagues.length > 1 && (
+    <p className="flex flex-wrap items-center gap-1.5 text-xs">
+      <span className="text-zinc-500">Leagues:</span>
+      {leagues.map((n) => (
+        <span key={n} className={`rounded px-1.5 py-0.5 font-semibold ${LEAGUE_COLORS[colors.get(n)!].tag}`}>
+          {n}
+        </span>
+      ))}
+    </p>
+  );
   if (scheduler) {
     const d = board.days.find((x) => x.date === scheduler.day) ?? board.days[0];
     return (
@@ -460,6 +490,7 @@ export function GamesToOfficiate({
         </aside>
         <main className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
           {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
+          {legend}
           <p className="text-xs text-zinc-500">
             Drag an official from the left into a spot (or tap one, then a spot). Drag one back to the left, or tap ✕, to take them off.
           </p>
@@ -509,6 +540,7 @@ export function GamesToOfficiate({
         <span className="font-semibold text-emerald-700 dark:text-emerald-400">+ Add</span> them in the same spot.{" "}
         {!board.officials.length && <span className="text-red-600 dark:text-red-400">No officials who can be scheduled yet (Recruits can&apos;t).</span>}
       </p>
+      {legend}
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
       {board.days.map((d) => (
         <Day key={d.date} d={d}>

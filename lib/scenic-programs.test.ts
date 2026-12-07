@@ -33,6 +33,7 @@ import {
   requestDays,
   requestSettings,
   requestsOff,
+  requestsNotMet,
   saveLeagueBlock,
   saveRequest,
   saveRequestSettings,
@@ -720,6 +721,10 @@ describe("Scenic City programs", () => {
       },
       { date: "2027-03-06", playing: 1, games: 0, programs: ["Winter League 2027: Baylor 3/4 Bracket"] },
     ]);
+    // Each team's stored Power Index rides along for the matchup cards (none stored: not there).
+    expect(s.days[1].programs.find((p) => p.programName === "Winter League 2027")!.pi).toEqual({});
+    await db.pool.query("insert into scenic_pi (program_id, team_id, pi, wins, losses, games, updated_at) values ($1, $2, 612.4, 1, 0, 1, now())", [a, t1]);
+    expect((await gameDaySchedule(deps(), fay))!.days[1].programs.find((p) => p.programName === "Winter League 2027")!.pi).toEqual({ [t1]: 612 });
     // Past Game Days drop off.
     now = new Date("2027-01-12T15:00:00Z");
     expect((await gameDaySchedule(deps(), fay))!.days.map((d) => d.date)).toEqual(["2027-01-16", "2027-03-06"]);
@@ -971,7 +976,13 @@ describe("Scenic City programs", () => {
       message: expect.stringContaining("Baylor 4B is blocked 9–11 AM by the League"),
     });
     expect(await placeGame(deps(), fay, game, { court, starts: "11:00" })).toEqual({ ok: true });
+    // Home's To Do: a placed game at a blocked time (here moved behind the Grid's back) until it's moved.
+    const org = (await db.pool.query<{ org: string }>("select org from scenic_programs where id = $1", [id])).rows[0].org;
+    expect(await requestsNotMet(db.pool, org, now)).toEqual([]);
+    await db.pool.query("update scenic_matchups set starts = '10:00' where id = $1", [game]);
+    expect(await requestsNotMet(db.pool, org, now)).toMatchObject([{ id: game, day: "2027-01-09", starts: "10:00", why: "Baylor 4B asked not to play 9–11 AM (League)" }]);
     expect(await saveLeagueBlock(deps(), fay, b1, id, "2027-01-09", [])).toMatchObject({ ok: true }); // freed
+    expect(await requestsNotMet(db.pool, org, now)).toEqual([]);
     expect(await placeGame(deps(), fay, game, { court, starts: "09:00" })).toEqual({ ok: true });
   });
 

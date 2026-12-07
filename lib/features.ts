@@ -69,6 +69,13 @@ export const FEATURES = [
       "For an organization with several sites under it (a city's community centers): each team belongs to a Center; a Director of Centers keeps the Centers and their teams.",
     free: true,
   },
+  {
+    key: "court-games",
+    name: "CourtGames",
+    about:
+      "Games your teams play in another league at your courts (court, time, grade and level), for an officials group that accepted you in CourtSync: they go on its Games to officiate board with the League's games, never on top of a League game. Requires CourtSync.",
+    free: true,
+  },
   { key: "alerts", name: "Alerts", about: "Announcements and reminders. Comes with every organization.", always: true },
 ] as const;
 
@@ -93,6 +100,7 @@ export type Feature =
   | "officials"
   | "playbook" // CourtPlaybook: each team's plays
   | "centers" // CourtCenters: the organization's Centers, each with its teams
+  | "games" // CourtGames: other league games for an officials group
   | "alerts";
 
 export const GIVES: Record<FeatureKey, Feature[]> = {
@@ -105,6 +113,7 @@ export const GIVES: Record<FeatureKey, Feature[]> = {
   "court-facilities": [],
   "court-playbook": ["playbook"],
   "court-centers": ["centers"],
+  "court-games": ["games"],
   alerts: ["alerts"],
 };
 
@@ -124,14 +133,18 @@ export function abilitiesFrom(stored: Iterable<string>, withAlways = true): Set<
   if (withAlways) for (const f of FEATURES) if (isAlways(f)) has.add(f.key);
   const out = new Set<Feature>();
   for (const f of FEATURES) if (has.has(f.key)) for (const a of GIVES[f.key]) out.add(a);
+  for (const [f, needs] of Object.entries(REQUIRES)) if (has.has(f) && !has.has(needs!)) for (const a of GIVES[f as FeatureKey]) out.delete(a);
   const part = syncPart(has);
   if (has.has("court-sync") && part !== "Officials") out.add(part === "Host" ? "hosting-available" : "hosting-partners");
   return out;
 }
 
+// A feature that needs another one (Earl, Dec 6): turning it on turns that on too; turning that off turns it off too.
+export const REQUIRES: Partial<Record<FeatureKey, FeatureKey>> = { "court-games": "court-sync" };
+
 // Features that work for any organization today; the rest are built for Thunder or Scenic City so far, and a new
 // organization's sign-up records them as requested (SPEC.md section 14).
-export const READY_FOR_ANY_ORG = new Set<FeatureKey>(["court-sync", "court-club", "court-facilities", "court-officials", "court-playbook", "court-centers", "alerts"]);
+export const READY_FOR_ANY_ORG = new Set<FeatureKey>(["court-sync", "court-club", "court-facilities", "court-officials", "court-playbook", "court-centers", "court-games", "alerts"]);
 
 // Keys stored before the CourtCaptain features were named (left in place for the live site until it gets this code;
 // ignored here). Delete those rows after pushing.

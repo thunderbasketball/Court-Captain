@@ -66,7 +66,7 @@ export default function AcceptAssignmentsPopup({ items }: { items: AssignmentIte
               </p>
               <p>
                 {g.kind !== "League" && <span className="mr-1 rounded bg-orange-100 px-1 text-[10px] font-bold text-orange-800 uppercase">{g.kind}</span>}
-                {g.home} vs {g.away}
+                {g.away ? `${g.home} vs ${g.away}` : g.home}
               </p>
               <p className="text-xs text-zinc-500">{g.place}</p>
               <p className="text-xs text-zinc-500">

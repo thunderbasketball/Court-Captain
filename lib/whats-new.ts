@@ -24,6 +24,68 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.38.1",
+    kind: "minor",
+    date: "2026-12-06",
+    title: "Power Index on matchup cards; CourtGames",
+    items: [
+      {
+        key: "court-games",
+        title: "🦓 CourtGames: other league games for your officials group",
+        purpose: "For organizations whose teams also play in another league (Ft. Oglethorpe Recreation): get those games officiated by an officials group like Scenic City Officials.",
+        how: [
+          "Home → 🦓 Other league games → Officials groups: tap Ask to officiate. The group accepts in its CourtSync card (Leagues to officiate).",
+          "Then + Add games: pick the court (your Facilities) and date, then a row of Start time · Game length · Officials (1 or 2) · how many games back to back (it lists their times). + Add row copies the row, starting at the next slot. Add n games saves them all (up to 30).",
+          "A court and time the League already uses is refused, and so is a game on top of one you entered; then nothing is saved and it says which game.",
+          "Each game shows who's on it: ✓ accepted, ⏳ not answered, ✕ can't, or Open. ✕ takes a game off before it starts.",
+          "Officials' assigners see these games on Games to officiate, tagged with your organization's short name, at the gym's card with its League games.",
+        ],
+        who: managers,
+      },
+      {
+        key: "request-day-cards",
+        title: "Schedule requests: each date its own card",
+        purpose: "For coaches and League staff: no mixing up which times and League blocks go with which date.",
+        how: ["A team's Schedule requests: each Game Day is a card with the date on a gray band (red once Sit out), then Times the team can't play, then the League blocks for that date (League staff)."],
+        who: ["coach", ...managers],
+      },
+      {
+        key: "requests-not-met",
+        title: "Games that miss a schedule request stand out",
+        purpose: "For the League's Admins and Schedulers: catch a game placed (or published) at a time a team asked not to play, before Game Day.",
+        how: [
+          "Schedule Grid: the game turns solid red with a flashing ⚠ REQUEST tag (⚠ CONFLICT when a team or coach plays twice at once); the red box at the top lists each one and why.",
+          "Home → To Do: Schedule requests not met lists each game, its date, time and gym, and who asked. Move it on the Grid (unpublish first if published) and it goes away.",
+        ],
+        who: managers,
+      },
+      {
+        key: "league-colors",
+        title: "Games to officiate: each league its own color",
+        purpose: "For officials groups' assigners: tell a League game from another league's game (CourtGames) at a glance, even in the same gym.",
+        how: [
+          "Games to officiate (and the Officials Scheduler View): each game's slot is tinted, with a colored edge, by its league; the Leagues line at the top shows which color is which. Scrimmages stay plain with their orange tag.",
+          "Pick each league's color: Facilities → CourtSync → Leagues to officiate. Under each league (and each organization you accepted for CourtGames), tap a Board color. Tap it again for Automatic.",
+        ],
+        who: managers,
+      },
+      {
+        key: "games-asks-alert",
+        title: "Officials groups: organizations waiting to be accepted flash",
+        purpose: "For an officials group's Owners and Admins: see when an organization asks you to officiate its other league games (CourtGames).",
+        how: ["Home → Facilities flashes red; CourtSync → Leagues to officiate opens with the count to accept. Tap Approve or Decline."],
+        who: managers,
+      },
+      {
+        key: "pi-on-matchups",
+        title: "Each team's PI on the Scheduler's matchups",
+        purpose: "For the League's Schedulers: make even matchups by seeing how strong each team is.",
+        how: ["Scheduler → a division's matchups: each team card shows · PI and its Power Index (0–1000; 500 to start, from this season's scores) after its grade."],
+        who: managers,
+      },
+    ],
+  },
+  {
     version: "1.7.37.1",
     kind: "minor",
     date: "2026-12-06",

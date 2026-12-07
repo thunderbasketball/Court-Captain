@@ -61,14 +61,14 @@ function GameRow({ org, g, officials }: { org: string; g: PlayedGame; officials:
         {time(g.start)} · {g.place}
       </p>
       <p>
-        {g.home} vs {g.away}
+        {g.away ? `${g.home} vs ${g.away}` : g.home}
       </p>
       <div className="mt-1 flex flex-wrap gap-2">
         {g.spots.map((s) => (
           <label key={s.position} className="flex items-center gap-1 text-xs">
             <span className="text-zinc-500">🦓 {g.spots.length > 1 ? s.position : ""}</span>
             <select
-              aria-label={`${g.home} vs ${g.away}: official ${s.position}`}
+              aria-label={`${g.away ? `${g.home} vs ${g.away}` : g.home}: official ${s.position}`}
               disabled={busy}
               value={s.official?.id ?? ""}
               onChange={(e) => save(s.position, e.target.value)}

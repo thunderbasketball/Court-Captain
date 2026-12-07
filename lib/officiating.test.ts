@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
-import { gymsWithoutOfficials, approvedGroups, decideOfficiating, gymOfficials, officiatesGames, officiatingOffers, officiatingRequests, requestOfficiating, setGymOfficials } from "./officiating";
+import { gymsWithoutOfficials, approvedGroups, decideOfficiating, gymOfficials, officiatesGames, officiatingOffers, officiatingRequests, requestOfficiating, setGymOfficials, setLeagueColor } from "./officiating";
 import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser => ({ coachId, firstName, lastName: "X", isDirector: false }) as SessionUser;
@@ -43,7 +43,7 @@ describe("CourtSync officiating: an Officials Group asks a league, the league de
     expect(await requestOfficiating(deps(), otto, ORG, "scenic-city")).toMatchObject({ ok: false, message: expect.stringContaining("CourtSync") });
     await db.pool.query(`insert into org_features (org, feature, source, turned_on_by) values ('${ORG}', 'court-sync', 'setup', 't')`);
     expect(await officiatingOffers(deps(), otto, ORG)).toEqual([
-      { org: "scenic-city", name: expect.any(String), status: "none", requestedBy: null, decidedBy: null },
+      { org: "scenic-city", name: expect.any(String), status: "none", requestedBy: null, decidedBy: null, color: null },
     ]); // Thunder isn't a league
     expect(await requestOfficiating(deps(), sue, ORG, "scenic-city")).toMatchObject({ ok: false }); // not theirs to ask
     expect(await requestOfficiating(deps(), otto, ORG, "thunder")).toMatchObject({ ok: false }); // not a league
@@ -60,6 +60,15 @@ describe("CourtSync officiating: an Officials Group asks a league, the league de
     expect(await requestOfficiating(deps(), otto, ORG, "scenic-city")).toEqual({ ok: true }); // ask again
     expect(await decideOfficiating(deps(), sue, req.id, true)).toEqual({ ok: true });
     expect((await officiatingRequests(deps(), sue, "scenic-city"))![0]).toMatchObject({ status: "approved", decidedBy: "Sue X" });
+
+    // The group picks the League's slot color on its board (its deciders only; one of the colors; back to Automatic).
+    expect(await setLeagueColor(deps(), sue, ORG, "scenic-city", "teal")).toMatchObject({ ok: false }); // the League's person
+    expect(await setLeagueColor(deps(), otto, ORG, "scenic-city", "red")).toMatchObject({ ok: false, message: "Pick one of the colors." });
+    expect(await setLeagueColor(deps(), otto, ORG, "thunder", "teal")).toMatchObject({ ok: false }); // not one it officiates
+    expect(await setLeagueColor(deps(), otto, ORG, "scenic-city", "teal")).toEqual({ ok: true });
+    expect((await officiatingOffers(deps(), otto, ORG))![0]).toMatchObject({ color: "teal" });
+    expect(await setLeagueColor(deps(), otto, ORG, "scenic-city", null)).toEqual({ ok: true });
+    expect((await officiatingOffers(deps(), otto, ORG))![0]).toMatchObject({ color: null });
   });
 
   it("a league picks an approved officials group for each hosting gym; clears it; only its Scheduling, Programs or Facilities people", async () => {

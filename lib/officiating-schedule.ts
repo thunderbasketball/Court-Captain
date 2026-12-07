@@ -4,6 +4,7 @@
 // Both come from the `officiated_games` view, each named by a key ('s12' a scrimmage, 'm34' a League game). Shown as a
 // card per day with games, a card per gym inside. Never a Recruit; never one official on two games at once (any
 // group's); a game that has started stays as it is. Checked here, on the server, in a transaction.
+import type { LeagueColor } from "./league-colors";
 import { suspensionMap, type GameSuspension } from "./suspensions";
 import { boardConflicts, conflictWith } from "./official-conflicts";
 import type { Pool, PoolClient } from "pg";
@@ -25,7 +26,9 @@ export type Answer = "yes" | "no" | null; // the official's ✓ / ✗ (null: not
 export type BoardSpot = { position: number; official: { id: string; name: string; level?: OfficialLevel | null } | null; assignedBy: string | null; answer: Answer };
 export type BoardGame = {
   id: string; // the game's key: 's12' (a scrimmage) or 'm34' (a League game)
-  kind: "Scrimmage" | "Exhibition" | "League"; // Scrimmages and Exhibitions are tagged on the board
+  kind: "Scrimmage" | "Exhibition" | "League" | "Other league"; // all but League games are tagged on the board
+  league?: string; // an other league game: that league's name (the tag)
+  color?: LeagueColor; // the slot color the officials group picked for its league (CourtSync; else the board picks)
   orgName: string;
   home: string;
   away: string;
@@ -70,6 +73,8 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
     deps.pool.query<{
       key: string;
       kind: BoardGame["kind"];
+      league: string | null;
+      color: LeagueColor | null;
       day: string;
       gym: string;
       place: string;
@@ -82,8 +87,9 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
       refs: number; // referees it takes: 1 (Kindergarten and 1st Grade) or 2
       spots: { position: number; id: string; name: string; by: string; answer: Answer; level: OfficialLevel | null }[];
     }>(
-      `select g.key, g.kind, to_char(g.starts_at at time zone $3, 'YYYY-MM-DD') as day, g.gym, g.place, g.address,
+      `select g.key, g.kind, g.league, to_char(g.starts_at at time zone $3, 'YYYY-MM-DD') as day, g.gym, g.place, g.address,
               o.name as org_name, g.home, g.away, g.starts_at, g.minutes, g.spots as refs,
+              (select p.color from officiating_partnerships p where p.officials_org = g.officials_org and p.for_org = g.org and p.status = 'approved') as color,
               coalesce((select json_agg(json_build_object('position', x.position, 'id', x.coach_id,
                                                           'name', u.first_name || ' ' || u.last_name, 'by', x.assigned_by,
                                                           'answer', x.response,
@@ -130,6 +136,8 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
     gym.games.push({
       id: r.key,
       kind: r.kind,
+      ...(r.league ? { league: r.league } : {}),
+      ...(r.color ? { color: r.color } : {}),
       orgName: r.org_name,
       home: r.home,
       away: r.away,
@@ -158,11 +166,11 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
   };
 }
 
-const GAME = /^[sm]\d{1,18}$/;
+const GAME = /^[smx]\d{1,18}$/; // a scrimmage, a League game (matchup), or an other league game (258)
 const COACH = /^\d{7}$/;
 const isSpot = (v: unknown) => v === 1 || v === 2;
 // A game key's own column and id.
-const column = (key: string) => (key[0] === "s" ? "scrimmage_id" : "matchup_id");
+const column = (key: string) => (key[0] === "s" ? "scrimmage_id" : key[0] === "x" ? "outside_game_id" : "matchup_id");
 
 // One game, read with a lock on its key (two Assigners at once wait for each other).
 async function lockGame(q: PoolClient, key: string, officialsOrg: string) {
@@ -295,6 +303,7 @@ export async function removeOfficialFrom(
 export type MyOfficiatingGame = {
   id: string;
   kind: BoardGame["kind"];
+  league?: string; // an other league game: that league's name
   group: string; // the officials group that put them on it
   orgName: string; // the organization playing it
   home: string;
@@ -313,6 +322,7 @@ export async function myOfficiating(deps: Pick<Deps, "pool" | "now">, coachId: s
   const r = await deps.pool.query<{
     key: string;
     kind: BoardGame["kind"];
+    league: string | null;
     grp: string;
     org_name: string;
     home: string;
@@ -325,7 +335,7 @@ export async function myOfficiating(deps: Pick<Deps, "pool" | "now">, coachId: s
     partner: string | null;
     response: Answer;
   }>(
-    `select g.key, g.kind, coalesce(go.short_name, go.name) as grp, o.name as org_name, g.home, g.away,
+    `select g.key, g.kind, g.league, coalesce(go.short_name, go.name) as grp, o.name as org_name, g.home, g.away,
             g.starts_at, g.minutes, g.place, g.address, x.position, x.response,
             (select u.first_name || ' ' || u.last_name from game_officials y join users u on u.coach_id = y.coach_id
               where y.game_key = g.key and y.officials_org = g.officials_org and y.coach_id <> x.coach_id limit 1) as partner
@@ -339,6 +349,7 @@ export async function myOfficiating(deps: Pick<Deps, "pool" | "now">, coachId: s
   return r.rows.map((g) => ({
     id: g.key,
     kind: g.kind,
+    ...(g.league ? { league: g.league } : {}),
     group: g.grp,
     orgName: g.org_name,
     home: g.home,

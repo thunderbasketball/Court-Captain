@@ -101,7 +101,7 @@ export default async function Dashboard({ user, coachId }: { user: SessionUser; 
               canAnswer={own}
               games={d.officiating.map((g) => ({
                 id: g.id,
-                kind: g.kind,
+                kind: g.league ?? g.kind,
                 group: g.group,
                 orgName: g.orgName,
                 home: g.home,
