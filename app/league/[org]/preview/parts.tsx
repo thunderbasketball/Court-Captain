@@ -10,32 +10,83 @@ export const gradeRank = (label: string) => {
   return !m ? 99 : m[2] ? Number(m[2]) : /^pre/i.test(m[1]) ? -1 : 0;
 };
 // Teams by grade, then name (Earl, Dec 8: My teams and At a Glance's cards).
-export const byGrade = <T extends { group: string; name: string }>(a: T, b: T) => gradeRank(a.group) - gradeRank(b.group) || a.name.localeCompare(b.name);
+export const byGrade = <T extends { group: string; name: string }>(
+  a: T,
+  b: T,
+) => gradeRank(a.group) - gradeRank(b.group) || a.name.localeCompare(b.name);
 
 // Boys blue, Girls pink (Coed lime), by the grade's label ("3rd Boys REC").
 export const tint = (label: string) =>
   label.includes("Girls")
-    ? { chip: "bg-pink-100 text-pink-900 ring-pink-300 dark:bg-pink-500/20 dark:text-pink-100", bar: "bg-pink-500", soft: "bg-pink-50 dark:bg-pink-500/10" }
+    ? {
+        chip: "bg-pink-100 text-pink-900 ring-pink-300 dark:bg-pink-500/20 dark:text-pink-100",
+        bar: "bg-pink-500",
+        soft: "bg-pink-50 dark:bg-pink-500/10",
+      }
     : label.includes("Coed")
-      ? { chip: "bg-lime-100 text-lime-900 ring-lime-300 dark:bg-lime-500/20 dark:text-lime-100", bar: "bg-lime-500", soft: "bg-lime-50 dark:bg-lime-500/10" }
-      : { chip: "bg-sky-100 text-sky-900 ring-sky-300 dark:bg-sky-500/20 dark:text-sky-100", bar: "bg-sky-500", soft: "bg-sky-50 dark:bg-sky-500/10" };
+      ? {
+          chip: "bg-lime-100 text-lime-900 ring-lime-300 dark:bg-lime-500/20 dark:text-lime-100",
+          bar: "bg-lime-500",
+          soft: "bg-lime-50 dark:bg-lime-500/10",
+        }
+      : {
+          chip: "bg-sky-100 text-sky-900 ring-sky-300 dark:bg-sky-500/20 dark:text-sky-100",
+          bar: "bg-sky-500",
+          soft: "bg-sky-50 dark:bg-sky-500/10",
+        };
 
-export type FinderGame = { day: string; starts: string | null; gym: string | null; map: string | null; note?: string[] | null; opponent: string; opponentId: string | null; home: boolean; result: string | null };
-export type FinderTeam = { id: string; name: string; group: string; w: number; l: number; pi: number; place: number; of: number; games: FinderGame[] };
+export type FinderGame = {
+  day: string;
+  starts: string | null;
+  gym: string | null;
+  map: string | null;
+  note?: string[] | null;
+  opponent: string;
+  opponentId: string | null;
+  home: boolean;
+  result: string | null;
+};
+export type FinderTeam = {
+  id: string;
+  name: string;
+  group: string;
+  w: number;
+  l: number;
+  pi: number;
+  place: number;
+  of: number;
+  games: FinderGame[];
+};
 
 export const dayLabel = (d: string, long = false) =>
-  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: long ? "long" : "short", month: long ? "long" : "short", day: "numeric" });
+  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    weekday: long ? "long" : "short",
+    month: long ? "long" : "short",
+    day: "numeric",
+  });
 
 export const clock = (t: string | null) => (t ? timeLabel(t) : "Time TBD");
 
 // Standings order: most wins, then fewest losses, then Power Index.
-export const ranked = <T extends { w: number; l: number; pi: number; name: string }>(teams: T[]) => [...teams].sort((a, b) => b.w - a.w || a.l - b.l || b.pi - a.pi || a.name.localeCompare(b.name));
+export const ranked = <
+  T extends { w: number; l: number; pi: number; name: string },
+>(
+  teams: T[],
+) =>
+  [...teams].sort(
+    (a, b) =>
+      b.w - a.w || a.l - b.l || b.pi - a.pi || a.name.localeCompare(b.name),
+  );
 
 // The next Game Day with games (today or later), and the last one played (before today, with a score).
 export function pickDays(schedule: PublicDay[] | null, today: string) {
   const days = schedule ?? [];
   const next = days.find((d) => d.date >= today && d.games.length) ?? null;
-  const last = [...days].reverse().find((d) => d.date < today && d.games.some((g) => g.final)) ?? null;
+  const last =
+    [...days]
+      .reverse()
+      .find((d) => d.date < today && d.games.some((g) => g.final)) ?? null;
   return { next, last };
 }
 
@@ -43,9 +94,18 @@ export function pickDays(schedule: PublicDay[] | null, today: string) {
 export function score(g: PublicGame) {
   const f = g.final;
   if (!f) return null;
-  if (f.forfeit) return { text: "Forfeit", homeWon: f.forfeit === "away", awayWon: f.forfeit === "home" };
+  if (f.forfeit)
+    return {
+      text: "Forfeit",
+      homeWon: f.forfeit === "away",
+      awayWon: f.forfeit === "home",
+    };
   if (f.home === null || f.away === null) return null;
-  return { text: `${f.home}–${f.away}`, homeWon: f.home > f.away, awayWon: f.away > f.home };
+  return {
+    text: `${f.home}–${f.away}`,
+    homeWon: f.home > f.away,
+    awayWon: f.away > f.home,
+  };
 }
 
 // Points for and against each team, from the scored finals (a forfeit counts in the record, not in points).
@@ -73,7 +133,15 @@ export function teamPoints(days: PublicDay[] | null): TeamPoints {
 type Row = { id: string; name: string; w: number; l: number; pi: number };
 
 // Standings for one grade: place, team, W–L, Power Index, and (with `points`) points for, against and the difference.
-export function Standings({ group, follow, points }: { group: { teams: Row[] }; follow?: string; points?: TeamPoints }) {
+export function Standings({
+  group,
+  follow,
+  points,
+}: {
+  group: { teams: Row[] };
+  follow?: string;
+  points?: TeamPoints;
+}) {
   const rows = ranked(group.teams);
   return (
     <table className="w-full text-sm">
@@ -82,12 +150,32 @@ export function Standings({ group, follow, points }: { group: { teams: Row[] }; 
           <th className="w-8 py-1 font-medium">#</th>
           <th className="py-1 font-medium">Team</th>
           <th className="w-12 py-1 text-right font-medium">W–L</th>
-          <th className="w-12 py-1 text-right font-medium" title="Power Index (0–1000), from this season's scores">PI</th>
+          <th
+            className="w-12 py-1 text-right font-medium"
+            title="Power Index (0–1000), from this season's scores"
+          >
+            PI
+          </th>
           {points && (
             <>
-              <th className="w-11 py-1 text-right font-medium" title="Points for">PF</th>
-              <th className="w-11 py-1 text-right font-medium" title="Points against">PA</th>
-              <th className="w-12 py-1 text-right font-medium" title="Point difference">+/−</th>
+              <th
+                className="w-11 py-1 text-right font-medium"
+                title="Points for"
+              >
+                PF
+              </th>
+              <th
+                className="w-11 py-1 text-right font-medium"
+                title="Points against"
+              >
+                PA
+              </th>
+              <th
+                className="w-12 py-1 text-right font-medium"
+                title="Point difference"
+              >
+                +/−
+              </th>
             </>
           )}
         </tr>
@@ -102,18 +190,28 @@ export function Standings({ group, follow, points }: { group: { teams: Row[] }; 
               <td className="py-1.5 pr-2">
                 <span className="flex items-center gap-1">
                   <TeamLink id={t.id} name={t.name} className="font-medium" />
-                  {follow && <FollowStar org={follow} id={t.id} name={t.name} />}
+                  {follow && (
+                    <FollowStar org={follow} id={t.id} name={t.name} />
+                  )}
                 </span>
               </td>
               <td className="py-1.5 text-right tabular-nums">
                 {t.w}–{t.l}
               </td>
-              <td className="py-1.5 text-right text-zinc-500 tabular-nums">{t.pi}</td>
+              <td className="py-1.5 text-right text-zinc-500 tabular-nums">
+                {t.pi}
+              </td>
               {points && (
                 <>
-                  <td className="py-1.5 text-right text-zinc-500 tabular-nums">{p.pf}</td>
-                  <td className="py-1.5 text-right text-zinc-500 tabular-nums">{p.pa}</td>
-                  <td className="py-1.5 text-right text-zinc-500 tabular-nums">{d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "0"}</td>
+                  <td className="py-1.5 text-right text-zinc-500 tabular-nums">
+                    {p.pf}
+                  </td>
+                  <td className="py-1.5 text-right text-zinc-500 tabular-nums">
+                    {p.pa}
+                  </td>
+                  <td className="py-1.5 text-right text-zinc-500 tabular-nums">
+                    {d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "0"}
+                  </td>
                 </>
               )}
             </tr>
@@ -145,7 +243,12 @@ export function teamCards(league: PublicLeague): FinderTeam[] {
             const s = score(x);
             const won = s && (home ? s.homeWon : s.awayWon);
             const lost = s && (home ? s.awayWon : s.homeWon);
-            const pts = x.final && x.final.home !== null && x.final.away !== null ? (home ? `${x.final.home}–${x.final.away}` : `${x.final.away}–${x.final.home}`) : "";
+            const pts =
+              x.final && x.final.home !== null && x.final.away !== null
+                ? home
+                  ? `${x.final.home}–${x.final.away}`
+                  : `${x.final.away}–${x.final.home}`
+                : "";
             return {
               day: d.date,
               starts: x.starts,
@@ -155,7 +258,9 @@ export function teamCards(league: PublicLeague): FinderTeam[] {
               opponent: home ? x.away : x.home,
               opponentId: home ? x.awayId : x.homeId,
               home,
-              result: s ? `${won ? "W" : lost ? "L" : "T"} ${x.final?.forfeit ? "(forfeit)" : pts}`.trim() : null,
+              result: s
+                ? `${won ? "W" : lost ? "L" : "T"} ${x.final?.forfeit ? "(forfeit)" : pts}`.trim()
+                : null,
             };
           }),
       ),

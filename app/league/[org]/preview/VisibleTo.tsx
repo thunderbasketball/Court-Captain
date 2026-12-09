@@ -6,12 +6,23 @@ import { ViewAsButton } from "../../../ViewAsButton";
 // For development: at the bottom of every card the preview shows, 👁 Visible to opens to say who sees the card and how
 // (which role, and what the server checks). Only words: the server decides what each person gets.
 // `next`: where 👁 View as lands (this page as that person sees it). The server sends an id only where View as is theirs to use.
-export default function VisibleTo({ lines, who = [], next }: { lines: string[]; who?: Who[]; next?: string }) {
+export default function VisibleTo({
+  lines,
+  who = [],
+  next,
+}: {
+  lines: string[];
+  who?: Who[];
+  next?: string;
+}) {
   if (!lines.length && !who.length) return null;
   return (
     <details className="group/vis mt-3 rounded-xl border border-dashed border-amber-400 bg-amber-50 text-xs text-amber-900 dark:border-amber-500/50 dark:bg-amber-500/10 dark:text-amber-200">
       <summary className="cursor-pointer list-none px-3 py-1.5 font-semibold [&::-webkit-details-marker]:hidden">
-        👁 Visible to <span className="inline-block transition group-open/vis:rotate-90">›</span>
+        👁 Visible to{" "}
+        <span className="inline-block transition group-open/vis:rotate-90">
+          ›
+        </span>
       </summary>
       <ul className="list-disc space-y-1 px-3 pb-2 pl-7">
         {lines.map((l) => (
@@ -34,7 +45,15 @@ export default function VisibleTo({ lines, who = [], next }: { lines: string[]; 
                       className="inline-flex items-center gap-1 rounded-full bg-white py-0.5 pr-0.5 pl-2 ring-1 ring-amber-300 dark:bg-white/10 dark:ring-amber-500/40"
                     >
                       {n.name}
-                      {n.id ? <ViewAsButton coachId={n.id} name={n.name} next={next} /> : <span className="pr-1.5" />}
+                      {n.id ? (
+                        <ViewAsButton
+                          coachId={n.id}
+                          name={n.name}
+                          next={next}
+                        />
+                      ) : (
+                        <span className="pr-1.5" />
+                      )}
                     </span>
                   ))
                 ) : (
@@ -49,7 +68,9 @@ export default function VisibleTo({ lines, who = [], next }: { lines: string[]; 
   );
 }
 
-const EVERYONE = ["Everyone, logged in or not (the League's public page): no check."];
+const EVERYONE = [
+  "Everyone, logged in or not (the League's public page): no check.",
+];
 
 // Who sees each section of the preview, and how.
 export const VISIBLE: Record<string, string[]> = {
@@ -110,21 +131,40 @@ export const VISIBLE: Record<string, string[]> = {
     "Scenic City's Owners and Admins: Staff (with people asking to join), Coaches, Officials (checked on the server), with See it as on Owner or Admin.",
     "Directors with Teams or Programs: Coaches (👁 View as each coach: Owners and Admins only); those who manage officials: Officials.",
   ],
-  news: ["Anyone logged in: the releases for their own roles here (read on the server).", "Opening it marks them seen, not while viewing as someone."],
-  support: ["Anyone logged in: questions, how to and chats for their roles here (read on the server when opened); those who answer also see the inbox."],
-  financials: ["Scenic City's Owners only: checked on the server, and again when the numbers are read.", "Admins and everyone else never get it."],
+  news: [
+    "Anyone logged in: the releases for their own roles here (read on the server).",
+    "Opening it marks them seen, not while viewing as someone.",
+  ],
+  support: [
+    "Anyone logged in: questions, how to and chats for their roles here (read on the server when opened); those who answer also see the inbox.",
+  ],
+  financials: [
+    "Scenic City's Owners only: checked on the server, and again when the numbers are read.",
+    "Admins and everyone else never get it.",
+  ],
 };
 
 export function glanceVisible(role: string): string[] {
   if (role === "owner")
-    return ["Owners: the League summary (past due, metrics, schedule analysis).", "Checked on the server: an Owner of Scenic City (See it as on Owner)."];
+    return [
+      "Owners: the League summary (past due, metrics, schedule analysis).",
+      "Checked on the server: an Owner of Scenic City (See it as on Owner).",
+    ];
   if (role === "admin")
     return [
       "Admins: the League summary (metrics, schedule analysis; past due is for Owners only).",
-      "A hosting site's Admin who isn't a League Admin: Admin ↗ opens their own organization instead.",
+      "A hosting site's Owner or Admin: their organization picked in See it as shows its own 🏟️ Game Days instead.",
+    ];
+  if (role === "director")
+    return [
+      "Directors of the League (not its Owner or Admin): the schedule analysis with Scheduling; the menu's Manage cards of their areas.",
+      "Checked on the server: each card's area (Owner covers Admin and Director, so only the highest role shows).",
     ];
   if (role === "parent")
-    return ["Parents: their children's teams.", "A parent is known by a verified email whose cell matches their child's registration (checked on the server)."];
+    return [
+      "Parents: their children's teams.",
+      "A parent is known by a verified email whose cell matches their child's registration (checked on the server).",
+    ];
   return [
     "Coaches: the teams they're on staff of (head coach, assistant, team manager), with Next 10 days.",
     "Their teams are read from the team's staff on the server.",

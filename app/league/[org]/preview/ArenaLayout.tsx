@@ -12,7 +12,14 @@ import { SupportLoader } from "../../../support/SupportDrop";
 import LoginFlow from "../../../login/LoginFlow";
 import VisibleTo, { VISIBLE, glanceVisible } from "./VisibleTo";
 import type { Who } from "@/lib/visible-users";
-import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import type { PublicDay, PublicGame, PublicLeague } from "@/lib/public-league";
@@ -25,12 +32,34 @@ import TeamGlance from "./Glance";
 import RulesLinks from "../../../RulesLinks";
 import type { LeagueRules } from "@/lib/league-rules";
 import YourNext from "./YourNext";
-import { ROLE_NAME, pickRole, useMine, useViewRole, type ViewRole } from "./mine";
+import {
+  ROLE_NAME,
+  pickRole,
+  forgetRole,
+  useMine,
+  useViewRole,
+  type ViewRole,
+} from "./mine";
+import type { Standing } from "@/lib/preview-standing";
 import { byGrade, score, tint } from "./parts";
 import OrgLogo from "../../../OrgLogo";
 import { logout } from "../../../login/actions";
 
-export type SwitchOrg = { slug: string; name: string; logo: string | null; color?: string | null; group: string }; // group: its features ("CourtOrg + CourtSync")
+// The organization picked's Home cards (not the League; Earl, Dec 9), as the menus' buttons: its title, count and alert.
+export type OrgCardItem = {
+  key: string;
+  title: string;
+  count: ReactNode;
+  alert: boolean;
+};
+
+export type SwitchOrg = {
+  slug: string;
+  name: string;
+  logo: string | null;
+  color?: string | null;
+  group: string;
+}; // group: its features ("CourtOrg + CourtSync")
 
 type Key =
   | "mine"
@@ -83,7 +112,10 @@ export default function ArenaLayout({
   manageTeams = null,
   news = null,
   who = null,
-  adminAt = [],
+  standing = [],
+  viewing = null,
+  orgCards = [],
+  orgCard = null,
   whoRoles = [],
   coachNext,
   byRole,
@@ -115,7 +147,10 @@ export default function ArenaLayout({
   visible?: Record<string, Who[]>; // 👁 Visible to (for development): who sees each card, by name (from the server)
   ownerGlance: ReactNode; // At a Glance for an Owner or Admin (built on the server)
   whoRoles?: { label: string; items: string[] }[]; // the name tapped open: every role they hold (built on the server)
-  adminAt?: { slug: string; name: string }[]; // an Owner or Admin of a hosting site only (not the League's): See it as's Admin opens that organization in the app
+  standing?: Standing[]; // each organization they run, with their highest role there (Owner covers it all); See it as switches between them
+  viewing?: string | null; // the organization being viewed (?as=): their role there is See it as's first button
+  orgCards?: OrgCardItem[]; // the organization picked (not the League): its Home's cards as the menus' buttons (?manage=org-<key>)
+  orgCard?: ReactNode; // the open one's body, built on the server
   who?: string | null; // the logged-in person's name, under the organization's name
   scheduler?: ReactNode; // 🛠 Scheduler / Game Scheduler: the app's Scheduler for this League (its Admins and Schedulers; built on the server)
   news?: ReactNode; // ✨ What's New under Log out: the releases for their roles (built on the server)
@@ -139,11 +174,19 @@ export default function ArenaLayout({
   // ⭐ My teams in the menus: their own first, then followed; a tap opens the team's page.
   // ⭐ My teams: every team of theirs whatever See it as shows (coached and their children's, Earl Dec 8), then followed ones.
   const allOwn = new Set([...own, ...byRole.coach, ...byRole.parent]);
-  const myTeams = [...strip.filter((t) => allOwn.has(t.id)).sort(byGrade), ...strip.filter((t) => ids.has(t.id) && !allOwn.has(t.id)).sort(byGrade)];
+  const myTeams = [
+    ...strip.filter((t) => allOwn.has(t.id)).sort(byGrade),
+    ...strip.filter((t) => ids.has(t.id) && !allOwn.has(t.id)).sort(byGrade),
+  ];
   // Logged in: At a Glance first (Earl, Dec 8); else Game Day: Live, any other day: Season (also when seen as Public).
-  const [picked, setView] = useState<View>(loggedIn && roles.length > 0 ? "me" : gameDay ? "day" : "season");
+  const [picked, setView] = useState<View>(
+    loggedIn && roles.length > 0 ? "me" : gameDay ? "day" : "season",
+  );
   const role = useViewRole(roles);
-  const staff = role === "owner" || role === "admin";
+  const staff = role === "owner" || role === "admin" || role === "director";
+  // The organization being viewed (Earl, Dec 9): picked under ☰ My orgs; its link keeps the event.
+  const asHref = (slug: string) =>
+    `/league/${org}/preview?l=${league.id}&as=${encodeURIComponent(slug)}`;
   const glanceOn = loggedIn && roles.length > 0 && role !== "public";
   // At a Glance: an Owner's or Admin's the League's summary (from the server), a Coach's or Parent's their teams.
   const panels: Record<Key, ReactNode> = {
@@ -211,7 +254,11 @@ export default function ArenaLayout({
   useEffect(() => {
     const el = bar.current;
     if (!el) return;
-    const set = () => document.documentElement.style.setProperty("--arena-bar", `${el.offsetHeight}px`);
+    const set = () =>
+      document.documentElement.style.setProperty(
+        "--arena-bar",
+        `${el.offsetHeight}px`,
+      );
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);
@@ -222,7 +269,6 @@ export default function ArenaLayout({
   }, []);
   // Opens a Manage card (or the Scheduler) on the right in place of the view; again closes it.
   const [rolesOpen, setRolesOpen] = useState(false);
-  const [adminsOpen, setAdminsOpen] = useState(false);
   const openManage = (k: NonNullable<typeof manage>) => {
     setMenu(false);
     setTeam(null);
@@ -231,7 +277,11 @@ export default function ArenaLayout({
     setManage(manage === k ? null : k);
     toTop();
   };
-  const toTop = () => setTimeout(() => top.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  const toTop = () =>
+    setTimeout(
+      () => top.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      50,
+    );
   useEffect(
     () =>
       onTeamPage((id, from) => {
@@ -250,14 +300,21 @@ export default function ArenaLayout({
         let moved: Element | null = null;
         if (cur && cur.wrap.contains(from)) {
           const list = cur.anchor.parentElement;
-          const own = [...(list?.querySelectorAll<HTMLElement>(`[data-team="${CSS.escape(id)}"]`) ?? [])].find((x) => !cur.wrap.contains(x));
+          const own = [
+            ...(list?.querySelectorAll<HTMLElement>(
+              `[data-team="${CSS.escape(id)}"]`,
+            ) ?? []),
+          ].find((x) => !cur.wrap.contains(x));
           moved = own?.closest("tr, li") ?? null;
-          if (!moved || moved.parentElement !== list) return setSpot({ ...cur, id });
+          if (!moved || moved.parentElement !== list)
+            return setSpot({ ...cur, id });
         }
         const anchor = moved ?? rowOf(from, panel, id);
         if (cur && cur.anchor === anchor && cur.id === id) return setSpot(null); // the same name again closes it
         const tr = anchor.tagName === "TR";
-        const wrap = document.createElement(tr ? "tr" : anchor.tagName === "LI" ? "li" : "div");
+        const wrap = document.createElement(
+          tr ? "tr" : anchor.tagName === "LI" ? "li" : "div",
+        );
         let host = wrap;
         if (tr) {
           host = document.createElement("td");
@@ -269,7 +326,10 @@ export default function ArenaLayout({
         }
         anchor.after(wrap);
         setSpot({ id, anchor, wrap, host });
-        setTimeout(() => wrap.scrollIntoView({ behavior: "smooth", block: "nearest" }), 80);
+        setTimeout(
+          () => wrap.scrollIntoView({ behavior: "smooth", block: "nearest" }),
+          80,
+        );
       }),
     [],
   );
@@ -307,9 +367,15 @@ export default function ArenaLayout({
   // Logged in (and not seeing it as Public): At a Glance first, for their role.
   const views: View[] = [
     ...(glanceOn ? (["me"] as View[]) : []),
-    ...(gameDay ? (["day", "season", "boys", "girls"] as View[]) : (["season", "boys", "girls"] as View[])),
+    ...(gameDay
+      ? (["day", "season", "boys", "girls"] as View[])
+      : (["season", "boys", "girls"] as View[])),
   ];
-  const view: View = views.includes(picked) ? picked : gameDay ? "day" : "season";
+  const view: View = views.includes(picked)
+    ? picked
+    : gameDay
+      ? "day"
+      : "season";
   const viewName: Record<View, string> = {
     me: "At a Glance",
     day: "🔴 Live",
@@ -324,7 +390,9 @@ export default function ArenaLayout({
     boys: ["bSched", "bStand"],
     girls: ["gSched", "gStand"],
   };
-  const keys = order[view].filter((k) => panels[k] !== null && panels[k] !== undefined);
+  const keys = order[view].filter(
+    (k) => panels[k] !== null && panels[k] !== undefined,
+  );
 
   useEffect(() => {
     // The section in view: the last one whose top has passed under the bar.
@@ -346,20 +414,47 @@ export default function ArenaLayout({
   // 📋 Manage Programs / 🏟️ Manage Facilities: that app card in the content, in place of the view.
   const asked = useSearchParams().get("manage");
   const [manage, setManage] = useState<
-    null | "login" | "reports" | "programs" | "facilities" | "financials" | "manageTeams" | "members" | "scheduler" | "jobAids" | "news" | "support"
+    | null
+    | "login"
+    | "reports"
+    | "programs"
+    | "facilities"
+    | "financials"
+    | "manageTeams"
+    | "members"
+    | "scheduler"
+    | "jobAids"
+    | "news"
+    | "support"
+    | `org-${string}`
   >(() => {
     // Reloaded with a card open (?manage=): it stays open.
     const k = asked;
-    return k && (SERVER_CARDS as readonly string[]).includes(k) ? (k as (typeof SERVER_CARDS)[number]) : null;
+    return k && serverCard(k)
+      ? (k as (typeof SERVER_CARDS)[number] | `org-${string}`)
+      : null;
   });
   const programsOpen = manage !== null;
   // The Manage cards are built on the server only when open (Earl, Dec 9: fast loading): the open one goes in the address
   // (?manage=), which asks the server for just that card; closed, it's taken out.
   const router = useRouter();
+  // ☰ My orgs (Earl, Dec 9: no white Loading page): the page stays as it is while the picked organization's data comes,
+  // then changes in place; any open Manage card closes and See it as starts on their first role there.
+  const [switching, startSwitch] = useTransition();
+  const switchOrg = (slug: string) => {
+    setMenu(false);
+    setManage(null);
+    setTeam(null);
+    setSpot(null);
+    startSwitch(() => {
+      forgetRole();
+      router.push(asHref(slug), { scroll: false });
+    });
+  };
   const [fetching, fetchCard] = useTransition();
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
-    const want = manage && (SERVER_CARDS as readonly string[]).includes(manage) ? manage : null;
+    const want = manage && serverCard(manage) ? manage : null;
     if ((p.get("manage") ?? null) === want) return;
     if (want) p.set("manage", want);
     else p.delete("manage");
@@ -375,7 +470,12 @@ export default function ArenaLayout({
       const el = document.getElementById(grade ?? `arena-${k}`);
       if (el instanceof HTMLDetailsElement) el.open = true;
       // A grade inside a closed card (COMP or REC): open the cards around it too.
-      for (let p = el?.parentElement?.closest("details"); p; p = p.parentElement?.closest("details")) p.open = true;
+      for (
+        let p = el?.parentElement?.closest("details");
+        p;
+        p = p.parentElement?.closest("details")
+      )
+        p.open = true;
       el?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 60);
   };
@@ -387,7 +487,11 @@ export default function ArenaLayout({
     setManage(null);
     setSpot(null);
     const as: ViewRole | null =
-      byRole.coach.includes(id) && roles.includes("coach") ? "coach" : byRole.parent.includes(id) && roles.includes("parent") ? "parent" : null;
+      byRole.coach.includes(id) && roles.includes("coach")
+        ? "coach"
+        : byRole.parent.includes(id) && roles.includes("parent")
+          ? "parent"
+          : null;
     if (!as) {
       setTeam((t) => (t === id ? null : id)); // the same team again closes it
       toTop();
@@ -404,11 +508,17 @@ export default function ArenaLayout({
   };
   const myMenu = (
     <div>
-      <p className="mb-1 px-3 text-[11px] font-bold tracking-[0.2em] text-amber-400 uppercase">⭐ My teams</p>
+      <p className="mb-1 px-3 text-[11px] font-bold tracking-[0.2em] text-amber-400 uppercase">
+        ⭐ My teams
+      </p>
       {myTeams.length ? (
         <div className="flex flex-col gap-0.5">
           {myTeams.map((t) => {
-            const as = byRole.coach.includes(t.id) ? "Coach" : byRole.parent.includes(t.id) ? "Parent" : null;
+            const as = byRole.coach.includes(t.id)
+              ? "Coach"
+              : byRole.parent.includes(t.id)
+                ? "Parent"
+                : null;
             return (
               <button
                 key={t.id}
@@ -416,10 +526,19 @@ export default function ArenaLayout({
                 onClick={() => openTeam(t.id)}
                 className={`flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-sm font-semibold transition ${team === t.id ? "bg-white text-black" : "text-white/85 hover:bg-white/10"}`}
               >
-                <span className={`size-2 shrink-0 rounded-full ${tint(t.group).bar}`} aria-hidden />
+                <span
+                  className={`size-2 shrink-0 rounded-full ${tint(t.group).bar}`}
+                  aria-hidden
+                />
                 <span className="min-w-0 flex-1 truncate">{t.name}</span>
-                {as && <span className="shrink-0 rounded-full bg-white/10 px-1.5 text-[9px] font-bold text-white/60 uppercase">{as}</span>}
-                <span className={`shrink-0 text-xs tabular-nums ${team === t.id ? "text-black/50" : "text-white/50"}`}>
+                {as && (
+                  <span className="shrink-0 rounded-full bg-white/10 px-1.5 text-[9px] font-bold text-white/60 uppercase">
+                    {as}
+                  </span>
+                )}
+                <span
+                  className={`shrink-0 text-xs tabular-nums ${team === t.id ? "text-black/50" : "text-white/50"}`}
+                >
                   {t.w}–{t.l}
                 </span>
               </button>
@@ -427,26 +546,44 @@ export default function ArenaLayout({
           })}
         </div>
       ) : (
-        <p className="px-3 text-xs text-white/50">Tap ☆ on any team to keep it here.</p>
+        <p className="px-3 text-xs text-white/50">
+          Tap ☆ on any team to keep it here.
+        </p>
       )}
     </div>
   );
-  // 🏢 My orgs (more than one organization), under My teams, closed until tapped: grouped by their features, each opening that organization
-  // in the app (/switch checks the role again on the server); this one marked.
-  const orgGroups = orgs.reduce<{ label: string; orgs: SwitchOrg[] }[]>((gs, o) => {
-    const g = gs.find((x) => x.label === o.group);
-    if (g) g.orgs.push(o);
-    else gs.push({ label: o.group, orgs: [o] });
-    return gs;
-  }, []);
+  // 🏢 My orgs (more than one organization), under My teams, closed until tapped: grouped by their features. A pick stays
+  // on this page with that organization's data (?as=, checked on the server; Earl, Dec 9: one view for every
+  // organization), and See it as then lists the roles they hold there. Each marked with their highest role there; the one
+  // viewed too.
+  const here2 = viewing ?? org;
+  const staffRole = (slug: string) => {
+    const x = standing.find((y) => y.slug === slug);
+    return x ? ROLE_NAME[x.role] : "";
+  };
+  const orgGroups = orgs.reduce<{ label: string; orgs: SwitchOrg[] }[]>(
+    (gs, o) => {
+      const g = gs.find((x) => x.label === o.group);
+      if (g) g.orgs.push(o);
+      else gs.push({ label: o.group, orgs: [o] });
+      return gs;
+    },
+    [],
+  );
   const orgsMenu = orgs.length > 1 && (
     // Closed by default: a tap on its title opens the list.
     <details className="group/o">
       <summary className="mb-1 flex cursor-pointer list-none items-center justify-between rounded-xl px-3 py-1 text-[11px] font-bold tracking-[0.2em] text-amber-400 uppercase hover:bg-white/10 [&::-webkit-details-marker]:hidden">
         <span>
-          🏢 My orgs <span className="font-semibold tracking-normal text-white/40">· {orgs.length}</span>
+          🏢 My orgs{" "}
+          <span className="font-semibold tracking-normal text-white/40">
+            · {orgs.length}
+          </span>
         </span>
-        <span className="text-xs text-white/40 transition group-open/o:rotate-90" aria-hidden>
+        <span
+          className="text-xs text-white/40 transition group-open/o:rotate-90"
+          aria-hidden
+        >
           ▶
         </span>
       </summary>
@@ -457,13 +594,28 @@ export default function ArenaLayout({
               {g.orgs.map((o) => (
                 <a
                   key={o.slug}
-                  href={`/switch?org=${o.slug}`}
-                  aria-current={o.slug === org ? "true" : undefined}
-                  className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-semibold transition ${o.slug === org ? "bg-white/15 text-white" : "text-white/85 hover:bg-white/10"}`}
+                  href={asHref(o.slug)}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                    e.preventDefault();
+                    switchOrg(o.slug);
+                  }}
+                  aria-current={o.slug === here2 ? "true" : undefined}
+                  className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-semibold transition ${o.slug === here2 ? "bg-white/15 text-white" : "text-white/85 hover:bg-white/10"}`}
                 >
-                  <OrgLogo src={o.logo} name={o.name} color={o.color ?? undefined} className="size-5 rounded-full bg-white text-[9px]" />
+                  <OrgLogo
+                    src={o.logo}
+                    name={o.name}
+                    color={o.color ?? undefined}
+                    className="size-5 rounded-full bg-white text-[9px]"
+                  />
                   <span className="min-w-0 flex-1 truncate">{o.name}</span>
-                  {o.slug === org && <span className="shrink-0 text-[9px] font-bold text-white/50 uppercase">Here</span>}
+                  {/* Their highest role there (Owner, Admin, Director), and the one viewed. */}
+                  <span className="shrink-0 text-[9px] font-bold text-white/50 uppercase">
+                    {[o.slug === here2 && "Viewing", staffRole(o.slug)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
                 </a>
               ))}
             </div>
@@ -475,9 +627,13 @@ export default function ArenaLayout({
               <details key={g.label} className="group/g">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-0.5 text-[10px] font-semibold text-white/40 hover:bg-white/10 [&::-webkit-details-marker]:hidden">
                   <span className="min-w-0">
-                    {g.label} <span className="text-white/30">· {g.orgs.length}</span>
+                    {g.label}{" "}
+                    <span className="text-white/30">· {g.orgs.length}</span>
                   </span>
-                  <span className="shrink-0 transition group-open/g:rotate-90" aria-hidden>
+                  <span
+                    className="shrink-0 transition group-open/g:rotate-90"
+                    aria-hidden
+                  >
                     ▶
                   </span>
                 </summary>
@@ -486,7 +642,9 @@ export default function ArenaLayout({
             );
           return (
             <div key={g.label}>
-              <p className="px-3 pb-0.5 text-[10px] font-semibold text-white/40">{g.label}</p>
+              <p className="px-3 pb-0.5 text-[10px] font-semibold text-white/40">
+                {g.label}
+              </p>
               {links}
             </div>
           );
@@ -502,10 +660,16 @@ export default function ArenaLayout({
     const lv = k === "comp" ? "COMP" : k === "rec" ? "REC" : null;
     if (!gender && !lv) return [];
     return league.groups
-      .filter((g) => (lv ? g.level === lv : g.label.includes(gender!) || g.label.includes("Coed")))
+      .filter((g) =>
+        lv
+          ? g.level === lv
+          : g.label.includes(gender!) || g.label.includes("Coed"),
+      )
       .map((g) => ({
         id: `grade-${slug(g.label)}`,
-        label: lv ? g.label.replace(` ${lv}`, "") : g.label.replace(` ${gender}`, ""),
+        label: lv
+          ? g.label.replace(` ${lv}`, "")
+          : g.label.replace(` ${gender}`, ""),
       }));
   };
   const pickView = (v: View) => {
@@ -519,7 +683,12 @@ export default function ArenaLayout({
 
   const nextAndSearch = (
     <>
-      <YourNext teams={strip} today={today} live={live} fallback={!live && firstAt ? <Countdown at={firstAt} /> : null} />
+      <YourNext
+        teams={strip}
+        today={today}
+        live={live}
+        fallback={!live && firstAt ? <Countdown at={firstAt} /> : null}
+      />
       <div className="mt-4">
         <LeagueSearch org={org} programId={league.id} today={today} />
       </div>
@@ -581,8 +750,29 @@ export default function ArenaLayout({
   // Owner or Admin (as seen in See it as): straight to the League's tools.
   // Staff: 📋 Manage Programs (the app's Programs card, every program past and coming, opened in the content in place of
   // the view; again closes it), then 🛠 Scheduler.
-  const adminLinks = staff && (
+  const adminLinks = (staff || (orgCards.length > 0 && role !== "public")) && (
     <div className="space-y-2">
+      {/* The organization picked (not the League; Earl, Dec 9): its Home's cards, each opening on the card on the right. */}
+      {orgCards.map((c) => (
+        <button
+          key={c.key}
+          type="button"
+          aria-pressed={manage === `org-${c.key}`}
+          onClick={() => openManage(`org-${c.key}`)}
+          className={`flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold ring-1 ${c.alert ? "ring-red-400/60" : "ring-white/15"} ${manage === `org-${c.key}` ? "bg-white text-black" : "text-white hover:bg-white/10"}`}
+        >
+          <span
+            className={
+              c.alert && manage !== `org-${c.key}` ? "text-red-300" : ""
+            }
+          >
+            {c.title}
+          </span>
+          {c.count != null && c.count !== "" && (
+            <span className="font-medium opacity-60">({c.count})</span>
+          )}
+        </button>
+      ))}
       {(
         [
           ["reports", "📊 Reports", reports],
@@ -634,7 +824,9 @@ export default function ArenaLayout({
   // Other active Leagues (more than one at a time): each opens its own view of this page.
   // Other events: those still to come or running; finished ones (previous programs) are left out (Earl, Dec 8: staff reach
   // them through 📋 Manage Programs).
-  const others = events.filter((e) => e.id !== league.id && e.stage !== "Final");
+  const others = events.filter(
+    (e) => e.id !== league.id && e.stage !== "Final",
+  );
   const stage = events.find((e) => e.id === league.id)?.stage;
   // An event's stage. `big` (the event on screen): a solid badge, In season green with a live dot.
   const chip = (x: string | undefined, big = false) =>
@@ -643,7 +835,12 @@ export default function ArenaLayout({
       <span
         className={`ml-auto flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black tracking-wide uppercase shadow ${x === "In season" ? "bg-emerald-500 text-white" : x === "Final" ? "bg-zinc-600 text-white" : "bg-sky-500 text-white"}`}
       >
-        {x === "In season" && <span className="size-1.5 animate-pulse rounded-full bg-white" aria-hidden />}
+        {x === "In season" && (
+          <span
+            className="size-1.5 animate-pulse rounded-full bg-white"
+            aria-hidden
+          />
+        )}
         {x}
       </span>
     ) : (
@@ -656,7 +853,9 @@ export default function ArenaLayout({
   const otherEvents = (big: boolean) =>
     others.length > 0 && (
       <div className={big ? "mt-3" : "mt-4"}>
-        <p className="mb-1 px-3 text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase">Other events</p>
+        <p className="mb-1 px-3 text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase">
+          Other events
+        </p>
         {others.map((e) => (
           <a
             key={e.id}
@@ -687,7 +886,10 @@ export default function ArenaLayout({
           className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-base font-bold tracking-[0.15em] text-amber-400 uppercase hover:bg-white/10"
         >
           {viewName[v]}
-          <span className={`text-sm transition-transform ${openV.has(v) ? "rotate-90" : ""}`} aria-hidden>
+          <span
+            className={`text-sm transition-transform ${openV.has(v) ? "rotate-90" : ""}`}
+            aria-hidden
+          >
             ▶
           </span>
         </button>
@@ -706,7 +908,12 @@ export default function ArenaLayout({
       ) : (
         <p className="px-2 text-[11px] font-bold tracking-[0.2em] text-amber-400 uppercase">{`Live · Game Day${dayName ? ` ${dayName}` : ""}`}</p>
       )}
-      {(v === "season" || v === "me" || ((v === "boys" || v === "girls") && !openV.has(v)) ? [] : order[v].filter(shows)).map((k) => (
+      {(v === "season" ||
+      v === "me" ||
+      ((v === "boys" || v === "girls") && !openV.has(v))
+        ? []
+        : order[v].filter(shows)
+      ).map((k) => (
         <div key={k}>
           <button
             type="button"
@@ -736,7 +943,11 @@ export default function ArenaLayout({
   // The event's logo (Winter's), just above Event in both menus.
   const eventLogo = logo && (
     // eslint-disable-next-line @next/next/no-img-element -- an uploaded image served by /program-logo
-    <img src={logo} alt={league.name} className="mb-2 ml-3 size-16 rounded-2xl bg-white object-contain p-1 shadow" />
+    <img
+      src={logo}
+      alt={league.name}
+      className="mb-2 ml-3 size-16 rounded-2xl bg-white object-contain p-1 shadow"
+    />
   );
   // A view in the PC menu: its name (Live red), then its sections.
   const pcView = (v: View) => (
@@ -745,28 +956,39 @@ export default function ArenaLayout({
         type="button"
         onClick={() => pickView(v)}
         className={`mb-1 flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[11px] font-bold tracking-[0.2em] uppercase transition ${
-          view === v ? (v === "day" ? "bg-red-600 text-white" : "bg-amber-400 text-black") : "text-amber-400 hover:bg-white/10"
+          view === v
+            ? v === "day"
+              ? "bg-red-600 text-white"
+              : "bg-amber-400 text-black"
+            : "text-amber-400 hover:bg-white/10"
         }`}
       >
-        <span className="min-w-0 truncate">{v === "day" ? (live ? "🔴 Live" : "Live") : viewName[v]}</span>
+        <span className="min-w-0 truncate">
+          {v === "day" ? (live ? "🔴 Live" : "Live") : viewName[v]}
+        </span>
         {v === "season" && chip(stage, true)}
       </button>
       <div className="flex flex-col gap-0.5">
-        {(v === "season" || v === "me" ? [] : order[v].filter(shows)).map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => go(k, v)}
-            className={`rounded-xl px-3 py-1.5 text-left text-sm font-semibold transition ${view === v && here === k ? "bg-white text-black" : "text-white/75 hover:bg-white/10 hover:text-white"}`}
-          >
-            {label[k]}
-          </button>
-        ))}
+        {(v === "season" || v === "me" ? [] : order[v].filter(shows)).map(
+          (k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => go(k, v)}
+              className={`rounded-xl px-3 py-1.5 text-left text-sm font-semibold transition ${view === v && here === k ? "bg-white text-black" : "text-white/75 hover:bg-white/10 hover:text-white"}`}
+            >
+              {label[k]}
+            </button>
+          ),
+        )}
       </div>
     </div>
   );
   const switcher = (
-    <div className="grid gap-1 rounded-full bg-white/10 p-1 text-sm font-bold" style={{ gridTemplateColumns: `repeat(${views.length}, minmax(0, 1fr))` }}>
+    <div
+      className="grid gap-1 rounded-full bg-white/10 p-1 text-sm font-bold"
+      style={{ gridTemplateColumns: `repeat(${views.length}, minmax(0, 1fr))` }}
+    >
       {views.map((v) => (
         <button
           key={v}
@@ -775,14 +997,23 @@ export default function ArenaLayout({
           onClick={() => pickView(v)}
           className={`rounded-full px-1.5 py-1.5 whitespace-nowrap transition ${view === v ? (v === "day" ? "bg-red-600 text-white shadow" : "bg-amber-400 text-black shadow") : "text-white/70 hover:text-white"}`}
         >
-          {v === "day" ? (live ? "🔴 Live" : "Live") : v === "me" ? "Glance" : viewName[v]}
+          {v === "day"
+            ? live
+              ? "🔴 Live"
+              : "Live"
+            : v === "me"
+              ? "Glance"
+              : viewName[v]}
         </button>
       ))}
     </div>
   );
 
   return (
-    <div className="text-white">
+    <div
+      className={`text-white transition-opacity ${switching ? "opacity-70" : ""}`}
+      aria-busy={switching || undefined}
+    >
       {/* The whole page dark. */}
       <div className="fixed inset-0 -z-10 bg-zinc-950" aria-hidden />
       <style>
@@ -803,12 +1034,29 @@ export default function ArenaLayout({
             {[...results, ...results].map((g, i) => {
               const s = score(g)!;
               return (
-                <span key={i} className="flex shrink-0 items-center gap-2 text-sm whitespace-nowrap">
-                  <span className="rounded bg-amber-400 px-1.5 text-[10px] font-black text-black">FINAL</span>
-                  <TeamLink id={g.homeId} name={g.home} className={s.homeWon ? "font-bold" : "text-white/60"} />
-                  <span className="font-mono font-bold text-amber-300 tabular-nums">{s.text}</span>
-                  <TeamLink id={g.awayId} name={g.away} className={s.awayWon ? "font-bold" : "text-white/60"} />
-                  <span className="text-[10px] text-white/40 uppercase">{g.group}</span>
+                <span
+                  key={i}
+                  className="flex shrink-0 items-center gap-2 text-sm whitespace-nowrap"
+                >
+                  <span className="rounded bg-amber-400 px-1.5 text-[10px] font-black text-black">
+                    FINAL
+                  </span>
+                  <TeamLink
+                    id={g.homeId}
+                    name={g.home}
+                    className={s.homeWon ? "font-bold" : "text-white/60"}
+                  />
+                  <span className="font-mono font-bold text-amber-300 tabular-nums">
+                    {s.text}
+                  </span>
+                  <TeamLink
+                    id={g.awayId}
+                    name={g.away}
+                    className={s.awayWon ? "font-bold" : "text-white/60"}
+                  />
+                  <span className="text-[10px] text-white/40 uppercase">
+                    {g.group}
+                  </span>
                   <span className="text-white/30">·</span>
                 </span>
               );
@@ -819,16 +1067,26 @@ export default function ArenaLayout({
 
       {/* Scoreboard header: the League and its next Game Day; on a phone also Your next game and the search. */}
       <header className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-zinc-900 to-black p-4 ring-1 ring-white/10 sm:p-5">
-        <div className="pointer-events-none absolute -top-24 -right-24 size-72 rounded-full bg-amber-500/20 blur-3xl" aria-hidden />
+        <div
+          className="pointer-events-none absolute -top-24 -right-24 size-72 rounded-full bg-amber-500/20 blur-3xl"
+          aria-hidden
+        />
         <div className="relative">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {/* The organization's logo (the event's is in the menus, above Event; switching is under My orgs). */}
-            <OrgLogo src={orgLogo} name={orgName} color={orgColor ?? undefined} className="size-16 shrink-0 rounded-2xl bg-white p-1 text-2xl sm:size-20" />
+            <OrgLogo
+              src={orgLogo}
+              name={orgName}
+              color={orgColor ?? undefined}
+              className="size-16 shrink-0 rounded-2xl bg-white p-1 text-2xl sm:size-20"
+            />
             <div className="min-w-0 flex-1">
               {/* The organization (the League's name is its view in the menus). */}
-              <h2 className="truncate text-2xl leading-none font-black tracking-tight uppercase italic sm:text-4xl">{orgName}</h2>
+              <h2 className="line-clamp-2 text-xl leading-tight font-black tracking-tight break-words uppercase italic sm:truncate sm:text-4xl sm:leading-none">
+                {orgName}
+              </h2>
               {/* Who's logged in, and See it as right beside the name (Earl, Dec 8). */}
-              {(who || (loggedIn && (roles.length > 1 || adminAt.length > 0))) && (
+              {(who || (loggedIn && roles.length > 1)) && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
                   {/* 👤 The name: tapped, it opens to every role they hold (Earl, Dec 8). */}
                   {who && (
@@ -838,8 +1096,15 @@ export default function ArenaLayout({
                       onClick={() => setRolesOpen(!rolesOpen)}
                       className="truncate text-left text-xs font-semibold text-white/60 hover:text-white sm:text-sm"
                     >
-                      👤 <span className="text-white underline decoration-white/30 underline-offset-4">{who}</span>{" "}
-                      <span className={`inline-block transition ${rolesOpen ? "rotate-90" : ""}`}>›</span>
+                      👤{" "}
+                      <span className="text-white underline decoration-white/30 underline-offset-4">
+                        {who}
+                      </span>{" "}
+                      <span
+                        className={`inline-block transition ${rolesOpen ? "rotate-90" : ""}`}
+                      >
+                        ›
+                      </span>
                     </button>
                   )}
                   {/* 🧰 Job Aids between the name and See it as (Earl, Dec 8): their how-tos, on a card on the right. */}
@@ -854,28 +1119,12 @@ export default function ArenaLayout({
                     </button>
                   )}
                   {/* See it as (logged in only): the page as each of their roles, or as the public, sees it. */}
-                  {loggedIn && (roles.length > 1 || adminAt.length > 0) && (
-                    <span role="radiogroup" aria-label="See it as" className="flex flex-wrap gap-0.5 rounded-full bg-white/10 p-0.5 ring-1 ring-white/15">
-                      {/* A hosting site's Admin (not the League's): Admin opens their organization in the app (several: pick one). */}
-                      {adminAt.length === 1 && (
-                        <a
-                          href={`/switch?org=${adminAt[0].slug}`}
-                          title={`Admin at ${adminAt[0].name}`}
-                          className="rounded-full px-2 py-1 text-[11px] font-bold text-white/70 transition hover:text-white sm:px-2.5 sm:text-xs"
-                        >
-                          Admin ↗
-                        </a>
-                      )}
-                      {adminAt.length > 1 && (
-                        <button
-                          type="button"
-                          aria-expanded={adminsOpen}
-                          onClick={() => setAdminsOpen(!adminsOpen)}
-                          className="rounded-full px-2 py-1 text-[11px] font-bold text-white/70 transition hover:text-white sm:px-2.5 sm:text-xs"
-                        >
-                          Admin ›
-                        </button>
-                      )}
+                  {loggedIn && roles.length > 1 && (
+                    <span
+                      role="radiogroup"
+                      aria-label="See it as"
+                      className="flex flex-wrap gap-0.5 rounded-full bg-white/10 p-0.5 ring-1 ring-white/15"
+                    >
                       {roles.map((r) => (
                         <button
                           key={r}
@@ -903,23 +1152,22 @@ export default function ArenaLayout({
                   )}
                 </div>
               )}
-              {adminsOpen && adminAt.length > 1 && (
-                <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-                  {adminAt.map((o) => (
-                    <a key={o.slug} href={`/switch?org=${o.slug}`} className="rounded-full bg-white/15 px-2.5 py-1 font-semibold text-white hover:bg-white/25">
-                      Admin · {o.name} ↗
-                    </a>
-                  ))}
-                </div>
-              )}
               {rolesOpen && who && (
                 <div className="mt-2 space-y-1.5 rounded-2xl bg-white/10 p-2.5 text-xs ring-1 ring-white/15">
                   {whoRoles.length ? (
                     whoRoles.map((g) => (
-                      <div key={g.label} className="flex flex-wrap items-center gap-1">
-                        <span className="mr-1 font-bold text-white/70">{g.label}</span>
+                      <div
+                        key={g.label}
+                        className="flex flex-wrap items-center gap-1"
+                      >
+                        <span className="mr-1 font-bold text-white/70">
+                          {g.label}
+                        </span>
                         {g.items.map((x) => (
-                          <span key={x} className="rounded-full bg-white/15 px-2 py-0.5 font-semibold text-white">
+                          <span
+                            key={x}
+                            className="rounded-full bg-white/15 px-2 py-0.5 font-semibold text-white"
+                          >
                             {x}
                           </span>
                         ))}
@@ -931,13 +1179,16 @@ export default function ArenaLayout({
                 </div>
               )}
             </div>
-            {((register && !staff) || (officials && !staff) || (staff && scheduler)) && (
-              <span className="flex shrink-0 flex-col items-stretch gap-1 self-stretch">
+            {((register && !staff) ||
+              (officials && !staff) ||
+              (staff && scheduler)) && (
+              /* A phone: a full-width row under the name (Earl, Dec 9: no big circle squeezing the name); wider: a column on the right. */
+              <span className="flex w-full gap-2 sm:w-auto sm:shrink-0 sm:flex-col sm:items-stretch sm:gap-1 sm:self-start">
                 {/* Owner or Admin: 🛠 Game Scheduler where Register a team sits, opening Scheduler View (full screen) on this League. */}
                 {staff && scheduler && (
                   <Link
                     href={`/org/${org}/scheduler-view?program=${league.id}`}
-                    className="grid flex-1 place-items-center rounded-full bg-amber-400 px-3 text-center text-[11px] font-bold whitespace-nowrap text-black shadow hover:bg-amber-300 sm:text-xs"
+                    className="grid flex-1 place-items-center rounded-full sm:flex-none bg-amber-400 px-3 py-2 text-center text-[11px] font-bold whitespace-nowrap text-black shadow hover:bg-amber-300 sm:text-xs"
                   >
                     🛠 Game Scheduler
                   </Link>
@@ -945,7 +1196,7 @@ export default function ArenaLayout({
                 {register && !staff && (
                   <Link
                     href={`/register-team/${org}`}
-                    className="grid flex-1 place-items-center rounded-full bg-amber-400 px-3 text-center text-[11px] font-bold whitespace-nowrap text-black shadow hover:bg-amber-300 sm:text-xs"
+                    className="grid flex-1 place-items-center rounded-full sm:flex-none bg-amber-400 px-3 py-2 text-center text-[11px] font-bold whitespace-nowrap text-black shadow hover:bg-amber-300 sm:text-xs"
                   >
                     Register a team
                   </Link>
@@ -953,7 +1204,7 @@ export default function ArenaLayout({
                 {officials && !staff && (
                   <Link
                     href={`/login/${org}#officials`}
-                    className="grid flex-1 place-items-center rounded-full bg-white/10 px-3 text-center text-[11px] font-bold whitespace-nowrap text-white ring-1 ring-white/20 hover:bg-white/20 sm:text-xs"
+                    className="grid flex-1 place-items-center rounded-full sm:flex-none bg-white/10 px-3 py-2 text-center text-[11px] font-bold whitespace-nowrap text-white ring-1 ring-white/20 hover:bg-white/20 sm:text-xs"
                   >
                     Become an official
                   </Link>
@@ -966,7 +1217,12 @@ export default function ArenaLayout({
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               {d && (
                 <p className="min-w-0 font-mono text-xs tracking-widest text-white/70 uppercase sm:text-sm">
-                  {live ? "● Live now" : next?.date === today ? "Game Day today" : "Next Game Day"} ·{" "}
+                  {live
+                    ? "● Live now"
+                    : next?.date === today
+                      ? "Game Day today"
+                      : "Next Game Day"}{" "}
+                  ·{" "}
                   <span className="text-white">
                     {d.toLocaleDateString("en-US", {
                       timeZone: "UTC",
@@ -986,7 +1242,10 @@ export default function ArenaLayout({
       <div className="mt-4 lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-5">
         {/* Phone: a slim bar that stays on top: ☰ (every section of both views, each grade, the search), the view
             switch, and the section in view. */}
-        <div ref={bar} className="sticky top-[var(--asbar,0px)] z-30 -mx-4 border-b border-white/10 bg-zinc-950/95 px-4 py-2 backdrop-blur lg:hidden">
+        <div
+          ref={bar}
+          className="sticky top-[var(--asbar,0px)] z-30 -mx-4 border-b border-white/10 bg-zinc-950/95 px-4 py-2 backdrop-blur lg:hidden"
+        >
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -1002,15 +1261,26 @@ export default function ArenaLayout({
             </button>
             <div className="min-w-0 flex-1">{switcher}</div>
           </div>
-          {!menu && here && <p className="mt-1 truncate pl-12 text-[11px] font-semibold tracking-wide text-white/50 uppercase">{label[here]}</p>}
+          {!menu && here && (
+            <p className="mt-1 truncate pl-12 text-[11px] font-semibold tracking-wide text-white/50 uppercase">
+              {label[here]}
+            </p>
+          )}
           {menu && (
-            <nav aria-label="Menu" className="mt-2 max-h-[70vh] animate-[arena-in_200ms_ease-out] overflow-y-auto pb-2">
+            <nav
+              aria-label="Menu"
+              className="mt-2 max-h-[70vh] animate-[arena-in_200ms_ease-out] overflow-y-auto pb-2"
+            >
               <div className="mt-2">{myMenu}</div>
               {orgsMenu && <div className="mt-3">{orgsMenu}</div>}
-              {views.filter((v) => v === "me" || v === "day").map((v) => phoneView(v))}
+              {views
+                .filter((v) => v === "me" || v === "day")
+                .map((v) => phoneView(v))}
               <div className="mt-3">
                 {eventLogo}
-                <p className="px-3 text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase">Event</p>
+                <p className="px-3 text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase">
+                  Event
+                </p>
                 {phoneView("season")}
                 {rulesItem(true)}
                 <div className="ml-3 border-l border-white/10 pl-2">
@@ -1024,7 +1294,15 @@ export default function ArenaLayout({
                 onClick={() => {
                   setMenu(false);
                   window.scrollTo({ top: 0, behavior: "smooth" });
-                  setTimeout(() => (document.getElementById("league-search") as HTMLInputElement | null)?.focus(), 350);
+                  setTimeout(
+                    () =>
+                      (
+                        document.getElementById(
+                          "league-search",
+                        ) as HTMLInputElement | null
+                      )?.focus(),
+                    350,
+                  );
                 }}
                 className="mt-2 block w-full rounded-xl px-3 py-2.5 text-left text-base font-semibold text-white hover:bg-white/10"
               >
@@ -1041,15 +1319,26 @@ export default function ArenaLayout({
 
         {/* PC: a menu down the left side. */}
         <aside className="hidden lg:block">
-          <nav aria-label="Sections" className="sticky top-[calc(var(--asbar,0px)+1rem)] max-h-[calc(100vh-2rem-var(--asbar,0px))] space-y-4 overflow-y-auto">
+          <nav
+            aria-label="Sections"
+            className="sticky top-[calc(var(--asbar,0px)+1rem)] max-h-[calc(100vh-2rem-var(--asbar,0px))] space-y-4 overflow-y-auto"
+          >
             {myMenu}
             {orgsMenu}
-            {wide && <div className="rounded-3xl [&>*:first-child]:mt-0 bg-gradient-to-b from-zinc-900 to-black p-3 ring-1 ring-white/10">{nextAndSearch}</div>}
-            {views.filter((v) => v === "me" || v === "day").map((v) => pcView(v))}
+            {wide && (
+              <div className="rounded-3xl [&>*:first-child]:mt-0 bg-gradient-to-b from-zinc-900 to-black p-3 ring-1 ring-white/10">
+                {nextAndSearch}
+              </div>
+            )}
+            {views
+              .filter((v) => v === "me" || v === "day")
+              .map((v) => pcView(v))}
             {/* The event on screen: its overview, 📖 Rules, then Boys and Girls under it. */}
             <div>
               {eventLogo}
-              <p className="mb-1 px-3 text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase">Event</p>
+              <p className="mb-1 px-3 text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase">
+                Event
+              </p>
               {pcView("season")}
               <div className="flex flex-col">{rulesItem(false)}</div>
               <div className="mt-2 ml-3 space-y-3 border-l border-white/10 pl-2">
@@ -1067,34 +1356,51 @@ export default function ArenaLayout({
         </aside>
 
         {/* The content: the team page (when a name was tapped), then the view's sections, each on a light card. */}
-        <div ref={top} className="mt-3 min-w-0 scroll-mt-28 space-y-4 lg:mt-0 lg:scroll-mt-4">
+        <div
+          ref={top}
+          className="mt-3 min-w-0 scroll-mt-28 space-y-4 lg:mt-0 lg:scroll-mt-4"
+        >
           {team && (
             <div className="rounded-3xl bg-white p-4 text-zinc-900 shadow-2xl ring-4 ring-amber-300 dark:bg-zinc-900 dark:text-white">
-              <TeamPage key={team} org={org} programId={league.id} id={team} today={today} staffView={role === "public" ? null : staff} />
+              <TeamPage
+                key={team}
+                org={org}
+                programId={league.id}
+                id={team}
+                today={today}
+                staffView={role === "public" ? null : staff}
+              />
             </div>
           )}
           {manage && (
             <div className="animate-[arena-in_250ms_ease-out] rounded-3xl bg-zinc-50 p-4 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-white">
               <h3 className="mb-3 px-1 text-xl font-black tracking-tight">
-                {
-                  {
-                    login: "🔐 Log in",
-                    reports: "📊 Reports",
-                    programs: "📋 Programs",
-                    facilities: "🏟️ Facilities",
-                    financials: "💰 Financials",
-                    manageTeams: "🏀 Teams",
-                    members: "👥 Members",
-                    scheduler: `🛠 Scheduler · ${league.name}`,
-                    jobAids: "🧰 Job Aids",
-                    news: "✨ What's New",
-                    support: "❓ Support",
-                  }[manage]
-                }
+                {manage.startsWith("org-")
+                  ? (orgCards.find((c) => `org-${c.key}` === manage)?.title ??
+                    "")
+                  : (
+                      {
+                        login: "🔐 Log in",
+                        reports: "📊 Reports",
+                        programs: "📋 Programs",
+                        facilities: "🏟️ Facilities",
+                        financials: "💰 Financials",
+                        manageTeams: "🏀 Teams",
+                        members: "👥 Members",
+                        scheduler: `🛠 Scheduler · ${league.name}`,
+                        jobAids: "🧰 Job Aids",
+                        news: "✨ What's New",
+                        support: "❓ Support",
+                      } as Record<string, string>
+                    )[manage]}
               </h3>
               {manage === "login" ? (
                 <div className="mx-auto max-w-sm">
-                  <LoginFlow join={org} next={`/league/${org}/preview?l=${league.id}`} staffOnly={orgName} />
+                  <LoginFlow
+                    join={org}
+                    next={`/league/${org}/preview?l=${league.id}`}
+                    staffOnly={orgName}
+                  />
                 </div>
               ) : manage === "jobAids" ? (
                 <JobAidsPanel org={org} heading={false} />
@@ -1102,20 +1408,51 @@ export default function ArenaLayout({
                 <SupportLoader org={org} />
               ) : manage === "news" ? (
                 news
+              ) : manage.startsWith("org-") ? (
+                // The organization picked's Home card: built on the server once it's in the address (on its way: Loading).
+                orgCard && !fetching ? (
+                  <div className="text-zinc-900 dark:text-white">{orgCard}</div>
+                ) : (
+                  <p className="text-sm text-zinc-500">Loading…</p>
+                )
               ) : (
                 (() => {
-                  const card = { reports, programs, facilities, financials, manageTeams, members, scheduler }[manage];
+                  const card = {
+                    reports,
+                    programs,
+                    facilities,
+                    financials,
+                    manageTeams,
+                    members,
+                    scheduler,
+                  }[manage as (typeof SERVER_CARDS)[number]];
                   // true: the server hasn't built it yet (on its way).
-                  return card === true || fetching ? <p className="text-sm text-zinc-500">Loading…</p> : card;
+                  return card === true || fetching ? (
+                    <p className="text-sm text-zinc-500">Loading…</p>
+                  ) : (
+                    card
+                  );
                 })()
               )}
-              {loggedIn && <VisibleTo next={`/league/${org}/preview?l=${league.id}`} lines={VISIBLE[manage]} who={visible[manage]} />}
+              {loggedIn && (
+                <VisibleTo
+                  next={`/league/${org}/preview?l=${league.id}`}
+                  lines={
+                    VISIBLE[manage] ?? [
+                      "This organization's Home card: the same people see it as on its Home (each part checked on the server).",
+                    ]
+                  }
+                  who={visible[manage] ?? []}
+                />
+              )}
             </div>
           )}
           {rulesOpen && view === "season" && (
             <div className="animate-[arena-in_250ms_ease-out] rounded-3xl bg-zinc-50 p-4 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-white">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <h3 className="text-xl font-black tracking-tight">📖 {league.name} rules</h3>
+                <h3 className="text-xl font-black tracking-tight">
+                  📖 {league.name} rules
+                </h3>
                 <button
                   type="button"
                   onClick={() => setRulesOpen(false)}
@@ -1134,7 +1471,14 @@ export default function ArenaLayout({
                 data-team-expand
                 className="my-2 rounded-3xl bg-white p-3 text-left text-zinc-900 shadow-2xl ring-4 ring-amber-300 sm:p-4 dark:bg-zinc-900 dark:text-white"
               >
-                <TeamPage key={spot.id} org={org} programId={league.id} id={spot.id} today={today} staffView={role === "public" ? null : staff} />
+                <TeamPage
+                  key={spot.id}
+                  org={org}
+                  programId={league.id}
+                  id={spot.id}
+                  today={today}
+                  staffView={role === "public" ? null : staff}
+                />
               </div>,
               spot.host,
             )}
@@ -1150,13 +1494,22 @@ export default function ArenaLayout({
                 {loggedIn && (
                   <VisibleTo
                     next={`/league/${org}/preview?l=${league.id}`}
-                    lines={k === "atGlance" ? glanceVisible(role) : (VISIBLE[k] ?? [])}
+                    lines={
+                      k === "atGlance"
+                        ? glanceVisible(role)
+                        : (VISIBLE[k] ?? [])
+                    }
                     who={
                       k === "atGlance"
                         ? staff
                           ? visible[role]
                           : who
-                            ? [{ label: "Only this person (their own teams)", names: [{ id: null, name: who }] }]
+                            ? [
+                                {
+                                  label: "Only this person (their own teams)",
+                                  names: [{ id: null, name: who }],
+                                },
+                              ]
                             : []
                         : visible[k]
                     }
@@ -1179,7 +1532,9 @@ function rowOf(from: HTMLElement, panel: HTMLElement, id: string): Element {
   if (sum && panel.contains(sum) && sum.parentElement) {
     const card = sum.parentElement;
     if (card instanceof HTMLDetailsElement) card.open = true;
-    const inside = [...card.querySelectorAll<HTMLElement>(`[data-team="${CSS.escape(id)}"]`)].find((x) => !sum.contains(x));
+    const inside = [
+      ...card.querySelectorAll<HTMLElement>(`[data-team="${CSS.escape(id)}"]`),
+    ].find((x) => !sum.contains(x));
     const row = inside?.closest("tr, li");
     if (row && card.contains(row)) return row;
     return card;
@@ -1198,5 +1553,20 @@ function rowOf(from: HTMLElement, panel: HTMLElement, id: string): Element {
   return el;
 }
 
+// A card built on the server only while open (?manage=): the League's Manage cards and the organization picked's Home cards.
+function serverCard(k: string): boolean {
+  return (
+    (SERVER_CARDS as readonly string[]).includes(k) || k.startsWith("org-")
+  );
+}
+
 // The Manage cards built on the server, each only while open (?manage=).
-const SERVER_CARDS = ["reports", "programs", "facilities", "financials", "manageTeams", "members", "scheduler"] as const;
+const SERVER_CARDS = [
+  "reports",
+  "programs",
+  "facilities",
+  "financials",
+  "manageTeams",
+  "members",
+  "scheduler",
+] as const;

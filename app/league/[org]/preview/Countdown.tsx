@@ -22,9 +22,16 @@ export default function Countdown({ at }: { at: number }) {
   return (
     <div className="mt-4 flex gap-2" aria-label="Time until the first game">
       {parts.map(([n, label]) => (
-        <span key={label} className="max-w-16 min-w-0 flex-1 rounded-xl bg-black/25 px-2 py-1.5 text-center ring-1 ring-white/15 backdrop-blur">
-          <span className="block text-2xl leading-none font-black tabular-nums">{String(n).padStart(2, "0")}</span>
-          <span className="text-[10px] font-semibold tracking-widest text-white/70 uppercase">{label}</span>
+        <span
+          key={label}
+          className="max-w-16 min-w-0 flex-1 rounded-xl bg-black/25 px-2 py-1.5 text-center ring-1 ring-white/15 backdrop-blur"
+        >
+          <span className="block text-2xl leading-none font-black tabular-nums">
+            {String(n).padStart(2, "0")}
+          </span>
+          <span className="text-[10px] font-semibold tracking-widest text-white/70 uppercase">
+            {label}
+          </span>
         </span>
       ))}
     </div>

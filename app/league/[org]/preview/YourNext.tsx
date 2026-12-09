@@ -9,20 +9,48 @@ import type { StripTeam } from "./MyTeamsStrip";
 import { useMine } from "./mine";
 import { clock, dayLabel } from "./parts";
 
-export default function YourNext({ teams, today, live, fallback }: { teams: StripTeam[]; today: string; live: boolean; fallback: ReactNode }) {
+export default function YourNext({
+  teams,
+  today,
+  live,
+  fallback,
+}: {
+  teams: StripTeam[];
+  today: string;
+  live: boolean;
+  fallback: ReactNode;
+}) {
   const { ids } = useMine();
   const next = teams
     .filter((t) => ids.has(t.id) && t.next)
     .map((t) => ({ t, n: t.next! }))
-    .sort((a, b) => `${a.n.day} ${a.n.starts ?? "99"}`.localeCompare(`${b.n.day} ${b.n.starts ?? "99"}`))[0];
+    .sort((a, b) =>
+      `${a.n.day} ${a.n.starts ?? "99"}`.localeCompare(
+        `${b.n.day} ${b.n.starts ?? "99"}`,
+      ),
+    )[0];
   if (!next) return <>{fallback}</>;
   const { t, n } = next;
-  const at = n.starts ? zonedTime(+n.day.slice(0, 4), +n.day.slice(5, 7), +n.day.slice(8, 10), +n.starts.slice(0, 2), +n.starts.slice(3, 5)).getTime() : null;
+  const at = n.starts
+    ? zonedTime(
+        +n.day.slice(0, 4),
+        +n.day.slice(5, 7),
+        +n.day.slice(8, 10),
+        +n.starts.slice(0, 2),
+        +n.starts.slice(3, 5),
+      ).getTime()
+    : null;
   return (
     <div className="mt-4 rounded-2xl bg-white/10 p-3 ring-1 ring-white/20 backdrop-blur">
-      <p className="text-xs font-bold tracking-widest text-amber-300 uppercase">⭐ Your next game</p>
+      <p className="text-xs font-bold tracking-widest text-amber-300 uppercase">
+        ⭐ Your next game
+      </p>
       <p className="mt-1 text-lg leading-tight font-extrabold">
-        {t.name} <span className="font-semibold text-white/80">{n.home ? "vs" : "at"}</span> {n.opponent}
+        {t.name}{" "}
+        <span className="font-semibold text-white/80">
+          {n.home ? "vs" : "at"}
+        </span>{" "}
+        {n.opponent}
       </p>
       <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/85">
         <span className="font-semibold">
@@ -30,7 +58,12 @@ export default function YourNext({ teams, today, live, fallback }: { teams: Stri
         </span>
         {n.gym && <span>{n.gym}</span>}
         {n.map && (
-          <a href={n.map} target="_blank" rel="noopener" className="rounded-full bg-white px-3 py-0.5 text-xs font-bold text-scenic-navy">
+          <a
+            href={n.map}
+            target="_blank"
+            rel="noopener"
+            className="rounded-full bg-white px-3 py-0.5 text-xs font-bold text-scenic-navy"
+          >
             Directions
           </a>
         )}

@@ -12,7 +12,8 @@ import { formatCell } from "@/lib/phone";
 import { ViewAsButton } from "../../../ViewAsButton";
 import { clock, dayLabel, tint } from "./parts";
 
-const ord = (n: number) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? "th"}`;
+const ord = (n: number) =>
+  `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? "th"}`;
 
 // `onBack` left out: no ← button (inside a Coach's At a Glance card). `upcoming`: shown as Next 10 days in place of Next game
 // (a Coach: games, scrimmages and practices).
@@ -46,7 +47,9 @@ export default function TeamPage({
   } | null>(null);
   const [, start] = useTransition();
   useEffect(() => {
-    start(async () => setData({ id, info: await teamInfoAction(org, programId, id) }));
+    start(async () =>
+      setData({ id, info: await teamInfoAction(org, programId, id) }),
+    );
   }, [org, programId, id]);
   const info = data?.id === id ? data.info : undefined;
   return (
@@ -63,9 +66,20 @@ export default function TeamPage({
       {info === undefined ? (
         <p className="py-8 text-center text-sm text-zinc-500">Loading…</p>
       ) : info === null ? (
-        <p className="py-8 text-center text-sm text-zinc-500">That team isn&apos;t in this League.</p>
+        <p className="py-8 text-center text-sm text-zinc-500">
+          That team isn&apos;t in this League.
+        </p>
       ) : (
-        <Body info={info} org={org} programId={programId} today={today} slim={slim} upcoming={upcoming} staffView={staffView} onHero={onHero} />
+        <Body
+          info={info}
+          org={org}
+          programId={programId}
+          today={today}
+          slim={slim}
+          upcoming={upcoming}
+          staffView={staffView}
+          onHero={onHero}
+        />
       )}
     </div>
   );
@@ -103,7 +117,12 @@ function Body({
     : null;
   const topPi = Math.max(...standings.map((x) => x.pi), 1);
   const pct = t.w + t.l ? Math.round((t.w / (t.w + t.l)) * 100) : null;
-  const badge = (r: string) => (r.startsWith("W") ? "bg-emerald-500 text-white" : r.startsWith("L") ? "bg-red-500 text-white" : "bg-zinc-300 text-zinc-800");
+  const badge = (r: string) =>
+    r.startsWith("W")
+      ? "bg-emerald-500 text-white"
+      : r.startsWith("L")
+        ? "bg-red-500 text-white"
+        : "bg-zinc-300 text-zinc-800";
   return (
     <div className="space-y-5">
       {/* Hero: the team in its colors, record big, then its numbers. */}
@@ -118,33 +137,61 @@ function Body({
         className={`relative overflow-hidden rounded-3xl bg-gradient-to-br from-zinc-900 via-zinc-900 to-black text-white shadow-xl ${slim ? "p-3" : "p-5"} ${onHero ? "cursor-pointer" : ""}`}
       >
         <div className={`absolute inset-x-0 top-0 h-2 ${tt.bar}`} aria-hidden />
-        <div className={`pointer-events-none absolute -top-20 -right-16 size-64 rounded-full opacity-40 blur-3xl ${tt.bar}`} aria-hidden />
+        <div
+          className={`pointer-events-none absolute -top-20 -right-16 size-64 rounded-full opacity-40 blur-3xl ${tt.bar}`}
+          aria-hidden
+        />
         <div className="relative flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-1.5">
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ${tt.chip}`}>{t.group.replace(/ (REC|COMP)$/, "")}</span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ${tt.chip}`}
+              >
+                {t.group.replace(/ (REC|COMP)$/, "")}
+              </span>
               <LevelTag level={level} />
             </p>
-            <h3 className={`mt-2 leading-none font-black tracking-tight uppercase italic ${slim ? "text-xl" : "text-3xl sm:text-4xl"}`}>{t.name}</h3>
+            <h3
+              className={`mt-2 leading-none font-black tracking-tight uppercase italic ${slim ? "text-xl" : "text-3xl sm:text-4xl"}`}
+            >
+              {t.name}
+            </h3>
           </div>
           <span className="shrink-0 rounded-full bg-white/10 p-1.5 ring-1 ring-white/15">
             <FollowStar org={org} id={t.id} name={t.name} />
           </span>
         </div>
-        <div className={`relative mt-5 grid gap-2 text-center ${slim ? "grid-cols-2" : "grid-cols-4"}`}>
+        <div
+          className={`relative mt-5 grid gap-2 text-center ${slim ? "grid-cols-2" : "grid-cols-4"}`}
+        >
           <Stat big={`${t.w}–${t.l}`} label="Record" strong />
-          <Stat big={t.w + t.l ? `${t.place === 1 ? "🥇" : t.place === 2 ? "🥈" : t.place === 3 ? "🥉" : ord(t.place)}` : "–"} label={`of ${t.of}`} />
+          <Stat
+            big={
+              t.w + t.l
+                ? `${t.place === 1 ? "🥇" : t.place === 2 ? "🥈" : t.place === 3 ? "🥉" : ord(t.place)}`
+                : "–"
+            }
+            label={`of ${t.of}`}
+          />
           <Stat big={String(t.pi)} label="Power Index" />
-          <Stat big={streak ?? (pct === null ? "–" : `${pct}%`)} label={streak ? "Streak" : "Win %"} />
+          <Stat
+            big={streak ?? (pct === null ? "–" : `${pct}%`)}
+            label={streak ? "Streak" : "Win %"}
+          />
         </div>
         {played.length > 0 && (
           <div className="relative mt-4 flex items-center gap-1.5">
-            <span className="mr-1 text-[10px] font-bold tracking-widest text-white/50 uppercase">Last {Math.min(5, played.length)}</span>
+            <span className="mr-1 text-[10px] font-bold tracking-widest text-white/50 uppercase">
+              Last {Math.min(5, played.length)}
+            </span>
             {played
               .slice(0, 5)
               .reverse()
               .map((g, i) => (
-                <span key={i} className={`grid size-6 place-items-center rounded-full text-[11px] font-black ${badge(g.result!)}`}>
+                <span
+                  key={i}
+                  className={`grid size-6 place-items-center rounded-full text-[11px] font-black ${badge(g.result!)}`}
+                >
                   {kind(g.result)}
                 </span>
               ))}
@@ -166,13 +213,27 @@ function Body({
                 <DateBlock date={next.day} />
                 <span className="min-w-0 flex-1">
                   {next.day === today && (
-                    <span className="mb-0.5 inline-block rounded-full bg-red-600 px-2 text-[10px] font-bold tracking-widest text-white uppercase">Today</span>
+                    <span className="mb-0.5 inline-block rounded-full bg-red-600 px-2 text-[10px] font-bold tracking-widest text-white uppercase">
+                      Today
+                    </span>
                   )}
-                  <span className="block text-lg leading-tight font-black">{clock(next.starts)}</span>
+                  <span className="block text-lg leading-tight font-black">
+                    {clock(next.starts)}
+                  </span>
                   <span className="block truncate text-sm">
-                    <span className="text-zinc-500">{next.home ? "vs " : "at "}</span>
-                    <TeamLink id={next.opponentId} name={next.opponent} className="font-bold" />
-                    {next.opponentId && recOf.get(next.opponentId) && <span className="ml-1 text-xs text-zinc-500">({recOf.get(next.opponentId)})</span>}
+                    <span className="text-zinc-500">
+                      {next.home ? "vs " : "at "}
+                    </span>
+                    <TeamLink
+                      id={next.opponentId}
+                      name={next.opponent}
+                      className="font-bold"
+                    />
+                    {next.opponentId && recOf.get(next.opponentId) && (
+                      <span className="ml-1 text-xs text-zinc-500">
+                        ({recOf.get(next.opponentId)})
+                      </span>
+                    )}
                   </span>
                 </span>
               </div>
@@ -200,14 +261,25 @@ function Body({
           {later.length > 0 && (
             <ul className="mt-2 divide-y divide-zinc-100 rounded-2xl bg-white ring-1 ring-zinc-950/5 dark:divide-white/5 dark:bg-zinc-950 dark:ring-white/10">
               {later.map((g, i) => (
-                <li key={i} className="flex items-center gap-3 px-3 py-2 text-sm">
+                <li
+                  key={i}
+                  className="flex items-center gap-3 px-3 py-2 text-sm"
+                >
                   <span className="w-24 shrink-0 text-xs text-zinc-500">
-                    <span className="block font-semibold text-zinc-800 dark:text-zinc-200">{dayLabel(g.day)}</span>
+                    <span className="block font-semibold text-zinc-800 dark:text-zinc-200">
+                      {dayLabel(g.day)}
+                    </span>
                     {clock(g.starts)}
                   </span>
                   <span className="min-w-0 flex-1 truncate">
-                    <span className="text-zinc-500">{g.home ? "vs " : "at "}</span>
-                    <TeamLink id={g.opponentId} name={g.opponent} className="font-semibold" />
+                    <span className="text-zinc-500">
+                      {g.home ? "vs " : "at "}
+                    </span>
+                    <TeamLink
+                      id={g.opponentId}
+                      name={g.opponent}
+                      className="font-semibold"
+                    />
                   </span>
                 </li>
               ))}
@@ -226,15 +298,29 @@ function Body({
                 key={i}
                 className="flex items-center gap-3 rounded-2xl bg-white px-3 py-2 text-sm shadow-sm ring-1 ring-zinc-950/5 dark:bg-zinc-950 dark:ring-white/10"
               >
-                <span className={`grid size-9 shrink-0 place-items-center rounded-xl text-base font-black ${badge(g.result!)}`}>{kind(g.result)}</span>
+                <span
+                  className={`grid size-9 shrink-0 place-items-center rounded-xl text-base font-black ${badge(g.result!)}`}
+                >
+                  {kind(g.result)}
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">
-                    <span className="text-zinc-500">{g.home ? "vs " : "at "}</span>
-                    <TeamLink id={g.opponentId} name={g.opponent} className="font-semibold" />
+                    <span className="text-zinc-500">
+                      {g.home ? "vs " : "at "}
+                    </span>
+                    <TeamLink
+                      id={g.opponentId}
+                      name={g.opponent}
+                      className="font-semibold"
+                    />
                   </span>
-                  <span className="block text-xs text-zinc-500">{dayLabel(g.day)}</span>
+                  <span className="block text-xs text-zinc-500">
+                    {dayLabel(g.day)}
+                  </span>
                 </span>
-                <span className="shrink-0 text-lg font-black tabular-nums">{g.result!.slice(2)}</span>
+                <span className="shrink-0 text-lg font-black tabular-nums">
+                  {g.result!.slice(2)}
+                </span>
               </li>
             ))}
           </ul>
@@ -259,7 +345,9 @@ function Body({
                     check={s.verified}
                     open={info.staff.contacts && staffView !== null}
                   >
-                    <p className="text-xs text-zinc-500">{ROLE_NAME[s.role] ?? s.role}</p>
+                    <p className="text-xs text-zinc-500">
+                      {ROLE_NAME[s.role] ?? s.role}
+                    </p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       {cell && (
                         <>
@@ -276,9 +364,17 @@ function Body({
                           ✉️ Email
                         </a>
                       )}
-                      {!cell && !s.email && <span className="text-xs text-zinc-500">No cell or email.</span>}
+                      {!cell && !s.email && (
+                        <span className="text-xs text-zinc-500">
+                          No cell or email.
+                        </span>
+                      )}
                       {s.coachId && info.staff.viewAs && (
-                        <ViewAsButton coachId={s.coachId} name={`${s.first} ${s.last}`} next={`/league/${org}/preview?l=${programId}&team=${t.id}`} />
+                        <ViewAsButton
+                          coachId={s.coachId}
+                          name={`${s.first} ${s.last}`}
+                          next={`/league/${org}/preview?l=${programId}&team=${t.id}`}
+                        />
                       )}
                     </div>
                   </Tile>
@@ -286,7 +382,9 @@ function Body({
               })}
             </ul>
           ) : (
-            <p className="rounded-2xl bg-white px-4 py-3 text-sm text-zinc-500 ring-1 ring-zinc-950/5 dark:bg-zinc-950 dark:ring-white/10">No staff yet.</p>
+            <p className="rounded-2xl bg-white px-4 py-3 text-sm text-zinc-500 ring-1 ring-zinc-950/5 dark:bg-zinc-950 dark:ring-white/10">
+              No staff yet.
+            </p>
           )}
         </section>
       }
@@ -298,13 +396,27 @@ function Body({
         {roster ? (
           <ul className={slim ? "grid grid-cols-1 gap-2" : tiles}>
             {roster.map((p, i) => (
-              <Tile key={i} badge={p.jersey ?? "–"} color={tt.bar} name={p.name} open={!!p.info && staffView !== null}>
+              <Tile
+                key={i}
+                badge={p.jersey ?? "–"}
+                color={tt.bar}
+                name={p.name}
+                open={!!p.info && staffView !== null}
+              >
                 {p.info && (
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
                     <dt className="text-zinc-500">Name</dt>
                     <dd className="font-semibold">{p.info.full}</dd>
                     <dt className="text-zinc-500">Grade</dt>
-                    <dd>{p.info.grade === null ? "–" : p.info.grade === 0 ? "K" : p.info.grade === -1 ? "Pre-K" : ord(p.info.grade)}</dd>
+                    <dd>
+                      {p.info.grade === null
+                        ? "–"
+                        : p.info.grade === 0
+                          ? "K"
+                          : p.info.grade === -1
+                            ? "Pre-K"
+                            : ord(p.info.grade)}
+                    </dd>
                     {p.info.birthdate && (
                       <>
                         <dt className="text-zinc-500">Birthdate</dt>
@@ -317,8 +429,13 @@ function Body({
                 {p.info?.parents && (
                   <div className="mt-2 space-y-1.5 border-t border-zinc-100 pt-2 dark:border-white/5">
                     {p.info.parents.map((x, j) => (
-                      <div key={j} className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <span className="mr-1 font-semibold">👪 {x.name || "Parent"}</span>
+                      <div
+                        key={j}
+                        className="flex flex-wrap items-center gap-1.5 text-xs"
+                      >
+                        <span className="mr-1 font-semibold">
+                          👪 {x.name || "Parent"}
+                        </span>
                         {x.cell && (
                           <>
                             <a href={`tel:${x.cell}`} className={act}>
@@ -335,7 +452,11 @@ function Body({
                           </a>
                         )}
                         {x.coachId && (
-                          <ViewAsButton coachId={x.coachId} name={x.name || "this parent"} next={`/league/${org}/preview?l=${programId}&team=${t.id}`} />
+                          <ViewAsButton
+                            coachId={x.coachId}
+                            name={x.name || "this parent"}
+                            next={`/league/${org}/preview?l=${programId}&team=${t.id}`}
+                          />
                         )}
                       </div>
                     ))}
@@ -359,11 +480,22 @@ function Body({
                 key={x.id}
                 className={`flex items-center gap-3 border-b border-zinc-100 px-3 py-2 text-sm last:border-0 dark:border-white/5 ${x.id === t.id ? `${tt.soft} font-bold` : ""}`}
               >
-                <span className="w-6 text-center text-zinc-500 tabular-nums">{i < 3 && (x.w || x.l) ? ["🥇", "🥈", "🥉"][i] : i + 1}</span>
+                <span className="w-6 text-center text-zinc-500 tabular-nums">
+                  {i < 3 && (x.w || x.l) ? ["🥇", "🥈", "🥉"][i] : i + 1}
+                </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate">{x.id === t.id ? x.name : <TeamLink id={x.id} name={x.name} />}</span>
+                  <span className="block truncate">
+                    {x.id === t.id ? (
+                      x.name
+                    ) : (
+                      <TeamLink id={x.id} name={x.name} />
+                    )}
+                  </span>
                   <span className="mt-1 block h-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-white/10">
-                    <span className={`block h-full rounded-full ${tt.bar}`} style={{ width: `${Math.round((x.pi / topPi) * 100)}%` }} />
+                    <span
+                      className={`block h-full rounded-full ${tt.bar}`}
+                      style={{ width: `${Math.round((x.pi / topPi) * 100)}%` }}
+                    />
                   </span>
                 </span>
                 <span className="w-10 text-right font-semibold tabular-nums">
@@ -374,32 +506,65 @@ function Body({
           </ol>
         </section>
       )}
-      {info.seenBy.length > 0 && <VisibleTo lines={TEAM_VISIBLE} who={info.seenBy} next={`/league/${org}/preview?l=${programId}&team=${info.team.id}`} />}
+      {info.seenBy.length > 0 && (
+        <VisibleTo
+          lines={TEAM_VISIBLE}
+          who={info.seenBy}
+          next={`/league/${org}/preview?l=${programId}&team=${info.team.id}`}
+        />
+      )}
     </div>
   );
 }
 
 function H({ children }: { children: React.ReactNode }) {
-  return <h4 className="mb-2 px-1 text-xs font-black tracking-[0.2em] text-zinc-500 uppercase">{children}</h4>;
+  return (
+    <h4 className="mb-2 px-1 text-xs font-black tracking-[0.2em] text-zinc-500 uppercase">
+      {children}
+    </h4>
+  );
 }
 
-function Stat({ big, label, strong }: { big: string; label: string; strong?: boolean }) {
+function Stat({
+  big,
+  label,
+  strong,
+}: {
+  big: string;
+  label: string;
+  strong?: boolean;
+}) {
   return (
-    <span className={`rounded-2xl px-1 py-2.5 ring-1 ${strong ? "bg-amber-400 text-black ring-amber-300" : "bg-white/5 ring-white/10"}`}>
-      <span className="block truncate text-xl leading-none font-black tabular-nums sm:text-2xl">{big}</span>
-      <span className={`mt-1 block truncate text-[10px] font-bold tracking-wider uppercase ${strong ? "text-black/70" : "text-white/50"}`}>{label}</span>
+    <span
+      className={`rounded-2xl px-1 py-2.5 ring-1 ${strong ? "bg-amber-400 text-black ring-amber-300" : "bg-white/5 ring-white/10"}`}
+    >
+      <span className="block truncate text-xl leading-none font-black tabular-nums sm:text-2xl">
+        {big}
+      </span>
+      <span
+        className={`mt-1 block truncate text-[10px] font-bold tracking-wider uppercase ${strong ? "text-black/70" : "text-white/50"}`}
+      >
+        {label}
+      </span>
     </span>
   );
 }
 
 function DateBlock({ date }: { date: string }) {
   const d = new Date(`${date}T12:00:00Z`);
-  const f = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-US", { timeZone: "UTC", ...o });
+  const f = (o: Intl.DateTimeFormatOptions) =>
+    d.toLocaleDateString("en-US", { timeZone: "UTC", ...o });
   return (
     <span className="grid w-14 shrink-0 overflow-hidden rounded-xl text-center shadow-sm ring-1 ring-zinc-950/10 dark:ring-white/10">
-      <span className="bg-red-600 text-[10px] font-bold tracking-widest text-white uppercase">{f({ month: "short" })}</span>
-      <span className="bg-white text-2xl leading-8 font-black text-zinc-900">{d.getUTCDate()}</span>
-      <span className="bg-white pb-0.5 text-[10px] font-semibold text-zinc-500 uppercase">{f({ weekday: "short" })}</span>
+      <span className="bg-red-600 text-[10px] font-bold tracking-widest text-white uppercase">
+        {f({ month: "short" })}
+      </span>
+      <span className="bg-white text-2xl leading-8 font-black text-zinc-900">
+        {d.getUTCDate()}
+      </span>
+      <span className="bg-white pb-0.5 text-[10px] font-semibold text-zinc-500 uppercase">
+        {f({ weekday: "short" })}
+      </span>
     </span>
   );
 }
@@ -409,9 +574,25 @@ function DateBlock({ date }: { date: string }) {
 const tiles = "grid grid-cols-2 gap-2 sm:grid-cols-3";
 const act =
   "inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-thunder-blue hover:bg-zinc-200 dark:bg-white/10 dark:text-blue-400";
-const ROLE_TAG: Record<string, string> = { HeadCoach: "HC", AsstCoach: "AC", Manager: "TM", TeamParent: "TP" };
-const ROLE_NAME: Record<string, string> = { HeadCoach: "Head Coach", AsstCoach: "Assistant Coach", Manager: "Team Manager", TeamParent: "Team Parent" };
-const born = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+const ROLE_TAG: Record<string, string> = {
+  HeadCoach: "HC",
+  AsstCoach: "AC",
+  Manager: "TM",
+  TeamParent: "TP",
+};
+const ROLE_NAME: Record<string, string> = {
+  HeadCoach: "Head Coach",
+  AsstCoach: "Assistant Coach",
+  Manager: "Team Manager",
+  TeamParent: "Team Parent",
+};
+const born = (d: string) =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 
 function Tile({
   badge,
@@ -430,25 +611,38 @@ function Tile({
 }) {
   const head = (
     <>
-      <span className={`grid size-9 shrink-0 place-items-center rounded-xl text-sm font-black text-white ${color}`}>{badge}</span>
+      <span
+        className={`grid size-9 shrink-0 place-items-center rounded-xl text-sm font-black text-white ${color}`}
+      >
+        {badge}
+      </span>
       <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
       {check && (
-        <span className="grid size-4 shrink-0 place-items-center rounded-full bg-emerald-600 text-[10px] text-white" title="Verified">
+        <span
+          className="grid size-4 shrink-0 place-items-center rounded-full bg-emerald-600 text-[10px] text-white"
+          title="Verified"
+        >
           ✓
         </span>
       )}
     </>
   );
-  const box = "rounded-2xl bg-white text-sm shadow-sm ring-1 ring-zinc-950/5 dark:bg-zinc-950 dark:ring-white/10";
-  if (!open || !children) return <li className={`flex items-center gap-2.5 p-2 ${box}`}>{head}</li>;
+  const box =
+    "rounded-2xl bg-white text-sm shadow-sm ring-1 ring-zinc-950/5 dark:bg-zinc-950 dark:ring-white/10";
+  if (!open || !children)
+    return <li className={`flex items-center gap-2.5 p-2 ${box}`}>{head}</li>;
   return (
     <li className={`${box} [&:has(details[open])]:col-span-full`}>
       <details className="group">
         <summary className="flex cursor-pointer list-none items-center gap-2.5 p-2 [&::-webkit-details-marker]:hidden">
           {head}
-          <span className="shrink-0 text-zinc-400 transition group-open:rotate-90">›</span>
+          <span className="shrink-0 text-zinc-400 transition group-open:rotate-90">
+            ›
+          </span>
         </summary>
-        <div className="border-t border-zinc-100 px-3 py-2 dark:border-white/5">{children}</div>
+        <div className="border-t border-zinc-100 px-3 py-2 dark:border-white/5">
+          {children}
+        </div>
       </details>
     </li>
   );

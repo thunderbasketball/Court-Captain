@@ -6,12 +6,22 @@ import type { Queryable } from "./sql";
 export type Named = { id: string | null; name: string };
 export type Who = { label: string; names: Named[] };
 
-type Person = { id: string; name: string; owner: boolean; admin: boolean; director: boolean; areas: string[] };
+type Person = {
+  id: string;
+  name: string;
+  owner: boolean;
+  admin: boolean;
+  director: boolean;
+  areas: string[];
+};
 
 const NAME = "trim(u.first_name || ' ' || u.last_name)";
 
 // An organization's Owners, Admins and Directors (with their areas), by last name.
-export async function orgPeople(q: Pick<Queryable, "query">, org: string): Promise<Person[]> {
+export async function orgPeople(
+  q: Pick<Queryable, "query">,
+  org: string,
+): Promise<Person[]> {
   const r = await q.query<Person>(
     `select u.coach_id as id, ${NAME} as name,
             bool_or(o.role = 'Owner') as owner, bool_or(o.role = 'Admin') as admin, bool_or(o.role = 'Director') as director,
@@ -26,7 +36,9 @@ export async function orgPeople(q: Pick<Queryable, "query">, org: string): Promi
 }
 
 // CourtCaptain staff: Owner-level access to every organization, in the background.
-export async function platformStaff(q: Pick<Queryable, "query">): Promise<Named[]> {
+export async function platformStaff(
+  q: Pick<Queryable, "query">,
+): Promise<Named[]> {
   const r = await q.query<Named>(
     `select u.coach_id as id, ${NAME} as name from platform_admins p join users u on u.coach_id = p.coach_id order by lower(u.last_name), lower(u.first_name)`,
   );
@@ -34,7 +46,10 @@ export async function platformStaff(q: Pick<Queryable, "query">): Promise<Named[
 }
 
 // Every organization whose gyms host this League's games, with its name.
-export async function leagueHosts(q: Pick<Queryable, "query">, programId: string): Promise<{ org: string; name: string }[]> {
+export async function leagueHosts(
+  q: Pick<Queryable, "query">,
+  programId: string,
+): Promise<{ org: string; name: string }[]> {
   const r = await q.query<{ org: string; name: string }>(
     `select distinct gy.org, coalesce(o.name, gy.org) as name
        from scenic_matchups m join gyms gy on m.court_key like 'o%' and gy.id::text = split_part(substr(m.court_key, 2), '-', 1)
@@ -48,7 +63,10 @@ export async function leagueHosts(q: Pick<Queryable, "query">, programId: string
 
 // A League team's coaches with a login (Thunder's team staff, an organization's team coaches, or its own coach/owner)
 // and its players' parents the app recognizes (Thunder: their cell on the registration and their email verified).
-export async function teamPeople(q: Pick<Queryable, "query">, teamId: string): Promise<{ coaches: Named[]; parents: Named[]; thunder: boolean }> {
+export async function teamPeople(
+  q: Pick<Queryable, "query">,
+  teamId: string,
+): Promise<{ coaches: Named[]; parents: Named[]; thunder: boolean }> {
   const r = await q.query<{ id: string; name: string; kind: string }>(
     `select distinct u.coach_id as id, ${NAME} as name, x.kind from (
        select s.coach_id, 'coach' as kind from scenic_teams t join team_staff s on s.team_id = t.thunder_team_id where t.id = $1
@@ -65,22 +83,40 @@ export async function teamPeople(q: Pick<Queryable, "query">, teamId: string): P
      order by 2`,
     [teamId],
   );
-  const t = await q.query<{ thunder: boolean }>("select thunder_team_id is not null as thunder from scenic_teams where id = $1", [teamId]);
+  const t = await q.query<{ thunder: boolean }>(
+    "select thunder_team_id is not null as thunder from scenic_teams where id = $1",
+    [teamId],
+  );
   return {
-    coaches: r.rows.filter((x) => x.kind === "coach").map(({ id, name }) => ({ id, name })),
-    parents: r.rows.filter((x) => x.kind === "parent").map(({ id, name }) => ({ id, name })),
+    coaches: r.rows
+      .filter((x) => x.kind === "coach")
+      .map(({ id, name }) => ({ id, name })),
+    parents: r.rows
+      .filter((x) => x.kind === "parent")
+      .map(({ id, name }) => ({ id, name })),
     thunder: !!t.rows[0]?.thunder,
   };
 }
 
-export const pick = (people: Person[], f: (p: Person) => boolean) => people.filter(f).map((p) => ({ id: p.id, name: p.name }));
+export const pick = (people: Person[], f: (p: Person) => boolean) =>
+  people.filter(f).map((p) => ({ id: p.id, name: p.name }));
 
 // 👁 View as only for the real person, never while viewing as someone, and never on themselves.
 export const forViewer = (who: Who[], me: string, acting: boolean): Who[] =>
-  who.map((w) => ({ ...w, names: w.names.map((n) => ({ ...n, id: acting || n.id === me ? null : n.id })) }));
+  who.map((w) => ({
+    ...w,
+    names: w.names.map((n) => ({
+      ...n,
+      id: acting || n.id === me ? null : n.id,
+    })),
+  }));
 
 // Who sees each card of the preview, by name. Public cards: everyone, no list.
-export async function previewVisibility(q: Pick<Queryable, "query">, org: string, programId: string): Promise<Record<string, Who[]>> {
+export async function previewVisibility(
+  q: Pick<Queryable, "query">,
+  org: string,
+  programId: string,
+): Promise<Record<string, Who[]>> {
   // One after another (few connections: the page builds much else at once; Supabase's pooler times out logins when
   // too many open together).
   const people = await orgPeople(q, org);
@@ -88,7 +124,11 @@ export async function previewVisibility(q: Pick<Queryable, "query">, org: string
   const hosts = await leagueHosts(q, programId);
   const owners = pick(people, (p) => p.owner);
   const admins = pick(people, (p) => p.admin && !p.owner);
-  const area = (a: string) => pick(people, (p) => p.director && !p.admin && !p.owner && p.areas.includes(a));
+  const area = (a: string) =>
+    pick(
+      people,
+      (p) => p.director && !p.admin && !p.owner && p.areas.includes(a),
+    );
   const others = hosts.filter((h) => h.org !== org);
   // Every hosting site's Owners and Admins in one query.
   const r = await q.query<Named & { org: string }>(
@@ -100,7 +140,9 @@ export async function previewVisibility(q: Pick<Queryable, "query">, org: string
   );
   const hostAdmins: Who[] = others.map((h) => ({
     label: `${h.name} Owners and Admins (hosting site)`,
-    names: r.rows.filter((x) => x.org === h.org).map(({ id, name }) => ({ id, name })),
+    names: r.rows
+      .filter((x) => x.org === h.org)
+      .map(({ id, name }) => ({ id, name })),
   }));
   const league: Who[] = [
     { label: "Owners", names: owners },
@@ -109,22 +151,74 @@ export async function previewVisibility(q: Pick<Queryable, "query">, org: string
   ];
   return {
     teams: league,
-    // A hosting site's Owners and Admins see their gyms' Game Days in their own organization's app (See it as: Admin ↗).
-    gameDays: [...league, ...hostAdmins.map((h) => ({ ...h, label: `${h.label}: in their own app` }))],
+    // A hosting site's Owners and Admins: their gyms' Game Days here, with their organization picked in See it as (Dec 9).
+    gameDays: [...league, ...hostAdmins],
     owner: [
       { label: "Owners", names: owners },
       { label: "CourtCaptain staff", names: staff },
     ],
     admin: league,
-    reports: [...league, { label: "Directors with Programs (Game Day Report)", names: area("programs") }],
-    programs: [...league, { label: "Directors with Scheduling (its Scheduler parts)", names: area("scheduling") }],
-    facilities: [...league, { label: "Directors with Facilities", names: area("facilities") }],
-    scheduler: [...league, { label: "Directors with Scheduling", names: area("scheduling") }],
-    manageTeams: [...league, { label: "Directors with Teams", names: area("teams") }],
+    // See it as Director (Earl, Dec 9): a Director of the League who isn't its Owner or Admin; each sees their areas' cards.
+    director: [
+      {
+        label: "Directors (each: the Manage cards of their areas)",
+        names: [
+          ...new Map(
+            [
+              "programs",
+              "scheduling",
+              "facilities",
+              "teams",
+              "officials",
+              "scores",
+              "gate",
+            ]
+              .flatMap((k) => area(k))
+              .map((n) => [n.id, n]),
+          ).values(),
+        ],
+      },
+    ],
+    reports: [
+      ...league,
+      {
+        label: "Directors with Programs (Game Day Report)",
+        names: area("programs"),
+      },
+    ],
+    programs: [
+      ...league,
+      {
+        label: "Directors with Scheduling (its Scheduler parts)",
+        names: area("scheduling"),
+      },
+    ],
+    facilities: [
+      ...league,
+      { label: "Directors with Facilities", names: area("facilities") },
+    ],
+    scheduler: [
+      ...league,
+      { label: "Directors with Scheduling", names: area("scheduling") },
+    ],
+    manageTeams: [
+      ...league,
+      { label: "Directors with Teams", names: area("teams") },
+    ],
     members: [
       ...league,
-      { label: "Directors with Teams or Programs (Coaches)", names: [...new Map([...area("teams"), ...area("programs")].map((n) => [n.id, n])).values()] },
-      { label: "Directors with Officials (Officials)", names: area("officials") },
+      {
+        label: "Directors with Teams or Programs (Coaches)",
+        names: [
+          ...new Map(
+            [...area("teams"), ...area("programs")].map((n) => [n.id, n]),
+          ).values(),
+        ],
+      },
+      {
+        label: "Directors with Officials (Officials)",
+        names: area("officials"),
+      },
     ],
     financials: [
       { label: "Owners", names: owners },
@@ -135,8 +229,14 @@ export async function previewVisibility(q: Pick<Queryable, "query">, org: string
 
 // 👤 A person's roles (the League page preview's name, tapped open; for troubleshooting): CourtCaptain staff, then each
 // organization's roles (a Director's areas beside it), by organization name.
-export async function rolesHeld(q: Pick<Queryable, "query">, coachId: string): Promise<{ label: string; items: string[] }[]> {
-  const staff = await q.query<{ role: string }>("select role from platform_admins where coach_id = $1", [coachId]);
+export async function rolesHeld(
+  q: Pick<Queryable, "query">,
+  coachId: string,
+): Promise<{ label: string; items: string[] }[]> {
+  const staff = await q.query<{ role: string }>(
+    "select role from platform_admins where coach_id = $1",
+    [coachId],
+  );
   const r = await q.query<{ org: string; roles: string[]; areas: string[] }>(
     `select coalesce(o.name, x.org) as org, x.roles,
             array(select a.area from active_director_areas a where a.coach_id = $1 and a.org = x.org order by 1) as areas
@@ -148,11 +248,28 @@ export async function rolesHeld(q: Pick<Queryable, "query">, coachId: string): P
   );
   // Owner holds Admin and Director too (the app grants all three; Admin holds Director): only the highest shows.
   const shown = (roles: string[]) =>
-    roles.filter((x) => !(x === "Admin" && roles.includes("Owner")) && !(x === "Director" && (roles.includes("Owner") || roles.includes("Admin"))));
+    roles.filter(
+      (x) =>
+        !(x === "Admin" && roles.includes("Owner")) &&
+        !(
+          x === "Director" &&
+          (roles.includes("Owner") || roles.includes("Admin"))
+        ),
+    );
   const name = (role: string, areas: string[]) =>
-    role === "Director" && areas.length ? `Director (${areas.join(", ")})` : role === "Request" ? "Asked to join" : role;
+    role === "Director" && areas.length
+      ? `Director (${areas.join(", ")})`
+      : role === "Request"
+        ? "Asked to join"
+        : role;
   return [
-    ...staff.rows.map((s) => ({ label: "CourtCaptain", items: [`Staff ${s.role}`] })),
-    ...r.rows.map((x) => ({ label: x.org, items: shown(x.roles).map((role) => name(role, x.areas)) })),
+    ...staff.rows.map((s) => ({
+      label: "CourtCaptain",
+      items: [`Staff ${s.role}`],
+    })),
+    ...r.rows.map((x) => ({
+      label: x.org,
+      items: shown(x.roles).map((role) => name(role, x.areas)),
+    })),
   ];
 }

@@ -1,3 +1,5 @@
+import type { Standing } from "@/lib/preview-standing";
+import type { OrgCardItem } from "./ArenaLayout";
 // Preview D's League page (the Arena): builds each section and hands them to ArenaLayout (A–C removed Dec 8).
 import type { Who } from "@/lib/visible-users";
 import type { PublicLeague } from "@/lib/public-league";
@@ -14,7 +16,12 @@ import type { LeagueRules } from "@/lib/league-rules";
 import TeamLink from "./TeamLink";
 import { ClubTable, Competitiveness, PowerLeaders } from "./SeasonView";
 import { DaySchedule, LiveChips, LiveNow, LiveResults } from "./LiveView";
-import { GenderFilter, GenderSchedule, GenderStandings, type Gender } from "./GenderView";
+import {
+  GenderFilter,
+  GenderSchedule,
+  GenderStandings,
+  type Gender,
+} from "./GenderView";
 import { isLive } from "./live";
 import { Standings, teamPoints, pickDays, ranked, tint } from "./parts";
 
@@ -44,7 +51,10 @@ export default function GameDayView({
   manageTeams = null,
   news = null,
   who = null,
-  adminAt = [],
+  standing = [],
+  viewing = null,
+  orgCards = [],
+  orgCard = null,
   whoRoles = [],
   coachNext = {},
   byRole = { coach: [], parent: [] },
@@ -71,7 +81,10 @@ export default function GameDayView({
   visible?: Record<string, Who[]>; // D: 👁 Visible to, who sees each card by name (from the server)
   ownerGlance?: React.ReactNode; // D's At a Glance for an Owner or Admin (from the server)
   whoRoles?: { label: string; items: string[] }[]; // D: the name tapped open: the roles they hold (from the server)
-  adminAt?: { slug: string; name: string }[]; // D: Admin of a hosting site only: their Admin opens it in the app
+  standing?: Standing[]; // D: each organization they run, with their highest role there (See it as switches between them)
+  viewing?: string | null; // D: the organization being viewed (?as=)
+  orgCards?: OrgCardItem[]; // D: the organization picked (not the League): its Home's cards, as the menus' buttons
+  orgCard?: React.ReactNode; // D: the open one's body (built on the server)
   who?: string | null; // D: who's logged in, under the name
   news?: React.ReactNode; // D: ✨ What's New (from the server)
   manageTeams?: React.ReactNode; // D: 🏀 Manage Teams' card (from the server)
@@ -94,7 +107,10 @@ export default function GameDayView({
   const { next, last: before } = pickDays(league.schedule, today);
   const live = !!next && next.date === today && isLive(next, nowMin);
   // Today's scores once there are any; else the last Game Day's.
-  const todayDone = next && next.date === today && next.games.some((g) => g.final) ? next : null;
+  const todayDone =
+    next && next.date === today && next.games.some((g) => g.final)
+      ? next
+      : null;
   const last = todayDone ?? before;
   const unbeaten = league.groups
     .flatMap((g) => g.teams.map((t) => ({ ...t, group: g.label })))
@@ -105,7 +121,11 @@ export default function GameDayView({
   const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   const mine = (
     <>
-      <MyTeamsStrip teams={strip} today={today} nowMin={next?.date === today ? nowMin : null} />
+      <MyTeamsStrip
+        teams={strip}
+        today={today}
+        nowMin={next?.date === today ? nowMin : null}
+      />
     </>
   );
   const unbeatenNode = (
@@ -113,12 +133,25 @@ export default function GameDayView({
       {/* 🔥 Unbeaten: the teams with every game won (2 or more), most wins first. */}
       {unbeaten.length > 0 && (
         <section>
-          <Heading emoji="🔥" title="Unbeaten" note={`${unbeaten.length} teams`} />
+          <Heading
+            emoji="🔥"
+            title="Unbeaten"
+            note={`${unbeaten.length} teams`}
+          />
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2">
             {unbeaten.map((t) => (
-              <span key={t.id} className={`flex shrink-0 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-sm ring-1 ${tint(t.group).chip}`}>
-                <span className="rounded-full bg-white px-2 py-0.5 text-xs font-black text-zinc-900 tabular-nums shadow-sm">{t.w}–0</span>
-                <TeamLink id={t.id} name={t.name} className="font-semibold whitespace-nowrap" />
+              <span
+                key={t.id}
+                className={`flex shrink-0 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-sm ring-1 ${tint(t.group).chip}`}
+              >
+                <span className="rounded-full bg-white px-2 py-0.5 text-xs font-black text-zinc-900 tabular-nums shadow-sm">
+                  {t.w}–0
+                </span>
+                <TeamLink
+                  id={t.id}
+                  name={t.name}
+                  className="font-semibold whitespace-nowrap"
+                />
               </span>
             ))}
           </div>
@@ -131,17 +164,25 @@ export default function GameDayView({
   const standingsFor = (level: "COMP" | "REC") => {
     // Coed grades (1st Coed) on top, then the rest in order (Earl, Dec 8).
     const all = league.groups.filter((g) => g.level === level);
-    const groups = [...all.filter((g) => g.label.includes("Coed")), ...all.filter((g) => !g.label.includes("Coed"))];
+    const groups = [
+      ...all.filter((g) => g.label.includes("Coed")),
+      ...all.filter((g) => !g.label.includes("Coed")),
+    ];
     if (!groups.length) return null;
-    const short = (label: string) => label.replace(new RegExp(` ${level}$`), "");
+    const short = (label: string) =>
+      label.replace(new RegExp(` ${level}$`), "");
     return (
       <section id={`standings-${level.toLowerCase()}`} className="scroll-mt-16">
         <div
           className={`mb-3 flex items-center justify-between gap-2 rounded-2xl px-4 py-3 text-white shadow-md ${level === "COMP" ? "bg-gradient-to-r from-amber-500 to-orange-600" : "bg-gradient-to-r from-teal-600 to-cyan-700"}`}
         >
           <span>
-            <span className="block text-[11px] font-bold tracking-[0.25em] uppercase opacity-80">Standings</span>
-            <span className="text-2xl leading-none font-black tracking-tight uppercase italic">{level === "COMP" ? "🏆 Competitive" : "🏀 Recreational"}</span>
+            <span className="block text-[11px] font-bold tracking-[0.25em] uppercase opacity-80">
+              Standings
+            </span>
+            <span className="text-2xl leading-none font-black tracking-tight uppercase italic">
+              {level === "COMP" ? "🏆 Competitive" : "🏀 Recreational"}
+            </span>
           </span>
           <span className="text-right text-xs font-semibold opacity-90">
             {groups.length} grades
@@ -155,7 +196,11 @@ export default function GameDayView({
               label: gender,
               items: groups
                 .filter((g) => g.label.includes(gender))
-                .map((g) => ({ id: `grade-${slug(g.label)}`, label: short(g.label).replace(` ${gender}`, ""), tint: tint(g.label).chip })),
+                .map((g) => ({
+                  id: `grade-${slug(g.label)}`,
+                  label: short(g.label).replace(` ${gender}`, ""),
+                  tint: tint(g.label).chip,
+                })),
             }))
             .filter((r) => r.items.length)}
         />
@@ -168,18 +213,36 @@ export default function GameDayView({
               key: g.label,
               ids: g.teams.map((x) => x.id),
               node: (
-                <MineDetails id={`grade-${slug(g.label)}`} ids={g.teams.map((x) => x.id)} className={`${card} group scroll-mt-16 overflow-hidden`}>
-                  <summary className={`block cursor-pointer list-none px-4 py-3 [&::-webkit-details-marker]:hidden ${t.soft}`}>
+                <MineDetails
+                  id={`grade-${slug(g.label)}`}
+                  ids={g.teams.map((x) => x.id)}
+                  className={`${card} group scroll-mt-16 overflow-hidden`}
+                >
+                  <summary
+                    className={`block cursor-pointer list-none px-4 py-3 [&::-webkit-details-marker]:hidden ${t.soft}`}
+                  >
                     <span className="flex items-center justify-between gap-2">
-                      <span className={`rounded-full px-2.5 py-0.5 text-sm font-bold ring-1 ${t.chip}`}>{short(g.label)}</span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-sm font-bold ring-1 ${t.chip}`}
+                      >
+                        {short(g.label)}
+                      </span>
                       <span className="text-xs text-zinc-500">
-                        {g.teams.length} teams <span className="inline-block transition group-open:rotate-90">›</span>
+                        {g.teams.length} teams{" "}
+                        <span className="inline-block transition group-open:rotate-90">
+                          ›
+                        </span>
                       </span>
                     </span>
                     {top && (top.w > 0 || top.l > 0) && (
                       <span className="mt-2 flex items-center justify-between gap-2 text-sm">
                         <span className="min-w-0 truncate">
-                          👑 <TeamLink id={top.id} name={top.name} className="font-semibold" />
+                          👑{" "}
+                          <TeamLink
+                            id={top.id}
+                            name={top.name}
+                            className="font-semibold"
+                          />
                         </span>
                         <span className="shrink-0 font-bold tabular-nums">
                           {top.w}–{top.l}
@@ -200,8 +263,22 @@ export default function GameDayView({
   };
   // Boys and Girls (Earl, Dec 7): each its Schedule, Results and Standings, with grade and level chips (GenderView.tsx).
   const days = league.schedule ?? [];
-  const sched = (gender: Gender) => <GenderSchedule gender={gender} days={days} groups={league.groups} today={today} />;
-  const stand = (gender: Gender) => <GenderStandings gender={gender} groups={league.groups} org={org} points={points} />;
+  const sched = (gender: Gender) => (
+    <GenderSchedule
+      gender={gender}
+      days={days}
+      groups={league.groups}
+      today={today}
+    />
+  );
+  const stand = (gender: Gender) => (
+    <GenderStandings
+      gender={gender}
+      groups={league.groups}
+      org={org}
+      points={points}
+    />
+  );
   const compNode = standingsFor("COMP");
   const recNode = standingsFor("REC");
   return (
@@ -229,7 +306,10 @@ export default function GameDayView({
       manageTeams={manageTeams}
       news={news}
       who={who}
-      adminAt={adminAt}
+      standing={standing}
+      viewing={viewing}
+      orgCards={orgCards}
+      orgCard={orgCard}
       whoRoles={whoRoles}
       coachNext={coachNext}
       byRole={byRole}
@@ -250,15 +330,41 @@ export default function GameDayView({
       }}
       panels={{
         mine,
-        live: live && next ? <LiveNow day={next} groups={league.groups} nowMin={nowMin} /> : null,
-        watch: next ? <Watch day={next} groups={league.groups} today={today} /> : null,
+        live:
+          live && next ? (
+            <LiveNow day={next} groups={league.groups} nowMin={nowMin} />
+          ) : null,
+        watch: next ? (
+          <Watch day={next} groups={league.groups} today={today} />
+        ) : null,
         unbeaten: unbeaten.length ? unbeatenNode : null,
-        games: next ? <DaySchedule day={next} groups={league.groups} nowMin={nowMin} today={today} /> : null,
-        glance: <GenderSchedule gender="All" days={days} groups={league.groups} today={today} />,
+        games: next ? (
+          <DaySchedule
+            day={next}
+            groups={league.groups}
+            nowMin={nowMin}
+            today={today}
+          />
+        ) : null,
+        glance: (
+          <GenderSchedule
+            gender="All"
+            days={days}
+            groups={league.groups}
+            today={today}
+          />
+        ),
         power: <PowerLeaders groups={league.groups} />,
         close: <Competitiveness days={days} groups={league.groups} />,
         clubs: <ClubTable days={days} groups={league.groups} names={clubs} />,
-        results: results.length ? <LiveResults days={days} groups={league.groups} today={today} title={todayDone ? "Today's scores" : "Results"} /> : null,
+        results: results.length ? (
+          <LiveResults
+            days={days}
+            groups={league.groups}
+            today={today}
+            title={todayDone ? "Today's scores" : "Results"}
+          />
+        ) : null,
         comp: compNode,
         rec: recNode,
         teams: <LeagueTeams groups={league.groups} clubs={clubs} />,
@@ -272,7 +378,15 @@ export default function GameDayView({
   );
 }
 
-function Heading({ emoji, title, note }: { emoji: string; title: string; note?: string }) {
+function Heading({
+  emoji,
+  title,
+  note,
+}: {
+  emoji: string;
+  title: string;
+  note?: string;
+}) {
   return (
     <h3 className="mb-2 flex items-baseline gap-2 px-1">
       <span aria-hidden>{emoji}</span>

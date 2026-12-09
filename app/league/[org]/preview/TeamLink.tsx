@@ -6,10 +6,14 @@ const EVENT = "league:team";
 
 type Detail = { id: string; from?: HTMLElement };
 export function showTeamPage(id: string, from?: HTMLElement) {
-  window.dispatchEvent(new CustomEvent<Detail>(EVENT, { detail: { id, from } }));
+  window.dispatchEvent(
+    new CustomEvent<Detail>(EVENT, { detail: { id, from } }),
+  );
 }
 // `from`: the name that was tapped, so a layout can open the team right under it.
-export function onTeamPage(fn: (id: string, from?: HTMLElement) => void): () => void {
+export function onTeamPage(
+  fn: (id: string, from?: HTMLElement) => void,
+): () => void {
   const h = (e: Event) => {
     const d = (e as CustomEvent<Detail>).detail;
     fn(d.id, d.from);
@@ -18,7 +22,15 @@ export function onTeamPage(fn: (id: string, from?: HTMLElement) => void): () => 
   return () => window.removeEventListener(EVENT, h);
 }
 
-export default function TeamLink({ id, name, className = "" }: { id: string | null | undefined; name: string; className?: string }) {
+export default function TeamLink({
+  id,
+  name,
+  className = "",
+}: {
+  id: string | null | undefined;
+  name: string;
+  className?: string;
+}) {
   if (!id) return <span className={className}>{name}</span>;
   return (
     <button

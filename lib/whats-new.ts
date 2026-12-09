@@ -24,6 +24,35 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.41.1",
+    kind: "minor",
+    date: "2026-12-09",
+    title: "Tidier headers on phones",
+    items: [
+      {
+        key: "phone-header-shortcuts",
+        title: "Header buttons no longer overlap on phones",
+        purpose: "For anyone with Scheduler View or 🆕 New site preview: on a phone those buttons were hidden under the header's icons.",
+        how: ["On a phone, Scheduler View and 🆕 New site preview now sit on their own row under your name. On a computer they're where they were."],
+        who: managers,
+      },
+      {
+        key: "preview-phone-header",
+        title: "New site preview: a cleaner top on phones",
+        purpose: "For Scenic City's Owners and Admins trying the new League page on a phone.",
+        how: ["The League's name now shows in full (on two lines if needed), and 🛠 Game Scheduler is a wide button under your name instead of a big circle beside it."],
+        who: ["admin", "owner"],
+      },
+      {
+        key: "preview-see-it-as-orgs",
+        title: "New site preview: see it as your role in each organization",
+        purpose: "For anyone who runs more than one organization (an Owner of a hosting site, an Admin, a League Director): the same page, showing each organization's data as your role there.",
+        how: ["☰ → 🏢 My orgs: pick an organization and the page stays the same, with that organization's logo, name and data. See it as (beside your name) then shows the roles you hold there: Owner, Admin or Director (only the highest; Owner covers it all), Coach or Parent of its teams, and Public. Another organization (a hosting site, Thunder) brings its own Home: its At a Glance on top and its cards (Gym notes, Teams, Game Days, Centers, Facilities, Members, Games to officiate, Reports…) in the menu, each opening on the card on the right; the League shows its Manage cards for your areas. Register a team and Become an official show only on the League. 🛠 Game Scheduler is a normal-size button now."],
+        who: managers,
+      },
+    ],
+  },
+  {
     version: "1.7.40.1",
     kind: "minor",
     date: "2026-12-09",

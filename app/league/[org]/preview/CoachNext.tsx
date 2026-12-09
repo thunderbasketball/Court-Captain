@@ -10,11 +10,18 @@ import { teamScrimmages } from "@/lib/scrimmages";
 import { upcomingOwnPractices } from "@/lib/team-practices";
 import NextSevenDays from "../../../NextSevenDays";
 
-export async function coachNext(scenicIds: string[]): Promise<Record<string, ReactNode>> {
+export async function coachNext(
+  scenicIds: string[],
+): Promise<Record<string, ReactNode>> {
   if (!scenicIds.length) return {};
   const now = new Date();
   const deps = { pool: db, now: () => now };
-  const { rows } = await db.query<{ id: string; thunder: string | null; orgTeam: string | null; org: string | null }>(
+  const { rows } = await db.query<{
+    id: string;
+    thunder: string | null;
+    orgTeam: string | null;
+    org: string | null;
+  }>(
     `select t.id::text, t.thunder_team_id::text as thunder, t.org_team_id::text as "orgTeam", ot.org
        from scenic_teams t left join org_teams ot on ot.id = t.org_team_id
       where t.id = any($1::bigint[])`,
@@ -24,11 +31,19 @@ export async function coachNext(scenicIds: string[]): Promise<Record<string, Rea
   const out: Record<string, ReactNode> = {};
   await Promise.all(
     rows.map(async (r) => {
-      const ref = r.thunder ? { org: "thunder", teamId: r.thunder } : r.orgTeam && r.org ? { org: r.org, teamId: r.orgTeam } : null;
+      const ref = r.thunder
+        ? { org: "thunder", teamId: r.thunder }
+        : r.orgTeam && r.org
+          ? { org: r.org, teamId: r.orgTeam }
+          : null;
       const [practices, own, scrims] = await Promise.all([
         r.thunder ? upcomingForTeam(deps, r.thunder) : [],
         ref ? upcomingOwnPractices(deps, ref, 12) : [],
-        ref ? teamScrimmages(deps, ref.org, [ref.teamId]).then((x) => x[ref.teamId] ?? []) : [],
+        ref
+          ? teamScrimmages(deps, ref.org, [ref.teamId]).then(
+              (x) => x[ref.teamId] ?? [],
+            )
+          : [],
       ]);
       out[r.id] = (
         <NextSevenDays

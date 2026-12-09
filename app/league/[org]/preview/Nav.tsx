@@ -10,12 +10,26 @@ const go = (id: string) => {
 };
 
 // Chips that open a card and scroll to it. `rows`: a labeled row each (Boys, Girls); `tint`: each chip's colors.
-export function JumpTo({ rows }: { rows: { label?: string; items: { id: string; label: string; tint?: string }[] }[] }) {
+export function JumpTo({
+  rows,
+}: {
+  rows: {
+    label?: string;
+    items: { id: string; label: string; tint?: string }[];
+  }[];
+}) {
   return (
     <div className="mb-3 space-y-1.5">
       {rows.map((r, i) => (
-        <div key={i} className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]">
-          {r.label && <span className="w-12 shrink-0 text-xs font-semibold text-zinc-500">{r.label}</span>}
+        <div
+          key={i}
+          className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]"
+        >
+          {r.label && (
+            <span className="w-12 shrink-0 text-xs font-semibold text-zinc-500">
+              {r.label}
+            </span>
+          )}
           {r.items.map((x) => (
             <button
               key={x.id}

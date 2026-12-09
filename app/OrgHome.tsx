@@ -130,21 +130,7 @@ export default async function OrgHome({ org: asked, searchParams }: { org: strin
   if (!o) notFound();
   // Anyone with a role there (CourtCaptain staff too, in the background) or on one of its teams' staff (a Team Manager or
   // Team Parent sees their team); everyone else goes to their own start page.
-  const roles = (
-    await db.query<{ role: string }>(
-      `select role from org_roles where coach_id = $1 and org = $2 and role <> 'Request'
-       union select 'Director' where acts_as($1, $2, 'Director')
-       union select 'Staff' where exists (select 1 from org_team_coaches c join org_teams t on t.id = c.team_id
-                                           where c.coach_id = $1 and t.org = $2 and t.archived_at is null)
-       union select 'Staff' where $2 = 'scenic-city' and exists (select 1 from scenic_team_staff s where s.coach_id = $1)
-       union select 'Center Director' where exists (select 1 from org_center_directors d join org_centers c on c.id = d.center_id
-                                                     where d.coach_id = $1 and c.org = $2)
-       union select 'Center Staff' where exists (select 1 from org_center_staff s join org_centers c on c.id = s.center_id
-                                                  where s.coach_id = $1 and c.org = $2)
-       union select 'Official:' || level from org_officials where coach_id = $1 and org = $2 and level is not null`,
-      [user.coachId, org],
-    )
-  ).rows.map((r) => r.role);
+  const roles = await homeRoles(user.coachId, org);
   if (!roles.length) redirect("/");
   // Someone here only through a team's staff (no Owner, Admin or Director chip): their Home is their team's page, like a
   // Thunder coach's team chip (the one they used last, else their first team).
@@ -181,6 +167,25 @@ export default async function OrgHome({ org: asked, searchParams }: { org: strin
   );
 }
 
+// The roles that bring someone to an organization's Home (also the League page preview's, for the organization picked).
+export async function homeRoles(coachId: string, org: string): Promise<string[]> {
+  return (
+    await db.query<{ role: string }>(
+      `select role from org_roles where coach_id = $1 and org = $2 and role <> 'Request'
+       union select 'Director' where acts_as($1, $2, 'Director')
+       union select 'Staff' where exists (select 1 from org_team_coaches c join org_teams t on t.id = c.team_id
+                                           where c.coach_id = $1 and t.org = $2 and t.archived_at is null)
+       union select 'Staff' where $2 = 'scenic-city' and exists (select 1 from scenic_team_staff s where s.coach_id = $1)
+       union select 'Center Director' where exists (select 1 from org_center_directors d join org_centers c on c.id = d.center_id
+                                                     where d.coach_id = $1 and c.org = $2)
+       union select 'Center Staff' where exists (select 1 from org_center_staff s join org_centers c on c.id = s.center_id
+                                                  where s.coach_id = $1 and c.org = $2)
+       union select 'Official:' || level from org_officials where coach_id = $1 and org = $2 and level is not null`,
+      [coachId, org],
+    )
+  ).rows.map((r) => r.role);
+}
+
 // Home's cards: their counts and alerts, and what's in the open ones.
 async function HomeCards({
   user,
@@ -193,7 +198,19 @@ async function HomeCards({
   roles: string[];
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const sp = await searchParams;
+  const { cards, open } = await homeCardList(user, org, roles, await searchParams);
+  return <MembersCards cards={cards} open={open} heading={null} />;
+}
+
+// Home's cards in order (each for who may see it), and which are open: shared with the League page preview, which shows
+// the organization picked as its menu's cards (Earl, Dec 9: one view for every organization). A card's body is built
+// only where it's shown.
+export async function homeCardList(
+  user: SessionUser,
+  org: OrgSlug,
+  roles: string[],
+  sp: Record<string, string | string[] | undefined>,
+): Promise<{ cards: MemberCard[]; open: string | null }> {
   // Register ALL is in Teams now: an old link to it (?open=register) opens Teams, with it open.
   const asked = typeof sp.open === "string" ? sp.open.split(",") : null;
   const asksRegister = !!asked?.includes("register");
@@ -831,7 +848,7 @@ async function HomeCards({
       .map((k) => ((k === "teams" && teamsInCenters) || (k === "centers" && ownCenters.length) ? centersKey : k))
       .join(",") ?? null;
   const open = asked2 ?? (gateToday?.some((c) => !c.checkedInAt) ? "checkin" : null);
-  return <MembersCards cards={ordered} open={open} heading={null} />;
+  return { cards: ordered, open };
 }
 
 // A League's teams in its current programs still missing something: a Head Coach's cell or email, or (a team from an
