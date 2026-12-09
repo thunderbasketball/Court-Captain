@@ -30,6 +30,7 @@ import {
   loadOfficialPay,
   saveOfficialPay,
   loadReftownPlaces,
+  loadCrewMinimums,
   saveReftownNames,
   setTeamOff,
   withdrawTeam,
@@ -40,6 +41,8 @@ import { GearIcon } from "../../../OrgSettings";
 import { CardPanel, PanelIcon, closeCardPanel } from "../../../CardIcons";
 import SubCard from "../../../SubCard";
 import RefTownPlaces from "../../../RefTownPlaces";
+import CrewSizes from "../../../officiating/CrewSizes";
+import type { CrewRow } from "@/lib/official-crew-shared";
 import type { RefPlace } from "@/lib/reftown";
 import { PAID_LEVELS, type PayRates } from "@/lib/official-pay-levels";
 import { REG_OPTIONS, optionsFor, type ProgramOption } from "@/lib/program-options";
@@ -533,8 +536,8 @@ export function ProgramRulesEditor({ id, rules }: { id: string; rules: { name: s
 }
 
 // Delete the program, asked right there (no pop-up).
-// A League's referee assignor: the name on every game in the RefTown export (Home → Game Days → ⬇ RefTown).
-function RefAssignorEditor({ id, name }: { id: string; name: string | null }) {
+// A League's referee assignor: the name on every game in the RefTown export (Home → Members → ⬇ RefTown, where it's set).
+export function RefAssignorEditor({ id, name }: { id: string; name: string | null }) {
   const router = useRouter();
   const [text, setText] = useState(name ?? "");
   const [busy, start] = useTransition();
@@ -562,20 +565,46 @@ function RefAssignorEditor({ id, name }: { id: string; name: string | null }) {
 
 // Officials' pay: the League's rate per game for each Level (the hosting site pays; it sees what it owes on each Game
 // Day's Officials card). Loads when opened; a blank rate clears it.
+// A League's minimum officials per game for each grade (Earl, Dec 9): opened here, each tap saved (CrewSizes).
+// Shown inside its card (Earl, Dec 9: cards that expand, not buttons): it loads as the League's settings open.
+function CrewMinimumEditor({ id }: { id: string }) {
+  const [rows, setRows] = useState<CrewRow[] | null>(null); // null: loading
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let on = true;
+    loadCrewMinimums(id).then((r) => {
+      if (!on) return;
+      if (r.ok) setRows(r.rows);
+      else setErr(r.message);
+    });
+    return () => {
+      on = false;
+    };
+  }, [id]);
+  if (err) return <p className="text-xs text-red-600">{err}</p>;
+  if (!rows) return <p className="text-sm text-zinc-500">Loading…</p>;
+  return <CrewSizes programId={id} rows={rows} canEdit />;
+}
+
 function OfficialPayEditor({ id }: { id: string }) {
-  const [rates, setRates] = useState<Record<string, string> | null>(null); // null: closed
+  const [rates, setRates] = useState<Record<string, string> | null>(null); // null: loading
   const [setBy, setSetBy] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const dollars = (c: number | null) => (c === null ? "" : (c / 100).toFixed(c % 100 ? 2 : 0));
-  const open = () =>
-    start(async () => {
-      setNote(null);
-      const r = await loadOfficialPay(id);
+  // Loads as the League's settings open (Earl, Dec 9: a card that expands, not a button).
+  useEffect(() => {
+    let on = true;
+    const dollars = (c: number | null) => (c === null ? "" : (c / 100).toFixed(c % 100 ? 2 : 0));
+    loadOfficialPay(id).then((r) => {
+      if (!on) return;
       if (!r.ok) return setNote({ ok: false, text: r.message });
       setRates(Object.fromEntries(PAID_LEVELS.map((l) => [l, dollars((r.rates as PayRates)[l])])));
       setSetBy(r.setBy);
     });
+    return () => {
+      on = false;
+    };
+  }, [id]);
   const save = () =>
     start(async () => {
       if (!rates) return;
@@ -584,11 +613,9 @@ function OfficialPayEditor({ id }: { id: string }) {
     });
   return (
     <div className="space-y-1.5">
-      <button type="button" disabled={busy} onClick={() => (rates ? setRates(null) : open())} className={`${smallBtn} ring-zinc-300 dark:ring-white/20`}>
-        {busy && !rates ? "Opening…" : rates ? "Close officials' pay" : "💵 Officials' pay"}
-      </button>
+      {!rates && !note && <p className="text-sm text-zinc-500">Loading…</p>}
       {rates && (
-        <div className="space-y-2 rounded-lg bg-zinc-50 p-2 ring-1 ring-zinc-950/5 dark:bg-white/5 dark:ring-white/10">
+        <div className="space-y-2">
           <p className="text-xs text-zinc-500">Pay per game for each Level. The hosting site pays. Recruits don&apos;t officiate.</p>
           {PAID_LEVELS.map((l) => (
             <label key={l} className="flex items-center justify-between gap-3 text-sm">
@@ -620,26 +647,24 @@ function OfficialPayEditor({ id }: { id: string }) {
 
 // RefTown names: what RefTown calls each court the League plays on (Location, SubLocation), used in the RefTown export
 // in place of the app's names. Every court its games are placed on is listed; blank both to use the app's names.
-function RefTownNamesEditor({ id }: { id: string }) {
-  const [places, setPlaces] = useState<RefPlace[] | null>(null); // null: closed
-  const [busy, start] = useTransition();
+// Shown inside its card (📍 RefTown gyms; Earl, Dec 9: cards that expand, not buttons): it loads as it's shown.
+export function RefTownNamesEditor({ id }: { id: string }) {
+  const [places, setPlaces] = useState<RefPlace[] | null>(null); // null: loading
   const [error, setError] = useState<string | null>(null);
-  const open = () =>
-    start(async () => {
-      setError(null);
-      const r = await loadReftownPlaces(id);
-      if (!r.ok) return setError(r.message);
-      setPlaces(r.places);
+  useEffect(() => {
+    let on = true;
+    loadReftownPlaces(id).then((r) => {
+      if (!on) return;
+      if (r.ok) setPlaces(r.places);
+      else setError(r.message);
     });
-  return (
-    <div className="space-y-1.5">
-      <button type="button" disabled={busy} onClick={() => (places ? setPlaces(null) : open())} className={`${smallBtn} ring-zinc-300 dark:ring-white/20`}>
-        {busy ? "Opening…" : places ? "Close RefTown gyms" : "📍 RefTown gyms"}
-      </button>
-      {error && <Alert tone="red">{error}</Alert>}
-      {places && <RefTownPlaces places={places} onSave={(list) => saveReftownNames(id, list)} />}
-    </div>
-  );
+    return () => {
+      on = false;
+    };
+  }, [id]);
+  if (error) return <Alert tone="red">{error}</Alert>;
+  if (!places) return <p className="text-sm text-zinc-500">Loading…</p>;
+  return <RefTownPlaces places={places} onSave={(list) => saveReftownNames(id, list)} />;
 }
 
 export function DeleteProgram({ id, name, teams }: { id: string; name: string; teams: number }) {
@@ -1450,10 +1475,8 @@ export function ProgramSettings({
   logo,
   teams,
   rules = null,
-  assignor = null,
   children,
 }: {
-  assignor?: string | null; // a League's referee assignor (the RefTown export)
   children?: ReactNode; // more setup cards from the page (Divisions, Game & Bracket Days)
   rules?: { name: string | null; url: string | null; page?: string | null } | null; // a League's rules: its PDF's name, its link, when its rules page was last updated
   program: ProgramFields;
@@ -1478,14 +1501,15 @@ export function ProgramSettings({
         </SubCard>
       )}
       {program.kind === "League" && (
-        <SubCard title="Officials" count={assignor ?? "assignor not set"}>
-          {note("For the RefTown export (Home → Game Days → ⬇ RefTown): the referee assignor on every game, and each court's RefTown names and whether it's in RefTown. 1st Grade games are 1-person, the rest 2-person. Officials' pay: each Level's rate per game, paid by the hosting site.")}
-          <RefAssignorEditor id={program.id} name={assignor} />
-          <div className="mt-3">
-            <RefTownNamesEditor id={program.id} />
-          </div>
-          <div className="mt-3">
-            <OfficialPayEditor id={program.id} />
+        <SubCard title="Officials">
+          {note("The RefTown assignor and gyms are in Home → Members → ⬇ RefTown.")}
+          <div className="space-y-2">
+            <SubCard title="🦓 Officials per game">
+              <CrewMinimumEditor id={program.id} />
+            </SubCard>
+            <SubCard title="💵 Officials' pay">
+              <OfficialPayEditor id={program.id} />
+            </SubCard>
           </div>
         </SubCard>
       )}

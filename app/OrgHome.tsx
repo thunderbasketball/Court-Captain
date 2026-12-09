@@ -35,6 +35,7 @@ import { centersDirectedBy, centersView } from "@/lib/centers";
 import CourtSyncCard, { anyCourtSync, courtSyncAlert, type CourtSyncParts } from "./hosting/CourtSyncCard";
 import { GymToolIcons, GymToolPanels } from "./GymTools";
 import MembersCards, { type MemberCard } from "./MembersCards";
+import RefTownDays from "./RefTownDays";
 import { OrgMetricsWithVisits, todoCounts } from "./OrgMetrics";
 import RegistrationsCard from "./RegistrationsCard";
 import FinancialsCard from "./FinancialsCard";
@@ -458,14 +459,22 @@ export async function homeCardList(
   // their Staff, Coaches, Players, Families and Officials (inside the part).
   const league = has("hosting-partners");
   const membersBody = league ? (
-    <LeagueMembers user={user} org={org} admin={admin} asking={asking} coaches={teamsArea || programsArea} officials={officials && has("officials")} />
+    <LeagueMembers
+      user={user}
+      org={org}
+      admin={admin}
+      asking={asking}
+      coaches={teamsArea || programsArea}
+      officials={officials && has("officials")}
+      reftown={has("programs") && (programsArea || schedulingArea)}
+    />
   ) : org === "thunder" ? (
     <MembersContent searchParams={inner} embedded />
   ) : (
     <OrgMembersContent params={here} searchParams={inner} embedded />
   );
   const showMembers = league
-    ? admin || teamsArea || programsArea || (officials && has("officials"))
+    ? admin || teamsArea || programsArea || (officials && has("officials")) || (has("programs") && schedulingArea)
     : admin || (has("team-building") && teamsArea) || playersArea || officials;
 
   // Asked to be removed as an Owner here: their own approval (never while viewing as them).
@@ -559,7 +568,7 @@ export async function homeCardList(
             key: "game-days",
             title: "Game Days",
             body: (
-              <GameDaysCard org={org} now={now} reftown={has("programs") && (programsArea || schedulingArea)} scores={scoreList} viewOnly={!!user.actingBy} />
+              <GameDaysCard org={org} now={now} scores={scoreList} viewOnly={!!user.actingBy} />
             ),
           },
         ]
@@ -882,6 +891,7 @@ export function LeagueMembers({
   asking,
   coaches,
   officials,
+  reftown = false,
   viewAsNext,
 }: {
   user: SessionUser;
@@ -890,6 +900,7 @@ export function LeagueMembers({
   asking: number;
   coaches: boolean;
   officials: boolean;
+  reftown?: boolean; // ⬇ RefTown export for its Directors of Programs or Scheduling (Earl, Dec 9: moved here from Game Days)
   viewAsNext?: string; // the League page preview: its coaches' 👁 View as lands there
 }): ReactNode {
   return (
@@ -907,6 +918,11 @@ export function LeagueMembers({
       {officials && (
         <SubCard title="Officials">
           <OfficialsCard org={org} user={user} />
+        </SubCard>
+      )}
+      {reftown && (
+        <SubCard title="⬇ RefTown">
+          <RefTownDays org={org} user={user} now={new Date()} />
         </SubCard>
       )}
     </div>

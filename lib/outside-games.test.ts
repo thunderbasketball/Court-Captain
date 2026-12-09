@@ -82,7 +82,7 @@ describe("CourtGames: other league games for an officials group", () => {
       message: expect.stringContaining("Hawks vs Magic (Scenic City League)"),
     });
     expect(await addOutsideGame(deps(), fran, ORG, game({ courtKey: `${gym}-gym`, time: "11:00" }))).toMatchObject({ ok: false }); // it has courts: pick one
-    expect(await addOutsideGame(deps(), fran, ORG, game({ officials: "3", time: "11:00" }))).toMatchObject({ ok: false, message: "Pick 1 or 2 officials." });
+    expect(await addOutsideGame(deps(), fran, ORG, game({ officials: "4", time: "11:00" }))).toMatchObject({ ok: false, message: "Pick 1 to 3 officials." });
     expect(await addOutsideGame(deps(), fran, ORG, game({ level: "AAU", time: "11:00" }))).toMatchObject({ ok: false, message: "Pick REC or COMP." });
     const added = await addOutsideGame(deps(), fran, ORG, game({ time: "11:00" }));
     expect(added).toMatchObject({ ok: true });
@@ -118,7 +118,7 @@ describe("CourtGames: other league games for an officials group", () => {
     const before = await count();
     expect(await many([])).toMatchObject({ ok: false, message: "Add at least one game." });
     expect(await many(Array.from({ length: 31 }, (_, i) => row(`${String(13 + Math.floor(i / 6)).padStart(2, "0")}:${String((i % 6) * 10).padStart(2, "0")}`)))).toMatchObject({ ok: false, message: "Up to 30 games at a time." });
-    expect(await many([row("14:00"), row("15:00", "")])).toMatchObject({ ok: false, message: "The 3:00 PM game: Pick 1 or 2 officials." });
+    expect(await many([row("14:00"), row("15:00", "")])).toMatchObject({ ok: false, message: "The 3:00 PM game: Pick 1 to 3 officials." });
     expect(await many([row("14:00"), row("15:00", "2", "200")])).toMatchObject({ ok: false, message: "The 3:00 PM game: Pick a game length of 30 to 120 minutes." });
     expect(await many([row("14:00"), row("14:45")])).toMatchObject({ ok: false, message: expect.stringMatching(/^The 2:45 PM game: That court is taken then: .*another game you entered.*Nothing was saved\.$/) }); // 60 minutes from 2
     expect(await many([row("14:00"), row("12:30")])).toMatchObject({ ok: false, message: expect.stringContaining("The 12:30 PM game:") }); // the REC game at 12

@@ -7,6 +7,7 @@ import { answerGame, assignOfficial, removeOfficialFrom } from "@/lib/officiatin
 import { setAvailability } from "@/lib/official-availability";
 import { setWorked } from "@/lib/officials-worked";
 import { addConflict, removeConflict } from "@/lib/official-conflicts";
+import { setCrewSize } from "@/lib/official-crew";
 
 // Session checked here; who may (each side) in lib/officiating.
 async function guarded<T>(fn: (u: NonNullable<Awaited<ReturnType<typeof currentUser>>>) => Promise<T>) {
@@ -65,4 +66,9 @@ export async function removeConflictAction(id: string) {
 
 export async function setLeagueColorAction(officialsOrg: string, forOrg: string, color: string | null) {
   return guarded((u) => setLeagueColor({ pool: db }, u, officialsOrg, forOrg, color));
+}
+
+// Officials per game: one grade's number for the officials group (who may, and the Leagues' minimum: lib/official-crew).
+export async function setCrewSizeAction(officialsOrg: string, grade: number, officials: number) {
+  return guarded((u) => setCrewSize({ pool: db, now: () => new Date() }, u, officialsOrg, grade, officials));
 }

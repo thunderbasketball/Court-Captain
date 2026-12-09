@@ -462,7 +462,7 @@ async function hostDaysNode(
     o,
     body: (
       <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
-        <HostGameDays user={user} org={o} now={now} reftown={league} />
+        <HostGameDays user={user} org={o} now={now} />
       </Suspense>
     ),
   }));
@@ -500,18 +500,15 @@ async function HostGameDays({
   user,
   org,
   now,
-  reftown,
 }: {
   user: NonNullable<Awaited<ReturnType<typeof currentUser>>>;
   org: string;
   now: Date;
-  reftown: boolean;
 }) {
   return (
     <GameDaysCard
       org={org}
       now={now}
-      reftown={reftown}
       scores={await scoreGames(db, user, org, now)}
       viewOnly={!!user.actingBy}
     />

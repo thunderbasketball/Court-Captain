@@ -1,12 +1,13 @@
 // RefTown export (SPEC.md section 14): a Game Day's League games as a spreadsheet to upload to RefTown, so the referee
 // assignor can staff them. A header row, then one row per game placed on the Grid (a time and a court; published or
 // not), by gym, then court, then time, with a blank row between courts:
-//   Date (12/5/26) · Time (9:00 AM) · Location · SubLocation · Level (Rec/Comp) · CrewType (1st Grade 1-person, else
-//   2-person) · Assignor (the League's) · Payor (the Location again).
-// Location and SubLocation are RefTown's names for the court (reftown_places, set on the League's gear → Officials),
+//   Date (12/5/26) · Time (9:00 AM) · Location · SubLocation · Level (Rec/Comp) · CrewType (the League's minimum
+//   officials for the grade, Dec 9; else 1st Grade 1-person, the rest 2-person) · Assignor (the League's) · Payor (the
+//   Location again).
+// Location and SubLocation are RefTown's names for the court (reftown_places, set on Members → ⬇ RefTown → RefTown settings, Dec 9; before, the League's gear → Officials),
 // else the app's gym and court names.
 // The League's Schedulers and Directors of Events (lib/org-admin areas) download it from Home's Game Days card; the
-// assignor's name is set on the League's gear → Officials.
+// assignor's name is set on Members → ⬇ RefTown → RefTown settings.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { PLACE_SQL } from "./scenic-games";
@@ -37,7 +38,7 @@ const clock = (t: string) => {
   const [h, m] = t.split(":").map(Number);
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 };
-export const officials = (grade: number) => (grade <= 1 ? "1-person" : "2-person");
+export const officials = (grade: number, crew?: number | null) => `${crew ?? (grade <= 1 ? 1 : 2)}-person`;
 const level = (l: string) => (l === "REC" ? "Rec" : "Comp");
 
 export type RefGame = {
@@ -47,6 +48,7 @@ export type RefGame = {
   court: string;
   level: string;
   grade: number;
+  crew?: number | null; // the League's minimum officials for its grade (program_crew_minimums); none: the standard
   assignor: string | null;
   // For the preview's checks (not in the file):
   id?: string;
@@ -61,7 +63,7 @@ const byPlace = (a: RefGame, b: RefGame) =>
   a.court.toLowerCase().localeCompare(b.court.toLowerCase()) ||
   a.day.localeCompare(b.day) ||
   a.starts.localeCompare(b.starts);
-const line = (g: RefGame) => [date(g.day), clock(g.starts), cell(g.gym), cell(g.court), level(g.level), officials(g.grade), cell(g.assignor), cell(g.gym)];
+const line = (g: RefGame) => [date(g.day), clock(g.starts), cell(g.gym), cell(g.court), level(g.level), officials(g.grade, g.crew), cell(g.assignor), cell(g.gym)];
 const BLANK = ["", "", "", "", "", "", "", ""];
 
 // Pure: the sheet's rows from the games (any order): the header, then by gym, court, then time, a blank row between courts.
@@ -100,7 +102,7 @@ export function reftownPreview(all: readonly RefGame[], unplaced: number): RefPr
   }
   const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
   const questions: string[] = [];
-  if (games.some((g) => !g.assignor)) questions.push("No referee assignor set: the Assignor column is empty. Set it on the League's gear → Officials.");
+  if (games.some((g) => !g.assignor)) questions.push("No referee assignor set: the Assignor column is empty. Set it in Members → ⬇ RefTown → RefTown settings.");
   const unnamed = [...new Set(games.filter((g) => g.named === false).map((g) => `${g.gym}, ${g.court}`))];
   if (unnamed.length)
     questions.push(`No RefTown name for ${unnamed.join("; ")}: the app's name is used. Check it matches RefTown (Gyms, below).`);
@@ -124,7 +126,8 @@ export async function reftownGames(q: Q, org: string, day: string): Promise<RefG
     `select m.id::text, m.day::text as day, to_char(m.starts, 'HH24:MI') as starts, coalesce(rp.location, place.gym) as gym,
             coalesce(rp.sub_location, place.court, 'Main') as court, rp.location is not null as named,
             coalesce(rp.excluded, false) as excluded,
-            g.level, g.grade, p.ref_assignor as assignor, scenic_game_published(m.program_id, m.day, m.team_a) as published,
+            g.level, g.grade, (select c.officials from program_crew_minimums c where c.program_id = m.program_id and c.grade = g.grade) as crew,
+            p.ref_assignor as assignor, scenic_game_published(m.program_id, m.day, m.team_a) as published,
             case when coalesce(m.home_side, 'a') = 'a' then coalesce(tb.name, 'TBD') || ' at ' || ta.name
                  else ta.name || ' at ' || coalesce(tb.name, 'TBD') end as teams
        from scenic_matchups m join scenic_programs p on p.id = m.program_id and p.kind = 'League' and p.org = $1

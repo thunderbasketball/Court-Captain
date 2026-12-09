@@ -6,7 +6,6 @@ import { rulesPrint, rulesView } from "@/lib/rules-link";
 import RulesLinks from "./RulesLinks";
 import { genderBg } from "./ui";
 import ConfirmCheck from "./ConfirmCheck";
-import RefTownButton from "./RefTownButton";
 import { confirmedSides } from "@/lib/game-confirm-sides";
 import { checkTone } from "@/lib/game-confirm-tone";
 import GymNote from "./GymNote";
@@ -74,18 +73,15 @@ function GameRows({ games, showGym = true, checks }: { games: DayGame[]; showGym
 const printBtn =
   "rounded-full bg-white px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:bg-zinc-900 dark:text-blue-400";
 
-// reftown: the League's Schedulers and Directors of Events get ⬇ RefTown on each Game Day (app/reftown, lib/reftown).
 // scores: the games this person may score (lib/scores scoreGames; null: none): a played day gets ✏️ Correct scores on each gym and grade.
 export default async function GameDaysCard({
   org,
   now,
-  reftown = false,
   scores = null,
   viewOnly = false,
 }: {
   org: string;
   now: Date;
-  reftown?: boolean;
   scores?: ScoreGame[] | null;
   viewOnly?: boolean;
 }) {
@@ -210,7 +206,6 @@ export default async function GameDaysCard({
                           🖨 By division
                         </a>
                       )}
-                      {reftown && d.league && <RefTownButton org={org} day={day.day} className={printBtn} />}
                     </>
                   );
                   // ✏️ Correct scores is on each gym and each grade, not here (Earl, Dec 8).

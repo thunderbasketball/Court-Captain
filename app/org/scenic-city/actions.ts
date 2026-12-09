@@ -11,6 +11,7 @@ import * as teams from "@/lib/scenic-teams";
 import * as clubs from "@/lib/scenic-club-teams";
 import * as matchups from "@/lib/scenic-matchups";
 import { reftownPlaces, saveReftownPlaces, setRefAssignor } from "@/lib/reftown";
+import { leagueCrewMinimums, setProgramCrewMinimum } from "@/lib/official-crew";
 import { officialPay, setOfficialPay } from "@/lib/official-pay";
 import { saveWeeklyEmail, sendWeeklyTest, weeklyEmailLog, weeklyEmails } from "@/lib/weekly-emails";
 import { isLiveSite } from "@/lib/email";
@@ -137,6 +138,16 @@ export async function loadOfficialPay(id: string) {
 }
 export async function saveOfficialPay(id: string, rates: Record<string, string>) {
   return guarded((u) => setOfficialPay(deps, u, id, rates), "programs");
+}
+// A League's minimum officials per game for each grade (its Directors of Events; lib/official-crew).
+export async function loadCrewMinimums(id: string) {
+  return guarded(async (u) => {
+    const rows = await leagueCrewMinimums(db, u, id);
+    return rows ? { ok: true as const, rows } : { ok: false as const, message: "Only a Scenic City Director of Events can see that." };
+  }, "programs");
+}
+export async function saveCrewMinimum(id: string, grade: number, officials: number) {
+  return guarded((u) => setProgramCrewMinimum(deps, u, id, grade, officials), "programs");
 }
 // A League's Weekly Emails Setup (its gear; Directors of Events, checked in lib/weekly-emails).
 export async function loadWeeklyEmails(id: string) {

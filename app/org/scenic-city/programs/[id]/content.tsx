@@ -208,7 +208,6 @@ export async function ProgramContent({
               program={p}
               logo={p.logo}
               teams={p.teams}
-              assignor={await db.query<{ a: string | null }>("select ref_assignor as a from scenic_programs where id = $1", [p.id]).then((r) => r.rows[0]?.a ?? null, () => null)}
               rules={
                 (await db.query<{ name: string | null; url: string | null; page: string | null }>(
                   `select case when rules is not null then coalesce(rules_name, 'Rules.pdf') end as name, rules_url as url,

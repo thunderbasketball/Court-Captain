@@ -439,7 +439,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         title: "Export a Game Day",
         kind: "steps",
         items: [
-          "Home → Game Days → the day → ⬇ RefTown.",
+          "Home → Members → ⬇ RefTown → ⬇ RefTown beside the day.",
           "Check the preview: questions are flagged (a TBD opponent, a gym with no RefTown name, a 1-person game).",
           "Tap ✕ on any row to leave it out of the file (↺ puts it back).",
           "Download the .xlsx and upload it to RefTown.",
@@ -450,7 +450,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         title: "Set up once",
         kind: "bullets",
         items: [
-          "The League's gear → Officials: the referee assignor (on every game).",
+          "Home → Members → ⬇ RefTown → RefTown settings: the referee assignor (on every game).",
           "📍 RefTown gyms: what RefTown calls each court, and uncheck a court to leave it out of RefTown.",
         ],
       },

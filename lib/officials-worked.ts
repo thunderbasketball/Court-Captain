@@ -86,7 +86,7 @@ export async function setWorked(
     return { ok: false, message: "Only a Director of Officials or Assigner can change who officiated." };
   const gameId = String(input.gameId ?? "");
   const { position, officialId } = input;
-  if (!GAME.test(gameId) || (position !== 1 && position !== 2)) return { ok: false, message: "That game wasn't found." };
+  if (!GAME.test(gameId) || (position !== 1 && position !== 2 && position !== 3)) return { ok: false, message: "That game wasn't found." };
   if (officialId !== null && !COACH.test(String(officialId ?? ""))) return { ok: false, message: "Pick one of your officials." };
   const now = deps.now();
   return withTx(deps.pool, async (q) => {

@@ -45,8 +45,9 @@ describe("reftownRows", () => {
       "'=HYPERLINK()",
     ]);
   });
-  it("1st Grade (and younger) 1-person, the rest 2-person", () => {
-    expect([0, 1, 2, 8].map(officials)).toEqual(["1-person", "1-person", "2-person", "2-person"]);
+  it("1st Grade (and younger) 1-person, the rest 2-person, unless the League set its minimum", () => {
+    expect([0, 1, 2, 8].map((g) => officials(g))).toEqual(["1-person", "1-person", "2-person", "2-person"]);
+    expect([officials(1, 2), officials(5, 3), officials(5, null)]).toEqual(["2-person", "3-person", "2-person"]);
   });
 });
 
@@ -63,7 +64,7 @@ describe("reftownPreview", () => {
     expect(p.games).toBe(3);
     expect(p.rows.map((r) => r && r.flags)).toEqual([["Two games on this court at this time"], ["Not published yet", "Two games on this court at this time"], null, ["Opponent TBD"]]);
     expect(p.questions).toEqual([
-      "No referee assignor set: the Assignor column is empty. Set it on the League's gear → Officials.",
+      "No referee assignor set: the Assignor column is empty. Set it in Members → ⬇ RefTown → RefTown settings.",
       "No RefTown name for Gym B, Main: the app's name is used. Check it matches RefTown (Gyms, below).",
       "1 game not published yet: it may still change.",
       "1 game with the opponent TBD: still needs referees?",

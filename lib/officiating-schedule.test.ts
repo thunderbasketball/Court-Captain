@@ -10,6 +10,7 @@ const soonOf = (b: OfficialsBoard) =>
 import { addScrimmage, updateScrimmage, upcomingScrimmages } from "./scrimmages";
 import { gymScoresheets } from "./scoresheets";
 import { playedGames, setWorked } from "./officials-worked";
+import { crewSizes, setCrewSize, setProgramCrewMinimum } from "./official-crew";
 
 const ORG = "sc-officials";
 
@@ -313,6 +314,60 @@ describe("scheduling officials on games", () => {
     // Moved to another time on the Grid: its officials come off.
     await db.pool.query("update scenic_matchups set starts = '12:00' where id = $1", [m]);
     expect(await myOfficiating(deps(), "5550102")).toEqual([]);
+  });
+  it("officials per game: the group sets each grade's number (up to 3), never under the League's minimum", async () => {
+    const prog = (
+      await db.pool.query<{ id: string }>(
+        `insert into scenic_programs (kind, name, starts_on, ends_on, reg_opens, reg_closes, created_by, updated_by)
+         values ('League', 'Winter League', '2026-11-01', '2027-02-28', '2026-10-01', '2027-02-14', 't', 't') returning id::text`,
+      )
+    ).rows[0].id;
+    await db.pool.query(
+      `insert into partners (name, kind, hosts_games, registers_teams, approved, created_by) values ('Baylor School', 'School', true, false, true, 't');
+       insert into partner_gyms (partner_id, name, address, created_by) select id, 'Main Gym', '171 Baylor School Rd', 't' from partners;
+       insert into partner_courts (gym_id, name, created_by) select id, 'Court 1', 't' from partner_gyms;
+       insert into scenic_divisions (program_id, gender, grade_low, grade_high) values (${prog}, 'Boys', 5, 5);
+       insert into scenic_grade_groups (division_id, grade, level) select id, 5, 'COMP' from scenic_divisions;
+       insert into scenic_pools (group_id, name) select id, 'A' from scenic_grade_groups;
+       insert into scenic_teams (name, gender, grade_low, grade, level, owner_coach_id, coach_id, created_by, updated_by)
+         values ('Hawks', 'Boys', 5, 5, 'COMP', '5550001', '5550001', 't', 't'), ('Magic', 'Boys', 5, 5, 'COMP', '5550001', '5550001', 't', 't');
+       insert into scenic_registrations (program_id, team_id, pool_id, registered_by) select ${prog}, id, (select id from scenic_pools), 't' from scenic_teams;`,
+    );
+    const gym = (await db.pool.query<{ id: string }>("select id::text from partner_gyms")).rows[0].id;
+    const court = (await db.pool.query<{ id: string }>("select id::text from partner_courts")).rows[0].id;
+    const [a, b] = (await db.pool.query<{ id: string }>("select id::text from scenic_teams order by id")).rows.map((r) => r.id);
+    const m = (
+      await db.pool.query<{ id: string }>(
+        `insert into scenic_matchups (program_id, division_id, day, team_a, team_b, created_by, home_side, court_key, starts)
+         select $1, id, '2026-11-14', $2, $3, 't', 'a', $4, '15:00' from scenic_divisions returning id::text`,
+        [prog, a, b, court],
+      )
+    ).rows[0].id;
+    await db.pool.query("insert into gym_officials (org, gym_key, officials_org, set_by) values ('scenic-city', $1, $2, 't')", [`p${gym}`, ORG]);
+    const spots = async () =>
+      (await officialsBoard(deps(), otto, ORG))!.days.flatMap((d) => d.gyms.flatMap((g) => g.games)).find((x) => x.id === `m${m}`)!.spots.length;
+    expect(await spots()).toBe(2); // the standard: 5th grade, 2
+    // The group sets 3 for 5th grade: a third spot, which takes an official.
+    expect(await setCrewSize(deps(), otto, ORG, 5, 3)).toEqual({ ok: true });
+    expect(await spots()).toBe(3);
+    expect(await assignOfficial(deps(), otto, ORG, { gameId: `m${m}`, position: 3, officialId: "5550102" })).toEqual({ ok: true });
+    expect((await crewSizes(db.pool, ORG, now)).find((r) => r.grade === 5)).toMatchObject({ officials: 3, standard: 2, floor: 2 });
+    // Under the League's minimum (the standard, 2): refused.
+    expect(await setCrewSize(deps(), otto, ORG, 5, 1)).toMatchObject({ ok: false, message: "The League's minimum for 5th is 2 officials." });
+    // The League lowers its minimum to 1: the group may set 1.
+    await grant(db.pool, "5550001 scenic-city Director");
+    await db.pool.query("insert into director_areas (coach_id, org, area, granted_by) values ('5550001', 'scenic-city', 'programs', 't') on conflict do nothing");
+    const events = person("5550001");
+    expect(await setProgramCrewMinimum(deps(), otto, prog, 5, 1)).toMatchObject({ ok: false });
+    expect(await setProgramCrewMinimum(deps(), events, prog, 5, 1)).toEqual({ ok: true });
+    expect(await setCrewSize(deps(), otto, ORG, 5, 1)).toEqual({ ok: true });
+    expect(await spots()).toBe(1);
+    // The League raises it to 3: its games take 3 whatever the group set.
+    expect(await setProgramCrewMinimum(deps(), events, prog, 5, 3)).toEqual({ ok: true });
+    expect(await spots()).toBe(3);
+    // Only the group's Admins and Directors of Officials; never 4.
+    expect(await setCrewSize(deps(), person("5550102"), ORG, 5, 3)).toMatchObject({ ok: false });
+    expect(await setCrewSize(deps(), otto, ORG, 5, 4)).toMatchObject({ ok: false, message: "Pick 1 to 3 officials." });
   });
   it("team conflicts: an official marks a League team with the reason; the board shows it and they can't be put on its games", async () => {
     const prog = (

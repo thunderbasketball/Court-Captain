@@ -24,6 +24,37 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.42.1",
+    kind: "minor",
+    date: "2026-12-09",
+    title: "Officials per game; RefTown export moved to Members",
+    items: [
+      {
+        key: "officials-per-game",
+        title: "Set how many officials each grade's games take",
+        purpose: "For a League's Directors of Events and an officials group's Admins and Directors of Officials: decide 1, 2 or 3 officials per game for each grade, instead of the fixed rule (K and 1st 1, the rest 2).",
+        how: [
+          "A League sets the minimum: the League's gear → Officials → 🦓 Officials per game, then tap 1, 2 or 3 beside each grade (saved on tap). The RefTown export's crew follows it.",
+          "An officials group tunes its own, never under a League's minimum: Home → Games to officiate → Officials per game. Its board then shows that many spots on each game, a third spot when you pick 3.",
+          "Other league games (CourtGames) can now take 3 officials too.",
+        ],
+        who: managers,
+        areas: ["programs", "officials", "assign"],
+      },
+      {
+        key: "reftown-in-members",
+        title: "⬇ RefTown export and its settings are now in Members",
+        purpose: "For a League's Directors of Events and Schedulers: the RefTown export sits with the League's officials, not on every Game Day.",
+        how: [
+          "Home → Members → ⬇ RefTown: each coming Game Day with ⬇ RefTown beside it (the same preview, Gyms and Download). It's no longer on the Game Days card, and other organizations' Game Days never show it.",
+          "RefTown settings (Directors of Events) is there too: the referee assignor and 📍 RefTown gyms, moved from the League's gear → Officials.",
+        ],
+        who: managers,
+        areas: ["programs", "scheduling"],
+      },
+    ],
+  },
+  {
     version: "1.7.41.1",
     kind: "minor",
     date: "2026-12-09",

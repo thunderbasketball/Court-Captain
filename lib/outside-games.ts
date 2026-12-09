@@ -107,7 +107,7 @@ export type OutsideInput = {
   courtKey: unknown; // "<gym id>-<court id>", or "<gym id>-gym" for a gym with no courts set
   date: unknown; // YYYY-MM-DD
   time: unknown; // HH:MM, Eastern
-  officials: unknown; // how many officials it takes: 1 or 2 (Earl, Dec 6: instead of its grade)
+  officials: unknown; // how many officials it takes: 1 to 3 (Earl, Dec 6: instead of its grade; Dec 9: up to 3)
   level?: unknown; // REC or COMP, or none (Earl, Dec 6: not needed)
   minutes?: unknown; // the game's length (30–120; default 55)
 };
@@ -139,7 +139,7 @@ export async function addOutsideGames(deps: Deps, viewer: SessionUser, org: unkn
   if (!d) return { ok: false, message: "Pick the date." };
   if (!Array.isArray(input.games) || !input.games.length) return { ok: false, message: "Add at least one game." };
   if (input.games.length > MAX_BULK) return { ok: false, message: `Up to ${MAX_BULK} games at a time.` };
-  const games: { starts: Date; minutes: number; officials: 1 | 2; level: "REC" | "COMP" | null; label: string }[] = [];
+  const games: { starts: Date; minutes: number; officials: 1 | 2 | 3; level: "REC" | "COMP" | null; label: string }[] = [];
   for (const [i, raw] of input.games.entries()) {
     const x = (raw ?? {}) as { time?: unknown; minutes?: unknown; officials?: unknown; level?: unknown };
     // Named by its start in a list ("The 10:00 AM game: …"), as the lines make games the person didn't number.
@@ -150,7 +150,7 @@ export async function addOutsideGames(deps: Deps, viewer: SessionUser, org: unkn
     if (Number.isNaN(starts.getTime())) return { ok: false, message: "Pick the date and start time." };
     if (starts.getTime() <= deps.now().getTime()) return { ok: false, message: `${n}That time has passed.` };
     const officials = Number(x.officials);
-    if (officials !== 1 && officials !== 2) return { ok: false, message: `${n}Pick 1 or 2 officials.` };
+    if (officials !== 1 && officials !== 2 && officials !== 3) return { ok: false, message: `${n}Pick 1 to 3 officials.` };
     const level = x.level == null || x.level === "" ? null : x.level;
     if (level !== null && level !== "REC" && level !== "COMP") return { ok: false, message: `${n}Pick REC or COMP.` };
     const minutes = x.minutes == null || x.minutes === "" ? GAME_MINUTES : Number(x.minutes);

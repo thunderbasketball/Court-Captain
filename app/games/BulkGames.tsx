@@ -126,6 +126,7 @@ export default function BulkGames({
                 <select value={l.officials} onChange={setLine(i, "officials")} aria-label={`Row ${i + 1} officials`} className={input}>
                   <option value="1">1 official</option>
                   <option value="2">2 officials</option>
+                  <option value="3">3 officials</option>
                 </select>
                 <input type="number" min={1} max={MAX_BULK} value={l.count} onChange={setLine(i, "count")} aria-label={`Row ${i + 1} number of games`} className={input} />
                 {lines.length > 1 ? (

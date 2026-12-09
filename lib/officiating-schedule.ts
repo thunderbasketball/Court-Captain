@@ -19,7 +19,7 @@ import { TZ } from "./time";
 type Deps = { pool: Pool; now: () => Date };
 type Result = { ok: true } | { ok: false; message: string };
 
-export const SPOTS = [1, 2] as const;
+export const SPOTS = [1, 2, 3] as const; // up to 3 officials a game (261: each group sets its number per grade)
 
 export type BoardOfficial = { id: string; first: string; last: string; level: OfficialLevel | null };
 export type Answer = "yes" | "no" | null; // the official's ✓ / ✗ (null: not answered yet)
@@ -168,7 +168,7 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
 
 const GAME = /^[smx]\d{1,18}$/; // a scrimmage, a League game (matchup), or an other league game (258)
 const COACH = /^\d{7}$/;
-const isSpot = (v: unknown) => v === 1 || v === 2;
+const isSpot = (v: unknown) => v === 1 || v === 2 || v === 3;
 // A game key's own column and id.
 const column = (key: string) => (key[0] === "s" ? "scrimmage_id" : key[0] === "x" ? "outside_game_id" : "matchup_id");
 
@@ -209,7 +209,8 @@ export async function assignOfficial(
     if (games.some((g) => !g)) return { ok: false as const, message: "That game wasn't found." };
     if (games.some((g) => g.starts_at.getTime() <= deps.now().getTime()))
       return { ok: false as const, message: "That game has started; its officials stay as they are." };
-    if (Number(position) > game.spots) return { ok: false as const, message: "Kindergarten and 1st Grade games have one official." };
+    if (Number(position) > game.spots)
+      return { ok: false as const, message: `This game has ${game.spots === 1 ? "one official" : `${game.spots} officials`}.` };
     if (officialId === null) {
       await q.query("delete from game_officials where game_key = $1 and position = $2", [gameId, position]);
       return { ok: true as const };
