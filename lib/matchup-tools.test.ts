@@ -170,7 +170,8 @@ describe("Scheduler: unschedule a gym, clear a division, fill in a TBD", () => {
     expect(await fillTbd(deps(), dee, g.id, owner)).toMatchObject({ ok: false });
     expect(await fillTbd(deps(), dee, g.id, "999")).toMatchObject({ ok: false });
     expect(await fillTbd(deps(), dee, g.id, "x")).toMatchObject({ ok: false });
-    // Only the same gender, a grade above or below at most, and never a team it already plays this season.
+    // Another division: only the same gender, a grade above or below at most (any team of its own division may), and never a
+    // team it already plays this season.
     const reg = async (name: string, gender: string, grade: number) => {
       const d = (await q("insert into scenic_divisions (program_id, gender, grade_low, grade_high) values ($1, $2, $3, $3) returning id::text", [prog, gender, grade]))[0].id;
       const gg = (await q("insert into scenic_grade_groups (division_id, grade, level) values ($1, $2, 'REC') returning id::text", [d, grade]))[0].id;
@@ -205,6 +206,14 @@ describe("Scheduler: unschedule a gym, clear a division, fill in a TBD", () => {
     // Its opponent taken out of that day shows as TBD, so another team may fill it in (then put back as it was).
     await q("insert into scenic_team_off (program_id, team_id, off, set_by, set_at) values ($1, $2, $3, 't', now())", [prog, t.CompA, D1]);
     expect(await fillTbd(deps(), dee, g.id, t.CompB)).not.toMatchObject({ message: expect.stringContaining("opponent now") });
+    await q("delete from scenic_team_off where team_id = $1", [t.CompA]);
+    await q("update scenic_matchups set team_a = $3, team_b = $2, fill_team = $2, filled_by = 'Dee X' where id = $1", [g.id, t.CompA, owner]);
+    // The first team taken out instead (Dec 7): the team still playing keeps the game, and the new team takes the other side.
+    await q("insert into scenic_team_off (program_id, team_id, off, set_by, set_at) values ($1, $2, $3, 't', now())", [prog, owner, D1]);
+    const flipped = await fillTbd(deps(), dee, g.id, t.CompB);
+    expect(flipped).not.toMatchObject({ message: expect.stringContaining("opponent now") });
+    if (flipped.ok) expect((await games()).find((x) => x.id === g.id)).toMatchObject({ a: t.CompA, b: t.CompB, fill: t.CompB });
+    await q("delete from scenic_team_off where team_id = $1", [owner]);
     await q("delete from scenic_team_off where team_id = $1", [t.CompA]);
     await q("update scenic_matchups set team_b = $2, fill_team = $2, filled_by = 'Dee X' where id = $1", [g.id, t.CompA]);
     const day = async () => (await gameDaySchedule(deps(), dee))!.days[0].programs[0];

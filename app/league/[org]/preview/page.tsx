@@ -1,0 +1,505 @@
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { db } from "@/lib/db";
+import { currentUser } from "@/lib/auth/server";
+import { isOrgAdmin, isOrgOwner, orgHasArea } from "@/lib/org-admin";
+import { mayPreview } from "./access";
+import { stopActing } from "../../../act-as/actions";
+import { listOrgs, orgInfo } from "@/lib/org-registry";
+import { featureGroup, groupByFeatures } from "@/lib/org-groups";
+import { currentContexts } from "@/lib/contexts-server";
+import { recruitingOn } from "@/lib/officials";
+import { publicLeague, publicLeagues } from "@/lib/public-league";
+import { easternDate, localParts, zonedTime } from "@/lib/time";
+import GameDayView from "./GameDayView";
+import OwnerGlance from "./OwnerGlance";
+import { coachNext } from "./CoachNext";
+import GameDaysCard from "../../../GameDaysCard";
+import ProgramsCard from "../../../ProgramsCard";
+import { LeagueMembers, reportParts } from "../../../OrgHome";
+import SubCard from "../../../SubCard";
+import { ScenicTeamsContent } from "../../../org/scenic-city/teams/content";
+import WhatsNew from "../../../support/WhatsNew";
+import { supportFor } from "@/lib/support-audience";
+import { newsFor } from "@/lib/whats-new-seen";
+import { managesOfficials } from "@/lib/officials";
+import { SchedulerContent } from "../../../org/scenic-city/scheduler/content";
+import FinancialsCard from "../../../FinancialsCard";
+import CourtSyncCard, { anyCourtSync } from "../../../hosting/CourtSyncCard";
+import { OrgFacilitiesContent } from "../../../org/[slug]/facilities/content";
+import { seesHostDocuments } from "@/lib/host-documents";
+import { gymsWithoutOfficials, officiatingRequests } from "@/lib/officiating";
+import { scoreGames } from "@/lib/scores";
+import { hostOrgsFor } from "@/lib/host-game-days";
+import { forViewer, previewVisibility, rolesHeld } from "@/lib/visible-users";
+import { programRules, type LeagueRules } from "@/lib/league-rules";
+import { pickDays, teamCards } from "./parts";
+import type { StripTeam } from "./MyTeamsStrip";
+import { RoleMineProvider, type ViewRole } from "./mine";
+import { myLeagueTeamsByRole } from "@/lib/my-league-teams";
+import { hasFeature } from "@/lib/features";
+import { openPrograms } from "@/lib/team-signup";
+
+// Each League team's club name (its organization's, else its partner's), for preview D's Clubs.
+async function clubNames(programId: string): Promise<Record<string, string>> {
+  const r = await db.query<{ id: string; club: string | null }>(
+    `select t.id::text, coalesce(og.name, p.name) as club
+       from scenic_registrations r
+       join scenic_teams t on t.id = r.team_id
+       left join partners p on p.id = t.partner_id
+       left join organizations og on og.slug = p.org_slug
+      where r.program_id = $1 and r.removed_by is null`,
+    [programId],
+  );
+  return Object.fromEntries(r.rows.filter((x) => x.club).map((x) => [x.id, x.club!]));
+}
+
+export const metadata: Metadata = { title: "League page preview", robots: { index: false, follow: false } };
+
+// League page preview D (Earl, Dec 7; A–C removed Dec 8): how the public League page could look, on the real data. Only
+// Scenic City's Owners and Admins (and CourtCaptain staff) see it, checked here on the server; the public page
+// (/league/scenic-city) is unchanged. ?l= picks an event; ?v= is ignored (old links still open).
+export default function PreviewPage({ params, searchParams }: PageProps<"/league/[org]/preview">) {
+  return (
+    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 lg:max-w-5xl">
+      <Suspense fallback={<p className="text-center text-zinc-500">Loading…</p>}>
+        <Preview params={params} searchParams={searchParams} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function Preview({
+  params,
+  searchParams,
+}: {
+  params: PageProps<"/league/[org]/preview">["params"];
+  searchParams: PageProps<"/league/[org]/preview">["searchParams"];
+}) {
+  const { org } = await params;
+  if (org !== "scenic-city") notFound();
+  const user = await currentUser();
+  // Logged out (Earl, Dec 9): the preview as the public sees it. Logged in: Scenic City's Owners and Admins and
+  // CourtCaptain staff only (anyone else: Not found).
+  if (user && !(await mayPreview(user, org))) notFound();
+  const o = await orgInfo(db, org);
+  if (!o) notFound();
+  const sp = await searchParams;
+  const now = new Date();
+  // Preview only: ?at=2026-12-12T10:30 shows the page as at that Eastern time (to see Live Game Day before Saturday).
+  const at = typeof sp.at === "string" ? /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(sp.at) : null;
+  const today = at ? at[1] : easternDate(now);
+  const nowMin = at ? Number(at[2]) * 60 + Number(at[3]) : localParts(now).hour * 60 + localParts(now).minute;
+  const leagues = await publicLeagues(db, now);
+  // Events: every League whose registration opened and that ended no more than 30 days ago (each at its own stage). D
+  // shows the one picked (?l=), else the first not ended; the menus list the others.
+  const active = leagues.filter((l) => l.endsOn >= today);
+  const current = leagues.find((l) => l.id === sp.l) ?? active[0] ?? leagues[0];
+  const league = current ? await publicLeague(db, now, current.id) : null;
+  if (!user) {
+    return !league ? (
+      <p className="text-sm text-zinc-500">No League right now.</p>
+    ) : (
+      <RoleMineProvider org={org} roles={["public"]} byRole={{ coach: [], parent: [] }}>
+        <GameDayView
+          org={org}
+          league={league}
+          today={today}
+          nowMin={nowMin}
+          firstAt={publicFirstAt(league, today, !!at)}
+          logo={league.logo}
+          strip={stripTeams(league, today)}
+          clubs={await clubNames(league.id)}
+          register={await registerOpen(org)}
+          officials={(await recruitingOn(db, org)).length > 0}
+          events={leagues.map((l) => ({ id: l.id, name: l.name, stage: stageOf(l, today) }))}
+          eventHref={`/league/${org}/preview?l=`}
+          rules={await leagueRules(league.id, league.name)}
+          orgName={o.name}
+          orgLogo={o.logo}
+          orgColor={o.color ?? null}
+        />
+      </RoleMineProvider>
+    );
+  }
+  // D: "See it as" the roles this person holds here (Owner or Admin, Coach, Parent), plus Public.
+  const view = await viewRoles(user.coachId, org, now, !!user.actingBy, league?.id ?? null);
+  const rules = league ? await leagueRules(league.id, league.name) : [];
+  // The countdown's target: the next Game Day's first game (none with a preview time).
+  const nextDay = league ? pickDays(league.schedule, today).next : null;
+  const first = nextDay?.games
+    .map((g) => g.starts)
+    .filter((t): t is string => !!t)
+    .sort()[0];
+  const firstAt =
+    !at && nextDay && first
+      ? zonedTime(+nextDay.date.slice(0, 4), +nextDay.date.slice(5, 7), +nextDay.date.slice(8, 10), +first.slice(0, 2), +first.slice(3, 5)).getTime()
+      : null;
+
+  // The Manage cards (Earl, Dec 9: slow after log in): each button's check runs every time, all at once, but a card is
+  // built only when it's open (?manage=<card>; true: its button shows, the card isn't built).
+  const open = typeof sp.manage === "string" ? sp.manage : null;
+  const [hostDays, reports, programs, facilities, financials, scheduler, manageTeams, members, news] = league
+    ? await Promise.all([
+        hostDaysNode(user, league.id),
+        reportsNode(user, open === "reports"),
+        programsNode(user, open === "programs"),
+        facilitiesNode(user, open === "facilities"),
+        financialsNode(user, open === "financials"),
+        schedulerNode(user, league.id, open === "scheduler"),
+        teamsNode(user, open === "manageTeams"),
+        membersNode(user, league.id, open === "members"),
+        newsNode(user),
+      ])
+    : [];
+  const side = { hostDays, reports, programs, facilities, financials, scheduler, manageTeams, members, news };
+
+  return (
+    // --asbar: room for the sticky Viewing as bar, so the page's own sticky bars sit under it.
+    <div style={user.actingBy ? ({ "--asbar": "3.25rem" } as React.CSSProperties) : undefined}>
+      {/* Viewing as someone (👁 on a team's Staff card): who, and Stop, back to this page as yourself. */}
+      {user.actingBy && (
+        <form
+          action={stopActing}
+          className="sticky top-2 z-50 mb-4 flex h-10 items-center justify-between gap-3 rounded-2xl bg-thunder-orange px-4 text-sm font-medium text-white shadow-lg"
+        >
+          <input type="hidden" name="next" value={`/league/${org}/preview${current ? `?l=${current.id}` : ""}`} />
+          <span className="min-w-0 truncate">
+            👁 Viewing as {user.firstName} {user.lastName} · view only
+          </span>
+          <button type="submit" className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-bold text-thunder-orange">
+            Stop
+          </button>
+        </form>
+      )}
+      {!league ? (
+        <p className="text-sm text-zinc-500">No League right now.</p>
+      ) : (
+        <RoleMineProvider org={org} roles={view.roles} byRole={view.byRole} noFollows={!!user.actingBy}>
+          <GameDayView
+            org={org}
+            league={league}
+            today={today}
+            nowMin={nowMin}
+            firstAt={firstAt}
+            logo={league.logo}
+            strip={stripTeams(league, today)}
+            clubs={await clubNames(league.id)}
+            loggedIn
+            register={await registerOpen(org)}
+            officials={(await recruitingOn(db, org)).length > 0}
+            orgs={await myOrgs(user)}
+            roles={view.roles}
+            adminAt={view.adminAt}
+            ownerGlance={
+              <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+                <OwnerGlance user={user} org={org} />
+              </Suspense>
+            }
+            hostDays={side.hostDays}
+            reports={side.reports}
+            programs={side.programs}
+            facilities={side.facilities}
+            financials={side.financials}
+            scheduler={side.scheduler}
+            manageTeams={side.manageTeams}
+            members={side.members}
+            news={side.news}
+            visible={Object.fromEntries(
+              Object.entries(await previewVisibility(db, org, league.id)).map(([k, w]) => [k, forViewer(w, user.coachId, !!user.actingBy)]),
+            )}
+            who={`${user.firstName} ${user.lastName}`}
+            whoRoles={await whoRoles(user.coachId, view.byRole, league)}
+            coachNext={await coachNext(view.byRole.coach)}
+            byRole={view.byRole}
+            events={leagues.map((l) => ({ id: l.id, name: l.name, stage: stageOf(l, today) }))}
+            eventHref={`/league/${org}/preview?l=`}
+            rules={rules}
+            orgName={o.name}
+            orgLogo={o.logo}
+            orgColor={o.color ?? null}
+          />
+        </RoleMineProvider>
+      )}
+    </div>
+  );
+}
+
+// Register a team (D's header): only while Scenic City takes team registrations for some League (lib/team-signup).
+async function registerOpen(org: string): Promise<boolean> {
+  if (org !== "scenic-city" || !(await hasFeature(db, org, "team-registration"))) return false;
+  return (await openPrograms(db, new Date())).length > 0;
+}
+
+async function viewRoles(
+  coachId: string,
+  org: "scenic-city",
+  now: Date,
+  acting: boolean,
+  programId: string | null,
+): Promise<{ roles: ViewRole[]; byRole: { coach: string[]; parent: string[] }; adminAt: { slug: string; name: string }[] }> {
+  const [owner, admin, byRole] = await Promise.all([
+    isOrgOwner(db, coachId, org),
+    isOrgAdmin(db, coachId, org),
+    myLeagueTeamsByRole(db, coachId, org, now, true),
+  ]);
+  // An Owner or Admin here (CourtCaptain staff count as Admin; someone viewed with View as only if they are one).
+  // An Owner or Admin of a site hosting this League's games but not of the League (Earl, Dec 8): no Admin here; their
+  // Admin opens their own organization in the app instead (`adminAt`).
+  const hosts = !owner && !admin && acting && programId ? await hostOrgsFor(db, coachId, programId) : [];
+  const roles: ViewRole[] = owner ? ["owner"] : admin || !acting ? ["admin"] : [];
+  if (byRole.coach.length) roles.push("coach");
+  if (byRole.parent.length) roles.push("parent");
+  roles.push("public");
+  const names = hosts.length ? new Map((await listOrgs(db)).map((o) => [o.slug, o.name])) : null;
+  return { roles, byRole, adminAt: hosts.map((slug) => ({ slug, name: names?.get(slug) ?? slug })) };
+}
+
+// 🏟️ Game Days (D's At a Glance, below 🏀 Teams; Earl, Dec 8: like the app's): the app's Game Days card (with each
+// day's officials and pay). The League's Owners and Admins: the League's own (every game, every gym); else one per site
+// hosting this League's games where this person (the one viewed, with View as) is an Owner or Admin. Null when none.
+async function hostDaysNode(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>, programId: string) {
+  const now = new Date();
+  const league = await isOrgAdmin(db, user.coachId, "scenic-city");
+  const orgs = league ? ["scenic-city"] : await hostOrgsFor(db, user.coachId, programId);
+  if (!orgs.length) return null;
+  const names = new Map((await listOrgs(db)).map((o) => [o.slug, o.name]));
+  // Each card streams in (the page shows first).
+  const cards = orgs.map((o) => ({
+    o,
+    body: (
+      <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+        <HostGameDays user={user} org={o} now={now} reftown={league} />
+      </Suspense>
+    ),
+  }));
+  return (
+    <div className="space-y-3">
+      {cards.map(({ o, body }) => (
+        <details key={o} className="group/h overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-zinc-950/5 dark:bg-zinc-950 dark:ring-white/10">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 font-bold">
+              🏟️ Game Days {orgs.length > 1 || o !== "scenic-city" ? <span className="font-normal text-zinc-500">· {names.get(o) ?? o}</span> : null}
+            </span>
+            <span className="text-xl text-zinc-400 transition group-open/h:rotate-90">›</span>
+          </summary>
+          <div className="border-t border-zinc-100 p-3 text-zinc-900 dark:border-white/5 dark:text-white">{body}</div>
+        </details>
+      ))}
+    </div>
+  );
+}
+
+// A site's Game Days card (its scores read here), streamed in under At a Glance.
+async function HostGameDays({
+  user,
+  org,
+  now,
+  reftown,
+}: {
+  user: NonNullable<Awaited<ReturnType<typeof currentUser>>>;
+  org: string;
+  now: Date;
+  reftown: boolean;
+}) {
+  return <GameDaysCard org={org} now={now} reftown={reftown} scores={await scoreGames(db, user, org, now)} viewOnly={!!user.actingBy} />;
+}
+
+// 📋 Manage Programs (D's menus): the app's Programs card, for the League's Owners and Admins (as the app's Home: its
+// Scheduler parts for its Schedulers); null for anyone else, so the button doesn't show.
+async function programsNode(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>, build: boolean) {
+  if (!(await isOrgAdmin(db, user.coachId, "scenic-city"))) return null;
+  if (!build) return true;
+  return <ProgramsCard org="scenic-city" user={user} scheduler={await orgHasArea(db, user.coachId, "scenic-city", "scheduling")} />;
+}
+
+// 🏟️ Manage Facilities (D's menus, below 📋 Manage Programs): the app's Facilities card for the League, built as its Home
+// builds it (its own gyms when it hosts, then everything CourtSync: game days, courts, hosting organizations, officials
+// groups, documents), each part for who may see it; null when none, so the button doesn't show.
+async function facilitiesNode(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>, build: boolean) {
+  const org = "scenic-city";
+  const [facilitiesArea, hosting, partners] = await Promise.all([
+    orgHasArea(db, user.coachId, org, "facilities"),
+    hasFeature(db, org, "hosting-available"),
+    hasFeature(db, org, "hosting-partners"),
+  ]);
+  const host = hosting && facilitiesArea;
+  const league = partners && facilitiesArea;
+  const [documents, noOfficials, officiating] = await Promise.all([
+    seesHostDocuments(db, user, org),
+    league ? gymsWithoutOfficials(db, org) : 0,
+    partners ? officiatingRequests({ pool: db }, user, org) : null,
+  ]);
+  const parts = {
+    host,
+    documents: !!documents,
+    league,
+    noOfficials,
+    officiating,
+    officiatingWait: officiating?.filter((r) => r.status === "pending").length ?? 0,
+    officialsGroup: false,
+    gamesWait: 0,
+  };
+  if (!host && !anyCourtSync(parts)) return null;
+  if (!build) return true;
+  return (
+    <div className="space-y-2">
+      {host && <OrgFacilitiesContent params={Promise.resolve({ slug: org })} embedded />}
+      <CourtSyncCard org={org} user={user} parts={parts} />
+    </div>
+  );
+}
+
+// ✨ What's New (D's menus, under Log out): the releases for their roles here, as the app's Support shows them; opening
+// it marks them seen (not while viewing as someone).
+async function newsNode(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>) {
+  const news = await newsFor({ pool: db, now: () => new Date() }, user.coachId, (await supportFor(user, "scenic-city")).list);
+  if (!news.releases.length) return null;
+  return <WhatsNew releases={news.releases} fresh={news.fresh} seen={!user.actingBy} />;
+}
+
+// 🏀 Manage Teams (D's menus, above 👥 Manage Members): the app's Teams card for the League (its events' teams), for
+// its Admins and Directors with Teams (the card checks again); null for anyone else.
+async function teamsNode(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>, build: boolean) {
+  if (!(await orgHasArea(db, user.coachId, "scenic-city", "teams"))) return null;
+  if (!build) return true;
+  return <ScenicTeamsContent embedded />;
+}
+
+// 👤 The name tapped open (D's header): the roles this person holds in every organization, then in this League: the
+// teams they coach and their children's teams (for troubleshooting; the person viewed with View as).
+async function whoRoles(coachId: string, byRole: { coach: string[]; parent: string[] }, league: NonNullable<Awaited<ReturnType<typeof publicLeague>>>) {
+  const names = new Map(teamCards(league).map((t) => [t.id, t.name]));
+  const teams = (ids: string[]) => ids.map((id) => names.get(id)).filter((n): n is string => !!n);
+  // Each role in this League on its own line (Earl, Dec 8): Scenic City : Winter (26/27) : Coach, then its teams.
+  const here = (
+    [
+      ["Coach", teams(byRole.coach)],
+      ["Parent", teams(byRole.parent)],
+    ] as const
+  ).flatMap(([role, list]) => (list.length ? [{ label: `Scenic City : ${league.name} : ${role}`, items: [...list] }] : []));
+  return [...(await rolesHeld(db, coachId)), ...here];
+}
+
+// 📊 Reports (D's menus, above 📋 Manage Programs): the app's Reports card for the League (🦓 Officiating Report, 📋 Game
+// Day Report), each part for who may see it (as on its Home); null when none.
+async function reportsNode(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>, build: boolean) {
+  // The button: whoever may see a report here (the League's Admins and Directors with Programs; CourtCaptain staff).
+  if (!(await orgHasArea(db, user.coachId, "scenic-city", "programs"))) return null;
+  if (!build) return true;
+  const parts = await reportParts(user, "scenic-city", new Date());
+  if (!parts.length) return <p className="text-sm text-zinc-500">No reports right now.</p>;
+  return (
+    <div className="space-y-2">
+      {parts.map((x) => (
+        <SubCard key={x.key} title={x.title} count={x.count} warn={x.warn}>
+          {x.body}
+        </SubCard>
+      ))}
+    </div>
+  );
+}
+
+// 👥 Manage Members (D's menus, below 💰 Manage Financials): the app's Members card for the League, built as its Home
+// builds it: Staff (Admins, with people asking to join), Coaches (Teams or Programs), its Officials; null when none.
+async function membersNode(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>, programId: string, build: boolean) {
+  const org = "scenic-city";
+  const [admin, coaches, officials, officialsOn] = await Promise.all([
+    isOrgAdmin(db, user.coachId, org),
+    orgHasArea(db, user.coachId, org, "teams", "programs"),
+    managesOfficials(db, user, org),
+    hasFeature(db, org, "officials"),
+  ]);
+  const refs = officials && officialsOn;
+  if (!admin && !coaches && !refs) return null;
+  if (!build) return true;
+  const asking = admin ? (await db.query<{ n: number }>("select count(*)::int as n from access_requests where org = $1", [org])).rows[0].n : 0;
+  return (
+    <LeagueMembers
+      user={user}
+      org={org}
+      admin={admin}
+      asking={asking}
+      coaches={coaches}
+      officials={refs}
+      viewAsNext={`/league/${org}/preview?l=${programId}`}
+    />
+  );
+}
+
+// 🛠 Scheduler (D's menus, and 🛠 Game Scheduler in the header for Owners and Admins): the app's Scheduler for this
+// League, embedded (its Admins and Schedulers; Admins and Owners view only unless also Schedulers; it checks again).
+async function schedulerNode(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>, programId: string, build: boolean) {
+  if (!(await orgHasArea(db, user.coachId, "scenic-city", "scheduling"))) return null;
+  if (!build) return true;
+  return <SchedulerContent embedded programId={programId} />;
+}
+
+// 💰 Manage Financials (D's menus, below 🏟️ Manage Facilities): the app's Financials card, for the League's Owners only
+// (FinancialsCard checks again); null for anyone else, so the button doesn't show.
+async function financialsNode(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>, build: boolean) {
+  if (!(await isOrgOwner(db, user.coachId, "scenic-city"))) return null;
+  if (!build) return true;
+  return <FinancialsCard user={user} org="scenic-city" />;
+}
+
+// The countdown's target for the logged-out view: the next Game Day's first game (none with a preview time).
+function publicFirstAt(league: NonNullable<Awaited<ReturnType<typeof publicLeague>>>, today: string, previewTime: boolean): number | null {
+  const day = pickDays(league.schedule, today).next;
+  const first = day?.games
+    .map((g) => g.starts)
+    .filter((t): t is string => !!t)
+    .sort()[0];
+  if (previewTime || !day || !first) return null;
+  return zonedTime(+day.date.slice(0, 4), +day.date.slice(5, 7), +day.date.slice(8, 10), +first.slice(0, 2), +first.slice(3, 5)).getTime();
+}
+
+// Where an event stands, for D's menus (several can run at once, each at its own stage).
+function stageOf(l: { startsOn: string; endsOn: string; published: boolean; registering: boolean }, today: string): string {
+  if (l.endsOn < today) return "Final";
+  if (l.startsOn > today) {
+    const d = new Date(`${l.startsOn}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+    return l.registering ? `Registering · starts ${d}` : `Starts ${d}`;
+  }
+  return l.published ? "In season" : "Schedule coming";
+}
+
+// The League's rules (📖 Rules under its name in D's header), when it has them.
+async function leagueRules(id: string, name: string): Promise<LeagueRules[]> {
+  const href = (await programRules(db, [id])).get(id);
+  return href ? [{ id, name, href }] : [];
+}
+
+// The organizations the person has a role in (as the app header's logo menu), for D's logo and 🏢 My orgs: more than one, a tap on it
+// lists them (/switch checks the role again on the server).
+async function myOrgs(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>) {
+  const [orgs, { contexts }, features] = await Promise.all([
+    listOrgs(db),
+    currentContexts(user),
+    db.query<{ org: string; features: string[] }>("select org, array_agg(feature) as features from org_features group by org"),
+  ]);
+  const featuresOf = new Map(features.rows.map((r) => [r.org, r.features]));
+  const mine = orgs
+    .filter((o) => contexts.some((c) => c.org === o.slug) || (o.slug === "thunder" && user.hasThunderRole))
+    .map((o) => ({ slug: o.slug, name: o.name, logo: o.logo, color: o.color, group: featureGroup(featuresOf.get(o.slug) ?? []) }));
+  // Grouped by their CourtCaptain features (as the app's logo menu), groups with more features first.
+  return groupByFeatures(mine).flatMap((g) => g.orgs);
+}
+
+// My teams' cards: each team's record, next game and last result (the strip shows only those this phone follows).
+function stripTeams(league: Parameters<typeof teamCards>[0], today: string): StripTeam[] {
+  return teamCards(league).map((t) => {
+    const n = t.games.find((g) => g.day >= today && !g.result);
+    const l = [...t.games].reverse().find((g) => g.result);
+    return {
+      id: t.id,
+      name: t.name,
+      group: t.group,
+      w: t.w,
+      l: t.l,
+      next: n ? { day: n.day, starts: n.starts, gym: n.gym, map: n.map, note: n.note, opponent: n.opponent, home: n.home } : null,
+      last: l ? { day: l.day, opponent: l.opponent, home: l.home, result: l.result! } : null,
+    };
+  });
+}

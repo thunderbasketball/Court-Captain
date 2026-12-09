@@ -39,7 +39,8 @@ function TeamIcon() {
 }
 
 // Admins: open the app as this person, view only (the server checks they are an Admin of an organization this person is in).
-export function ViewAsButton({ coachId, name }: { coachId: string; name: string }) {
+// `next`: where to start (a League page; actAs checks it), else the person's home page.
+export function ViewAsButton({ coachId, name, next }: { coachId: string; name: string; next?: string }) {
   const [busy, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
@@ -52,7 +53,7 @@ export function ViewAsButton({ coachId, name }: { coachId: string; name: string 
         onClick={() =>
           start(async () => {
             setError(null);
-            const r = await actAs(coachId);
+            const r = await actAs(coachId, next);
             if (r && !r.ok) setError(r.message);
           })
         }

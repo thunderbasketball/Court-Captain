@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { onCounts, type DivisionCounts } from "./board-events";
 import { LevelTag } from "../../../ui";
 
 export type DivisionCard = {
@@ -13,8 +14,22 @@ export type DivisionCard = {
 };
 
 // A Game Day's divisions in the Matchups list, youngest first: one open at a time, moved to the bottom so the others stay on top.
-export default function DivisionCards({ cards }: { cards: DivisionCard[] }) {
+// A change in Matchups updates its card's counts at once (live, until the page's reload brings the saved ones).
+export default function DivisionCards({ cards: saved, day }: { cards: DivisionCard[]; day: string }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [live, setLive] = useState<{ for: DivisionCard[]; by: Map<string, DivisionCounts> }>({ for: saved, by: new Map() });
+  useEffect(
+    () =>
+      onCounts((c) => {
+        if (c.day !== day) return;
+        setLive((l) => ({ for: saved, by: new Map(l.for === saved ? l.by : []).set(c.division, c) }));
+      }),
+    [day, saved],
+  );
+  const cards = saved.map((c) => {
+    const n = live.for === saved ? live.by.get(c.key) : undefined;
+    return n ? withCounts(c, n) : c;
+  });
   const list = open ? [...cards.filter((c) => c.key !== open), ...cards.filter((c) => c.key === open)] : cards;
   return (
     <div className="space-y-2">
@@ -60,6 +75,20 @@ export default function DivisionCards({ cards }: { cards: DivisionCard[] }) {
       ))}
     </div>
   );
+}
+
+// The card with Matchups' live counts: its "n TBD" and "n short of their games" warnings and its matchups count.
+function withCounts(c: DivisionCard, n: DivisionCounts): DivisionCard {
+  const notes = c.notes.filter((x) => !/^⚠ (REC|COMP): \d+ (TBD|short of their games)$/.test(x));
+  const add = (["REC", "COMP"] as const).flatMap((l) => [
+    ...(n.tbd[l] ? [`⚠ ${l}: ${n.tbd[l]} TBD`] : []),
+    ...(n.short[l] ? [`⚠ ${l}: ${n.short[l]} short of their games`] : []),
+  ]);
+  // Kept in the server's order: each level's other warnings first, then TBD and short.
+  const all = [...notes.filter((x) => x.startsWith("⚠")), ...add, ...notes.filter((x) => !x.startsWith("⚠"))];
+  const status = c.status.replace(/\d+ matchups?/, `${n.matchups} matchup${n.matchups === 1 ? "" : "s"}`);
+  const warn = all.some((x) => x.startsWith("⚠"));
+  return { ...c, notes: all, status, tone: warn ? "warn" : c.tone === "warn" ? "plain" : c.tone };
 }
 
 // "Extra REC game: 8B EHYA James" with the level as the badge the games carry (REC outlined, COMP black).

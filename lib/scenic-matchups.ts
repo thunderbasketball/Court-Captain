@@ -5,6 +5,7 @@
 // Creating again replaces that division's matchups for the day. Create all matchups does every division that day.
 // A coach with more than one team: their teams are all home or all away that day, and play the same organization
 // where it can be (so an away coach goes to one gym).
+import { requestsOff } from "./schedule-requests";
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
 import { getProgram, isScheduler, teamsByDate, type DateTeam, type ProgramDetail } from "./scenic-programs";
@@ -27,12 +28,32 @@ export type MatchTeam = {
   hadTbd?: boolean;
   coach?: string;
   host?: number; // its organization: 2 has a gym open that day, 1 hosts games, 0 doesn't
+  pi?: number; // its Power Index this season (none until it has scores)
+  off?: { start: number; end: number }[]; // its schedule request that day: times it asked not to play (minutes from midnight)
 };
 export type Plan = { pairs: [string, string][]; short: { id: string; games: number }[] };
 
-const key = (a: string, b: string) => (BigInt(a) < BigInt(b) ? `${a}-${b}` : `${b}-${a}`);
+// Ids are digit strings without leading zeros: shorter is smaller, else compared as text (the same order as BigInt, much faster).
+const lower = (a: string, b: string) => a.length < b.length || (a.length === b.length && a < b);
+const key = (a: string, b: string) => (lower(a, b) ? `${a}-${b}` : `${b}-${a}`);
 const isId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+// How differently two teams asked not to play (Earl, Dec 7: pair teams with similar requests, so their game is easy to
+// place): the minutes one asked off and the other didn't. Two teams asking the same times, or neither asking: 0.
+export function requestGap(a: MatchTeam, b: MatchTeam): number {
+  const steps = (t: MatchTeam) => {
+    const out = new Set<number>();
+    for (const x of t.off ?? []) for (let m = x.start; m < x.end; m += 15) out.add(Math.floor(m / 15));
+    return out;
+  };
+  const x = steps(a);
+  const y = steps(b);
+  let n = 0;
+  for (const v of x) if (!y.has(v)) n++;
+  for (const v of y) if (!x.has(v)) n++;
+  return n * 15;
+}
 
 // A small seeded random, so the same teams give the same plan.
 function random(seed: number) {
@@ -56,7 +77,8 @@ export function planMatchups(
   // In order of importance, each outweighing everything after it over a whole day's plan: a pair meeting a third time, then
   // another grade before a team has played every team of its grade twice, then a pair that already met on another Game Day,
   // then two teams from the same organization (club), then two teams neither of which can host (no home
-  // gym for the game), then grade differences and how evenly the hosts share the home games, then a coach's team
+  // gym for the game), then teams with different schedule requests (up to 1,500 for 10 hours apart), then Power Indexes apart (2 a
+  // point, at most 600; only when both have one), then grade differences and how evenly the hosts share the home games, then a coach's team
   // playing a different organization than their other teams. REC never plays COMP (not offered at all).
   let opp = coachOpp;
   const canHost = Math.max(0, ...teams.map((t) => t.host ?? 0));
@@ -71,13 +93,25 @@ export function planMatchups(
     if (a.grade !== b.grade) return m * 1_000_000 + (done.get(a.id) && done.get(b.id) ? 0 : 2_000_000);
     return m === 0 ? 0 : m === 1 ? 1_000_000 : (m - 1) * 100_000_000;
   };
-  const cost = (a: MatchTeam, b: MatchTeam) =>
-    meetings(a, b) +
-    (a.club === b.club ? 10_000 : 0) +
-    (Math.max(a.host ?? 0, b.host ?? 0) < canHost ? 500 : 0) +
-    Math.abs(a.grade - b.grade) * 20 +
-    apart(a, b) +
-    apart(b, a);
+  // Everything about a pair that doesn't change while planning, worked out once per pair (Dec 7: the schedule requests'
+  // comparison redone on every try made Create matchups take seconds).
+  const fixed = new Map<string, number>();
+  const pairCost = (a: MatchTeam, b: MatchTeam) => {
+    const k = key(a.id, b.id);
+    let v = fixed.get(k);
+    if (v === undefined) {
+      v =
+        meetings(a, b) +
+        (a.club === b.club ? 10_000 : 0) +
+        (Math.max(a.host ?? 0, b.host ?? 0) < canHost ? 500 : 0) +
+        Math.min(1500, Math.round((requestGap(a, b) * 150) / 60)) +
+        (a.pi !== undefined && b.pi !== undefined ? Math.min(600, Math.abs(a.pi - b.pi) * 2) : 0) +
+        Math.abs(a.grade - b.grade) * 20;
+      fixed.set(k, v);
+    }
+    return v;
+  };
+  const cost = (a: MatchTeam, b: MatchTeam) => pairCost(a, b) + apart(a, b) + apart(b, a);
   const rand = random(teams.length * 7919 + 17);
   let best: { pairs: [string, string][]; missing: number; tbd: number; cost: number; need: Map<string, number> } | null = null;
   for (let t = 0; t < tries; t++) {
@@ -95,11 +129,20 @@ export function planMatchups(
       // Never REC against COMP: a team only plays teams of its own level.
       const options = (a: MatchTeam) => open.filter((b) => b.id !== a.id && b.level === a.level && !today.has(key(a.id, b.id)));
       // The team with the most games left goes first; then the one with the fewest possible opponents.
-      const a = open
-        .filter((x) => options(x).length)
-        .sort((p, q) => need.get(q.id)! - need.get(p.id)! || options(p).length - options(q).length)[0];
+      // Each team's possible opponents counted once per pick (not again inside the sort).
+      let a: MatchTeam | undefined;
+      let aOptions: MatchTeam[] = [];
+      for (const x of open) {
+        const o = options(x);
+        if (!o.length) continue;
+        if (!a || need.get(x.id)! > need.get(a.id)! || (need.get(x.id) === need.get(a.id) && o.length < aOptions.length)) {
+          a = x;
+          aOptions = o;
+        }
+      }
       if (!a) break;
-      const b = options(a).sort((p, q) => cost(a, p) - cost(a, q))[0];
+      let b = aOptions[0];
+      for (const x of aOptions) if (cost(a, x) < cost(a, b)) b = x;
       today.add(key(a.id, b.id));
       need.set(a.id, need.get(a.id)! - 1);
       need.set(b.id, need.get(b.id)! - 1);
@@ -557,6 +600,10 @@ export async function createMatchups(
     const on = await publishedOn(q, programId, day);
     const teams = everyone.filter((t) => !on.has(t.level));
     if (!teams.length) return { ok: false as const, message: publishedMessage(new Set(everyone.map((t) => t.level))) };
+    const offs = await requestsOff(q, day);
+    const pis = new Map(
+      (await q.query<{ team: string; pi: number }>("select team_id::text as team, pi from scenic_pi where program_id = $1", [programId])).rows.map((x) => [x.team, x.pi]),
+    );
     const h = await history(q, programId, day, divisionId, event.teams, skip, new Set(event.teams.filter((t) => on.has(t.level) || (only && t.level !== only)).map((t) => t.teamId)), host);
     const plan = planMatchups(
       teams.map((t) => ({
@@ -568,6 +615,8 @@ export async function createMatchups(
         hadTbd: h.tbdOn.has(t.teamId),
         coach: h.coach.get(t.teamId),
         host: host.get(t.teamId) ?? 0,
+        off: offs.get(t.teamId),
+        pi: pis.get(t.teamId),
       })),
       h.met,
       300,
@@ -912,33 +961,38 @@ export async function fillTbd(deps: Deps, viewer: SessionUser, matchupId: unknow
       await q.query("update scenic_matchups set team_b = null, fill_team = null, filled_by = null, filled_at = null where id = $1", [matchupId]);
       return { ok: true as const };
     }
-    // Its opponent taken out of that day (or the League) shows as TBD: filling it in replaces them.
-    if (m.b !== null && teams.has(m.b)) return { ok: false as const, message: "That game has an opponent now. Reload the page." };
-    const [owner, t] = [teams.get(m.a), teams.get(teamId)];
-    if (!owner || !t || teamId === m.a) return { ok: false as const, message: "Pick another team playing that day." };
-    // A fill-in: the same gender (a Coed division plays either), a grade above or below at most, REC or COMP; never a team
-    // it already plays this season.
+    // Its opponent taken out of that day (or the League) shows as TBD: filling it in replaces them. Either side may be the one
+    // taken out (Dec 7: team_a out, team_b playing, was refused as "has an opponent"): the team still playing becomes team_a.
+    const flip = !teams.has(m.a) && m.b !== null && teams.has(m.b);
+    const own = flip ? m.b! : m.a;
+    if (!flip && m.b !== null && teams.has(m.b)) return { ok: false as const, message: "That game has an opponent now. Reload the page." };
+    const [owner, t] = [teams.get(own), teams.get(teamId)];
+    if (!owner || !t || teamId === own) return { ok: false as const, message: "Pick another team playing that day." };
+    // A fill-in: any team of its own division (Earl, Dec 7), else the same gender (a Coed division plays either) a grade above
+    // or below at most; REC or COMP; never a team it already plays this season.
     const gender = (x: { divisionName: string }) => x.divisionName.split(" ")[0];
     if (gender(owner) !== gender(t) && gender(owner) !== "Coed" && gender(t) !== "Coed")
       return { ok: false as const, message: `${t.name} is ${gender(t)}; ${owner.name} plays ${gender(owner)}.` };
-    if (Math.abs(owner.groupGrade - t.groupGrade) > 1) return { ok: false as const, message: `Pick a team a grade above or below ${owner.name} at most.` };
+    if (owner.divisionId !== t.divisionId && Math.abs(owner.groupGrade - t.groupGrade) > 1) return { ok: false as const, message: `Pick a team of ${owner.name}'s division, or one a grade above or below it at most.` };
     const already = await q.query<{ day: string }>(
       "select day::text from scenic_matchups where program_id = $1 and $2::bigint in (team_a, team_b) and $3::bigint in (team_a, team_b) order by day limit 1",
-      [m.program, m.a, teamId],
+      [m.program, own, teamId],
     );
     if (already.rows[0])
       return { ok: false as const, message: `${owner.name} and ${t.name} already play each other${already.rows[0].day === m.day ? " that day" : " this season"}.` };
     if (m.court && m.starts) {
-      const clash = await fillClash(deps, viewer, q, { id: matchupId, day: m.day, a: m.a, b: teamId, court: m.court, starts: m.starts });
+      const clash = await fillClash(deps, viewer, q, { id: matchupId, day: m.day, a: own, b: teamId, court: m.court, starts: m.starts });
       if (clash) return { ok: false as const, message: `${clash} Take this game off the Grid first, or pick another team.` };
     }
-    const [x, y] = [host.get(m.a) ?? 0, host.get(teamId) ?? 0];
-    await q.query("update scenic_matchups set team_b = $2, fill_team = $2, filled_by = $3, filled_at = $4, home_side = $5 where id = $1", [
+    const [x, y] = [host.get(own) ?? 0, host.get(teamId) ?? 0];
+    const was = flip ? ((m.home ?? "a") === "a" ? "b" : "a") : (m.home ?? "a"); // its home side, with the team still playing as a
+    await q.query("update scenic_matchups set team_a = $6, team_b = $2, fill_team = $2, filled_by = $3, filled_at = $4, home_side = $5 where id = $1", [
       matchupId,
       teamId,
       `${viewer.firstName} ${viewer.lastName}`,
       deps.now(),
-      x > y ? "a" : y > x ? "b" : (m.home ?? "a"),
+      x > y ? "a" : y > x ? "b" : was,
+      own,
     ]);
     return { ok: true as const };
   });

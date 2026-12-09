@@ -1,4 +1,4 @@
-import { requestsOff, type AskedOff } from "@/lib/schedule-requests";
+import { requestsOffDays, type AskedOff } from "@/lib/schedule-requests";
 import type { SessionUser } from "@/lib/auth/service";
 import { Suspense, cache } from "react";
 import SubCard from "../../../SubCard";
@@ -266,7 +266,7 @@ export async function SchedulerContent({
                         <Teams day={d} coaches={coaches} who={who} />
                       </SubCard>
                       <SubCard title="Matchups" count={d.games || undefined} open={here && view === "matchups"}>
-                        <Matchups day={d} coaches={coaches} who={who} published={levels.filter((l) => published.has(`${d.date} ${l}`))} wrong={wrong} readOnly={!canEdit} />
+                        <MatchupsCard day={d} coaches={coaches} who={who} published={levels.filter((l) => published.has(`${d.date} ${l}`))} wrong={wrong} readOnly={!canEdit} />
                       </SubCard>
                       <SubCard title="Scheduling" open={here && view === "grid"}>
                         <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
@@ -434,7 +434,7 @@ export async function SchedulerView({ searchParams }: { searchParams: PageProps<
                 </Suspense>
               )}
               <SubCard title="Matchups" count={day.games || undefined} open>
-                <Matchups day={day} coaches={coaches} who={who} published={done} wrong={wrong} readOnly={!canEdit} />
+                <MatchupsCard day={day} coaches={coaches} who={who} published={done} wrong={wrong} readOnly={!canEdit} />
               </SubCard>
               <SubCard title="Teams" count={day.playing}>
                 <Teams day={day} coaches={coaches} who={who} />
@@ -567,7 +567,7 @@ async function DayLength({ user, date, label, who }: { user: SessionUser; date: 
 
 // A Game Day's grid, loaded in the background.
 async function DayGridCard({ user, day, coaches, published, wrong, wide = false, readOnly = false }: { user: SessionUser; day: ScheduleDay; coaches: Map<string, CoachTag>; published: string[]; wrong: Wrong; wide?: boolean; readOnly?: boolean }) {
-  const [grid, off, unused] = await Promise.all([dayGrid({ pool: db, now: () => new Date() }, user, day.date), requestsOff(db, day.date), unusedRows(user, day.date)]);
+  const [grid, off, unused] = await Promise.all([dayGrid({ pool: db, now: () => new Date() }, user, day.date), offOn(day.date), unusedRows(user, day.date)]);
   return grid ? (
     <Grid day={day} grid={grid} coaches={coaches} published={published} wrong={wrong} wide={wide} off={off} readOnly={readOnly} unused={unused} />
   ) : (
@@ -839,7 +839,25 @@ function Teams({ day, coaches, who }: { day: ScheduleDay; coaches: Map<string, C
 // Matchups: each League's divisions playing that day, expandable. Each has Create matchups (Admins and Directors of
 // Scheduling; the page is theirs only), its games (a vs b, by grade group), pairs that also meet on another Game Day,
 // and teams still short of their games guaranteed.
-function Matchups({ day, coaches, who, published, wrong, readOnly = false }: { day: ScheduleDay; coaches: Map<string, CoachTag>; who: boolean; published: string[]; wrong: Wrong; readOnly?: boolean }) {
+// Every Game Day's schedule requests in one lookup per page load (Dec 7: one per Game Day made every reload wait), for the
+// Grids and Matchups alike.
+const allOff = cache(() => requestsOffDays(db, null));
+const offOn = async (day: string) => (await allOff()).get(day) ?? new Map<string, AskedOff[]>();
+
+// Matchups with each team's schedule request under its name (Earl, Dec 7): shown at once without them, then with them once loaded.
+type MatchupsProps = { day: ScheduleDay; coaches: Map<string, CoachTag>; who: boolean; published: string[]; wrong: Wrong; readOnly?: boolean };
+function MatchupsCard(props: MatchupsProps) {
+  return (
+    <Suspense fallback={<Matchups {...props} />}>
+      <MatchupsWithRequests {...props} />
+    </Suspense>
+  );
+}
+async function MatchupsWithRequests(props: MatchupsProps) {
+  return <Matchups {...props} off={await offOn(props.day.date)} />;
+}
+
+function Matchups({ day, coaches, who, published, wrong, readOnly = false, off }: MatchupsProps & { off?: Map<string, AskedOff[]> }) {
   const leagues = day.programs.filter((p) => !p.bracket);
   if (!leagues.length) return <p className="py-6 text-center text-sm text-zinc-500">The Brackets are set up separately.</p>;
   // Every placed game that day (any League): who's in it (teams and coaches), to find two at the same time.
@@ -865,6 +883,7 @@ function Matchups({ day, coaches, who, published, wrong, readOnly = false }: { d
           <div className="mt-1">
             {/* By grade, youngest first (Coed, Boys, Girls on a tie). */}
             <DivisionCards
+              day={day.date}
               cards={byDivision(p.teams)
                 .sort(([x, a], [y, b]) => Math.min(...a.map((t) => t.groupGrade)) - Math.min(...b.map((t) => t.groupGrade)) || genderRank(x) - genderRank(y) || x.localeCompare(y))
                 .map(([division, teams]) => {
@@ -943,10 +962,11 @@ function Matchups({ day, coaches, who, published, wrong, readOnly = false }: { d
                             grade: t.groupGrade,
                             gender: t.divisionName.split(" ")[0],
                             pi: p.pi[t.teamId],
+                            off: off?.get(t.teamId),
                           }))}
                           everyone={p.teams
                             .filter((t) => !t.removedBy && !t.out)
-                            .map((t) => ({ id: t.teamId, name: t.name, group: t.group, level: t.level, coach: coaches.get(t.teamId), need: 0, division: t.divisionName, grade: t.groupGrade, gender: t.divisionName.split(" ")[0], pi: p.pi[t.teamId] }))}
+                            .map((t) => ({ id: t.teamId, name: t.name, group: t.group, level: t.level, coach: coaches.get(t.teamId), need: 0, division: t.divisionName, grade: t.groupGrade, gender: t.divisionName.split(" ")[0], pi: p.pi[t.teamId], off: off?.get(t.teamId) }))}
                           // The home team always on the left (a TBD game whose team is away: TBD on the left).
                           initial={games.map((m) => {
                             const a = m.ta && !m.ta.removedBy && !m.ta.out ? m.a : null;
@@ -1098,6 +1118,7 @@ function Grid({ day, grid, coaches, published, wrong, wide, off, readOnly, unuse
         programId={day.programs[0].programId}
         gyms={gyms}
         games={games}
+        roster={day.programs.filter((p) => !p.bracket).flatMap((p) => p.teams.filter((t) => !t.removedBy && !t.out).map(team))}
         minutes={grid.minutes}
         wide={wide}
         divisions={Object.fromEntries(

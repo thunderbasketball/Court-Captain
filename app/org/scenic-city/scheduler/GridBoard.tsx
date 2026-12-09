@@ -3,6 +3,8 @@
 import { CoachBadge, LevelTag, TeamName, type CoachTag } from "../../../ui";
 import { UnusedCheckbox } from "./UnusedGyms";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { askedLabel } from "./asked-label";
+import { joinDivisions } from "./division-label";
 import { onGameChanges, onShowTeam, showGame } from "./board-events";
 import { useRouter } from "next/navigation";
 import { Alert, useConfirm } from "../../../client-ui";
@@ -45,6 +47,17 @@ export type GridGymView = {
   courts: { id: string; name: string; starts: string; ends: string; divisions: string[] | null }[]; // divisions: only these (null: any)
   blocks: [string, string][];
 };
+
+// A team's schedule request beside its name, in parentheses (askedLabel joins back-to-back times; Earl, Dec 7).
+function AskedTag({ t, light = false }: { t: GridTeam; light?: boolean }) {
+  if (!t.off?.length) return null;
+  const times = askedLabel(t.off);
+  return (
+    <span title={`Schedule request: not ${times}`} className={`ml-0.5 font-semibold ${light ? "text-white" : "text-violet-700 dark:text-violet-300"}`}>
+      (not {times})
+    </span>
+  );
+}
 
 // Boys' games blue, Girls' pink, Coed (Pre-K) lime (the division name starts with the gender).
 const genderCls = (x: GridGame) => {
@@ -102,6 +115,7 @@ export function GridBoard({
   programId,
   gyms,
   games: initial,
+  roster = [],
   minutes,
   divisions,
   wide = false,
@@ -113,6 +127,7 @@ export function GridBoard({
   programId: string; // the program being scheduled (Unschedule all takes off only its games)
   gyms: GridGymView[];
   games: GridGame[];
+  roster?: GridTeam[]; // every team playing that day, so a change in Matchups with a team not on the Grid yet shows at once
   minutes: number;
   divisions: Record<string, string>; // division id → "Boys 3rd–4th"
 }) {
@@ -125,12 +140,13 @@ export function GridBoard({
     setSeen(initial);
     setGames(initial);
   }
-  // A change made in Matchups: redrawn here at once, with teams this grid already knows (others wait for the reload).
+  // A change made in Matchups: redrawn here at once, with any team playing that day (Earl, Dec 7: before, a team with no game
+  // on the Grid yet waited for the page's reload).
   useEffect(
     () =>
       onGameChanges((changes) =>
         setGames((list) => {
-          const known = new Map(list.flatMap((x) => [x.home, x.away]).flatMap((t) => (t ? [[t.id, t] as const] : [])));
+          const known = new Map([...roster, ...list.flatMap((x) => [x.home, x.away])].flatMap((t) => (t ? [[t.id, t] as const] : [])));
           const ok = (id: string | null) => id === null || known.has(id);
           return list.map((x) => {
             const c = changes.find((y) => y.id === x.id);
@@ -139,7 +155,7 @@ export function GridBoard({
           });
         }),
       ),
-    [],
+    [roster],
   );
   const [opened, setOpened] = useState<Set<string>>(() => new Set(wide ? gyms.map((g) => g.key) : []));
   // A team tapped in Matchups: its games here light up (yellow), their gyms open, and the Scheduler View scrolls to the first.
@@ -508,6 +524,65 @@ export function GridBoard({
     },
   });
 
+  // The colors' key while a game is picked: shown with its Conflicts box, just above No home gym.
+  function legend() {
+    if (!active) return null;
+    return (
+        <p className="text-xs text-zinc-500">
+          <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+            {moving?.locked ? "Published: it can't be moved (unpublish its level to move it)." : `Fits in ${fitCount} slot${fitCount === 1 ? "" : "s"}`}
+          </span>{" "}
+          {!moving?.locked && "Drag it to a slot (a tap doesn't place it). "} <span className="font-semibold text-emerald-700 dark:text-emerald-300">Green</span>: it fits
+          at the home team&apos;s gym (white: it has no home gym, so any gym is fine). <span className="font-semibold text-amber-700 dark:text-amber-300">Amber</span>: it fits,
+          but at another host&apos;s gym. <span className="font-semibold text-red-600 dark:text-red-400">Red</span>: a team in
+          this game or one of its coaches (Head or Assistant) already has a game then, or one at another gym right before or after.{" "}
+          <span className="font-semibold text-yellow-700 dark:text-yellow-300">Yellow</span>: allowed, but only one game&apos;s
+          break from a game of theirs at another gym.{" "}
+          <span className="font-semibold text-fuchsia-700 dark:text-fuchsia-300">Pink outline</span>: a game with the same team or
+          coach.{" "}
+          <span className="font-semibold text-red-700 dark:text-red-300">Dark red</span>: that court isn&apos;t approved for this
+          game&apos;s division. Drop on a selection area to take it off the grid.
+        </p>
+    );
+  }
+
+  function conflictsBox() {
+    if (!moving || dragging) return null;
+    const list = conflictsOf(moving);
+    const bad = list.filter((c) => c.tone === "red").length;
+    const tone = { red: "text-red-700 dark:text-red-300", yellow: "text-yellow-800 dark:text-yellow-200", amber: "text-amber-800 dark:text-amber-200", gray: "text-zinc-500" } as const;
+    const dot = { red: "bg-red-600", yellow: "bg-yellow-500", amber: "bg-amber-500", gray: "bg-zinc-400" } as const;
+    return (
+      <div className="rounded-lg bg-white p-2 text-xs shadow-sm ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+        <div className="flex items-start gap-2">
+          <p className="font-semibold">
+            Conflicts: {gameLabel(moving)}
+            {onGrid(moving) && ` · ${label(moving.starts!)} at ${courts.get(moving.court!)?.gym.name ?? ""} ${courts.get(moving.court!)?.name ?? ""}`}
+            {moving.locked && " · Published"}
+          </p>
+          <span className={`ml-auto shrink-0 font-semibold ${bad ? "text-red-700 dark:text-red-300" : "text-emerald-700 dark:text-emerald-300"}`}>
+            {bad ? `${bad} to fix` : "None to fix"}
+          </span>
+          <button type="button" onClick={() => setPicked(null)} aria-label="Close" className="shrink-0 font-semibold">
+            ✕
+          </button>
+        </div>
+        {list.length ? (
+          <ul className="mt-1 space-y-0.5">
+            {list.map((c, i) => (
+              <li key={i} className={`flex items-start gap-1.5 ${tone[c.tone]}`}>
+                <span className={`mt-1 size-2 shrink-0 rounded-full ${dot[c.tone]}`} />
+                {c.text}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-1 text-zinc-500">No other games for its teams or coaches today, and nothing wrong with its slot.</p>
+        )}
+      </div>
+    );
+  }
+
   function card(x: GridGame, hostId?: string, full = false, small = false) {
     const on = active === x.id || selected.includes(x.id);
     const clash = clashOf(x);
@@ -524,7 +599,15 @@ export function GridBoard({
     const linkTag = link && (
       <span className="mr-1 rounded bg-fuchsia-600 px-1 text-[10px] leading-4 font-bold text-white">{link}</span>
     );
-    const name = (t: GridTeam | null, n: string) => (t ? <TeamName name={n} className="font-semibold" /> : <TbdTag />);
+    const name = (t: GridTeam | null, n: string) =>
+      t ? (
+        <>
+          <TeamName name={n} className="font-semibold" />
+          <AskedTag t={t} light={on || alarm} />
+        </>
+      ) : (
+        <TbdTag />
+      );
     const home = hostId && isHome(x, hostId) && (
       <span className={`font-semibold ${on || alarm ? "" : "text-emerald-700 dark:text-emerald-300"}`}> (H)</span>
     );
@@ -751,64 +834,11 @@ export function GridBoard({
           </button>
         </p>
       )}
-      {!active && (
-        <p className="text-xs text-zinc-500">
-          Tap a game to see where it fits, then drag it there (on a phone, press and hold it, then slide). On a computer, hold Shift
-          and click games to pick several and drag them together.
-        </p>
-      )}
-      {active && (
-        <p className="text-xs text-zinc-500">
-          <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-            {moving?.locked ? "Published: it can't be moved (unpublish its level to move it)." : `Fits in ${fitCount} slot${fitCount === 1 ? "" : "s"}`}
-          </span>{" "}
-          {!moving?.locked && "Drag it to a slot (a tap doesn't place it). "} <span className="font-semibold text-emerald-700 dark:text-emerald-300">Green</span>: it fits
-          at the home team&apos;s gym (white: it has no home gym, so any gym is fine). <span className="font-semibold text-amber-700 dark:text-amber-300">Amber</span>: it fits,
-          but at another host&apos;s gym. <span className="font-semibold text-red-600 dark:text-red-400">Red</span>: a team in
-          this game or one of its coaches (Head or Assistant) already has a game then, or one at another gym right before or after.{" "}
-          <span className="font-semibold text-yellow-700 dark:text-yellow-300">Yellow</span>: allowed, but only one game&apos;s
-          break from a game of theirs at another gym.{" "}
-          <span className="font-semibold text-fuchsia-700 dark:text-fuchsia-300">Pink outline</span>: a game with the same team or
-          coach.{" "}
-          <span className="font-semibold text-red-700 dark:text-red-300">Dark red</span>: that court isn&apos;t approved for this
-          game&apos;s division. Drop on a selection area to take it off the grid.
-        </p>
-      )}
-      {moving && !dragging && (() => {
-        const list = conflictsOf(moving);
-        const bad = list.filter((c) => c.tone === "red").length;
-        const tone = { red: "text-red-700 dark:text-red-300", yellow: "text-yellow-800 dark:text-yellow-200", amber: "text-amber-800 dark:text-amber-200", gray: "text-zinc-500" } as const;
-        const dot = { red: "bg-red-600", yellow: "bg-yellow-500", amber: "bg-amber-500", gray: "bg-zinc-400" } as const;
-        return (
-          <div className="rounded-lg bg-white p-2 text-xs shadow-sm ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
-            <div className="flex items-start gap-2">
-              <p className="font-semibold">
-                Conflicts: {gameLabel(moving)}
-                {onGrid(moving) && ` · ${label(moving.starts!)} at ${courts.get(moving.court!)?.gym.name ?? ""} ${courts.get(moving.court!)?.name ?? ""}`}
-                {moving.locked && " · Published"}
-              </p>
-              <span className={`ml-auto shrink-0 font-semibold ${bad ? "text-red-700 dark:text-red-300" : "text-emerald-700 dark:text-emerald-300"}`}>
-                {bad ? `${bad} to fix` : "None to fix"}
-              </span>
-              <button type="button" onClick={() => setPicked(null)} aria-label="Close" className="shrink-0 font-semibold">
-                ✕
-              </button>
-            </div>
-            {list.length ? (
-              <ul className="mt-1 space-y-0.5">
-                {list.map((c, i) => (
-                  <li key={i} className={`flex items-start gap-1.5 ${tone[c.tone]}`}>
-                    <span className={`mt-1 size-2 shrink-0 rounded-full ${dot[c.tone]}`} />
-                    {c.text}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-1 text-zinc-500">No other games for its teams or coaches today, and nothing wrong with its slot.</p>
-            )}
-          </div>
-        );
-      })()}
+      {/* Always here (the colors' key and Conflicts box show at the bottom, above No home gym), so the Grid doesn't shift when a game is tapped. */}
+      <p className="text-xs text-zinc-500">
+        Tap a game to see where it fits, then drag it there (on a phone, press and hold it, then slide). On a computer, hold Shift
+        and click games to pick several and drag them together.
+      </p>
             <div className={wide ? "grid grid-flow-row-dense items-start gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,30rem),1fr))]" : "space-y-3"}>
       {gyms.map((g) => {
         const open = isOpen;
@@ -906,14 +936,16 @@ export function GridBoard({
                       {g.courts.map((c) => (
                         <th key={c.id} className="px-2 py-1.5 text-left align-top font-semibold">
                           {c.name}
+                          {/* Its allowed divisions beside its name, grades back to back joined (Earl, Dec 7). */}
+                          {c.divisions && (
+                            <span className="font-normal text-zinc-500">
+                              {" · Only "}
+                              {joinDivisions(c.divisions.map((d) => divisions[d] ?? "another division"))}
+                            </span>
+                          )}
                           {(c.starts !== g.opens || c.ends !== g.closes) && (
                             <span className="block font-normal text-zinc-500">
                               {label(c.starts)} – {label(c.ends)}
-                            </span>
-                          )}
-                          {c.divisions && (
-                            <span className="block font-normal text-zinc-500">
-                              Only {c.divisions.map((d) => divisions[d] ?? "another division").join(", ")}
                             </span>
                           )}
                         </th>
@@ -1019,6 +1051,13 @@ export function GridBoard({
         );
       })}
       </div>
+      {/* The picked game's colors' key and Conflicts box: here, below the gyms, so tapping a game never moves the Grid (Earl, Dec 7). */}
+      {active && (
+        <div className="space-y-2">
+          {legend()}
+          {conflictsBox()}
+        </div>
+      )}
       {games.length > 0 && (
         <section {...target("pool:none", null)} className={`overflow-hidden rounded-lg px-3 py-2 ${ring("pool:none")}`}>
           <h4 className="flex items-baseline justify-between gap-2 text-sm font-semibold">
@@ -1040,10 +1079,10 @@ export function GridBoard({
                     className={`my-1 flex items-center justify-between gap-3 rounded-md px-2 py-1 ring-1 ${genderCls(x)}`}
                   >
                     <span className="min-w-0">
-                      <GameLevel x={x} /> {x.home ? <TeamName name={x.home.name} className="font-medium" /> : <TbdTag />}{" "}
+                      <GameLevel x={x} /> {x.home ? <><TeamName name={x.home.name} className="font-medium" /><AskedTag t={x.home} /></> : <TbdTag />}{" "}
                       <CoachBadge tag={x.home?.coach} />
                       <span className="text-zinc-500"> (H) vs </span>
-                      {x.away ? <TeamName name={x.away.name} className="font-medium" /> : <TbdTag />} <CoachBadge tag={x.away?.coach} />
+                      {x.away ? <><TeamName name={x.away.name} className="font-medium" /><AskedTag t={x.away} /></> : <TbdTag />} <CoachBadge tag={x.away?.coach} />
                       <span className="block text-xs text-zinc-500">
                         {(x.home ?? x.away)!.division} · {[x.home, x.away].flatMap((t) => (t ? [t.from] : ["TBD"])).join(" vs ")}
                       </span>

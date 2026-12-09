@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { myLeagueTeams } from "./my-league-teams";
+import { myLeagueTeams, myLeagueTeamsByRole } from "./my-league-teams";
 import { createTestDb } from "./testing/db";
 
 describe("My teams on an organization's main page (logged in)", () => {
@@ -43,6 +43,8 @@ describe("My teams on an organization's main page (logged in)", () => {
     expect(await myLeagueTeams(db.pool, "5550001", "thunder", NOW, false)).toEqual([t]);
     expect(await myLeagueTeams(db.pool, "5550001", "club", NOW, false)).toEqual([c]);
     expect((await myLeagueTeams(db.pool, "5550001", "scenic-city", NOW, true)).sort()).toEqual([t, c].sort()); // the League: all of them
+    // Split by role (the League page's See it as): both as their coach, none as a parent.
+    expect(await myLeagueTeamsByRole(db.pool, "5550001", "scenic-city", NOW, true)).toEqual({ coach: [t, c].sort(), parent: [] });
     expect(await myLeagueTeams(db.pool, "5550002", "thunder", NOW, false)).toEqual([]);
     expect(await myLeagueTeams(db.pool, "5550001", "thunder", new Date("2027-04-01T15:00:00Z"), false)).toEqual([]); // the season's over
   });

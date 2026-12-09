@@ -17,6 +17,8 @@ import { IncidentList } from "./scores/Incidents";
 import CorrectScores from "./scores/CorrectScores";
 import type { ScoreGame } from "@/lib/scores";
 import { easternDate } from "@/lib/time";
+import { hostOfficials, money, officialsOn } from "@/lib/official-pay";
+import OfficialsDay from "./OfficialsDay";
 
 // Each team's check on a game (green: its coaches confirmed it; yellow Thursday, red Friday morning while not).
 type Checks = { seen: Set<string>; now: Date; out: Map<string, GameSuspension[]> }; // out: who's suspended for each game
@@ -55,6 +57,12 @@ function GameRows({ games, showGym = true, checks }: { games: DayGame[]; showGym
             {showGym && <GymNote note={g.note} />}
             <Suspensions list={checks.out.get(g.id)} />
           </span>
+          {/* The final, away first as the row reads. */}
+          {g.score && (
+            <span className="ml-auto shrink-0 self-center rounded-md bg-zinc-900 px-1.5 py-0.5 text-xs font-bold text-white tabular-nums dark:bg-white dark:text-zinc-900">
+              {g.score}
+            </span>
+          )}
         </li>
       ))}
     </ul>
@@ -67,7 +75,7 @@ const printBtn =
   "rounded-full bg-white px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:bg-zinc-900 dark:text-blue-400";
 
 // reftown: the League's Schedulers and Directors of Events get ⬇ RefTown on each Game Day (app/reftown, lib/reftown).
-// scores: the games this person may score (lib/scores scoreGames; null: none): a played day gets ✏️ Correct scores.
+// scores: the games this person may score (lib/scores scoreGames; null: none): a played day gets ✏️ Correct scores on each gym and grade.
 export default async function GameDaysCard({
   org,
   now,
@@ -93,6 +101,15 @@ export default async function GameDaysCard({
     suspensionMap(db, ids),
   ]);
   const checks: Checks = { seen, now, out };
+  // Each Game Day's officials at its gyms (the League: every gym), with what each is owed (Earl, Dec 8: past days too).
+  const refs = await Promise.all(
+    d.days.map((x) =>
+      hostOfficials(
+        db,
+        x.atGyms.map((g) => g.id),
+      ).catch(() => []),
+    ),
+  );
   const firstComing = d.days.find((x) => !x.played);
   const withRules = d.leagues.filter((l) => l.rules || l.url || l.page);
   return (
@@ -155,7 +172,8 @@ export default async function GameDaysCard({
         )}
       </SubCard>
       {!d.days.length && <p className="text-sm text-zinc-500">No coming Game Days.</p>}
-      {d.days.map((day) => {
+      {d.days.map((day, di) => {
+        const officials = refs[di];
         const grades = [...new Set(day.ours.map((g) => `${g.gender} · ${g.grade}`))];
         return (
           <SubCard
@@ -195,14 +213,8 @@ export default async function GameDaysCard({
                       {reftown && d.league && <RefTownButton org={org} day={day.day} className={printBtn} />}
                     </>
                   );
-                  const fix = day.played ? (scores ?? []).filter((g) => g.day === day.day) : [];
-                  return fix.length ? (
-                    <CorrectScores games={fix} today={easternDate(now)} viewOnly={viewOnly} btnClass={printBtn}>
-                      {buttons}
-                    </CorrectScores>
-                  ) : (
-                    <span className="flex flex-wrap gap-1.5">{buttons}</span>
-                  );
+                  // ✏️ Correct scores is on each gym and each grade, not here (Earl, Dec 8).
+                  return <span className="flex flex-wrap gap-1.5">{buttons}</span>;
                 })()}
               </div>
               {day.waiting > 0 && (
@@ -218,8 +230,30 @@ export default async function GameDaysCard({
                       {/* A card per gym (its games by time). */}
                       {[...new Set(day.atGyms.map((g) => g.gym ?? "Gym to be set"))].map((k) => {
                         const list = day.atGyms.filter((g) => (g.gym ?? "Gym to be set") === k);
+                        const fixHere = day.played ? (scores ?? []).filter((g) => g.day === day.day && (g.gym ?? "Gym to be set") === k) : [];
+                        const here = officialsOn(
+                          officials,
+                          list.map((g) => g.id),
+                        );
                         return (
                           <SubCard key={k} title={k} count={`${list.length} · ${confirmedOf(checks, list)}`}>
+                            {/* Who officiated (or will) at this gym and what they're paid there, on top (Earl, Dec 8). */}
+                            <div className="mb-2">
+                              <SubCard
+                                title="Officials"
+                                count={here.length ? `${here.length} · ${money(here.reduce((n, o) => n + o.owed, 0))} ${day.played ? "paid" : "owed"}` : "none assigned"}
+                              >
+                                <OfficialsDay officials={here} games={list} />
+                              </SubCard>
+                            </div>
+                            {/* A played day: ✏️ Correct scores for this gym's games (those who score them). */}
+                            {fixHere.length > 0 && (
+                              <div className="mb-2 flex flex-wrap justify-end gap-2">
+                                <CorrectScores games={fixHere} today={easternDate(now)} viewOnly={viewOnly} btnClass={printBtn}>
+                                  <></>
+                                </CorrectScores>
+                              </div>
+                            )}
                             {/* The gym's note once, over its games. */}
                             <GymNote note={list[0].note} className="mb-2" />
                             <GameRows games={list} showGym={false} checks={checks} />
@@ -234,6 +268,20 @@ export default async function GameDaysCard({
               ) : (
                 day.gyms.length > 0 && (
                   <SubCard title="At our gyms" count={day.atGyms.length}>
+                    {/* A played day: ✏️ Correct scores for the games at its gyms (those who score them). */}
+                    {(() => {
+                      const ids = new Set(day.atGyms.map((g) => g.id));
+                      const fixGyms = day.played ? (scores ?? []).filter((g) => ids.has(g.id)) : [];
+                      return (
+                        fixGyms.length > 0 && (
+                          <div className="mb-2 flex flex-wrap justify-end gap-2">
+                            <CorrectScores games={fixGyms} today={easternDate(now)} viewOnly={viewOnly} btnClass={printBtn}>
+                              <></>
+                            </CorrectScores>
+                          </div>
+                        )
+                      );
+                    })()}
                     {day.atGyms.length ? <GameRows games={day.atGyms} checks={checks} /> : <p className="text-sm text-zinc-500">Not published yet.</p>}
                   </SubCard>
                 )
@@ -247,8 +295,18 @@ export default async function GameDaysCard({
                     {/* A card per grade (its games by time), each with how many teams have confirmed. */}
                     {grades.map((k) => {
                       const list = day.ours.filter((g) => `${g.gender} · ${g.grade}` === k);
+                      // A played day: ✏️ Correct scores for this grade's games (those who score them; Earl, Dec 8).
+                      const ids = new Set(list.map((g) => g.id));
+                      const fixGrade = day.played ? (scores ?? []).filter((g) => ids.has(g.id)) : [];
                       return (
                         <SubCard key={k} title={list[0].group.replace(/ (REC|COMP)$/, "")} count={`${list.length} · ${confirmedOf(checks, list)}`}>
+                          {fixGrade.length > 0 && (
+                            <div className="mb-2 flex flex-wrap justify-end gap-2">
+                              <CorrectScores games={fixGrade} today={easternDate(now)} viewOnly={viewOnly} btnClass={printBtn}>
+                                <></>
+                              </CorrectScores>
+                            </div>
+                          )}
                           <GameRows games={list} checks={checks} />
                         </SubCard>
                       );
@@ -258,6 +316,15 @@ export default async function GameDaysCard({
                   <p className="text-sm text-zinc-500">No games published for our teams yet.</p>
                 )}
               </SubCard>
+              {/* 🦓 Officials at its gyms that day: contact, Level, games and pay (the hosting site pays them). */}
+              {day.atGyms.length > 0 && (
+                <SubCard
+                  title="Officials"
+                  count={officials.length ? `${officials.length} · ${money(officials.reduce((n, o) => n + o.owed, 0))} ${day.played ? "paid" : "owed"}` : "none assigned"}
+                >
+                  <OfficialsDay officials={officials} games={day.atGyms} />
+                </SubCard>
+              )}
               {/* Technicals and ejections noted with our teams' scores (lib/game-incidents): with each ejection's penalty. */}
               {day.played &&
                 (() => {

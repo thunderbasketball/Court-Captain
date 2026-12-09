@@ -121,13 +121,7 @@ import GateCheckin from "./checkin/GateCheckin";
 // the organization has that feature and the person has the role for it, never because of which organization it is:
 // Home · Teams · Programs · Scheduler · Practice · Uniforms · Facilities (with CourtSync) · Members · Games to officiate ·
 // Support. Only open cards are built (`?open=teams,members`); a card's title, count and red alert always show.
-export default async function OrgHome({
-  org: asked,
-  searchParams,
-}: {
-  org: string;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function OrgHome({ org: asked, searchParams }: { org: string; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await currentUser();
   if (!user) redirect(devBypass ? "/dev-login" : "/login");
   await followRename(asked, (s) => `/org/${s}`);
@@ -210,24 +204,38 @@ async function HomeCards({
   const now = new Date();
 
   const area = (...a: Area[]) => orgHasArea(db, user.coachId, org, ...a);
-  const [features, admin, teamsArea, playersArea, eventsArea, programsArea, practicesArea, uniformsArea, facilitiesArea, schedulingArea, officials, clubCoach, centersArea, myCenters] =
-    await Promise.all([
-      orgFeatures(db, org),
-      isOrgAdmin(db, user.coachId, org),
-      area("teams"),
-      area("players"),
-      area("practices"), // Development: open gyms, tryouts & trainings too
-      area("programs"),
-      area("practices"),
-      area("uniforms"),
-      area("facilities"),
-      area("scheduling"),
-      managesOfficials(db, user, org),
-      // Coaches a team of its own (they see their teams on Home).
-      db.query("select 1 from org_team_coaches c join org_teams t on t.id = c.team_id where t.org = $1 and c.coach_id = $2 limit 1", [org, user.coachId]),
-      area("centers"),
-      centersDirectedBy(db, user.coachId, org), // a Center Director: their Centers' teams
-    ]);
+  const [
+    features,
+    admin,
+    teamsArea,
+    playersArea,
+    eventsArea,
+    programsArea,
+    practicesArea,
+    uniformsArea,
+    facilitiesArea,
+    schedulingArea,
+    officials,
+    clubCoach,
+    centersArea,
+    myCenters,
+  ] = await Promise.all([
+    orgFeatures(db, org),
+    isOrgAdmin(db, user.coachId, org),
+    area("teams"),
+    area("players"),
+    area("practices"), // Development: open gyms, tryouts & trainings too
+    area("programs"),
+    area("practices"),
+    area("uniforms"),
+    area("facilities"),
+    area("scheduling"),
+    managesOfficials(db, user, org),
+    // Coaches a team of its own (they see their teams on Home).
+    db.query("select 1 from org_team_coaches c join org_teams t on t.id = c.team_id where t.org = $1 and c.coach_id = $2 limit 1", [org, user.coachId]),
+    area("centers"),
+    centersDirectedBy(db, user.coachId, org), // a Center Director: their Centers' teams
+  ]);
   const has = (f: Parameters<typeof features.has>[0]) => features.has(f);
   const owner = await isOrgOwner(db, user.coachId, org); // Registrations (Owners only, for now)
   // A League's own coaches and solo teams (they register teams in its programs).
@@ -252,17 +260,17 @@ async function HomeCards({
   // A Center Director (no city-wide role): each Center they direct is its own Home card, named for it.
   const ownCenters =
     has("centers") && !centersArea && !teamsArea && myCenters.length > 0
-      ? (await db.query<{ id: string; name: string }>("select id::text, name from org_centers where id = any($1::bigint[]) order by lower(name)", [myCenters])).rows
+      ? (await db.query<{ id: string; name: string }>("select id::text, name from org_centers where id = any($1::bigint[]) order by lower(name)", [myCenters]))
+          .rows
       : [];
   const centersShown = has("centers") && (centersArea || myCenters.length > 0 || (centersOwn && teamsArea));
   // A Center with no Center Director is a warning: the Centers card flashes red.
   const centerNoDirector =
     centersShown &&
     !!(
-      await db.query(
-        "select 1 from org_centers c where c.org = $1 and not exists (select 1 from org_center_directors d where d.center_id = c.id) limit 1",
-        [org],
-      )
+      await db.query("select 1 from org_centers c where c.org = $1 and not exists (select 1 from org_center_directors d where d.center_id = c.id) limit 1", [
+        org,
+      ])
     ).rowCount;
   const teamsInCenters = centersOwn && centersShown && clubTeams && org !== "thunder";
   const practiceOn = has("practice") && practicesArea;
@@ -325,75 +333,15 @@ async function HomeCards({
   );
   // Officials (under Scores, only on a Game Day): today's games at its gyms, the officials on them, and what it owes each.
   const todayGames = scoreList?.filter((g) => g.day === easternDate(now)) ?? [];
-  // Officiating Review (lib/official-review.ts): Scenic City's Home, Earl only while the data is checked.
-  const review = org === "scenic-city" ? await officialReview(db, user) : null;
-  // Teams whose Head Coach hasn't rated a played game (Earl only, with the review).
-  const unrated = review ? await unratedTeams(db, user, now) : null;
-  // A hosting site's Owners: the officiating at its own gyms (the Facilities part of it).
-  const hostReview = review ? null : await hostFacilityReview(db, user, org);
-  // An officials group (CourtOfficials): its Owners, Admins and Director of Officials see the review for its own officials.
-  const crewReview = org === "scenic-city" ? null : await groupReview(db, user, org);
-  // 📋 Game Day Report (lib/gameday-report.ts): the League's Owners, Admins and Directors of Events (every gym), a hosting
-  // site's Owners (its gyms); from the first tip-off of the latest Game Day for 7 days. A problem never breaks Home.
-  const report = await gameDayReport(db, user, org, now).catch((e) => {
-    console.error("Game Day Report failed:", e);
-    return null;
-  });
-  const reportFlags = report ? report.gyms.filter((g) => gymFlags(g).length).length : 0;
-  const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-  // 📊 Reports' parts, in order (the card's count lists each one's summary).
-  const reports: { key: string; title: string; count: string; summary: string; warn?: boolean; body: React.ReactNode }[] = [
-    ...(review
-      ? [
-          {
-            key: "official-review",
-            title: "🦓 Officiating Report",
-            count: review.votes ? `${review.votes} votes · ${review.average.toFixed(2)} avg` : "no ratings yet",
-            summary: review.votes ? `Officiating ${review.average.toFixed(2)} avg` : "Officiating",
-            body: <OfficialReview r={review} unrated={unrated} />,
-          },
-        ]
-      : []),
-    ...(crewReview
-      ? [
-          {
-            key: "group-review",
-            title: "🦓 Officiating Report",
-            count: crewReview.votes ? `${crewReview.officials.length} of our officials · ${crewReview.votes} votes` : "no ratings yet",
-            summary: crewReview.votes ? `Officiating ${crewReview.votes} votes` : "Officiating",
-            body: <OfficialReview r={crewReview} note="Our officials' games only, measured against the whole League. Head Coaches rate each game's officiating 1-5; coaches are never named." />,
-          },
-        ]
-      : []),
-    ...(hostReview
-      ? [
-          {
-            key: "host-review",
-            title: "🦓 Officiating Report: our gyms",
-            count: `${hostReview.votes} votes`,
-            summary: `Officiating ${hostReview.votes} votes`,
-            body: <HostOfficialReview r={hostReview} />,
-          },
-        ]
-      : []),
-    ...(report
-      ? [
-          {
-            key: "gameday-report",
-            title: "📋 Game Day Report",
-            count: `${shortDay(report.day)} · ${reportFlags ? `${reportFlags} of ${report.gyms.length} gyms to look at` : "all set"}`,
-            summary: `Game Day ${shortDay(report.day)}${reportFlags ? `: ${reportFlags} to look at` : ""}`,
-            warn: reportFlags > 0,
-            body: <GameDayReport r={report} org={org} />,
-          },
-        ]
-      : []),
-  ];
+  const reports = await reportParts(user, org, now);
   // 📌 Gym notes (lib/gym-notes.ts): the top card for its Facilities managers, when it has gyms.
   const notes = await gymNotes(db, user, org, now);
   const liveNotes = notes?.filter((g) => g.bullets?.length).length ?? 0;
   const todayRefs = todayGames.length
-    ? await hostOfficials(db, todayGames.map((g) => g.id)).catch((e) => {
+    ? await hostOfficials(
+        db,
+        todayGames.map((g) => g.id),
+      ).catch((e) => {
         console.error("Game Day officials failed:", e);
         return [];
       })
@@ -404,7 +352,14 @@ async function HomeCards({
     (clubTeams && openCount(metrics ? metrics.teamConflicts : teamsArea ? await orgConflicts(db, org, now) : []) > 0) ||
     (org === "thunder"
       ? !!alerts?.teams
-      : (metrics ? metrics.duplicates.length : (await Promise.all([clubTeams ? orgDuplicates(db, org) : [], leagueTeams && teamsArea ? leagueDuplicates(db, { org, today: easternDate(now) }) : []])).flat().length) > 0 || // two players with one number
+      : (metrics
+          ? metrics.duplicates.length
+          : (
+              await Promise.all([
+                clubTeams ? orgDuplicates(db, org) : [],
+                leagueTeams && teamsArea ? leagueDuplicates(db, { org, today: easternDate(now) }) : [],
+              ])
+            ).flat().length) > 0 || // two players with one number
         (metrics ? metrics.missing.length : clubTeams ? (await teamsMissing(db, org)).length : 0) > 0 ||
         (leagueTeams && (await leagueTeamsMissing(now))));
 
@@ -435,7 +390,9 @@ async function HomeCards({
     <div className="space-y-4">
       {/* Register ALL Teams, at the top: only while an event is open and some of its teams aren't in it yet. */}
       {!teamsInCenters && registerAll}
-      {clubTeams && !teamsInCenters && (org === "thunder" ? <TeamsContent searchParams={inner} embedded /> : <OrgTeamsContent params={here} searchParams={inner} embedded />)}
+      {clubTeams &&
+        !teamsInCenters &&
+        (org === "thunder" ? <TeamsContent searchParams={inner} embedded /> : <OrgTeamsContent params={here} searchParams={inner} embedded />)}
       {leagueTeams && <ScenicTeamsContent searchParams={inner} embedded />}
     </div>
   );
@@ -533,14 +490,25 @@ async function HomeCards({
       ? [
           {
             key: "home",
-            title: "Home",
+            title: "At a Glance",
             count: pastDue.length ? `${pastDue.length} invoice${pastDue.length === 1 ? "" : "s"} past due` : undefined,
             alert: (todo?.open ?? 0) > 0 || (requests?.length ?? 0) > 0 || pastDue.length > 0,
             body: (
               <div className="space-y-3">
                 {pastDue.length > 0 && <PastDueNotice list={pastDue} mine={org !== "scenic-city"} />}
                 {requests && <UniformRequests list={requests} />}
-                {metrics && <OrgMetricsWithVisits user={user} org={org} m={metrics} base={`/org/${org}`} thunder={org === "thunder"} now={now} roster={teamsArea} canAct={!user.actingBy} />}
+                {metrics && (
+                  <OrgMetricsWithVisits
+                    user={user}
+                    org={org}
+                    m={metrics}
+                    base={`/org/${org}`}
+                    thunder={org === "thunder"}
+                    now={now}
+                    roster={teamsArea}
+                    canAct={!user.actingBy}
+                  />
+                )}
                 {scheduler && <Analysis user={user} />}
               </div>
             ),
@@ -573,7 +541,9 @@ async function HomeCards({
           {
             key: "game-days",
             title: "Game Days",
-            body: <GameDaysCard org={org} now={now} reftown={has("programs") && (programsArea || schedulingArea)} scores={scoreList} viewOnly={!!user.actingBy} />,
+            body: (
+              <GameDaysCard org={org} now={now} reftown={has("programs") && (programsArea || schedulingArea)} scores={scoreList} viewOnly={!!user.actingBy} />
+            ),
           },
         ]
       : []),
@@ -587,8 +557,18 @@ async function HomeCards({
       ? [
           {
             key: "invoices",
-            title: (invoices.length || pending.length) && (cart.count || cart.gone.length) ? "Invoices & Cart" : invoices.length || pending.length ? "Invoices" : "Cart",
-            count: [...(invoices.length ? [`${invoices.length} due`] : []), ...(pending.length ? [`${pending.length} pending`] : []), ...(cart.count ? [`${cart.count} in cart`] : [])].join(" · ") || undefined,
+            title:
+              (invoices.length || pending.length) && (cart.count || cart.gone.length)
+                ? "Invoices & Cart"
+                : invoices.length || pending.length
+                  ? "Invoices"
+                  : "Cart",
+            count:
+              [
+                ...(invoices.length ? [`${invoices.length} due`] : []),
+                ...(pending.length ? [`${pending.length} pending`] : []),
+                ...(cart.count ? [`${cart.count} in cart`] : []),
+              ].join(" · ") || undefined,
             // A Pay later invoice isn't due for 30 days: red only once it's past (others are due now).
             alert: invoicesDue,
             tint: cart.count ? ("yellow" as const) : undefined, // something in the cart
@@ -634,16 +614,18 @@ async function HomeCards({
       : []),
     // Financials: every transaction to an organization that runs programs (card payments, refunds, marked paid, invoices,
     // transfers), with each program's Invoices and In carts. Its Owners only (checked again in lib/financials).
-    ...(owner && has("programs") ? [{ key: "financials", title: "Financials", body: <FinancialsCard user={user} org={org} openRegistrations={sp.open === "financials"} /> }] : []),
+    ...(owner && has("programs")
+      ? [{ key: "financials", title: "Financials", body: <FinancialsCard user={user} org={org} openRegistrations={sp.open === "financials"} /> }]
+      : []),
     // Registrations, several views: CourtEvents (Scenic City's programs) every registered team; CourtPlayers every
     // registered player. Its Owners only for now (checked again in lib/registrations-list).
     ...(!owner
       ? []
       : scenicTeamRegs
-      ? [] // inside each program's card
-      : has("player-registration")
-        ? [{ key: "registrations", title: "Registrations", body: <RegistrationsCard user={user} org={org} kind="players" /> }]
-        : []),
+        ? [] // inside each program's card
+        : has("player-registration")
+          ? [{ key: "registrations", title: "Registrations", body: <RegistrationsCard user={user} org={org} kind="players" /> }]
+          : []),
     ...(practiceOn
       ? [
           {
@@ -709,9 +691,7 @@ async function HomeCards({
           },
         ]
       : []),
-    ...(ownGyms || anyCourtSync(courtSync)
-      ? [{ key: "facilities", title: "Facilities", alert: courtSyncAlert(courtSync), body: facilitiesBody }]
-      : []),
+    ...(ownGyms || anyCourtSync(courtSync) ? [{ key: "facilities", title: "Facilities", alert: courtSyncAlert(courtSync), body: facilitiesBody }] : []),
     // CourtPlaybook: the organization's own playbook and the plays its teams shared (Owners and Admins).
     ...(has("playbook") && admin ? [{ key: "playbook", title: "Playbook", body: <OrgPlaybookCard org={org} user={user} /> }] : []),
     ...(showMembers
@@ -756,8 +736,8 @@ async function HomeCards({
             body: (
               <div className="space-y-2">
                 <p className="text-sm text-zinc-500">
-                  {new Date(`${sheets!.day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" })}: print a
-                  scoresheet for every game at your gyms. Scores open here once the first game starts.
+                  {new Date(`${sheets!.day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" })}:
+                  print a scoresheet for every game at your gyms. Scores open here once the first game starts.
                 </p>
                 {sheetLinks(sheets!.gyms, sheets!.day)}
               </div>
@@ -823,7 +803,13 @@ async function HomeCards({
             count: news.highlight ? `Version ${news.fresh[0]}` : undefined,
             tint: news.highlight ? ("yellow" as const) : undefined,
             wide: true,
-            body: <WhatsNew releases={news.highlight ? news.releases.filter((r) => news.fresh.includes(r.version)) : news.releases.slice(0, 1)} fresh={news.fresh} seen />,
+            body: (
+              <WhatsNew
+                releases={news.highlight ? news.releases.filter((r) => news.fresh.includes(r.version)) : news.releases.slice(0, 1)}
+                fresh={news.fresh}
+                seen
+              />
+            ),
           },
         ]
       : []),
@@ -839,10 +825,11 @@ async function HomeCards({
   // Teams standing under Centers: a link to the Teams card (?open=teams) opens Centers.
   // (A Center Director's: their first Center's own card.)
   const centersKey = ownCenters.length ? `center-${ownCenters[0].id}` : "centers";
-  const asked2 = openCard
-    ?.split(",")
-    .map((k) => ((k === "teams" && teamsInCenters) || (k === "centers" && ownCenters.length) ? centersKey : k))
-    .join(",") ?? null;
+  const asked2 =
+    openCard
+      ?.split(",")
+      .map((k) => ((k === "teams" && teamsInCenters) || (k === "centers" && ownCenters.length) ? centersKey : k))
+      .join(",") ?? null;
   const open = asked2 ?? (gateToday?.some((c) => !c.checkedInAt) ? "checkin" : null);
   return <MembersCards cards={ordered} open={open} heading={null} />;
 }
@@ -870,14 +857,15 @@ async function Analysis({ user }: { user: SessionUser }) {
 }
 
 // A League's Members: Staff (Admins), Coaches (Teams or Programs) and its own Officials. (Hosting Organizations and
-// Officials Groups are in Facilities → CourtSync.)
-function LeagueMembers({
+// Officials Groups are in Facilities → CourtSync.) Also the League page preview's 👥 Manage Members.
+export function LeagueMembers({
   user,
   org,
   admin,
   asking,
   coaches,
   officials,
+  viewAsNext,
 }: {
   user: SessionUser;
   org: OrgSlug;
@@ -885,6 +873,7 @@ function LeagueMembers({
   asking: number;
   coaches: boolean;
   officials: boolean;
+  viewAsNext?: string; // the League page preview: its coaches' 👁 View as lands there
 }): ReactNode {
   return (
     <div className="space-y-2">
@@ -895,7 +884,7 @@ function LeagueMembers({
       )}
       {coaches && (
         <SubCard title="Coaches">
-          <ScenicCoachesContent embedded />
+          <ScenicCoachesContent embedded viewAsNext={viewAsNext} />
         </SubCard>
       )}
       {officials && (
@@ -942,7 +931,14 @@ async function CentersBody({
     if (!d || !list.every((t) => seen.has(t.id))) continue;
     const add = runs && key !== "" && (d.list.cityWide || view.centers.some((c) => c.id === key));
     // Red while any of its teams has a warning (its Warnings card, or a team's own row), like the Teams card.
-    const mine = w && list.length > 0 ? warningsFor(w, org, list.map((t) => t.id)) : null;
+    const mine =
+      w && list.length > 0
+        ? warningsFor(
+            w,
+            org,
+            list.map((t) => t.id),
+          )
+        : null;
     if ((mine?.teams ?? 0) > 0 || list.some((t) => d.warn(seen.get(t.id)!))) alerts.push(key);
     if (add) adds.push(key);
     rows[key] = (
@@ -981,7 +977,14 @@ async function CentersBody({
       adds={adds}
       alerts={alerts}
       viewAs={who && !user.actingBy ? user.coachId : null}
-      resets={[...(await resetIds(db, user, org, view.centers.flatMap((c) => [...c.directors, ...c.staff].map((x) => x.id))))]}
+      resets={[
+        ...(await resetIds(
+          db,
+          user,
+          org,
+          view.centers.flatMap((c) => [...c.directors, ...c.staff].map((x) => x.id)),
+        )),
+      ]}
       flat={!!only}
     />
   );
@@ -992,7 +995,9 @@ async function CentersBody({
     const coaches = d.tools.coaches && !user.actingBy ? { ...d.tools.coaches, text: d.tools.coaches.text.filter((t) => ids.has(t.id)) } : null;
     return (
       <div className="space-y-3">
-        {coaches && coaches.text.length > 0 && <PageMenus slot={`card-slot-center-${only}`} title={null} menus={teamMenus({ ...coaches, alert: null, chatKey: null }, null)} />}
+        {coaches && coaches.text.length > 0 && (
+          <PageMenus slot={`card-slot-center-${only}`} title={null} menus={teamMenus({ ...coaches, alert: null, chatKey: null }, null)} />
+        )}
         {card}
       </div>
     );
@@ -1010,9 +1015,93 @@ async function CentersBody({
         menus={teamMenus(user.actingBy ? null : d.tools.coaches, hasPlus ? plus : null)}
       />
       {top}
-      {w && d.list.teams.length > 0 && <WarningsView w={warningsFor(w, org, d.list.teams.map((t) => t.id))} base={`/org/${org}`} />}
+      {w && d.list.teams.length > 0 && (
+        <WarningsView
+          w={warningsFor(
+            w,
+            org,
+            d.list.teams.map((t) => t.id),
+          )}
+          base={`/org/${org}`}
+        />
+      )}
       {card}
       {d.list.cityWide && <RecentImports imports={d.tools.imports} />}
     </div>
   );
+}
+
+// 📊 Reports' parts, each for who may see it (also the League page preview's 📊 Reports).
+export type ReportPart = { key: string; title: string; count: string; summary: string; warn?: boolean; body: React.ReactNode };
+export async function reportParts(user: SessionUser, org: OrgSlug, now: Date): Promise<ReportPart[]> {
+  // Officiating Review (lib/official-review.ts): Scenic City's Home, Earl only while the data is checked.
+  const review = org === "scenic-city" ? await officialReview(db, user) : null;
+  // Teams whose Head Coach hasn't rated a played game (Earl only, with the review).
+  const unrated = review ? await unratedTeams(db, user, now) : null;
+  // A hosting site's Owners: the officiating at its own gyms (the Facilities part of it).
+  const hostReview = review ? null : await hostFacilityReview(db, user, org);
+  // An officials group (CourtOfficials): its Owners, Admins and Director of Officials see the review for its own officials.
+  const crewReview = org === "scenic-city" ? null : await groupReview(db, user, org);
+  // 📋 Game Day Report (lib/gameday-report.ts): the League's Owners, Admins and Directors of Events (every gym), a hosting
+  // site's Owners (its gyms); from the first tip-off of the latest Game Day for 7 days. A problem never breaks Home.
+  const report = await gameDayReport(db, user, org, now).catch((e) => {
+    console.error("Game Day Report failed:", e);
+    return null;
+  });
+  const reportFlags = report ? report.gyms.filter((g) => gymFlags(g).length).length : 0;
+  const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  // 📊 Reports' parts, in order (the card's count lists each one's summary).
+  const reports: ReportPart[] = [
+    ...(review
+      ? [
+          {
+            key: "official-review",
+            title: "🦓 Officiating Report",
+            count: review.votes ? `${review.votes} votes · ${review.average.toFixed(2)} avg` : "no ratings yet",
+            summary: review.votes ? `Officiating ${review.average.toFixed(2)} avg` : "Officiating",
+            body: <OfficialReview r={review} unrated={unrated} />,
+          },
+        ]
+      : []),
+    ...(crewReview
+      ? [
+          {
+            key: "group-review",
+            title: "🦓 Officiating Report",
+            count: crewReview.votes ? `${crewReview.officials.length} of our officials · ${crewReview.votes} votes` : "no ratings yet",
+            summary: crewReview.votes ? `Officiating ${crewReview.votes} votes` : "Officiating",
+            body: (
+              <OfficialReview
+                r={crewReview}
+                note="Our officials' games only, measured against the whole League. Head Coaches rate each game's officiating 1-5; coaches are never named."
+              />
+            ),
+          },
+        ]
+      : []),
+    ...(hostReview
+      ? [
+          {
+            key: "host-review",
+            title: "🦓 Officiating Report: our gyms",
+            count: `${hostReview.votes} votes`,
+            summary: `Officiating ${hostReview.votes} votes`,
+            body: <HostOfficialReview r={hostReview} />,
+          },
+        ]
+      : []),
+    ...(report
+      ? [
+          {
+            key: "gameday-report",
+            title: "📋 Game Day Report",
+            count: `${shortDay(report.day)} · ${reportFlags ? `${reportFlags} of ${report.gyms.length} gyms to look at` : "all set"}`,
+            summary: `Game Day ${shortDay(report.day)}${reportFlags ? `: ${reportFlags} to look at` : ""}`,
+            warn: reportFlags > 0,
+            body: <GameDayReport r={report} org={org} />,
+          },
+        ]
+      : []),
+  ];
+  return reports;
 }

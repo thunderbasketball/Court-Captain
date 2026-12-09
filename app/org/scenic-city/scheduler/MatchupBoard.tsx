@@ -1,15 +1,17 @@
 "use client";
 
+import type { AskedOff } from "@/lib/schedule-requests";
+import { askedLabel } from "./asked-label";
 import { CoachBadge, LevelTag, TeamName, type CoachTag } from "../../../ui";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, useConfirm } from "../../../client-ui";
 import { addGame, clearMatchups, createMatchups, fillTbd, saveMatchups, switchHome } from "../actions";
-import { announce, onShowGame, showTeam } from "./board-events";
+import { announce, announceCounts, onShowGame, showTeam } from "./board-events";
 import { useTouchDrag } from "../../../touch-drag";
 
 // group: "4th REC"; level: REC or COMP; coach: set when its coach has another team playing that day.
-export type BoardTeam = { id: string; name: string; group: string; level: string; coach?: CoachTag; need: number; division?: string; grade?: number; gender?: string; pi?: number };
+export type BoardTeam = { id: string; name: string; group: string; level: string; coach?: CoachTag; need: number; division?: string; grade?: number; gender?: string; pi?: number; off?: AskedOff[] }; // off: its schedule request that day
 // A game: two sides; one empty side is TBD (no opponent yet). home: the home side as saved (unknown once changed).
 // fill: the team in it filling in for a TBD (an extra game for it). id, placed: as saved.
 type Game = { key: string; a: string | null; b: string | null; home: Side | null; fill: string | null; id?: string; placed?: boolean; tbd?: boolean; wrong?: string | null };
@@ -108,6 +110,24 @@ export function MatchupBoard({
   const gameLocked = (g: Game | undefined) => !!g && (g.fill ? locked(g.a === g.fill ? g.b : g.a) : locked(g.a) || locked(g.b));
   const placed = (id: string) => games.reduce((n, g) => n + (g.fill === id ? 0 : (g.a === id ? 1 : 0) + (g.b === id ? 1 : 0)), 0);
   const sandbox = teams.filter((t) => placed(t.id) < t.need);
+  // Its card's header counts, right after each change (the page's reload confirms them).
+  const counts = JSON.stringify(
+    (["REC", "COMP"] as const).map((l) => [
+      l,
+      games.length ? sandbox.filter((t) => t.level === l).length : 0,
+      games.filter((g) => !(g.a && g.b) && team.get(g.a ?? g.b ?? "")?.level === l).length,
+    ]),
+  );
+  useEffect(() => {
+    const list = JSON.parse(counts) as [string, number, number][];
+    announceCounts({
+      day,
+      division: divisionId,
+      matchups: games.length,
+      short: Object.fromEntries(list.map(([l, n]) => [l, n])),
+      tbd: Object.fromEntries(list.map(([l, , n]) => [l, n])),
+    });
+  }, [counts, day, divisionId, games.length]);
   const dirty = sign(games) !== sign(start0);
   const dupes = new Set(
     games
@@ -294,6 +314,10 @@ export function MatchupBoard({
           <span className="min-w-0 break-words">{t ? <TeamName name={t.name} /> : "A removed team"}</span>
           <CoachBadge tag={t?.coach} />
         </span>
+        {/* Its schedule request, back-to-back times joined (Earl, Dec 7). */}
+        {t?.off?.length ? (
+          <span className={`block text-[11px] font-semibold ${on || dragging === id ? "text-white" : "text-violet-700 dark:text-violet-300"}`}>(not {askedLabel(t.off)})</span>
+        ) : null}
         <span className={`block text-[11px] ${on || dragging === id ? "text-white/80" : "text-zinc-500"}`}>
           {t && <LevelTag level={t.level} className="mr-1" />}
           {t?.group.replace(/ (REC|COMP)$/, "")}
@@ -740,12 +764,12 @@ function TeamOptions({
 }) {
   const me = teams.find((t) => t.id === team);
   const plays = (id: string) => games.some((g) => (g.a === team && g.b === id) || (g.a === id && g.b === team));
-  // Who can fill in: the same gender (a Coed division plays either), a grade above or below at most, REC or COMP, and never a team
-  // it already plays (today or another Game Day). The server checks it again.
+  // Who can fill in: any team of its own division (Earl, Dec 7), else the same gender (a Coed division plays either) a grade
+  // above or below at most; REC or COMP; never a team it already plays (today or another Game Day). The server checks it again.
   const fits = (t: BoardTeam) =>
     !me ||
-    ((t.gender === me.gender || t.gender === "Coed" || me.gender === "Coed") &&
-      Math.abs((t.grade ?? 0) - (me.grade ?? 0)) <= 1 &&
+    ((t.division === me.division ||
+      ((t.gender === me.gender || t.gender === "Coed" || me.gender === "Coed") && Math.abs((t.grade ?? 0) - (me.grade ?? 0)) <= 1)) &&
       !otherDays[pairKey(me.id, t.id)]);
   const list = teams.filter((t) => t.id !== team && !plays(t.id) && fits(t)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const used = list.filter((t) => fills[t.id]?.length);

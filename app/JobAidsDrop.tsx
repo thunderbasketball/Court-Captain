@@ -22,7 +22,8 @@ export default function JobAidsDrop({ org }: { org?: string }) {
   );
 }
 
-function Loader({ org }: { org?: string }) {
+// Also the League page preview's 🧰 Job Aids card (no heading there: the card has its own).
+export function Loader({ org, heading = true }: { org?: string; heading?: boolean }) {
   const [needs, setNeeds] = useState<JobAidNeed[] | null>(null);
   const [more, setMore] = useState(false); // they have aids for other roles than these
   const [allRoles, setAllRoles] = useState(false);
@@ -41,7 +42,7 @@ function Loader({ org }: { org?: string }) {
   if (!needs) return <p className="text-sm text-zinc-500">Loading…</p>;
   return (
     <div className="space-y-3">
-      <h2 className="text-lg font-semibold">🧰 Job Aids</h2>
+      {heading && <h2 className="text-lg font-semibold">🧰 Job Aids</h2>}
       {needs.length ? <JobAids needs={needs} /> : <p className="text-sm text-zinc-500">No job aids for your roles yet.</p>}
       {/* Only this organization's: All roles shows every one of theirs (Owners and Admins: every role's). */}
       {(more || allRoles) && org && (

@@ -128,3 +128,14 @@ export async function hostOfficials(q: Q, matchupIds: readonly string[]): Promis
       games: p.games.sort((a, b) => order.get(a.matchupId)! - order.get(b.matchupId)!),
     }));
 }
+
+// The same officials, on only some of those games (one gym's): their games there and what's owed for them.
+export function officialsOn(officials: readonly HostOfficial[], matchupIds: readonly string[]): HostOfficial[] {
+  const ids = new Set(matchupIds);
+  return officials.flatMap((o) => {
+    const games = o.games.filter((g) => ids.has(g.matchupId));
+    if (!games.length) return [];
+    const working = games.filter((g) => g.response !== "no");
+    return [{ ...o, games, owed: working.reduce((n, g) => n + (g.cents ?? 0), 0), unpriced: working.filter((g) => g.cents === null).length }];
+  });
+}

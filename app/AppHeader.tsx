@@ -107,78 +107,79 @@ export default async function AppHeader({
   const thunder = !platform && org === "thunder" && user.hasThunderRole;
   // Alerts first: the pop-ups are only read when something is unread.
   const unreading = platform ? Promise.resolve(0) : unreadCount(deps, user); // alerts from every organization
-  const [orgs, here, { contexts }, features, unread, myEvents, popups, chatUnread, featureRows, week, rules, toRate, toAnswer, toAccept, impact] = await Promise.all([
-    listOrgs(db),
-    platform ? null : orgInfo(db, org),
-    currentContexts(user),
-    orgFeatures(db, org),
-    unreading,
-    thunder && !user.isDirector ? checkInsFor(user) : 0,
-    // Not while a Director is viewing as this person.
-    user.actingBy || platform ? [] : unreading.then((n) => (n ? popupAnnouncements(deps, user) : [])),
-    platform ? 0 : chatUnreadCount(deps, user), // chats in every organization
-    // Each organization's features, for grouping the logo menu (more than 4 organizations).
-    db.query<{ org: string; features: string[] }>("select org, array_agg(feature) as features from org_features group by org"),
-    // A coach within 96 hours of their next game: this week's games, until they confirm (not while viewed as).
-    // A problem reading it never breaks the page: no pop-up then.
-    user.actingBy || platform
-      ? null
-      : weekToConfirm(db, user, new Date()).catch((e) => {
-          console.error("Week's games pop-up failed:", e);
-          return null;
-        }),
-    // Team staff: a League's rules to read once (not while viewed as); a problem never breaks the page.
-    user.actingBy || platform
-      ? null
-      : rulesToRead(db, user, new Date()).catch((e) => {
-          console.error("Rules pop-up failed:", e);
-          return null;
-        }),
-    // Head Coaches: rate the officiating of games played (not while viewed as); a problem never breaks the page.
-    user.actingBy || platform
-      ? null
-      : gamesToRate(db, user, new Date()).catch((e) => {
-          console.error("Officiating ratings pop-up failed:", e);
-          return null;
-        }),
-    // Scorers and officials: technicals and ejections the other side reported, to confirm or reject (not while viewed as).
-    user.actingBy || platform
-      ? []
-      : incidentsToAnswer(db, user, new Date()).catch((e) => {
-          console.error("Technicals and ejections pop-up failed:", e);
-          return [];
-        }),
-    // Officials: games they were put on and haven't accepted yet (not while viewed as); a problem never breaks the page.
-    user.actingBy || platform
-      ? []
-      : assignmentsToAccept({ pool: db, now: () => new Date() }, user)
-          .then((list) =>
-            list.map((g) => ({
-              id: g.id,
-              kind: g.league ?? g.kind,
-              day: g.start.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" }),
-              time: g.start.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }),
-              place: g.address ? `${g.place} · ${g.address}` : g.place,
-              home: g.home,
-              away: g.away,
-              position: g.position,
-              partner: g.partner,
-              group: g.group,
-            })),
-          )
-          .catch((e) => {
-            console.error("Assignments pop-up failed:", e);
+  const [orgs, here, { contexts }, features, unread, myEvents, popups, chatUnread, featureRows, week, rules, toRate, toAnswer, toAccept, impact] =
+    await Promise.all([
+      listOrgs(db),
+      platform ? null : orgInfo(db, org),
+      currentContexts(user),
+      orgFeatures(db, org),
+      unreading,
+      thunder && !user.isDirector ? checkInsFor(user) : 0,
+      // Not while a Director is viewing as this person.
+      user.actingBy || platform ? [] : unreading.then((n) => (n ? popupAnnouncements(deps, user) : [])),
+      platform ? 0 : chatUnreadCount(deps, user), // chats in every organization
+      // Each organization's features, for grouping the logo menu (more than 4 organizations).
+      db.query<{ org: string; features: string[] }>("select org, array_agg(feature) as features from org_features group by org"),
+      // A coach within 96 hours of their next game: this week's games, until they confirm (not while viewed as).
+      // A problem reading it never breaks the page: no pop-up then.
+      user.actingBy || platform
+        ? null
+        : weekToConfirm(db, user, new Date()).catch((e) => {
+            console.error("Week's games pop-up failed:", e);
+            return null;
+          }),
+      // Team staff: a League's rules to read once (not while viewed as); a problem never breaks the page.
+      user.actingBy || platform
+        ? null
+        : rulesToRead(db, user, new Date()).catch((e) => {
+            console.error("Rules pop-up failed:", e);
+            return null;
+          }),
+      // Head Coaches: rate the officiating of games played (not while viewed as); a problem never breaks the page.
+      user.actingBy || platform
+        ? null
+        : gamesToRate(db, user, new Date()).catch((e) => {
+            console.error("Officiating ratings pop-up failed:", e);
+            return null;
+          }),
+      // Scorers and officials: technicals and ejections the other side reported, to confirm or reject (not while viewed as).
+      user.actingBy || platform
+        ? []
+        : incidentsToAnswer(db, user, new Date()).catch((e) => {
+            console.error("Technicals and ejections pop-up failed:", e);
             return [];
           }),
-    // Directors of Events: the weekly emails' impact (teams that acted since); a problem never breaks the page.
-    // Shown once per visit: the pop-up sets a 6-hour cookie, and until it ends this isn't read again.
-    user.actingBy || platform || (await cookies()).has("email_impact_seen")
-      ? []
-      : emailImpact({ pool: db, now: () => new Date() }, user).catch((e) => {
-          console.error("Email impact pop-up failed:", e);
-          return [];
-        }),
-  ]);
+      // Officials: games they were put on and haven't accepted yet (not while viewed as); a problem never breaks the page.
+      user.actingBy || platform
+        ? []
+        : assignmentsToAccept({ pool: db, now: () => new Date() }, user)
+            .then((list) =>
+              list.map((g) => ({
+                id: g.id,
+                kind: g.league ?? g.kind,
+                day: g.start.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" }),
+                time: g.start.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }),
+                place: g.address ? `${g.place} · ${g.address}` : g.place,
+                home: g.home,
+                away: g.away,
+                position: g.position,
+                partner: g.partner,
+                group: g.group,
+              })),
+            )
+            .catch((e) => {
+              console.error("Assignments pop-up failed:", e);
+              return [];
+            }),
+      // Directors of Events: the weekly emails' impact (teams that acted since); a problem never breaks the page.
+      // Shown once per visit: the pop-up sets a 6-hour cookie, and until it ends this isn't read again.
+      user.actingBy || platform || (await cookies()).has("email_impact_seen")
+        ? []
+        : emailImpact({ pool: db, now: () => new Date() }, user).catch((e) => {
+            console.error("Email impact pop-up failed:", e);
+            return [];
+          }),
+    ]);
   const needName = nameToFinish(user);
   // Someone in no organization yet (a CourtCaptain account): CourtCaptain's own brand, no organization's.
   const neutral = !platform && !context && !user.hasThunderRole && !user.isFamily && !user.requestPending;
@@ -206,9 +207,7 @@ export default async function AppHeader({
   const swipeOn = !!context && orgChips.length > 1 && orgChips.some((c) => c.key === context);
   const featuresOf = new Map(featureRows.rows.map((r) => [r.org, r.features])); // for grouping the logo menu (more than 4 organizations)
   const switchTo = [
-    ...(contexts.some((c) => c.key === "platform")
-      ? [{ slug: PLATFORM, name: "CourtCaptain", logo: PLATFORM_BRAND.logo.src, group: "Platform" }]
-      : []),
+    ...(contexts.some((c) => c.key === "platform") ? [{ slug: PLATFORM, name: "CourtCaptain", logo: PLATFORM_BRAND.logo.src, group: "Platform" }] : []),
     ...orgs
       .filter((o) => contexts.some((c) => c.org === o.slug) || (o.slug === "thunder" && user.hasThunderRole))
       .map((o) => ({ slug: o.slug, name: o.name, logo: o.logo, color: o.color, group: featureGroup(featuresOf.get(o.slug) ?? []) })),
@@ -216,8 +215,7 @@ export default async function AppHeader({
   // Backup for the sheet timer: after this page is sent, refresh registrations if the last check is stale.
   after(syncIfStale);
   // One page view for this organization (Home metrics), after the page is sent.
-  if (!platform && !neutral)
-    after(() => recordVisit(deps, user, org).catch((e) => console.error("Recording a visit failed:", e)));
+  if (!platform && !neutral) after(() => recordVisit(deps, user, org).catch((e) => console.error("Recording a visit failed:", e)));
   // `areas`: Director tabs show only for a Director with one of these areas (Admins have all; SPEC section 14).
   // `admin`: Admins only.
   // Schedule: Practice and Season (open gyms and tryouts are a program's Sessions, under Home → Programs).
@@ -277,26 +275,23 @@ export default async function AppHeader({
   const regMembers =
     registered &&
     withTabs &&
-    ((await isOrgAdmin(db, user.coachId, org)) ||
-      (features.has("team-building") && (await orgHasArea(db, user.coachId, org, "teams"))));
+    ((await isOrgAdmin(db, user.coachId, org)) || (features.has("team-building") && (await orgHasArea(db, user.coachId, org, "teams"))));
   const regTeams =
     registered &&
     withTabs &&
     features.has("team-building") &&
     ((await orgHasArea(db, user.coachId, org, "teams")) ||
       !!(
-        await db.query(
-          "select 1 from org_team_coaches c join org_teams t on t.id = c.team_id where t.org = $1 and c.coach_id = $2 limit 1",
-          [org, user.coachId],
-        )
+        await db.query("select 1 from org_team_coaches c join org_teams t on t.id = c.team_id where t.org = $1 and c.coach_id = $2 limit 1", [
+          org,
+          user.coachId,
+        ])
       ).rowCount);
   const orgTabs: TabLink[] | null = registered
     ? [
         { key: "org-home", href: `/org/${org}`, label: "Home", icon: ICONS.home },
         ...(regTeams ? [{ key: "org-teams", href: `/org/${org}?open=teams#teams`, label: "Teams", icon: ICONS.teams }] : []),
-        ...(regFacilities
-          ? [{ key: "org-facilities", href: `/org/${org}?open=facilities#facilities`, label: "Facilities", icon: ICONS.facilities }]
-          : []),
+        ...(regFacilities ? [{ key: "org-facilities", href: `/org/${org}?open=facilities#facilities`, label: "Facilities", icon: ICONS.facilities }] : []),
         ...(regMembers ? [{ key: "org-members", href: `/org/${org}?open=members#members`, label: "Members", icon: ICONS.users }] : []),
       ]
     : null;
@@ -353,8 +348,7 @@ export default async function AppHeader({
                 },
               ]
             : []),
-          ...(scenicRole === "Director" &&
-          (scenicAdmin || scenicAreas.some((a) => ["facilities", "teams", "programs"].includes(a)))
+          ...(scenicRole === "Director" && (scenicAdmin || scenicAreas.some((a) => ["facilities", "teams", "programs"].includes(a)))
             ? [
                 {
                   key: "scenic-members",
@@ -403,9 +397,7 @@ export default async function AppHeader({
       ? await directorAlerts(db, new Date())
       : null;
   const alerting = (key: string) =>
-    !!teamTab?.alert?.includes(key as TeamTab) ||
-    (key === "teams" && !!flags?.teams) ||
-    (key === "uniforms" && !!flags?.uniforms);
+    !!teamTab?.alert?.includes(key as TeamTab) || (key === "teams" && !!flags?.teams) || (key === "uniforms" && !!flags?.uniforms);
   // No tab row for Thunder's Directors, Scenic City or a registered organization: their Home is a stack of cards, one per
   // part (the logo goes Home). Only a team's pages keep their tabs.
   const showTabs = !!teamTab;
@@ -420,9 +412,7 @@ export default async function AppHeader({
   // Asked together (they don't depend on each other), not one after another.
   const [gear, search, alertSender, schedulerView, officialsView] = await Promise.all([
     !teamTab && !platform && !neutral && isOrgAdmin(db, user.coachId, org),
-    !platform &&
-      !neutral &&
-      db.query<{ ok: boolean }>("select acts_as($1, $2, 'Director') as ok", [user.coachId, org]).then((r) => r.rows[0].ok),
+    !platform && !neutral && db.query<{ ok: boolean }>("select acts_as($1, $2, 'Director') as ok", [user.coachId, org]).then((r) => r.rows[0].ok),
     member && !thunder && sendsAlerts(deps, user, org),
     // A League's Schedulers: the Scheduler on the whole screen.
     !teamTab && !platform && !neutral && org === "scenic-city" && features.has("programs") && orgHasArea(db, user.coachId, org, "scheduling"),
@@ -464,12 +454,7 @@ export default async function AppHeader({
       {member &&
         !alertSender &&
         (thunder && user.isDirector ? null : (
-          <Link
-            href="/inbox"
-            prefetch={false}
-            aria-label={unread ? `Announcements, ${unread} unread` : "Announcements"}
-            className={headerBtn}
-          >
+          <Link href="/inbox" prefetch={false} aria-label={unread ? `Announcements, ${unread} unread` : "Announcements"} className={headerBtn}>
             <HeaderIcon d={ICONS.bell} badge={unread} />
           </Link>
         ))}
@@ -483,10 +468,7 @@ export default async function AppHeader({
         className={`sticky top-0 z-10 border-t-[3px] border-b border-zinc-950/5 bg-white/80 backdrop-blur-xl dark:border-white/10 dark:bg-zinc-950/80`}
       >
         {user.actingBy && (
-          <form
-            action={stopActing}
-            className="flex items-center justify-between gap-3 bg-thunder-orange px-4 py-2 text-sm font-medium text-white"
-          >
+          <form action={stopActing} className="flex items-center justify-between gap-3 bg-thunder-orange px-4 py-2 text-sm font-medium text-white">
             <span className="min-w-0 truncate">
               👁 Viewing as {user.firstName} {user.lastName} · view only
             </span>
@@ -505,11 +487,7 @@ export default async function AppHeader({
               <OrgLogo src={brand.logo} name={brand.name} color={brand.color} className="h-9 w-auto min-w-9 rounded-md" />
               <span className="min-w-0 leading-tight">
                 <span className="block truncate font-semibold tracking-tight">{brand.name}</span>
-                {!neutral && (
-                  <span className="block text-xs font-medium text-thunder-orange">
-                    {platform ? "Platform admin" : "CourtCaptain"}
-                  </span>
-                )}
+                {!neutral && <span className="block text-xs font-medium text-thunder-orange">{platform ? "Platform admin" : "CourtCaptain"}</span>}
               </span>
             </a>
             {/* Share the organization's login link with its members (anyone logged in): the phone's share sheet, or copied. */}
@@ -540,12 +518,27 @@ export default async function AppHeader({
             )}
 
             {schedulerView && (
-              <Link href="/org/scenic-city/scheduler-view" className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10">
+              <Link
+                href="/org/scenic-city/scheduler-view"
+                className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10"
+              >
                 Scheduler View
               </Link>
             )}
+            {/* 🆕 Preview the new League page: Scenic City's Admins and Owners only (Earl, Dec 9; the page checks again). */}
+            {org === "scenic-city" && gear && !user.actingBy && (
+              <Link
+                href="/league/scenic-city/preview"
+                className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-500/40 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/10"
+              >
+                🆕 New site preview
+              </Link>
+            )}
             {officialsView && (
-              <Link href={`/org/${org}/officials-scheduler`} className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10">
+              <Link
+                href={`/org/${org}/officials-scheduler`}
+                className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10"
+              >
                 Scheduler View
               </Link>
             )}
@@ -561,7 +554,10 @@ export default async function AppHeader({
             )}
             {orgIcons}
             {/* ? Support, for everyone: on a page of no organization (My dashboard), all of theirs. */}
-            <SupportDrop org={platform || !context ? null : org} className="shrink-0 rounded-full p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-100" />
+            <SupportDrop
+              org={platform || !context ? null : org}
+              className="shrink-0 rounded-full p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+            />
             {gear && <OrgGear org={org} coachId={user.coachId} user={user} />}
             {search && <OrgSearchButton org={org} orgName={here?.short ?? brand.name} />}
           </div>
@@ -569,10 +565,7 @@ export default async function AppHeader({
 
         {/* Tablets and computers: tabs under the header. */}
         {showTabs && (
-          <nav
-            aria-label={scenicTabs ? "Scenic City" : teamTab ? "Team" : "Director"}
-            className="mx-auto hidden max-w-3xl px-4 pb-3 sm:block lg:max-w-6xl"
-          >
+          <nav aria-label={scenicTabs ? "Scenic City" : teamTab ? "Team" : "Director"} className="mx-auto hidden max-w-3xl px-4 pb-3 sm:block lg:max-w-6xl">
             <div className="flex items-center justify-between gap-2">
               <div className="inline-flex rounded-full bg-zinc-100 p-1 dark:bg-zinc-900">
                 {tabs.map((t) => (
@@ -616,7 +609,9 @@ export default async function AppHeader({
       {!week && !toAnswer.length && !toAccept.length && !toRate && needName && <NameNeededPopup first={user.firstName} last={user.lastName} need={needName} />}
       {!week && !toAnswer.length && !toAccept.length && !toRate && !needName && popups.length > 0 && <AnnouncementPopup items={popups} />}
       {!week && !toAnswer.length && !toAccept.length && !toRate && !needName && popups.length === 0 && rules && <RulesReadPopup {...rules} />}
-      {!week && !toAnswer.length && !toAccept.length && !toRate && !needName && popups.length === 0 && !rules && impact.length > 0 && <EmailImpactPopup items={impact} />}
+      {!week && !toAnswer.length && !toAccept.length && !toRate && !needName && popups.length === 0 && !rules && impact.length > 0 && (
+        <EmailImpactPopup items={impact} />
+      )}
 
       {/* Phones: a tab bar along the bottom, every tab visible, within thumb reach. Kept outside the header,
         whose blur effect would otherwise pin it to the header instead of the screen. */}
@@ -650,14 +645,7 @@ export default async function AppHeader({
                       style={tabColor ? { backgroundColor: tabColor } : undefined}
                     />
                   )}
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={on ? 2 : 1.6}
-                    aria-hidden
-                    className="size-6"
-                  >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={on ? 2 : 1.6} aria-hidden className="size-6">
                     <path strokeLinecap="round" strokeLinejoin="round" d={t.icon} />
                   </svg>
                   {t.label}

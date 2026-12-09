@@ -22,6 +22,7 @@ export type DayGame = {
   grade: number;
   low: number; // the division's lowest grade (to sort divisions)
   note?: string[] | null; // the gym's note while it lasts (lib/gym-notes.ts)
+  score?: string | null; // once final, away first as the rows read ("15–18", "Forfeit")
 };
 export type GameDay = {
   day: string;
@@ -49,6 +50,7 @@ export async function orgGameDays(q: Pick<Queryable, "query">, org: string, now:
     id: string; program: string; program_id: string; day: string; starts: string | null; gym: string | null; court: string | null; gym_note: string[] | null;
     gym_key: string | null; at_ours: boolean; a_ours: boolean; b_ours: boolean; a: string; b: string | null; a_id: string; b_id: string | null; home_side: string | null;
     grade: number; gender: string; level: string; published: boolean; low: number; high: number;
+    score_a: number | null; score_b: number | null; forfeit: string | null;
   }>(
     `select m.id::text, p.name as program, p.id::text as program_id, m.day::text as day, to_char(m.starts, 'HH24:MI') as starts, place.gym, place.court, place.gym_note,
             case when m.court_key like 'o%' then 'o' || split_part(substr(m.court_key, 2), '-', 1) end as gym_key,
@@ -56,7 +58,7 @@ export async function orgGameDays(q: Pick<Queryable, "query">, org: string, now:
             ($3 and p.org = $2) or exists (select 1 from scenic_teams st where st.id = m.team_a and ${mine}) as a_ours,
             ($3 and p.org = $2) or exists (select 1 from scenic_teams st where st.id = m.team_b and ${mine}) as b_ours,
             ta.name as a, tb.name as b, m.team_a::text as a_id, m.team_b::text as b_id, m.home_side, g.grade, d.gender, g.level, scenic_game_published(m.program_id, m.day, m.team_a) as published,
-            d.grade_low as low, d.grade_high as high
+            d.grade_low as low, d.grade_high as high, m.score_a, m.score_b, m.forfeit
        from scenic_matchups m join scenic_programs p on p.id = m.program_id and p.kind = 'League'
        join scenic_teams ta on ta.id = m.team_a left join scenic_teams tb on tb.id = m.team_b
        join scenic_registrations r on r.program_id = m.program_id and r.team_id = m.team_a
@@ -102,6 +104,7 @@ export async function orgGameDays(q: Pick<Queryable, "query">, org: string, now:
       grade: m.grade,
       low: m.low,
       note: m.gym_note,
+      score: m.forfeit ? "Forfeit" : m.score_a !== null && m.score_b !== null ? (aHome ? `${m.score_b}–${m.score_a}` : `${m.score_a}–${m.score_b}`) : null,
     };
   };
   // The coming Game Days, and (past) the latest one before today with games of ours.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hostRoom, hostShares, planOrder } from "./host-room";
-import { assignHome, homeCost, planMatchups, type HomeTeam, type MatchTeam } from "./scenic-matchups";
+import { assignHome, homeCost, planMatchups, requestGap, type HomeTeam, type MatchTeam } from "./scenic-matchups";
 
 const t = (id: string, need = 1, club = id, grade = 4, level = "REC"): MatchTeam => ({ id, need, club, grade, level });
 const k = (a: string, b: string) => (Number(a) < Number(b) ? `${a}-${b}` : `${b}-${a}`);
@@ -265,5 +265,36 @@ describe("planning matchups", () => {
     // Over the whole day: Thunder already has 4 home games in other divisions, so here it has fewer.
     const day = assignHome(list2, home, new Map([["Thunder", { home: 4, total: 8 }]]));
     expect(list2.filter((g, i) => home.get(day[i] === "a" ? g.a : g.b)!.club === "Thunder").length).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("schedule requests (Earl, Dec 7)", () => {
+  const am = [{ start: 9 * 60, end: 13 * 60 }];
+  const pm = [{ start: 17 * 60, end: 21 * 60 }];
+  it("measures how differently two teams asked not to play", () => {
+    expect(requestGap(t("1"), t("2"))).toBe(0);
+    expect(requestGap({ ...t("1"), off: am }, { ...t("2"), off: am })).toBe(0);
+    expect(requestGap({ ...t("1"), off: am }, t("2"))).toBe(240);
+    expect(requestGap({ ...t("1"), off: am }, { ...t("2"), off: pm })).toBe(480);
+  });
+  it("pairs teams with similar requests, so their games are easy to place", () => {
+    const teams = [{ ...t("1"), off: am }, { ...t("2"), off: pm }, { ...t("3"), off: am }, { ...t("4"), off: pm }];
+    expect(pairs(planMatchups(teams, new Map()))).toEqual(["1-3", "2-4"]);
+  });
+  it("never over a pair that already met", () => {
+    const teams = [{ ...t("1"), off: am }, { ...t("2"), off: pm }, { ...t("3"), off: am }, { ...t("4"), off: pm }];
+    expect(pairs(planMatchups(teams, new Map([["1-3", 1]])))).toEqual(["1-2", "3-4"].sort());
+  });
+});
+
+describe("Power Index (Earl, Dec 7)", () => {
+  it("pairs teams with similar Power Indexes when both have one", () => {
+    const teams = [{ ...t("1"), pi: 700 }, { ...t("2"), pi: 300 }, { ...t("3"), pi: 690 }, { ...t("4"), pi: 310 }];
+    expect(pairs(planMatchups(teams, new Map()))).toEqual(["1-3", "2-4"]);
+  });
+  it("similar schedule requests outweigh the Power Index", () => {
+    const am = [{ start: 9 * 60, end: 13 * 60 }];
+    const teams = [{ ...t("1"), pi: 700, off: am }, { ...t("2"), pi: 300, off: am }, { ...t("3"), pi: 690 }, { ...t("4"), pi: 310 }];
+    expect(pairs(planMatchups(teams, new Map()))).toEqual(["1-2", "3-4"]);
   });
 });

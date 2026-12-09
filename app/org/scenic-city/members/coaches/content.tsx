@@ -11,6 +11,8 @@ import { Chip, EmailLink, GroupCard, PageTitle, PersonRow, PhoneLink } from "../
 import { ChatToggle } from "../../../../InlineToggle";
 import { ChatIcon, iconBtn } from "../../../../CardIcons";
 import { orgKey } from "@/lib/chat";
+import { isOrgAdmin } from "@/lib/org-admin";
+import { ViewAsButton } from "../../../../ViewAsButton";
 
 import { PageFrame } from "../../../../ui";
 
@@ -18,9 +20,11 @@ import { PageFrame } from "../../../../ui";
 export async function ScenicCoachesContent({
   searchParams = Promise.resolve({}),
   embedded = false,
+  viewAsNext,
 }: {
   searchParams?: PageProps<"/org/scenic-city/members/coaches">["searchParams"];
   embedded?: boolean; // inside a Home card: no header or page frame, and never sends you away
+  viewAsNext?: string; // 👁 View as lands here (the League page preview), else on the coach's own Home
 } = {}) {
   const user = await currentUser();
   if (!user) redirect(devBypass ? "/dev-login" : "/login");
@@ -35,6 +39,8 @@ export async function ScenicCoachesContent({
     if (embedded) return null;
     redirect("/org/scenic-city");
   }
+  // 👁 View as each coach with a login: the League's Admins and Owners (not while viewing as someone; actAs checks again).
+  const viewAs = !user.actingBy && (await isOrgAdmin(db, user.coachId, "scenic-city"));
 
   return (
     <>
@@ -74,13 +80,8 @@ export async function ScenicCoachesContent({
               </div>
             )}
             {/* The program's coaches, each one line with their teams; opened to cell and email, and a chat with them. */}
-            <GroupCard
-              title={`${data.programs.find((p) => p.id === data.current)?.name ?? "Program"} coaches`}
-              count={data.coaches.length}
-            >
-              {!data.coaches.length && !data.noCoach.length && (
-                <li className="px-4 py-3 text-sm text-zinc-500 italic">No teams registered yet.</li>
-              )}
+            <GroupCard title={`${data.programs.find((p) => p.id === data.current)?.name ?? "Program"} coaches`} count={data.coaches.length}>
+              {!data.coaches.length && !data.noCoach.length && <li className="px-4 py-3 text-sm text-zinc-500 italic">No teams registered yet.</li>}
               {data.coaches.map((c) => {
                 const [first, ...rest] = c.name.split(" ");
                 return (
@@ -90,6 +91,7 @@ export async function ScenicCoachesContent({
                     last={rest.join(" ")}
                     avatarTone="green"
                     collapsed
+                    under={viewAs && c.id ? <ViewAsButton coachId={c.id} name={c.name} next={viewAsNext} /> : undefined}
                     chips={<Chip tone="green">Coach</Chip>}
                     always={
                       <div className="flex flex-wrap gap-1">

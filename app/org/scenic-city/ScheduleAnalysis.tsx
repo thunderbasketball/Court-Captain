@@ -95,22 +95,30 @@ function Level({ l }: { l: LevelDay }) {
   );
 }
 
-export function ScheduleAnalysis({ days }: { days: DayAnalysis[] }) {
+// `compact` (the League page's At a Glance, inside its own collapsed card): no heading, and only the next Game Day shows
+// REC and COMP without opening it; every other day is just its line and warnings until opened.
+export function ScheduleAnalysis({ days, compact = false }: { days: DayAnalysis[]; compact?: boolean }) {
+  const next = days.findIndex((d) => !d.played);
   return (
-    <section className="mt-6">
-      <h2 className="mb-1 font-semibold">Schedule analysis</h2>
-      <p className="mb-3 text-xs text-zinc-500">
-        Each upcoming Game Day: teams and game slots by organization, and what
-        needs attention. Slots are court × game blocks from hosting sites&apos;
-        hours.
-      </p>
+    <section className={compact ? "" : "mt-6"}>
+      {!compact && (
+        <>
+          <h2 className="mb-1 font-semibold">Schedule analysis</h2>
+          <p className="mb-3 text-xs text-zinc-500">
+            Each upcoming Game Day: teams and game slots by organization, and what
+            needs attention. Slots are court × game blocks from hosting sites&apos;
+            hours.
+          </p>
+        </>
+      )}
       {!days.length && (
         <p className={`${card} px-4 py-3 text-sm text-zinc-500`}>
           No upcoming Game Days.
         </p>
       )}
       <div className="space-y-3">
-        {days.map((d) => {
+        {days.map((d, i) => {
+          const folded = d.played || (compact && i !== next); // REC and COMP inside, not on the card
           const all = [...d.notes, ...d.levels.flatMap((l) => l.notes)]; // the badge counts REC's and COMP's too
           const red = all.filter((n) => n.tone === "red").length;
           const amber = all.filter((n) => n.tone === "amber").length;
@@ -157,7 +165,7 @@ export function ScheduleAnalysis({ days }: { days: DayAnalysis[] }) {
                   </span>
                 </span>
                 {/* REC and COMP, showing on the card without opening it; open it for slots, hosting and organizations. */}
-                {!d.played && d.levels.length > 0 && (
+                {!folded && d.levels.length > 0 && (
                   <span className="mt-3 grid gap-3 lg:grid-cols-2">
                     {d.levels.map((l) => (
                       <Level key={l.level} l={l} />
@@ -166,7 +174,7 @@ export function ScheduleAnalysis({ days }: { days: DayAnalysis[] }) {
                 )}
               </summary>
               <div className="space-y-3 border-t border-zinc-100 px-4 py-3 dark:border-white/5">
-                {d.played && d.levels.length > 0 && (
+                {folded && d.levels.length > 0 && (
                   <div className="grid gap-3 lg:grid-cols-2">
                     {d.levels.map((l) => (
                       <Level key={l.level} l={l} />

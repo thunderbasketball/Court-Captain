@@ -9,11 +9,14 @@ import { cookies } from "next/headers";
 
 // Where the Admin was when they started viewing as someone (their role chip), so Stop brings them back there.
 const RETURN_COOKIE = "courtcaptain_view_return";
+// A League page to go to (View as from, or Stop on, the League page preview): only /league/… paths, never another site.
+const leaguePath = (x: unknown) => (typeof x === "string" && /^\/league\/[a-z0-9-]+(\/preview)?(\?[A-Za-z0-9=&%._-]*)?$/.test(x) ? x : null);
 const cookieOpts = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
 
 // Admins only (checked in lib/auth/service). Starts on the person's home page in the organization the Admin is in
-// (their first role there), else in their first role.
-export async function actAs(coachId: string) {
+// (their first role there), else in their first role. `next`: a League page to start on instead (the League page
+// preview's Staff card: back on that page as the person sees it); only /league/… paths, never another site.
+export async function actAs(coachId: string, next?: unknown) {
   const r = await setActingAs(String(coachId));
   if (!r.ok) return r;
   const jar = await cookies();
@@ -26,11 +29,12 @@ export async function actAs(coachId: string) {
   const start = theirs.find((c) => c.org === org) ?? (mine === "platform" ? theirs[0] : undefined);
   if (start) jar.set(CONTEXT_COOKIE, start.key, { ...cookieOpts, maxAge: 60 * 60 * 24 * 365 });
   else jar.delete(CONTEXT_COOKIE);
-  redirect(start?.href ?? "/");
+  redirect(leaguePath(next) ?? start?.href ?? "/");
 }
 
 // Back to yourself, in the role and organization you started from (its Home; the CourtCaptain page for its staff).
-export async function stopActing() {
+// `form`'s next (the League page preview's Stop): back to that page instead.
+export async function stopActing(form?: FormData) {
   await setActingAs(null);
   const jar = await cookies();
   const back = jar.get(RETURN_COOKIE)?.value;
@@ -38,6 +42,8 @@ export async function stopActing() {
   if (back) jar.set(CONTEXT_COOKIE, back, { ...cookieOpts, maxAge: 60 * 60 * 24 * 365 });
   else jar.delete(CONTEXT_COOKIE);
   // The chip is only a preference: pages still check the real roles, and /switch-style checks pick another if it's gone.
+  const to = leaguePath(form?.get("next"));
+  if (to) redirect(to);
   redirect(
     back === "platform"
       ? "/platform"

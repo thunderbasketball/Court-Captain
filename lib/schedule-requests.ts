@@ -389,20 +389,31 @@ export async function requestClash(
 // to show before a game is dropped there (placeGame checks it again).
 export type AskedOff = { label: string; start: number; end: number }; // minutes from midnight
 export async function requestsOff(q: Pick<Queryable, "query">, day: string): Promise<Map<string, AskedOff[]>> {
-  const r = await q.query<{ team: string; blocks: string[]; settings: { blocks: Block[]; max: number } | null }>(
-    `select q.team_id::text as team, q.blocks, ${SETTINGS_SQL("q.program_id")} as settings
+  return (await requestsOffDays(q, [day])).get(day) ?? new Map();
+}
+// Every Game Day's at once (days null: all of them), each day → team → its blocks: one lookup for a whole page (Dec 7).
+export async function requestsOffDays(q: Pick<Queryable, "query">, days: string[] | null): Promise<Map<string, Map<string, AskedOff[]>>> {
+  const r = await q.query<{ day: string; team: string; blocks: string[]; settings: { blocks: Block[]; max: number } | null }>(
+    `select q.day::text as day, q.team_id::text as team, q.blocks, ${SETTINGS_SQL("q.program_id")} as settings
        from scenic_schedule_requests q
        join program_game_days d on d.program_id = q.program_id and d.requests_at is not null
        join game_days g on g.id = d.game_day_id and g.day = q.day
-      where q.day = $1::date`,
-    [day],
+      where $1::date[] is null or q.day = any($1::date[])`,
+    [days],
   );
-  const out = new Map<string, AskedOff[]>(
-    r.rows.map((x) => [x.team, settingsOf(x.settings).blocks.filter((b) => x.blocks.includes(b.key)).map((b) => ({ label: b.label, start: b.start, end: b.end }))]),
-  );
+  const out = new Map<string, Map<string, AskedOff[]>>();
+  const at = (day: string) => out.get(day) ?? out.set(day, new Map()).get(day)!;
+  for (const x of r.rows)
+    at(x.day).set(x.team, settingsOf(x.settings).blocks.filter((b) => x.blocks.includes(b.key)).map((b) => ({ label: b.label, start: b.start, end: b.end })));
   // The League's own blocks (by the hour), labeled as the League's.
-  const l = await q.query<{ team: string; hours: number[] }>("select team_id::text as team, hours from scenic_league_blocks where day = $1::date", [day]);
-  for (const x of l.rows) out.set(x.team, [...(out.get(x.team) ?? []), ...hourRuns(x.hours).map((b) => ({ ...b, label: `${b.label} (League)` }))]);
+  const l = await q.query<{ day: string; team: string; hours: number[] }>(
+    "select day::text as day, team_id::text as team, hours from scenic_league_blocks where $1::date[] is null or day = any($1::date[])",
+    [days],
+  );
+  for (const x of l.rows) {
+    const m = at(x.day);
+    m.set(x.team, [...(m.get(x.team) ?? []), ...hourRuns(x.hours).map((b) => ({ ...b, label: `${b.label} (League)` }))]);
+  }
   return out;
 }
 

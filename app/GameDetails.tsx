@@ -29,7 +29,7 @@ function Row({
   );
 }
 
-function TeamCard({ t }: { t: TeamStats }) {
+export function TeamCard({ t }: { t: TeamStats }) {
   const none = "–";
   return (
     <div className="overflow-hidden rounded-lg bg-white ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
