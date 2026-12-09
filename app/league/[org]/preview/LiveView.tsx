@@ -37,7 +37,7 @@ function usePick() {
 }
 function useShows() {
   const [p] = usePick();
-  const { ids } = useMine();
+  const { lit: ids } = useMine(); // the visitor's teams and the page's organization's
   return (g: PublicGame) =>
     p === "all" ||
     (p === "mine"
@@ -49,7 +49,7 @@ const minutes = (t: string) =>
 
 export function LiveChips() {
   const [p, set] = usePick();
-  const { ids } = useMine();
+  const { lit: ids } = useMine(); // the visitor's teams and the page's organization's
   const list: [Pick, string][] = [
     ["all", "All games"],
     ["Boys", "Boys"],

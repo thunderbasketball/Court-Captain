@@ -2,7 +2,10 @@
 
 import { db } from "@/lib/db";
 import { currentUser } from "@/lib/auth/server";
-import { isOrgAdmin } from "@/lib/org-admin";
+import { isOrgAdmin, orgHasArea } from "@/lib/org-admin";
+import { isOrgSlug } from "@/lib/orgs";
+import { upcomingForTeam } from "@/lib/practice/schedule";
+import { ownPracticesOn, upcomingOwnPractices } from "@/lib/team-practices";
 import { mayPreview } from "./access";
 import { publicLeague } from "@/lib/public-league";
 import { publicly } from "@/lib/public-cache";
@@ -60,7 +63,42 @@ export type TeamInfo = {
   staff: { list: LeagueStaffMember[]; viewAs: boolean; contacts: boolean };
   // 👁 Visible to (for development): who sees this team's private parts, by name.
   seenBy: Who[];
+  // Its coming practices (Earl, Dec 9: an organization with CourtPractice), soonest first: booked slots (Thunder) and its
+  // own-gym practices. Only for the team's coaches and parents and its organization's Owners, Admins and Directors of
+  // Rosters or Development; null for anyone else or an organization without practices.
+  practices: { at: string; minutes: number; where: string }[] | null;
 };
+
+// A League team's coming practices, from its own organization (checked here): see TeamInfo.practices.
+async function teamPractices(
+  teamId: string,
+  coachId: string | null,
+  mine: boolean,
+  now: Date,
+): Promise<TeamInfo["practices"]> {
+  if (!coachId) return null;
+  const r = await db.query<{ thunder: string | null; orgTeam: string | null; org: string | null }>(
+    `select t.thunder_team_id::text as thunder, t.org_team_id::text as "orgTeam", ot.org
+       from scenic_teams t left join org_teams ot on ot.id = t.org_team_id
+      where t.id = $1`,
+    [teamId],
+  );
+  const x = r.rows[0];
+  const ref = x?.thunder ? { org: "thunder", teamId: x.thunder } : x?.orgTeam && x.org ? { org: x.org, teamId: x.orgTeam } : null;
+  if (!ref || !isOrgSlug(ref.org) || !(await ownPracticesOn(db, ref.org))) return null;
+  if (!mine && !(await orgHasArea(db, coachId, ref.org, "teams", "practices"))) return null;
+  const deps = { pool: db, now: () => now };
+  const [booked, own] = await Promise.all([
+    x?.thunder ? upcomingForTeam(deps, x.thunder, 12) : [],
+    upcomingOwnPractices(deps, ref, 12),
+  ]);
+  return [
+    ...booked.map((p) => ({ at: new Date(p.startsAt).toISOString(), minutes: 60, where: `${p.gym} · ${p.court}` })),
+    ...own.map((p) => ({ at: new Date(p.startsAt).toISOString(), minutes: p.minutes, where: p.location })),
+  ]
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .slice(0, 12);
+}
 
 // A team's page in the preview (tap any team name): its record and place, games, public roster and its grade's standings.
 export async function teamInfoAction(org: unknown, programId: unknown, teamId: unknown): Promise<TeamInfo | null> {
@@ -156,6 +194,7 @@ export async function teamInfoAction(org: unknown, programId: unknown, teamId: u
       contacts,
     },
     seenBy: user ? forViewer(await teamSeenBy(org, teamId), user.coachId, !!user.actingBy) : [],
+    practices: await teamPractices(teamId, user?.coachId ?? null, coaches || mineByRole.parent.includes(teamId), now),
   };
 }
 

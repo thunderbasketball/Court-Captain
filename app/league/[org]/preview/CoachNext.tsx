@@ -4,13 +4,22 @@
 // the server found they coach (lib/my-league-teams); attendance stays on the team's page in the app.
 import type { ReactNode } from "react";
 import { db } from "@/lib/db";
-import { upcomingForTeam } from "@/lib/practice/schedule";
+import type { SessionUser } from "@/lib/auth/service";
+import { isOrgSlug } from "@/lib/orgs";
+import { seesWho } from "@/lib/org-admin";
+import { teamGymChoices, upcomingForTeam } from "@/lib/practice/schedule";
+import { easternDate } from "@/lib/time";
 import { scheduledGames } from "@/lib/scenic-games";
 import { teamScrimmages } from "@/lib/scrimmages";
-import { upcomingOwnPractices } from "@/lib/team-practices";
+import { canChangeOwnPractices, ownPracticeLocations, ownPracticesOn, upcomingOwnPractices } from "@/lib/team-practices";
+import { BookPracticesButton, BookPracticesPanel } from "../../../BookPractices";
+import HowPracticesWork from "../../../HowPracticesWork";
+import SubCard from "../../../SubCard";
+import TeamPractices from "../../../TeamPractices";
 import NextSevenDays from "../../../NextSevenDays";
 
 export async function coachNext(
+  user: SessionUser,
   scenicIds: string[],
 ): Promise<Record<string, ReactNode>> {
   if (!scenicIds.length) return {};
@@ -45,7 +54,9 @@ export async function coachNext(
             )
           : [],
       ]);
+      const book = ref && isOrgSlug(ref.org) ? await practicesCard(user, ref, r.thunder, practices, own, deps) : null;
       out[r.id] = (
+        <>
         <NextSevenDays
           games={(games[r.id] ?? []).filter((g) => g.published)}
           practices={practices}
@@ -57,8 +68,65 @@ export async function coachNext(
           mine={[]}
           rsvps={{}}
         />
+        {book && <div className="mt-3">{book}</div>}
+        </>
       );
     }),
   );
   return out;
+}
+
+// The coach's Practices card (Earl, Dec 9: book practices from the new site), the same as on the team's page: its coming
+// practices, 📅 Book practices (its gyms' open times; Own gym) and remove. Who may book, add or remove is checked on the
+// server here and again by each action; a Team Parent sees the practices only. None when its organization has no practices.
+async function practicesCard(
+  user: SessionUser,
+  ref: { org: string; teamId: string },
+  thunderId: string | null,
+  booked: Awaited<ReturnType<typeof upcomingForTeam>>,
+  own: Awaited<ReturnType<typeof upcomingOwnPractices>>,
+  deps: { pool: typeof db; now: () => Date },
+): Promise<ReactNode> {
+  if (!(await ownPracticesOn(db, ref.org))) return null;
+  const [canOwn, choices, who] = await Promise.all([
+    canChangeOwnPractices(db, user, ref),
+    thunderId ? teamGymChoices(deps, user, thunderId) : null,
+    seesWho(db, user, ref.org as Parameters<typeof seesWho>[2]),
+  ]);
+  const canBook = !!choices?.canBookRole || canOwn;
+  const locations = canOwn ? await ownPracticeLocations(deps, ref) : [];
+  const today = easternDate(deps.now());
+  return (
+    <SubCard
+      title="📅 Practices"
+      count={booked.length + own.length}
+      action={canBook ? <BookPracticesButton teamId={ref.teamId} /> : undefined}
+    >
+      <div className="px-4 pb-3">
+        <HowPracticesWork gyms={!!thunderId} own={canOwn} />
+      </div>
+      {canBook && (
+        <BookPracticesPanel
+          org={ref.org}
+          teamId={ref.teamId}
+          choices={choices}
+          own={canOwn ? { locations, today } : null}
+          scheduleHref={null}
+        />
+      )}
+      <TeamPractices
+        org={ref.org}
+        teamId={ref.teamId}
+        booked={booked}
+        own={own}
+        canChange={canOwn}
+        canCancel={!!choices?.canBookRole}
+        locations={locations}
+        today={today}
+        who={who}
+        empty={canBook ? "No practices yet. Tap the calendar to book one." : "No practices yet."}
+        addHere={false}
+      />
+    </SubCard>
+  );
 }

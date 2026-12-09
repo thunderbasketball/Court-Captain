@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { currentUser } from "@/lib/auth/server";
@@ -14,6 +14,7 @@ import { publicLeague, publicLeagues } from "@/lib/public-league";
 import { easternDate, localParts, zonedTime } from "@/lib/time";
 import GameDayView from "./GameDayView";
 import OwnerGlance from "./OwnerGlance";
+import OrgPublic from "./OrgPublic";
 import { coachNext } from "./CoachNext";
 import GameDaysCard from "../../../GameDaysCard";
 import ProgramsCard from "../../../ProgramsCard";
@@ -43,7 +44,7 @@ import { programRules, type LeagueRules } from "@/lib/league-rules";
 import { pickDays, teamCards } from "./parts";
 import type { StripTeam } from "./MyTeamsStrip";
 import { RoleMineProvider, type ViewRole } from "./mine";
-import { myLeagueTeamsByRole } from "@/lib/my-league-teams";
+import { myLeagueTeamsByRole, orgLeagueTeams } from "@/lib/my-league-teams";
 import { hasFeature } from "@/lib/features";
 import { openPrograms } from "@/lib/team-signup";
 
@@ -93,12 +94,23 @@ async function Preview({
   params: PageProps<"/league/[org]/preview">["params"];
   searchParams: PageProps<"/league/[org]/preview">["searchParams"];
 }) {
-  const { org } = await params;
-  if (org !== "scenic-city") notFound();
+  const { org: asked } = await params;
+  // Any other organization's address (Earl, Dec 9: one view for every organization): the League's page as that
+  // organization (?as=; its teams play in the League), keeping the event picked.
+  if (asked !== "scenic-city") {
+    if (!isOrgSlug(asked) || !(await orgInfo(db, asked))) notFound();
+    const l = (await searchParams).l;
+    redirect(
+      `/league/scenic-city/preview?as=${encodeURIComponent(asked)}${typeof l === "string" ? `&l=${encodeURIComponent(l)}` : ""}`,
+    );
+  }
+  const org = asked;
   const user = await currentUser();
   // Logged out (Earl, Dec 9): the preview as the public sees it. Logged in: Scenic City's Owners and Admins and
   // CourtCaptain staff only (anyone else: Not found).
-  if (user && !(await mayPreview(user, org))) notFound();
+  // Logged in but not someone the preview is for (Earl, Dec 9: an organization's link shows its public view to anyone
+  // else): the public view, as if logged out.
+  const may = user ? await mayPreview(user, org) : false;
   const o = await orgInfo(db, org);
   if (!o) notFound();
   const sp = await searchParams;
@@ -118,7 +130,18 @@ async function Preview({
   const active = leagues.filter((l) => l.endsOn >= today);
   const current = leagues.find((l) => l.id === sp.l) ?? active[0] ?? leagues[0];
   const league = current ? await publicLeague(db, now, current.id) : null;
-  if (!user) {
+  // Came from an organization's public view by 🏆 League view (?from=): ← Back to it at the top (Earl, Dec 9).
+  const fromOrg =
+    typeof sp.from === "string" && isOrgSlug(sp.from) && sp.from !== org
+      ? await orgInfo(db, sp.from)
+      : null;
+  const cameFrom = fromOrg ? { slug: fromOrg.slug, name: fromOrg.name } : null;
+  if (!user || !may) {
+    // The organization whose link it is (?as=, any organization): its logo and name head the public view.
+    const pub =
+      (typeof sp.as === "string" && isOrgSlug(sp.as) && sp.as !== org
+        ? await orgInfo(db, sp.as)
+        : null) ?? o;
     return !league ? (
       <p className="text-sm text-zinc-500">No League right now.</p>
     ) : (
@@ -126,6 +149,11 @@ async function Preview({
         org={org}
         roles={["public"]}
         byRole={{ coach: [], parent: [] }}
+        club={
+          pub.slug !== org
+            ? await orgLeagueTeams(db, pub.slug, league.id)
+            : undefined
+        }
       >
         <GameDayView
           org={org}
@@ -136,8 +164,11 @@ async function Preview({
           logo={league.logo}
           strip={stripTeams(league, today)}
           clubs={await clubNames(league.id)}
-          register={await registerOpen(org)}
-          officials={(await recruitingOn(db, org)).length > 0}
+          // The League's own buttons (Earl, Dec 9): not on another organization's public view.
+          register={pub.slug === org && (await registerOpen(org))}
+          officials={
+            pub.slug === org && (await recruitingOn(db, org)).length > 0
+          }
           events={leagues.map((l) => ({
             id: l.id,
             name: l.name,
@@ -145,9 +176,12 @@ async function Preview({
           }))}
           eventHref={`/league/${org}/preview?l=`}
           rules={await leagueRules(league.id, league.name)}
-          orgName={o.name}
-          orgLogo={o.logo}
-          orgColor={o.color ?? null}
+          viewing={pub.slug}
+          orgPublic={pub.slug !== org ? <OrgPublicCard org={pub.slug} /> : null}
+          cameFrom={pub.slug === org ? cameFrom : null}
+          orgName={pub.name}
+          orgLogo={pub.logo}
+          orgColor={pub.color ?? null}
         />
       </RoleMineProvider>
     );
@@ -270,6 +304,12 @@ async function Preview({
           org={org}
           roles={view.roles}
           byRole={view.byRole}
+          // Another organization picked: its teams first and lit (Earl, Dec 9: the standard view).
+          club={
+            !atLeague
+              ? await orgLeagueTeams(db, view.viewing.slug, league.id)
+              : undefined
+          }
           noFollows={!!user.actingBy}
         >
           <GameDayView
@@ -290,6 +330,10 @@ async function Preview({
             standing={view.standing}
             viewing={view.viewing.slug}
             orgCards={orgHome?.list ?? []}
+            orgPublic={
+              !atLeague ? <OrgPublicCard org={view.viewing.slug} /> : null
+            }
+            cameFrom={atLeague ? cameFrom : null}
             orgCard={orgHome?.body ?? null}
             ownerGlance={
               !atLeague ? (
@@ -332,7 +376,7 @@ async function Preview({
             )}
             who={`${user.firstName} ${user.lastName}`}
             whoRoles={await whoRoles(user.coachId, view.leagueRoles, league)}
-            coachNext={await coachNext(view.byRole.coach)}
+            coachNext={await coachNext(user, view.byRole.coach)}
             byRole={view.byRole}
             events={leagues.map((l) => ({
               id: l.id,
@@ -384,17 +428,36 @@ async function viewRoles(
     staffStanding(db, coachId, org),
     myLeagueTeamsByRole(db, coachId, org, now, true),
   ]);
-  if (!acting && !standing.some((x) => x.slug === org))
+  // CourtCaptain staff as themselves (isOrgAdmin counts them; never another organization's Owner): the League's Admin.
+  if (
+    !acting &&
+    !standing.some((x) => x.slug === org) &&
+    (await isOrgAdmin(db, coachId, org))
+  )
     standing.unshift({ slug: org, name: orgName, role: "admin" });
   const known =
     asked && asked !== org
       ? (standing.find((x) => x.slug === asked) ??
         orgs.find((x) => x.slug === asked))
       : null;
-  const slug = known ? known.slug : org;
+  // Nothing asked: the League when they have a role or a team in it, else the first organization they run.
+  const inLeague =
+    standing.some((x) => x.slug === org) ||
+    leagueRoles.coach.length + leagueRoles.parent.length > 0;
+  const slug = known
+    ? known.slug
+    : !asked && !inLeague && standing[0]
+      ? standing[0].slug
+      : org;
   const viewing = {
     slug,
-    name: known?.name ?? orgName,
+    name:
+      slug === org
+        ? orgName
+        : ((
+            standing.find((x) => x.slug === slug) ??
+            orgs.find((x) => x.slug === slug)
+          )?.name ?? slug),
     role: standing.find((x) => x.slug === slug)?.role ?? null,
   };
   const byRole =
@@ -406,6 +469,16 @@ async function viewRoles(
   if (byRole.parent.length) roles.push("parent");
   roles.push("public");
   return { roles, byRole, leagueRoles, standing, viewing };
+}
+
+// An organization's own public information (the new site's public view of its page; Earl, Dec 9), streamed in after
+// the page shows.
+function OrgPublicCard({ org }: { org: string }) {
+  return (
+    <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+      <OrgPublic org={org} />
+    </Suspense>
+  );
 }
 
 // The organization picked in See it as, not the League (Earl, Dec 9: one view for every organization): its Home's cards,

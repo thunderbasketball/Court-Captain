@@ -43,3 +43,18 @@ async function mineRows(q: Pick<Queryable, "query">, coachId: string, org: strin
   );
   return r.rows;
 }
+
+// An organization's teams in a League program (Earl, Dec 9: the standard view puts them first and lit on that
+// organization's page, logged in or not): Thunder's teams, an organization's own (CourtCaptain) teams, and the teams of
+// the club partner it is. Public: team ids only.
+export async function orgLeagueTeams(q: Pick<Queryable, "query">, org: string, programId: string): Promise<string[]> {
+  const r = await q.query<{ id: string }>(
+    `select t.id::text from scenic_registrations r join scenic_teams t on t.id = r.team_id
+       left join org_teams ot on ot.id = t.org_team_id
+       left join partners p on p.id = t.partner_id
+      where r.program_id = $1 and r.removed_by is null
+        and $2 = case when t.thunder_team_id is not null then 'thunder' when t.org_team_id is not null then ot.org else p.org_slug end`,
+    [programId, org],
+  );
+  return r.rows.map((x) => x.id).sort();
+}

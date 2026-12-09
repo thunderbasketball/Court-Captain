@@ -24,6 +24,33 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.43.1",
+    kind: "minor",
+    date: "2026-12-09",
+    title: "New site preview for every organization's Owners and Admins",
+    items: [
+      {
+        key: "site-preview-every-org",
+        title: "🆕 New site preview in every organization",
+        purpose: "For each organization's Owners and Admins: try the new site, the same page for every organization, showing your organization's data, and say what to change before it becomes Home.",
+        how: [
+          "On your organization's Home, tap 🆕 New site preview at the top (beside your name). It opens on your organization: its logo and name, your role there, its At a Glance, and its Home cards in the menu (☰), with the League its teams play in below.",
+          "Run more than one organization? ☰ → 🏢 My orgs switches between them in place.",
+          "Its public view shows only your organization's own information: the most inviting thing true today with its numbers, your programs, your teams, Find my player's team, your gyms with their coming games, Apply to officiate and help (the same as your login page). 🏆 League view (in the menu and under your information) opens the League's public page: its schedule, scores and standings. ← Back to your organization at its top takes you back. Logged in, pick Public in See it as to see it.",
+          "Teams on your public page and login page now use the same filter bar as the League's Boys and Girls views: tap Boys or Girls, COMP or REC, and a grade (Coed teams show under both). Tap ☆ to follow a team on that phone.",
+          "On a computer, a team tapped in Power Index leaders (Boys and Girls side by side) now opens full width under both lists, not squeezed into one column.",
+          "An open team has ▲ Close at its top right to fold it back up (tapping its name again still works too).",
+          "Practices on a team's card: when the team's organization schedules practices (CourtPractice), tapping the team shows its coming practices (day, time, length and gym) under Next game. Only the team's coaches and parents and its organization's Owners, Admins and Directors see them; the public doesn't.",
+          "Seen as Coach or Parent, the menu no longer lists your organization's Owner and Admin cards (Teams, Game Days, Programs, Members and so on); they show only as Owner, Admin or Director, and an open one closes when you switch.",
+          "Coaches: book practices from the new site. In Coach view, each of your teams in At a Glance has 📅 Practices under Next 10 days: tap the calendar to book a gym time (Every week too) or add an own-gym practice, and remove one. The same card as on your team's page; Team Parents see the practices only.",
+          "Your organization's teams come first and lit (⭐) in Live, Season, Boys and Girls on its page: their games, scores and standings rows, Live's ⭐ Mine and Games to watch. Your next game and ⭐ My teams stay your own.",
+          "Your organization's page link is in the gear → General (Organization page). Anyone not logged in who opens it sees your organization's public view (its logo and name, with the League's public schedule, scores and standings), and can log in right there.",
+        ],
+        who: ["admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.42.1",
     kind: "minor",
     date: "2026-12-09",

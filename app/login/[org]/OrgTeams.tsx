@@ -39,25 +39,79 @@ const gradeRank = (g: string) => (g === "Pre-K" ? -1 : g === "K" ? 0 : Number.pa
 const genderRank = (g: string) => ["Coed", "Boys", "Girls"].indexOf(g) + 1 || 9;
 const gradeTitle = (g: string) => (g === "Pre-K" ? "Pre-K" : g === "K" ? "Kindergarten" : g === "Other" ? "other" : `${g} grade`);
 
-// The teams in a card per gender and grade (Coed, Boys, then Girls; youngest first in each); each opens in place.
+// The teams under a filter bar like the League's Boys and Girls views (Earl, Dec 9): Boys / Girls (Coed teams in
+// both), COMP + REC / COMP / REC (only when both are there), then All grades and a chip per grade; the teams that fit
+// below, Coed, Boys then Girls, youngest first.
 function ByGrade({ org, teams, today }: { org: string; teams: OrgPublicTeam[]; today: string }) {
-  const key = (t: OrgPublicTeam) => `${genderOfTeam(t)}|${gradeOf(t)}`;
-  const keys = [...new Set(teams.map(key))].sort((a, b) => {
-    const [ga, xa] = a.split("|");
-    const [gb, xb] = b.split("|");
-    return genderRank(ga) - genderRank(gb) || gradeRank(xa) - gradeRank(xb);
-  });
+  const [gender, setGender] = useState("");
+  const [level, setLevel] = useState("");
+  const [grade, setGrade] = useState("");
+  const levelsOf = (t: OrgPublicTeam) => t.programs.map((p) => p.level);
+  const ofGender = (t: OrgPublicTeam, g: string) => !g || genderOfTeam(t) === g || genderOfTeam(t) === "Coed";
+  const genders = ["Boys", "Girls"].filter((g) => teams.some((t) => genderOfTeam(t) === g));
+  const inGender = teams.filter((t) => ofGender(t, gender));
+  const levels = ["COMP", "REC"].filter((l) => inGender.some((t) => levelsOf(t).includes(l)));
+  const inLevel = inGender.filter((t) => !level || levelsOf(t).includes(level));
+  const grades = [...new Set(inGender.map(gradeOf))].sort((a, b) => gradeRank(a) - gradeRank(b));
+  const coed = new Set(inGender.filter((t) => genderOfTeam(t) === "Coed").map(gradeOf));
+  const shown = inLevel
+    .filter((t) => !grade || gradeOf(t) === grade)
+    .sort(
+      (a, b) =>
+        genderRank(genderOfTeam(a)) - genderRank(genderOfTeam(b)) ||
+        gradeRank(gradeOf(a)) - gradeRank(gradeOf(b)) ||
+        a.name.localeCompare(b.name),
+    );
+  const chip = (on: boolean) =>
+    `shrink-0 rounded-full px-3 py-1.5 text-sm font-bold whitespace-nowrap transition ${on ? "bg-amber-400 text-black" : "bg-white/10 text-white/80 hover:bg-white/20"}`;
   return (
     <div className="space-y-2">
-      {keys.map((k) => {
-        const [gender, grade] = k.split("|");
-        const list = teams.filter((t) => key(t) === k);
-        return (
-          <SubCard key={k} title={`${gender === "Other" ? "" : `${gender} · `}${gradeTitle(grade)}`} count={list.length}>
-            <TeamList org={org} teams={list} today={today} />
-          </SubCard>
-        );
-      })}
+      <div className="rounded-2xl bg-gradient-to-r from-zinc-900 to-black p-2.5 text-white shadow-lg ring-1 ring-white/10">
+        <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+          {genders.length > 1 && (
+            <>
+              <button type="button" onClick={() => (setGender(""), setLevel(""), setGrade(""))} className={chip(!gender)}>
+                Boys + Girls
+              </button>
+              {genders.map((g) => (
+                <button key={g} type="button" onClick={() => (setGender(gender === g ? "" : g), setLevel(""), setGrade(""))} className={chip(gender === g)}>
+                  {g}
+                </button>
+              ))}
+            </>
+          )}
+          {genders.length === 1 && <span className="shrink-0 px-1 font-black tracking-tight uppercase italic">{genders[0]}</span>}
+          {levels.length > 1 && (
+            <>
+              <span className="mx-0.5 h-6 w-px shrink-0 bg-white/20" aria-hidden />
+              <button type="button" onClick={() => setLevel("")} className={chip(!level)}>
+                {levels.join(" + ")}
+              </button>
+              {levels.map((l) => (
+                <button key={l} type="button" onClick={() => setLevel(level === l ? "" : l)} className={chip(level === l)}>
+                  {l}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+        <div className="mt-2 flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+          <button type="button" onClick={() => setGrade("")} className={chip(!grade)}>
+            All grades
+          </button>
+          {grades.map((g) => (
+            <button key={g} type="button" onClick={() => setGrade(grade === g ? "" : g)} className={chip(grade === g)}>
+              {g}
+              {coed.has(g) && " Coed"}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="px-1 text-xs text-zinc-500">
+        {shown.length} {shown.length === 1 ? "team" : "teams"}
+        {[gender, level, grade && gradeTitle(grade)].filter(Boolean).length > 0 && ` · ${[gender, level, grade && gradeTitle(grade)].filter(Boolean).join(" · ")}`}
+      </p>
+      {shown.length > 0 ? <TeamList org={org} teams={shown} today={today} /> : <p className="px-1 text-sm text-zinc-500">No teams fit.</p>}
     </div>
   );
 }

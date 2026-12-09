@@ -288,6 +288,37 @@ function Body({
         </section>
       )}
 
+      {/* Practices (Earl, Dec 9): its organization has CourtPractice; the server sends them only to the team's coaches and
+          parents and its organization's Owners, Admins and Directors (a Coach's Next 10 days already has them). */}
+      {!upcoming && info.practices && (
+        <section>
+          <H>Practices</H>
+          {info.practices.length ? (
+            <ul className="divide-y divide-zinc-100 rounded-2xl bg-white ring-1 ring-zinc-950/5 dark:divide-white/5 dark:bg-zinc-950 dark:ring-white/10">
+              {info.practices.map((p, i) => {
+                const d = new Date(p.at);
+                const et = { timeZone: "America/New_York" } as const;
+                return (
+                  <li key={i} className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <span className="w-24 shrink-0 text-xs text-zinc-500">
+                      <span className="block font-semibold text-zinc-800 dark:text-zinc-200">
+                        {d.toLocaleDateString("en-US", { ...et, weekday: "short", month: "short", day: "numeric" })}
+                      </span>
+                      {d.toLocaleTimeString("en-US", { ...et, hour: "numeric", minute: "2-digit" })} · {p.minutes} min
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">🏀 {p.where}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="rounded-2xl bg-white px-4 py-4 text-sm text-zinc-500 ring-1 ring-zinc-950/5 dark:bg-zinc-950 dark:ring-white/10">
+              No practices scheduled yet.
+            </p>
+          )}
+        </section>
+      )}
+
       {/* Results: newest first, W / L badges with the score. */}
       {played.length > 0 && (
         <section>

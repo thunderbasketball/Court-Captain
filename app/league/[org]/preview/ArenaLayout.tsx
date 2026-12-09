@@ -116,6 +116,8 @@ export default function ArenaLayout({
   viewing = null,
   orgCards = [],
   orgCard = null,
+  orgPublic = null,
+  cameFrom = null,
   whoRoles = [],
   coachNext,
   byRole,
@@ -151,6 +153,8 @@ export default function ArenaLayout({
   viewing?: string | null; // the organization being viewed (?as=): their role there is See it as's first button
   orgCards?: OrgCardItem[]; // the organization picked (not the League): its Home's cards as the menus' buttons (?manage=org-<key>)
   orgCard?: ReactNode; // the open one's body, built on the server
+  cameFrom?: { slug: string; name: string } | null; // came by 🏆 League view from this organization: ← Back to it
+  orgPublic?: ReactNode; // the organization picked (not the League), seen as Public: its own public information on top
   who?: string | null; // the logged-in person's name, under the organization's name
   scheduler?: ReactNode; // 🛠 Scheduler / Game Scheduler: the app's Scheduler for this League (its Admins and Schedulers; built on the server)
   news?: ReactNode; // ✨ What's New under Log out: the releases for their roles (built on the server)
@@ -434,6 +438,13 @@ export default function ArenaLayout({
       ? (k as (typeof SERVER_CARDS)[number] | `org-${string}`)
       : null;
   });
+  // Switched to Coach, Parent or Public: a staff card open closes (Log in and the help cards stay).
+  const [seenRole, setSeenRole] = useState(role);
+  if (seenRole !== role) {
+    setSeenRole(role);
+    if (!staff && manage && manage !== "login" && manage !== "news" && manage !== "support" && manage !== "jobAids")
+      setManage(null);
+  }
   const programsOpen = manage !== null;
   // The Manage cards are built on the server only when open (Earl, Dec 9: fast loading): the open one goes in the address
   // (?manage=), which asks the server for just that card; closed, it's taken out.
@@ -441,16 +452,44 @@ export default function ArenaLayout({
   // ☰ My orgs (Earl, Dec 9: no white Loading page): the page stays as it is while the picked organization's data comes,
   // then changes in place; any open Manage card closes and See it as starts on their first role there.
   const [switching, startSwitch] = useTransition();
-  const switchOrg = (slug: string) => {
+  const switchOrg = (slug: string, keepRole = false, from?: string) => {
     setMenu(false);
     setManage(null);
     setTeam(null);
     setSpot(null);
     startSwitch(() => {
-      forgetRole();
-      router.push(asHref(slug), { scroll: false });
+      if (!keepRole) forgetRole();
+      router.push(
+        asHref(slug) + (from ? `&from=${encodeURIComponent(from)}` : ""),
+        { scroll: false },
+      );
     });
   };
+  // An organization (not the League) seen as Public (Earl, Dec 9): only its own information and teams; 🏆 League view
+  // opens the League's public page.
+  const orgOnly = !!orgPublic && role === "public";
+  // An open team folds back up (Earl, Dec 9): ▲ Close at its top right.
+  const closeTeam = (close: () => void) => (
+    <div className="mb-2 flex justify-end">
+      <button
+        type="button"
+        onClick={close}
+        className="rounded-full bg-zinc-100 px-3 py-1.5 text-sm font-semibold text-zinc-700 hover:bg-zinc-200 dark:bg-white/10 dark:text-zinc-200"
+      >
+        ▲ Close
+      </button>
+    </div>
+  );
+  const leagueButton = (big: boolean) => (
+    <button
+      type="button"
+      onClick={() => switchOrg(org, true, viewing ?? undefined)}
+      className={`block w-full rounded-xl bg-amber-400 px-3 text-left font-bold text-black shadow hover:bg-amber-300 ${big ? "py-2.5 text-base" : "py-2 text-sm"}`}
+    >
+      🏆 League view
+      <span className="block text-xs font-semibold text-black/60">{league.name}: schedule, scores and standings</span>
+    </button>
+  );
   const [fetching, fetchCard] = useTransition();
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
@@ -750,7 +789,8 @@ export default function ArenaLayout({
   // Owner or Admin (as seen in See it as): straight to the League's tools.
   // Staff: 📋 Manage Programs (the app's Programs card, every program past and coming, opened in the content in place of
   // the view; again closes it), then 🛠 Scheduler.
-  const adminLinks = (staff || (orgCards.length > 0 && role !== "public")) && (
+  // Only while seen as Owner, Admin or Director (Earl, Dec 9): a Coach or Parent sees none of the organization's cards.
+  const adminLinks = staff && (
     <div className="space-y-2">
       {/* The organization picked (not the League; Earl, Dec 9): its Home's cards, each opening on the card on the right. */}
       {orgCards.map((c) => (
@@ -1213,7 +1253,7 @@ export default function ArenaLayout({
             )}
           </div>
           {/* Next Game Day (See it as moved up beside the name, Dec 8). */}
-          {d && (
+          {d && !orgOnly && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               {d && (
                 <p className="min-w-0 font-mono text-xs tracking-widest text-white/70 uppercase sm:text-sm">
@@ -1236,7 +1276,7 @@ export default function ArenaLayout({
             </div>
           )}
         </div>
-        {!wide && <div className="relative">{nextAndSearch}</div>}
+        {!wide && !orgOnly && <div className="relative">{nextAndSearch}</div>}
       </header>
 
       <div className="mt-4 lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-5">
@@ -1259,9 +1299,9 @@ export default function ArenaLayout({
             >
               {menu ? "✕" : "☰"}
             </button>
-            <div className="min-w-0 flex-1">{switcher}</div>
+            <div className="min-w-0 flex-1">{orgOnly ? leagueButton(false) : switcher}</div>
           </div>
-          {!menu && here && (
+          {!menu && here && !orgOnly && (
             <p className="mt-1 truncate pl-12 text-[11px] font-semibold tracking-wide text-white/50 uppercase">
               {label[here]}
             </p>
@@ -1273,10 +1313,11 @@ export default function ArenaLayout({
             >
               <div className="mt-2">{myMenu}</div>
               {orgsMenu && <div className="mt-3">{orgsMenu}</div>}
-              {views
+              {orgOnly && <div className="mt-3">{leagueButton(true)}</div>}
+              {!orgOnly && views
                 .filter((v) => v === "me" || v === "day")
                 .map((v) => phoneView(v))}
-              <div className="mt-3">
+              {!orgOnly && <div className="mt-3">
                 {eventLogo}
                 <p className="px-3 text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase">
                   Event
@@ -1287,9 +1328,9 @@ export default function ArenaLayout({
                   {phoneView("boys")}
                   {phoneView("girls")}
                 </div>
-              </div>
-              {otherEvents(true)}
-              <button
+              </div>}
+              {!orgOnly && otherEvents(true)}
+              {!orgOnly && <button
                 type="button"
                 onClick={() => {
                   setMenu(false);
@@ -1307,7 +1348,7 @@ export default function ArenaLayout({
                 className="mt-2 block w-full rounded-xl px-3 py-2.5 text-left text-base font-semibold text-white hover:bg-white/10"
               >
                 🔍 Search teams and players
-              </button>
+              </button>}
               <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
                 {adminLinks}
                 {login}
@@ -1325,16 +1366,17 @@ export default function ArenaLayout({
           >
             {myMenu}
             {orgsMenu}
-            {wide && (
+            {orgOnly && leagueButton(true)}
+            {wide && !orgOnly && (
               <div className="rounded-3xl [&>*:first-child]:mt-0 bg-gradient-to-b from-zinc-900 to-black p-3 ring-1 ring-white/10">
                 {nextAndSearch}
               </div>
             )}
-            {views
+            {!orgOnly && views
               .filter((v) => v === "me" || v === "day")
               .map((v) => pcView(v))}
             {/* The event on screen: its overview, 📖 Rules, then Boys and Girls under it. */}
-            <div>
+            {!orgOnly && <div>
               {eventLogo}
               <p className="mb-1 px-3 text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase">
                 Event
@@ -1345,8 +1387,8 @@ export default function ArenaLayout({
                 {pcView("boys")}
                 {pcView("girls")}
               </div>
-            </div>
-            {otherEvents(false)}
+            </div>}
+            {!orgOnly && otherEvents(false)}
             <div className="space-y-2 border-t border-white/10 pt-4">
               {adminLinks}
               {login}
@@ -1360,8 +1402,37 @@ export default function ArenaLayout({
           ref={top}
           className="mt-3 min-w-0 scroll-mt-28 space-y-4 lg:mt-0 lg:scroll-mt-4"
         >
+          {/* The organization whose page it is, seen as Public (Earl, Dec 9): its own information on top, open; a tap on
+              its title folds it away. */}
+          {cameFrom && !orgOnly && (
+            <button
+              type="button"
+              onClick={() => switchOrg(cameFrom.slug, true)}
+              className="flex w-full items-center gap-3 rounded-2xl bg-amber-400 px-4 py-3 text-left text-black shadow-lg ring-2 ring-amber-300 transition hover:bg-amber-300"
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-black text-lg font-black text-amber-400">
+                ←
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-base font-black">
+                  Back to {cameFrom.name}
+                </span>
+                <span className="block text-xs font-semibold text-black/60">
+                  Its own page: teams, gyms and programs
+                </span>
+              </span>
+            </button>
+          )}
+          {orgOnly && !team && !manage && (
+            <div className="rounded-3xl bg-zinc-50 p-4 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-white">
+              <h2 className="mb-3 px-1 text-xl font-black tracking-tight">👋 {orgName}</h2>
+              {orgPublic}
+              <div className="mt-4">{leagueButton(true)}</div>
+            </div>
+          )}
           {team && (
             <div className="rounded-3xl bg-white p-4 text-zinc-900 shadow-2xl ring-4 ring-amber-300 dark:bg-zinc-900 dark:text-white">
+              {closeTeam(() => setTeam(null))}
               <TeamPage
                 key={team}
                 org={org}
@@ -1396,9 +1467,10 @@ export default function ArenaLayout({
               </h3>
               {manage === "login" ? (
                 <div className="mx-auto max-w-sm">
+                  {/* The organization whose link it is: its login, back to its page (Earl, Dec 9). */}
                   <LoginFlow
-                    join={org}
-                    next={`/league/${org}/preview?l=${league.id}`}
+                    join={viewing ?? org}
+                    next={viewing && viewing !== org ? asHref(viewing) : `/league/${org}/preview?l=${league.id}`}
                     staffOnly={orgName}
                   />
                 </div>
@@ -1447,7 +1519,7 @@ export default function ArenaLayout({
               )}
             </div>
           )}
-          {rulesOpen && view === "season" && (
+          {!orgOnly && rulesOpen && view === "season" && (
             <div className="animate-[arena-in_250ms_ease-out] rounded-3xl bg-zinc-50 p-4 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-white">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h3 className="text-xl font-black tracking-tight">
@@ -1464,13 +1536,18 @@ export default function ArenaLayout({
               <RulesLinks rules={rules} startOpen />
             </div>
           )}
-          {!programsOpen && keys.length > 0 && filters[view]}
+          {!orgOnly && !programsOpen && keys.length > 0 && filters[view]}
           {spot &&
             createPortal(
               <div
                 data-team-expand
                 className="my-2 rounded-3xl bg-white p-3 text-left text-zinc-900 shadow-2xl ring-4 ring-amber-300 sm:p-4 dark:bg-zinc-900 dark:text-white"
               >
+                {closeTeam(() => {
+                  const at = spot.anchor;
+                  setSpot(null);
+                  at.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                })}
                 <TeamPage
                   key={spot.id}
                   org={org}
@@ -1482,7 +1559,7 @@ export default function ArenaLayout({
               </div>,
               spot.host,
             )}
-          {!programsOpen &&
+          {!orgOnly && !programsOpen &&
             keys.map((k) => (
               <div
                 key={`${view}-${k}`}
@@ -1539,12 +1616,20 @@ function rowOf(from: HTMLElement, panel: HTMLElement, id: string): Element {
     if (row && card.contains(row)) return row;
     return card;
   }
-  const tr = from.closest("tr");
-  if (tr && panel.contains(tr)) return tr;
-  // A list row (a team in 🏀 Teams, a game, a standings line): under the whole row, never inside its flex line.
-  const li = from.closest("li");
-  if (li && panel.contains(li)) return li;
   const wide = panel.clientWidth * 0.8;
+  // A row in a narrow column (Power Index leaders' Boys and Girls side by side on a PC): the team opens full width under
+  // the whole set of columns (Earl, Dec 9), never squeezed into one column.
+  const full = (row: HTMLElement) => {
+    if (row.offsetWidth >= panel.clientWidth * 0.6) return row;
+    let el: HTMLElement = row;
+    while (el.parentElement && el.parentElement !== panel && el.offsetWidth < wide) el = el.parentElement;
+    return el;
+  };
+  const tr = from.closest<HTMLElement>("tr");
+  if (tr && panel.contains(tr)) return full(tr);
+  // A list row (a team in 🏀 Teams, a game, a standings line): under the whole row, never inside its flex line.
+  const li = from.closest<HTMLElement>("li");
+  if (li && panel.contains(li)) return full(li);
   let el: HTMLElement = from;
   while (el.parentElement && el.parentElement !== panel) {
     if (el.offsetWidth >= wide && el !== from) break;

@@ -10,8 +10,8 @@ import { orgMetadata } from "@/lib/org-metadata";
 import LoginFlow from "../LoginFlow";
 import { followRename } from "@/lib/org-rename";
 import OrgTeams from "./OrgTeams";
-import { shortDate } from "@/lib/program-options";
-import PublicPrograms, { type ProgramCard } from "./PublicPrograms";
+import PublicPrograms from "./PublicPrograms";
+import { programCards } from "./program-cards";
 import GamesOfTheWeek from "./GamesOfTheWeek";
 import { MyTeams } from "../../FollowTeams";
 import { ApplyToOfficiate } from "../../officials/ApplyToOfficiate";
@@ -77,58 +77,7 @@ async function OrgLogin({ params }: { params: PageProps<"/login/[org]">["params"
   const f = await publicFacts(org, new Date());
   const { today, players, teams, gyms, recruiting, week } = f;
   const mine = user ? await myLeagueTeams(db, user.coachId, org, new Date(), f.own.length > 0) : [];
-  const status = (regCloses: string | null, startsOn: string | null, endsOn: string | null) =>
-    regCloses && regCloses >= today
-      ? `Register by ${shortDate(regCloses)}`
-      : startsOn && startsOn > today
-        ? `Starts ${shortDate(startsOn)}`
-        : endsOn && endsOn >= today
-          ? `Under way · ends ${shortDate(endsOn)}`
-          : endsOn
-            ? `Ended ${shortDate(endsOn)}`
-            : "Under way";
-  const seasons: ProgramCard[] = f.seasons.map((p) => ({
-    id: `p${p.id}`,
-    name: p.name,
-    kind: p.kind,
-    dates: p.starts_on && p.ends_on ? `${shortDate(p.starts_on)} – ${shortDate(p.ends_on)}` : "",
-    status: status(p.reg_closes, p.starts_on, p.ends_on),
-    logo: null,
-    recLimited: false,
-    register: false,
-    openable: false,
-  }));
-  const programs: ProgramCard[] = f.own.map((p) => ({
-    id: p.id,
-    name: p.name,
-    kind: p.kind,
-    dates: `${shortDate(p.startsOn)} – ${shortDate(p.endsOn)}`,
-    status: p.registering
-      ? `Register by ${shortDate(p.regCloses)}`
-      : p.startsOn > today
-        ? `Starts ${shortDate(p.startsOn)}`
-        : p.endsOn >= today
-          ? `Under way · ends ${shortDate(p.endsOn)}`
-          : `Ended ${shortDate(p.endsOn)}`,
-    logo: p.logo,
-    recLimited: p.recLimited,
-    register: f.teamSignup && p.registering,
-    openable: true,
-  }));
-  programs.push(...seasons);
-  // The Leagues (another organization's programs) its teams are in, or its gyms host: the same public view, opened right here.
-  const leagues: ProgramCard[] = f.leagues.map((p) => ({
-    id: p.id,
-    name: p.name,
-    kind: p.kind,
-    dates: `${shortDate(p.startsOn)} – ${shortDate(p.endsOn)}`,
-    status: p.startsOn > today ? `Starts ${shortDate(p.startsOn)}` : `Under way · ends ${shortDate(p.endsOn)}`,
-    logo: p.logo,
-    recLimited: false,
-    register: false,
-    org: p.org,
-    openable: p.org === "scenic-city", // the League page is Scenic City's for now
-  }));
+  const { programs, leagues } = programCards(f);
   const hero = heroFor({
     org,
     today,

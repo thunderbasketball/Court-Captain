@@ -724,7 +724,7 @@ export default async function AppHeader({
   // Scheduler View and 🆕 New site preview: beside the chips on wider screens, on their own row on a phone.
   const hasShortcuts =
     !!schedulerView ||
-    (org === "scenic-city" && !!gear && !user.actingBy) ||
+    (!!gear && !user.actingBy) ||
     !!officialsView;
   const shortcuts = (
     <>
@@ -736,10 +736,11 @@ export default async function AppHeader({
           Scheduler View
         </Link>
       )}
-      {/* 🆕 Preview the new League page: Scenic City's Admins and Owners only (Earl, Dec 9; the page checks again). */}
-      {org === "scenic-city" && gear && !user.actingBy && (
+      {/* 🆕 Preview the new site: each organization's Admins and Owners (Earl, Dec 9: one view for every organization,
+          its Owners first; the page checks again), opening on that organization. */}
+      {gear && !user.actingBy && (
         <Link
-          href="/league/scenic-city/preview"
+          href={`/league/${org}/preview`}
           className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-500/40 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/10"
         >
           🆕 New site preview

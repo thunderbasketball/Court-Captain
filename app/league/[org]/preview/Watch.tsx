@@ -26,7 +26,7 @@ export default function Watch({
   groups: PublicGroup[];
   today: string;
 }) {
-  const { ids } = useMine();
+  const { lit: ids } = useMine(); // the visitor's teams and the page's organization's
   const team = new Map<string, PublicTeam>(
     groups.flatMap((g) => g.teams.map((t) => [t.id, t] as const)),
   );

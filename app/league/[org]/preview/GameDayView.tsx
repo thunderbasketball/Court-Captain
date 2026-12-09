@@ -55,6 +55,8 @@ export default function GameDayView({
   viewing = null,
   orgCards = [],
   orgCard = null,
+  orgPublic = null,
+  cameFrom = null,
   whoRoles = [],
   coachNext = {},
   byRole = { coach: [], parent: [] },
@@ -85,6 +87,8 @@ export default function GameDayView({
   viewing?: string | null; // D: the organization being viewed (?as=)
   orgCards?: OrgCardItem[]; // D: the organization picked (not the League): its Home's cards, as the menus' buttons
   orgCard?: React.ReactNode; // D: the open one's body (built on the server)
+  cameFrom?: { slug: string; name: string } | null; // came by 🏆 League view from this organization's public view
+  orgPublic?: React.ReactNode; // D: the organization picked (not the League), as Public: its own public information
   who?: string | null; // D: who's logged in, under the name
   news?: React.ReactNode; // D: ✨ What's New (from the server)
   manageTeams?: React.ReactNode; // D: 🏀 Manage Teams' card (from the server)
@@ -310,6 +314,8 @@ export default function GameDayView({
       viewing={viewing}
       orgCards={orgCards}
       orgCard={orgCard}
+      orgPublic={orgPublic}
+      cameFrom={cameFrom}
       whoRoles={whoRoles}
       coachNext={coachNext}
       byRole={byRole}

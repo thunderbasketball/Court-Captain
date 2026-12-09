@@ -12,35 +12,36 @@ import {
 } from "react";
 import { useFollowed } from "../../../FollowTeams";
 
-type Mine = { ids: Set<string>; own: Set<string> };
-const Ctx = createContext<Mine>({ ids: new Set(), own: new Set() });
+// ids: the visitor's (own and followed); own: their own; lit: ids plus the teams of the organization whose page it is
+// (Earl, Dec 9, the standard view: first and lit in every section, but not "Your team", Your next game or My teams).
+type Mine = { ids: Set<string>; own: Set<string>; lit: Set<string> };
+const Ctx = createContext<Mine>({ ids: new Set(), own: new Set(), lit: new Set() });
 
 // `noFollows`: viewing as someone (View as): only their teams, not the ones this browser follows.
 export function MineProvider({
   org,
   mine,
+  club = [],
   noFollows = false,
   children,
 }: {
   org: string;
   mine: string[];
+  club?: string[]; // the teams of the organization whose page it is
   noFollows?: boolean;
   children: ReactNode;
 }) {
   const followed = useFollowed(org);
-  const value = useMemo(
-    () => ({
-      ids: new Set([...mine, ...(noFollows ? [] : followed)]),
-      own: new Set(mine),
-    }),
-    [mine, followed, noFollows],
-  );
+  const value = useMemo(() => {
+    const ids = new Set([...mine, ...(noFollows ? [] : followed)]);
+    return { ids, own: new Set(mine), lit: new Set([...ids, ...club]) };
+  }, [mine, followed, noFollows, club]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 export const useMine = () => useContext(Ctx);
 const has = (mine: Mine, ids: (string | null | undefined)[]) =>
-  ids.some((x) => !!x && mine.ids.has(x));
+  ids.some((x) => !!x && mine.lit.has(x));
 
 // Items with the visitor's teams first (otherwise in order). `limit`: show that many (all of theirs at least), the rest
 // under "All n <more>".
@@ -148,8 +149,8 @@ export function MineMark({
 // ⭐ beside a team's name when it's one of the visitor's teams.
 export function MineStar({ id }: { id: string | null }) {
   const mine = useMine();
-  const on = !!id && mine.ids.has(id);
-  return on ? <span aria-label="Your team"> ⭐</span> : null;
+  const on = !!id && mine.lit.has(id);
+  return on ? <span aria-label={mine.ids.has(id) ? "Your team" : "Our team"}> ⭐</span> : null;
 }
 
 // "See it as" (D's header, logged in only; Earl, Dec 8): the roles the person holds here, plus Public. The pick changes
@@ -193,12 +194,14 @@ export function RoleMineProvider({
   org,
   roles,
   byRole,
+  club,
   noFollows = false,
   children,
 }: {
   org: string;
   roles: ViewRole[];
   byRole: { coach: string[]; parent: string[] };
+  club?: string[]; // the teams of the organization whose page it is (first and lit)
   noFollows?: boolean;
   children: ReactNode;
 }) {
@@ -215,7 +218,7 @@ export function RoleMineProvider({
     [r, byRole],
   );
   return (
-    <MineProvider org={org} mine={mine} noFollows={noFollows}>
+    <MineProvider org={org} mine={mine} club={club} noFollows={noFollows}>
       {children}
     </MineProvider>
   );
