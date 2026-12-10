@@ -44,7 +44,7 @@ import { programRules, type LeagueRules } from "@/lib/league-rules";
 import { pickDays, teamCards } from "./parts";
 import type { StripTeam } from "./MyTeamsStrip";
 import { RoleMineProvider, type ViewRole } from "./mine";
-import { myLeagueTeamsByRole, orgLeagueTeams } from "@/lib/my-league-teams";
+import { myLeagueTeamsByRole, orgLeagueTeams, teamOrgs } from "@/lib/my-league-teams";
 import { hasFeature } from "@/lib/features";
 import { openPrograms } from "@/lib/team-signup";
 
@@ -188,7 +188,11 @@ async function Preview({
   }
   // D: ?as= is the organization picked under ☰ My orgs (one they hold a role in; checked here); See it as lists the
   // roles they hold in it (Owner, Admin or Director: only the highest; Coach, Parent), plus Public.
-  const orgs = await myOrgs(user);
+  // Their League teams (as a coach or parent) and those teams' organizations: in My orgs, and where they land.
+  const leagueRoles = await myLeagueTeamsByRole(db, user.coachId, org, now, true);
+  const homeOf = await teamOrgs(db, [...leagueRoles.coach, ...leagueRoles.parent]);
+  const ofTeams = [...new Set(Object.values(homeOf))].sort();
+  const orgs = await myOrgs(user, ofTeams);
   const view = await viewRoles(
     user.coachId,
     org,
@@ -197,6 +201,8 @@ async function Preview({
     !!user.actingBy,
     typeof sp.as === "string" ? sp.as : null,
     orgs,
+    leagueRoles,
+    ofTeams,
   );
   const atLeague = view.viewing.slug === org;
   // Another organization picked (Earl, Dec 9): its logo and name head the page.
@@ -376,8 +382,12 @@ async function Preview({
             )}
             who={`${user.firstName} ${user.lastName}`}
             whoRoles={await whoRoles(user.coachId, view.leagueRoles, league)}
-            coachNext={await coachNext(user, view.byRole.coach)}
+            {...await coachNext(user, view.byRole.coach, view.byRole.parent).then((x) => ({
+              coachNext: x.coach,
+              parentNext: x.parent,
+            }))}
             byRole={view.byRole}
+            allTeams={{ ...view.leagueRoles, home: homeOf }}
             events={leagues.map((l) => ({
               id: l.id,
               name: l.name,
@@ -407,7 +417,7 @@ async function registerOpen(org: string): Promise<boolean> {
 
 // See it as (Earl, Dec 9): the organization being viewed (?as=, one they hold a role in; else the League) and the roles
 // they hold in it: Owner, Admin or Director (only the highest: Owner covers it all), Coach and Parent of that
-// organization's teams in a League (the League itself: every League team), then Public. CourtCaptain staff (as themselves)
+// organization's own teams in a League (the League itself: only its solo teams; Dec 10), then Public. CourtCaptain staff (as themselves)
 // are the League's Admin when they hold nothing there.
 async function viewRoles(
   coachId: string,
@@ -417,6 +427,8 @@ async function viewRoles(
   acting: boolean,
   asked: string | null,
   orgs: { slug: string; name: string }[],
+  leagueRoles: { coach: string[]; parent: string[] },
+  ofTeams: string[],
 ): Promise<{
   roles: ViewRole[];
   byRole: { coach: string[]; parent: string[] };
@@ -424,30 +436,26 @@ async function viewRoles(
   standing: Standing[];
   viewing: { slug: string; name: string; role: Standing["role"] | null };
 }> {
-  const [standing, leagueRoles] = await Promise.all([
-    staffStanding(db, coachId, org),
-    myLeagueTeamsByRole(db, coachId, org, now, true),
-  ]);
-  // CourtCaptain staff as themselves (isOrgAdmin counts them; never another organization's Owner): the League's Admin.
-  if (
-    !acting &&
-    !standing.some((x) => x.slug === org) &&
-    (await isOrgAdmin(db, coachId, org))
-  )
-    standing.unshift({ slug: org, name: orgName, role: "admin" });
+  const standing = await staffStanding(db, coachId, org);
+  // CourtCaptain staff as themselves (Earl, Dec 10: they hold Owner in every organization, to support the app; isOrgOwner
+  // counts them): the League's Owner (Admin for anyone else isOrgAdmin passes).
+  if (!acting && !standing.some((x) => x.slug === org)) {
+    if (await isOrgOwner(db, coachId, org))
+      standing.unshift({ slug: org, name: orgName, role: "owner" });
+    else if (await isOrgAdmin(db, coachId, org))
+      standing.unshift({ slug: org, name: orgName, role: "admin" });
+  }
   const known =
     asked && asked !== org
       ? (standing.find((x) => x.slug === asked) ??
         orgs.find((x) => x.slug === asked))
       : null;
-  // Nothing asked: the League when they have a role or a team in it, else the first organization they run.
-  const inLeague =
-    standing.some((x) => x.slug === org) ||
-    leagueRoles.coach.length + leagueRoles.parent.length > 0;
+  // Nothing asked (Earl, Dec 9: your own organization first, the League one tap away): the first organization they run
+  // (the League first when they run it), else their teams' organization (a Thunder parent: Thunder), else the League.
   const slug = known
     ? known.slug
-    : !asked && !inLeague && standing[0]
-      ? standing[0].slug
+    : !asked
+      ? (standing[0]?.slug ?? ofTeams.find((x) => x !== org) ?? org)
       : org;
   const viewing = {
     slug,
@@ -460,10 +468,17 @@ async function viewRoles(
           )?.name ?? slug),
     role: standing.find((x) => x.slug === slug)?.role ?? null,
   };
-  const byRole =
-    slug === org
-      ? leagueRoles
-      : await myLeagueTeamsByRole(db, coachId, slug, now, false);
+  // Another organization they hold nothing in, viewed by CourtCaptain staff as themselves: its Owner there too.
+  if (
+    !viewing.role &&
+    !acting &&
+    isOrgSlug(slug) &&
+    (await isOrgOwner(db, coachId, slug))
+  )
+    viewing.role = "owner";
+  // Coach and Parent of this organization's own teams only (Earl, Dec 10: a Thunder coach is a Coach in Thunder, not in
+  // the League; the League's own: only its solo teams). ⭐ My teams still lists all of theirs (leagueRoles).
+  const byRole = await myLeagueTeamsByRole(db, coachId, slug, now, false);
   const roles: ViewRole[] = viewing.role ? [viewing.role] : [];
   if (byRole.coach.length) roles.push("coach");
   if (byRole.parent.length) roles.push("parent");
@@ -851,6 +866,7 @@ async function leagueRules(id: string, name: string): Promise<LeagueRules[]> {
 // lists them (/switch checks the role again on the server).
 async function myOrgs(
   user: NonNullable<Awaited<ReturnType<typeof currentUser>>>,
+  ofTeams: string[] = [],
 ) {
   const [orgs, { contexts }, features] = await Promise.all([
     listOrgs(db),
@@ -864,7 +880,8 @@ async function myOrgs(
     .filter(
       (o) =>
         contexts.some((c) => c.org === o.slug) ||
-        (o.slug === "thunder" && user.hasThunderRole),
+        (o.slug === "thunder" && user.hasThunderRole) ||
+        ofTeams.includes(o.slug), // their League teams' organizations (a coach's or parent's)
     )
     .map((o) => ({
       slug: o.slug,

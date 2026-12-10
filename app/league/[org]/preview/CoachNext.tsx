@@ -18,11 +18,15 @@ import SubCard from "../../../SubCard";
 import TeamPractices from "../../../TeamPractices";
 import NextSevenDays from "../../../NextSevenDays";
 
+// Parents (Earl, Dec 9: step 3 of the new site) get the same Next 10 days for their children's teams, without the Practices
+// card (a Team Parent books from the team's page in the app).
 export async function coachNext(
   user: SessionUser,
-  scenicIds: string[],
-): Promise<Record<string, ReactNode>> {
-  if (!scenicIds.length) return {};
+  coachIds: string[],
+  parentIds: string[] = [],
+): Promise<{ coach: Record<string, ReactNode>; parent: Record<string, ReactNode> }> {
+  const scenicIds = [...new Set([...coachIds, ...parentIds])];
+  if (!scenicIds.length) return { coach: {}, parent: {} };
   const now = new Date();
   const deps = { pool: db, now: () => now };
   const { rows } = await db.query<{
@@ -37,7 +41,7 @@ export async function coachNext(
     [scenicIds],
   );
   const games = await scheduledGames(db, scenicIds);
-  const out: Record<string, ReactNode> = {};
+  const out: { coach: Record<string, ReactNode>; parent: Record<string, ReactNode> } = { coach: {}, parent: {} };
   await Promise.all(
     rows.map(async (r) => {
       const ref = r.thunder
@@ -54,9 +58,12 @@ export async function coachNext(
             )
           : [],
       ]);
-      const book = ref && isOrgSlug(ref.org) ? await practicesCard(user, ref, r.thunder, practices, own, deps) : null;
-      out[r.id] = (
-        <>
+      const coach = coachIds.includes(r.id);
+      const book =
+        coach && ref && isOrgSlug(ref.org)
+          ? await practicesCard(user, ref, r.thunder, practices, own, deps)
+          : null;
+      const next10 = (
         <NextSevenDays
           games={(games[r.id] ?? []).filter((g) => g.published)}
           practices={practices}
@@ -68,9 +75,15 @@ export async function coachNext(
           mine={[]}
           rsvps={{}}
         />
-        {book && <div className="mt-3">{book}</div>}
-        </>
       );
+      if (coach)
+        out.coach[r.id] = (
+          <>
+            {next10}
+            {book && <div className="mt-3">{book}</div>}
+          </>
+        );
+      if (parentIds.includes(r.id)) out.parent[r.id] = next10;
     }),
   );
   return out;

@@ -1,5 +1,5 @@
 import type { Standing } from "@/lib/preview-standing";
-import type { OrgCardItem } from "./ArenaLayout";
+import type { AllTeams, OrgCardItem } from "./ArenaLayout";
 // Preview D's League page (the Arena): builds each section and hands them to ArenaLayout (A–C removed Dec 8).
 import type { Who } from "@/lib/visible-users";
 import type { PublicLeague } from "@/lib/public-league";
@@ -59,7 +59,9 @@ export default function GameDayView({
   cameFrom = null,
   whoRoles = [],
   coachNext = {},
+  parentNext = {},
   byRole = { coach: [], parent: [] },
+  allTeams,
   events = [],
   eventHref = "",
   rules = [],
@@ -106,6 +108,8 @@ export default function GameDayView({
   orgLogo?: string | null; // D: the header's logo
   orgColor?: string | null;
   coachNext?: Record<string, React.ReactNode>;
+  parentNext?: Record<string, React.ReactNode>; // a Parent's At a Glance: each child's team's Next 10 days
+  allTeams?: AllTeams; // every League team of theirs, Coach or Parent, with its own organization (⭐ My teams)
   byRole?: { coach: string[]; parent: string[] }; // D: My teams opens each as Coach or Parent // D's Coach At a Glance: each coached team's Next 10 days (from the server)
 }) {
   const { next, last: before } = pickDays(league.schedule, today);
@@ -318,7 +322,9 @@ export default function GameDayView({
       cameFrom={cameFrom}
       whoRoles={whoRoles}
       coachNext={coachNext}
+      parentNext={parentNext}
       byRole={byRole}
+      allTeams={allTeams ?? { ...byRole, home: {} }}
       events={events}
       eventHref={eventHref}
       rules={rules}

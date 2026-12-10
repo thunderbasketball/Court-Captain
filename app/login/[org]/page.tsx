@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { currentUser, devBypass } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import { orgInfo } from "@/lib/org-registry";
@@ -66,6 +66,8 @@ export default function OrgLoginPage({ params }: PageProps<"/login/[org]">) {
 // place of the login box (the header's logo leads here).
 async function OrgLogin({ params }: { params: PageProps<"/login/[org]">["params"] }) {
   const { org } = await params;
+  // CourtCaptain's own login has no organization in its address (Dec 10: /login/courtcaptain was a 404).
+  if (org === "courtcaptain") redirect("/login");
   await followRename(org, (s) => `/login/${s}`);
   const o = isOrgSlug(org) ? await orgInfo(db, org) : null;
   if (!o) notFound();

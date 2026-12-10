@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { myLeagueTeams, myLeagueTeamsByRole } from "./my-league-teams";
+import { myLeagueTeams, myLeagueTeamsByRole, teamOrgs } from "./my-league-teams";
 import { createTestDb } from "./testing/db";
 
 describe("My teams on an organization's main page (logged in)", () => {
@@ -11,7 +11,7 @@ describe("My teams on an organization's main page (logged in)", () => {
   const one = async (sql: string, p: unknown[] = []) => (await db.pool.query<{ id: string }>(sql, p)).rows[0]?.id;
   const NOW = new Date("2026-11-28T15:00:00Z");
 
-  it("a coach's or staff's teams in current League programs: on its own organization's page, and all of them on the League's", async () => {
+  it("a coach's or staff's teams in current League programs: on its own organization's page, and all of them on the League's; parents only with CourtPlayers", async () => {
     await db.pool.query(
       "insert into users (coach_id, first_name, last_name, cell) values ('5550001', 'Co', 'A', '4235550001'), ('5550002', 'Mo', 'B', '4235550002')",
     );
@@ -47,5 +47,29 @@ describe("My teams on an organization's main page (logged in)", () => {
     expect(await myLeagueTeamsByRole(db.pool, "5550001", "scenic-city", NOW, true)).toEqual({ coach: [t, c].sort(), parent: [] });
     expect(await myLeagueTeams(db.pool, "5550002", "thunder", NOW, false)).toEqual([]);
     expect(await myLeagueTeams(db.pool, "5550001", "thunder", new Date("2027-04-01T15:00:00Z"), false)).toEqual([]); // the season's over
+
+    // Each team's own organization (the new site lands a coach or parent there; Mo's solo team is the League's).
+    const solo = await one("select id::text from scenic_teams where name = '5B Solo'");
+    expect(await teamOrgs(db.pool, [t, c, solo!])).toEqual({ [t]: "thunder", [c]: "club", [solo!]: "scenic-city" });
+
+    // A parent (Fay): her cell on the registration of a player on the Thunder team, her email verified, while Thunder has
+    // CourtPlayers (Earl, Dec 10: no Parent view without it).
+    await db.pool.query(
+      "insert into users (coach_id, first_name, last_name, cell, email, verified_email) values ('5550005', 'Fay', 'X', '4235550005', 'f@x.org', 'f@x.org')",
+    );
+    await db.pool.query(
+      `insert into registrations (registrant_id, registration_id, first_name, last_name, gender, grade, grade_sort, program, raw, imported_at,
+                                  imported_by, parent1_first, parent1_last, parent1_cell)
+       values ('r1', 'r1', 'Kid', 'X', 'Boys', '5', 5, 'x', '{}', now(), 'x', 'Fay', 'X', '4235550005')`,
+    );
+    await db.pool.query(
+      `insert into team_players (team_id, registrant_id, first_name, last_name, gender, grade, grade_sort, rostered_by, rostered_at)
+       values ($1, 'r1', 'Kid', 'X', 'Boys', '5', 5, 'x', now())`,
+      [thunder],
+    );
+    await db.pool.query("insert into org_features (org, feature, source) values ('thunder', 'court-players', 'setup') on conflict do nothing");
+    expect(await myLeagueTeamsByRole(db.pool, "5550005", "thunder", NOW, false)).toEqual({ coach: [], parent: [t] });
+    await db.pool.query("delete from org_features where org = 'thunder' and feature = 'court-players'");
+    expect(await myLeagueTeamsByRole(db.pool, "5550005", "thunder", NOW, false)).toEqual({ coach: [], parent: [] });
   });
 });

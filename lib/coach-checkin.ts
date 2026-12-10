@@ -62,31 +62,40 @@ export type CheckinGame = {
 
 // A coach's games today (Eastern): published League games, placed, of the teams they're Head or Assistant Coach of.
 export async function coachGamesToday(q: Pick<Pool, "query">, coachId: string, now: Date): Promise<CheckinGame[]> {
+  return (await gamesToday(q, [coachId], now)).get(coachId) ?? [];
+}
+
+// The same for many coaches in one query (the gate's list, refreshed every 5 seconds on Game Days: one query, not one
+// per coach; Dec 10). Coach id → their games.
+async function gamesToday(q: Pick<Pool, "query">, coachIds: string[], now: Date): Promise<Map<string, CheckinGame[]>> {
+  const out = new Map<string, CheckinGame[]>();
+  if (!coachIds.length) return out;
   const r = await q.query<{
+    coach_id: string;
     matchup_id: string; team_id: string; team: string; gender: string; low: number; high: number; level: string; grade: number; role: "HeadCoach" | "AsstCoach"; starts: string; gym_key: string; gym: string; court: string | null;
     home: string; away: string; partner_id: string | null; host_org: string | null; checked_in_at: Date | null; checked_in_by: string | null; gate_org: string | null;
   }>(
     `with k as (${COACHES_SQL})
-     select distinct on (m.id, k.team) m.id::text as matchup_id, k.team::text as team_id, st.name as team, d.gender, d.grade_low as low, d.grade_high as high, st.level, st.grade, k.role, to_char(m.starts, 'HH24:MI') as starts,
+     select distinct on (k.coach, m.id, k.team) k.coach as coach_id, m.id::text as matchup_id, k.team::text as team_id, st.name as team, d.gender, d.grade_low as low, d.grade_high as high, st.level, st.grade, k.role, to_char(m.starts, 'HH24:MI') as starts,
             pl.gym_key, pl.gym, pl.court, pl.partner_id::text, pl.host_org,
             case when coalesce(m.home_side, 'a') = 'a' then ta.name else coalesce(tb.name, 'TBD') end as home,
             case when coalesce(m.home_side, 'a') = 'a' then coalesce(tb.name, 'TBD') else ta.name end as away,
             ci.checked_in_at, ci.checked_in_by, ci.gate_org
        from scenic_matchups m
        join scenic_programs p on p.id = m.program_id and p.kind = 'League'
-       join k on k.coach = $1 and k.team in (m.team_a, m.team_b)
+       join k on k.coach = any($1::text[]) and k.team in (m.team_a, m.team_b)
        join scenic_teams st on st.id = k.team
        join scenic_teams ta on ta.id = m.team_a left join scenic_teams tb on tb.id = m.team_b
        join scenic_divisions d on d.id = m.division_id
        ${PLACE}
-       left join coach_checkins ci on ci.matchup_id = m.id and ci.coach_id = $1
+       left join coach_checkins ci on ci.matchup_id = m.id and ci.coach_id = k.coach
       where m.day = $2::date and m.starts is not null and pl.gym_key is not null
         and scenic_game_published(m.program_id, m.day, m.team_a)
-      order by m.id, k.team, k.role = 'HeadCoach' desc`,
-    [coachId, easternDate(now)],
+      order by k.coach, m.id, k.team, k.role = 'HeadCoach' desc`,
+    [coachIds, easternDate(now)],
   );
-  return r.rows
-    .map((x) => ({
+  for (const x of r.rows) {
+    const g: CheckinGame = {
       matchupId: x.matchup_id,
       teamId: x.team_id,
       team: x.team,
@@ -106,8 +115,13 @@ export async function coachGamesToday(q: Pick<Pool, "query">, coachId: string, n
       checkedInAt: x.checked_in_at?.toISOString() ?? null,
       checkedInBy: x.checked_in_by,
       checkedGate: x.gate_org,
-    }))
-    .sort((a, b) => a.starts.localeCompare(b.starts) || a.gym.localeCompare(b.gym));
+    };
+    const list = out.get(x.coach_id);
+    if (list) list.push(g);
+    else out.set(x.coach_id, [g]);
+  }
+  for (const list of out.values()) list.sort((a, b) => a.starts.localeCompare(b.starts) || a.gym.localeCompare(b.gym));
+  return out;
 }
 
 // `code`: null before Check in, once it has expired (60 seconds), and once the gate has confirmed it (used up; `used`
@@ -190,8 +204,9 @@ export async function gateList(q: Pick<Pool, "query">, viewer: SessionUser, org:
   // An expired code is never shown: the coach drops off until they tap Check in again. Checked in: those who play at
   // its gyms today or were checked in at its gate.
   const out: GateCoach[] = [];
+  const all = await gamesToday(q, [...new Set(a.rows.map((x) => x.coach_id))], now);
   for (const x of a.rows) {
-    const games = await coachGamesToday(q, x.coach_id, now);
+    const games = all.get(x.coach_id) ?? [];
     const allIn = games.every((g) => g.checkedInAt);
     const active = !x.used_at && !allIn && live(x.code_at, now);
     const here = games.some((g) => (where === "all" ? g.hostOrg === org : where.includes(g.gymKey.slice(1)) && g.gymKey.startsWith("o")) || g.checkedGate === org);

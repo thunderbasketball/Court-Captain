@@ -14,7 +14,7 @@ const at = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "n
 // The gate's Coaches check-in (lib/coach-checkin.ts): the coaches who tapped Check in for games at this organization's
 // gyms today, in the order they arrived, each with their 4-digit code. Look at the code on the coach's phone: ✓ only
 // when it matches (a different code: not that coach), then hand over an armband. A code lasts 60 seconds. Looks again
-// every 5 seconds.
+// every 5 seconds while it's on screen.
 export default function GateCheckin({ org, start }: { org: string; start: GateCoach[] }) {
   const [list, setList] = useState(start);
   const [error, setError] = useState<string | null>(null);
@@ -23,6 +23,7 @@ export default function GateCheckin({ org, start }: { org: string; start: GateCo
   const [handed, setHanded] = useState<string | null>(null); // the coach just checked in: the armband reminder
   useEffect(() => {
     const t = setInterval(async () => {
+      if (document.hidden) return; // the phone's screen off or another tab: no need to look (Dec 10)
       const r = await gateListAction(org);
       if (r.ok) setList(r.list);
     }, 5_000);

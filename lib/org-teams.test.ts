@@ -379,21 +379,26 @@ Coed,3,REC,,,,`;
     expect((await listOrgTeams(deps(), jo, org))!.teams[0].players).toBe(1);
   });
 
-  it("without CourtPlayers the team's staff enter its roster; with CourtPlayers only its Directors", async () => {
+  it("without CourtPlayers its staff add and remove players, the team's staff fix their information; with CourtPlayers only its Directors", async () => {
     const t = (await createOrgTeam(deps(), jo, org, { gender: "Girls", grades: ["4"], level: "REC" })) as { id: string };
     await db.pool.query(
       "insert into users (coach_id, first_name, last_name, cell) values ('5550008', 'Cam', 'Coach', '4235550008'), ('5550009', 'Nat', 'Nobody', '4235550009')",
     );
-    await db.pool.query("insert into org_team_coaches (team_id, coach_id, role, added_by) values ($1, '5550008', 'AsstCoach', 't')", [t.id]);
+    await db.pool.query("insert into org_team_coaches (team_id, coach_id, role, added_by) values ($1, '5550008', 'HeadCoach', 't')", [t.id]);
     const cam = { ...jo, coachId: "5550008", firstName: "Cam", lastName: "Coach" };
     const nat = { ...jo, coachId: "5550009" };
-    expect((await listOrgRoster(deps(), cam, org, t.id))!.canManage).toBe(true);
-    expect(await addOrgPlayer(deps(), cam, org, t.id, { first: "Ava", last: "Smith", grade: "4", jersey: "3" })).toMatchObject({ ok: true });
-    expect(await importOrgPlayers(deps(), cam, org, t.id, "Mia,Lee,4,5")).toMatchObject({ ok: true, added: ["Mia Lee"] });
-    expect(await addOrgPlayer(deps(), nat, org, t.id, { first: "Zoe", last: "Kim", grade: "4" })).toMatchObject({ ok: false }); // not its coach
+    // Earl, Dec 10: a coach who isn't the organization's Admin neither adds nor removes players.
+    expect(await listOrgRoster(deps(), cam, org, t.id)).toMatchObject({ canManage: true, canAdd: false, canRemove: false });
+    expect(await addOrgPlayer(deps(), cam, org, t.id, { first: "Zed", last: "Ray", grade: "4" })).toMatchObject({ ok: false });
+    expect(await importOrgPlayers(deps(), cam, org, t.id, "Zed,Ray,4,9")).toMatchObject({ ok: false });
+    // Jo (the organization's Owner) adds them.
+    expect(await listOrgRoster(deps(), jo, org, t.id)).toMatchObject({ canManage: true, canAdd: true, canRemove: true });
+    expect(await addOrgPlayer(deps(), jo, org, t.id, { first: "Ava", last: "Smith", grade: "4", jersey: "3" })).toMatchObject({ ok: true });
+    expect(await importOrgPlayers(deps(), jo, org, t.id, "Mia,Lee,4,5")).toMatchObject({ ok: true, added: ["Mia Lee"] });
+    expect(await addOrgPlayer(deps(), nat, org, t.id, { first: "Zoe", last: "Kim", grade: "4" })).toMatchObject({ ok: false }); // not its staff
     const r = (await listOrgRoster(deps(), cam, org, t.id))!;
     expect(r.players.map((p) => p.first)).toEqual(["Ava", "Mia"]); // by jersey number (#3, #5)
-    // A Team Manager or Team Parent adds players and fixes their information too, but doesn't remove one.
+    // A Team Manager or Team Parent fixes players' information, but neither adds nor removes one.
     await db.pool.query(
       "insert into users (coach_id, first_name, last_name, cell) values ('5550010', 'Meg', 'Manager', '4235550010'), ('5550011', 'Pat', 'Parent', '4235550011')",
     );
@@ -403,8 +408,8 @@ Coed,3,REC,,,,`;
     );
     const meg = { ...jo, coachId: "5550010", firstName: "Meg", lastName: "Manager" };
     const pat = { ...jo, coachId: "5550011", firstName: "Pat", lastName: "Parent" };
-    expect(await listOrgRoster(deps(), meg, org, t.id)).toMatchObject({ canManage: true, canRemove: false });
-    expect(await addOrgPlayer(deps(), pat, org, t.id, { first: "Ivy", last: "Ash", grade: "4", jersey: "7" })).toMatchObject({ ok: true });
+    expect(await listOrgRoster(deps(), meg, org, t.id)).toMatchObject({ canManage: true, canAdd: false, canRemove: false });
+    expect(await addOrgPlayer(deps(), pat, org, t.id, { first: "Ivy", last: "Ash", grade: "4", jersey: "7" })).toMatchObject({ ok: false });
     const mia = r.players[1].id;
     expect(await setOrgPlayerInfo(deps(), nat, org, t.id, mia, { first: "Mia", last: "Leigh", grade: "4" })).toMatchObject({ ok: false });
     expect(await setOrgPlayerInfo(deps(), meg, org, t.id, mia, { first: "Ava", last: "smith", grade: "4" })).toEqual({ ok: false, message: "Ava smith is already on the team." });
@@ -417,8 +422,13 @@ Coed,3,REC,,,,`;
       edited_by: "Meg Manager",
     });
     expect(await removeOrgPlayer(deps(), meg, org, t.id, mia)).toMatchObject({ ok: false });
+    expect(await removeOrgPlayer(deps(), cam, org, t.id, mia)).toMatchObject({ ok: false });
+    // Cam made the organization's Admin: now he adds and removes.
+    await db.pool.query("insert into org_roles (org, coach_id, role, granted_by) values ($1, '5550008', 'Admin', 't')", [org]);
+    expect(await listOrgRoster(deps(), cam, org, t.id)).toMatchObject({ canAdd: true, canRemove: true });
     expect(await removeOrgPlayer(deps(), cam, org, t.id, mia)).toEqual({ ok: true });
-    // With CourtPlayers the roster comes from registrations, set by its Directors: the coach can't change it.
+    await db.pool.query("delete from org_roles where org = $1 and coach_id = '5550008'", [org]);
+    // With CourtPlayers the roster comes from registrations, set by its Directors: the team's staff can't change it.
     expect((await listOrgRoster(deps(), pat, org, t.id))!.canManage).toBe(true);
     await db.pool.query("insert into org_features (org, feature, source, turned_on_by) values ($1, 'court-players', 'setup', 't')", [org]);
     expect((await listOrgRoster(deps(), cam, org, t.id))!.canManage).toBe(false);

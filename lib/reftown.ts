@@ -4,15 +4,16 @@
 //   Date (12/5/26) · Time (9:00 AM) · Location · SubLocation · Level (Rec/Comp) · CrewType (the League's minimum
 //   officials for the grade, Dec 9; else 1st Grade 1-person, the rest 2-person) · Assignor (the League's) · Payor (the
 //   Location again).
-// Location and SubLocation are RefTown's names for the court (reftown_places, set on Members → ⬇ RefTown → RefTown settings, Dec 9; before, the League's gear → Officials),
+// Location and SubLocation are RefTown's names for the court (reftown_places, set on the officials group's Games to officiate → ⬇ RefTown → RefTown settings, Dec 9; before, the League's gear → Officials),
 // else the app's gym and court names.
 // The League's Schedulers and Directors of Events (lib/org-admin areas) download it from Home's Game Days card; the
-// assignor's name is set on Members → ⬇ RefTown → RefTown settings.
+// assignor's name is set on the officials group's Games to officiate → ⬇ RefTown → RefTown settings.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { PLACE_SQL } from "./scenic-games";
 import { isProgramsDirector } from "./scenic-programs";
 import { orgHasArea } from "./org-admin";
+import { hasFeature } from "./features";
 import { isOrgSlug } from "./orgs";
 import { withTx, type Queryable } from "./sql";
 import { xlsx } from "./xlsx";
@@ -102,7 +103,7 @@ export function reftownPreview(all: readonly RefGame[], unplaced: number): RefPr
   }
   const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
   const questions: string[] = [];
-  if (games.some((g) => !g.assignor)) questions.push("No referee assignor set: the Assignor column is empty. Set it in Members → ⬇ RefTown → RefTown settings.");
+  if (games.some((g) => !g.assignor)) questions.push("No referee assignor set: the Assignor column is empty. Set it in Games to officiate → ⬇ RefTown → RefTown settings.");
   const unnamed = [...new Set(games.filter((g) => g.named === false).map((g) => `${g.gym}, ${g.court}`))];
   if (unnamed.length)
     questions.push(`No RefTown name for ${unnamed.join("; ")}: the app's name is used. Check it matches RefTown (Gyms, below).`);
@@ -162,6 +163,35 @@ export async function reftownFile(q: Q, org: string, day: string, skip: Readonly
   return { name: `RefTown ${day}.xlsx`, bytes: xlsx(`Games ${day}`, reftownRows(games), REFTOWN_WIDTHS), games: games.length };
 }
 
+// ---- Who may use RefTown (Earl, Dec 9: it belongs on the officials group's page, e.g. Scenic City Officials) ----
+
+// Someone over the officials of a group approved to officiate this League (officiating_partnerships), in these areas.
+async function officiatesFor(q: Q, viewer: SessionUser, league: string, areas: ("officials" | "assign")[]): Promise<boolean> {
+  const r = await q.query<{ org: string }>(
+    "select officials_org as org from officiating_partnerships where for_org = $1 and status = 'approved' order by officials_org",
+    [league],
+  );
+  for (const x of r.rows)
+    if (isOrgSlug(x.org) && (await hasFeature(q as Queryable, x.org, "officials")) && (await orgHasArea(q, viewer.coachId, x.org, ...areas)))
+      return true;
+  return false;
+}
+
+// The export (⬇ RefTown, its preview and its Gyms): the League's Schedulers, Directors of Events and Admins, or the
+// Directors of Officials and Schedulers of an officials group approved for it.
+export async function mayExportReftown(q: Q, viewer: SessionUser, league: unknown): Promise<boolean> {
+  if (!isOrgSlug(league)) return false;
+  return (await orgHasArea(q, viewer.coachId, league, "programs", "scheduling")) || officiatesFor(q, viewer, league, ["officials", "assign"]);
+}
+
+// A League's RefTown settings (assignor, RefTown gyms): Scenic City's Directors of Events, or the Directors of Officials of
+// an officials group approved for that League.
+export async function mayReftownSettings(q: Q, viewer: SessionUser, programId: string): Promise<boolean> {
+  if (await isProgramsDirector(q as Queryable, viewer)) return true;
+  const org = (await q.query<{ org: string }>("select org from scenic_programs where id = $1 and kind = 'League'", [programId])).rows[0]?.org;
+  return !!org && officiatesFor(q, viewer, org, ["officials"]);
+}
+
 // The League's referee assignor (its gear → Officials): Directors of Events. Blank clears it.
 export async function setRefAssignor(deps: Deps, viewer: SessionUser, id: unknown, name: unknown): Promise<{ ok: true } | { ok: false; message: string }> {
   if (typeof id !== "string" || !/^\d{1,18}$/.test(id)) return { ok: false, message: "That program no longer exists." };
@@ -170,7 +200,7 @@ export async function setRefAssignor(deps: Deps, viewer: SessionUser, id: unknow
   if (clean.length > ASSIGNOR_MAX) return { ok: false, message: `Keep the name under ${ASSIGNOR_MAX} letters.` };
   if (/^[=+\-@]/.test(clean)) return { ok: false, message: "Start the name with a letter." };
   if (viewer.actingBy) return { ok: false, message: "Viewing as someone else: view only." };
-  if (!(await isProgramsDirector(deps.pool, viewer))) return { ok: false, message: "Only a Scenic City Director of Events can do that." };
+  if (!(await mayReftownSettings(deps.pool, viewer, id))) return { ok: false, message: "Only the League's Directors of Events or its officials group's Directors of Officials can do that." };
   const r = await deps.pool.query(
     "update scenic_programs set ref_assignor = $2, ref_assignor_by = $3, ref_assignor_at = $4 where id = $1 and kind = 'League'",
     [id, clean || null, `${viewer.firstName} ${viewer.lastName}`, deps.now()],
@@ -200,14 +230,14 @@ const sortPlaces = (l: RefPlace[]) => l.sort((a, b) => a.gym.localeCompare(b.gym
 // Every court this League's games are placed on (any Game Day): its Directors of Events (the gear).
 export async function reftownPlaces(q: Q, viewer: SessionUser, programId: unknown): Promise<{ ok: true; places: RefPlace[] } | Fail> {
   if (!isId(programId)) return { ok: false, message: "That program no longer exists." };
-  if (!(await isProgramsDirector(q as Queryable, viewer))) return { ok: false, message: "Only a Scenic City Director of Events can do that." };
+  if (!(await mayReftownSettings(q, viewer, programId))) return { ok: false, message: "Only the League's Directors of Events or its officials group's Directors of Officials can do that." };
   return { ok: true, places: sortPlaces((await q.query<RefPlace>(placesSql("m.program_id = $1"), [programId])).rows) };
 }
 
 // The courts with the organization's League games that day: the people who export (Schedulers, Directors of Events, Admins).
 export async function reftownDayPlaces(q: Q, viewer: SessionUser, org: unknown, day: unknown): Promise<{ ok: true; places: RefPlace[] } | Fail> {
   if (!isOrgSlug(org) || typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false, message: "That Game Day isn't there." };
-  if (!(await orgHasArea(q, viewer.coachId, org, "programs", "scheduling"))) return { ok: false, message: "This export isn't available to you." };
+  if (!(await mayExportReftown(q, viewer, org))) return { ok: false, message: "This export isn't available to you." };
   return { ok: true, places: sortPlaces((await q.query<RefPlace>(placesSql("p.org = $1 and m.day = $2::date"), [org, day])).rows) };
 }
 

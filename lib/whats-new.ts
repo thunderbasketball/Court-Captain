@@ -24,6 +24,71 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.44.1",
+    kind: "minor",
+    date: "2026-12-09",
+    title: "RefTown on the officials group's page, parents' next 10 days",
+    items: [
+      {
+        key: "reftown-officials-group",
+        title: "⬇ RefTown is on your officials group's page",
+        purpose: "For an officials group's Directors of Officials and Schedulers (like Scenic City Officials): send a League's Game Days to RefTown and keep its RefTown settings yourselves, where you assign games.",
+        how: [
+          "Your officials group's Home → Games to officiate → ⬇ RefTown (one card per League you're approved to officiate that has its own Leagues).",
+          "Tap ⬇ RefTown beside a Game Day: check the preview, then Download for RefTown and upload the file.",
+          "RefTown settings (Directors of Officials): the referee assignor on every game, and 📍 RefTown gyms (what RefTown calls each court, or leave one out).",
+          "It's no longer under the League's Members.",
+        ],
+        who: managers,
+        needs: ["court-officials"],
+        areas: ["officials"],
+      },
+      {
+        key: "gate-checkin-faster",
+        title: "Coach check-in at the gate is quicker on busy Game Days",
+        purpose: "For gate staff: the list of coaches waiting at the gate now refreshes with one quick look instead of one per coach, so it keeps up when many coaches arrive at once. It also stops refreshing while your screen is off or you're on another tab, which saves your battery.",
+        how: ["Nothing changes in how you use it: Home → Coaches check-in (on Game Days), as before."],
+        who: managers,
+      },
+      {
+        key: "roster-add-staff-only",
+        title: "Only your organization's staff add or remove players",
+        purpose: "For organizations that type in their rosters (no CourtPlayers): adding and removing players is now for your Admins and Directors of Programs (a Center's Directors for its teams). A coach does it only if also your Admin; Team Managers and Team Parents can't.",
+        how: [
+          "Admins and Directors: the team's page → Roster → Add player or Import players; tap a player to remove them.",
+          "Coaches, Team Managers and Team Parents still see the roster and can fix a player's name, grade, uniform number and birthdate.",
+        ],
+        who: [...managers, "coach"],
+        needs: ["has-teams", "typed-rosters"],
+      },
+      {
+        key: "preview-parent-next10",
+        title: "Parents see their children's teams' next 10 days in the new site preview",
+        purpose: "For Owners and Admins trying the new site: a parent's At a Glance now shows each child's team's coming games, scrimmages and practices, like a coach's does (without the booking card).",
+        how: [
+          "🆕 New site preview → See it as → Parent (or View as a parent).",
+          "At a Glance: tap a child's team to open it; its Next 10 days is under its header.",
+        ],
+        who: managers,
+      },
+      {
+        key: "preview-land-team-org",
+        title: "Coaches and parents open on their team's organization in the new site preview",
+        purpose: "For Owners and Admins trying the new site: a coach or parent who runs no organization now sees their team's own organization first (a Thunder parent: Thunder Basketball's name and logo, their team lit), with the League one tap away.",
+        how: [
+          "🆕 New site preview → View as a coach or parent.",
+          "The header is their team's organization; tap 🏆 League view for the League's page, and ← Back to return.",
+          "Children or teams in more than one organization: 🏢 My orgs lists each.",
+          "See it as shows Coach or Parent only in the team's own organization (a Thunder coach: Coach in Thunder, not in Scenic City).",
+          "⭐ My teams still lists all your teams; a tap on one from another organization opens it there, as its Coach or Parent.",
+          "CourtCaptain staff: See it as shows Owner in every organization you open (you hold it there to support the app).",
+          "Parent shows only for an organization with CourtPlayers (parents come from its registrations).",
+        ],
+        who: managers,
+      },
+    ],
+  },
+  {
     version: "1.7.43.1",
     kind: "minor",
     date: "2026-12-09",

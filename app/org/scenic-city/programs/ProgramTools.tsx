@@ -536,7 +536,7 @@ export function ProgramRulesEditor({ id, rules }: { id: string; rules: { name: s
 }
 
 // Delete the program, asked right there (no pop-up).
-// A League's referee assignor: the name on every game in the RefTown export (Home → Members → ⬇ RefTown, where it's set).
+// A League's referee assignor: the name on every game in the RefTown export (the officials group's Home → Games to officiate → ⬇ RefTown, where it's set).
 export function RefAssignorEditor({ id, name }: { id: string; name: string | null }) {
   const router = useRouter();
   const [text, setText] = useState(name ?? "");
@@ -1502,7 +1502,7 @@ export function ProgramSettings({
       )}
       {program.kind === "League" && (
         <SubCard title="Officials">
-          {note("The RefTown assignor and gyms are in Home → Members → ⬇ RefTown.")}
+          {note("The RefTown assignor and gyms are on the officials group's Home → Games to officiate → ⬇ RefTown.")}
           <div className="space-y-2">
             <SubCard title="🦓 Officials per game">
               <CrewMinimumEditor id={program.id} />

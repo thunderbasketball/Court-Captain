@@ -416,13 +416,13 @@ async function TeamBody({
           cells: [],
           emails: [],
           chatKey: null,
-          add: roster?.canManage && (
+          add: roster?.canAdd && (
             <>
               <ImportPlayersButton org={slug} teamId={t.id} />
               <AddPlayerButton org={slug} teamId={t.id} />
             </>
           ),
-          empty: roster?.canManage ? "No players yet. Tap the add icon (or import)." : "No players on the roster yet.",
+          empty: roster?.canAdd ? "No players yet. Tap the add icon (or import)." : "No players on the roster yet.",
         }}
         cart={embedded ? null : await teamCart(user, slug)}
         leagueRosters={

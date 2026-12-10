@@ -431,15 +431,15 @@ export const JOB_AIDS: readonly JobAid[] = [
   {
     key: "league-reftown",
     title: "Sending games to RefTown",
-    who: "league",
-    need: ["league"],
+    who: "officials",
+    need: ["officials"],
     intro: "Export a Game Day's games as a RefTown file (.xlsx) for the referee assignor, after checking a preview.",
     sections: [
       {
         title: "Export a Game Day",
         kind: "steps",
         items: [
-          "Home → Members → ⬇ RefTown → ⬇ RefTown beside the day.",
+          "Your officials group\u2019s Home → Games to officiate → ⬇ RefTown → ⬇ RefTown beside the day.",
           "Check the preview: questions are flagged (a TBD opponent, a gym with no RefTown name, a 1-person game).",
           "Tap ✕ on any row to leave it out of the file (↺ puts it back).",
           "Download the .xlsx and upload it to RefTown.",
@@ -450,7 +450,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         title: "Set up once",
         kind: "bullets",
         items: [
-          "Home → Members → ⬇ RefTown → RefTown settings: the referee assignor (on every game).",
+          "Games to officiate → ⬇ RefTown → RefTown settings: the referee assignor (on every game).",
           "📍 RefTown gyms: what RefTown calls each court, and uncheck a court to leave it out of RefTown.",
         ],
       },

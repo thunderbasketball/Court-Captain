@@ -1,7 +1,8 @@
 // My teams on an organization's main page (SPEC.md section 14): the League teams of the person logged in, shown without
 // following them. On an organization's page, its teams they're on: as a Head or Assistant Coach, Team Manager or Team
 // Parent (Thunder's team staff; an organization's team coaches), or as a parent of a player on it (Thunder: their cell on
-// the player's registration, and their email verified). On a CourtEvents organization's page (the League), every team of
+// the player's registration, and their email verified; Earl, Dec 10: only while it has CourtPlayers, the only way a
+// parent is known). On a CourtEvents organization's page (the League), every team of
 // theirs in its current programs, from any organization. Only teams registered in a current League program; ids only (the
 // page loads the same public details as for followed teams).
 import type { Queryable } from "./sql";
@@ -30,6 +31,7 @@ async function mineRows(q: Pick<Queryable, "query">, coachId: string, org: strin
        select t.id, 'thunder', 'parent' from scenic_teams t join team_players p on p.team_id = t.thunder_team_id
          join registrations g on g.registrant_id = p.registrant_id join users u on u.coach_id = $1 and u.active
         where u.cell in (g.parent1_cell, g.parent2_cell) and u.email is not null and lower(trim(u.email)) = lower(trim(coalesce(u.verified_email, '')))
+          and exists (select 1 from org_features f where f.org = 'thunder' and f.feature = 'court-players')
        union
        select t.id, ot.org, 'coach' from scenic_teams t join org_teams ot on ot.id = t.org_team_id join org_team_coaches c on c.team_id = ot.id where c.coach_id = $1
        union
@@ -57,4 +59,22 @@ export async function orgLeagueTeams(q: Pick<Queryable, "query">, org: string, p
     [programId, org],
   );
   return r.rows.map((x) => x.id).sort();
+}
+
+// The organization each of these League teams belongs to (Earl, Dec 9: a coach or parent lands on their team's
+// organization, not the League; Dec 10: a team is theirs as Coach or Parent only there): Thunder's teams, an
+// organization's own (CourtCaptain) teams, a club partner's organization, the League's own solo teams. Outside clubs with
+// no organization in the app: left out. Team id → slug.
+export async function teamOrgs(q: Pick<Queryable, "query">, teamIds: string[]): Promise<Record<string, string>> {
+  if (!teamIds.length) return {};
+  const r = await q.query<{ id: string; org: string }>(
+    `select x.id::text, x.org from (
+       select t.id, case when t.thunder_team_id is not null then 'thunder' when t.org_team_id is not null then ot.org
+                   when t.partner_id is not null then p.org_slug else 'scenic-city' end as org
+         from scenic_teams t left join org_teams ot on ot.id = t.org_team_id left join partners p on p.id = t.partner_id
+        where t.id = any($1::bigint[])
+     ) x join organizations o on o.slug = x.org`,
+    [teamIds],
+  );
+  return Object.fromEntries(r.rows.map((x) => [x.id, x.org]));
 }

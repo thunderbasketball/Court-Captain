@@ -6,7 +6,7 @@ import type { SessionUser } from "./auth/service";
 import { birthdateOf, gradeOf } from "./birthdate-text";
 import { mayManageLeagueTeam } from "./league-roster";
 import { hasArea } from "./org-admin";
-import { rosterOrg } from "./org-rosters";
+import { addOrg } from "./org-rosters";
 import { addWarnings, type AddEntry, type AddTo } from "./roster-conflicts";
 import { mayFixSnapshot } from "./roster-snapshot";
 
@@ -36,7 +36,7 @@ export async function rosterAddWarnings(deps: Deps, viewer: SessionUser, target:
     entries = r.rows.map((x) => ({ ...x, grade: gradeOf(x.grade) }));
   } else {
     if (target.kind === "org") {
-      if (!(await rosterOrg(deps.pool, viewer, target.org, target.teamId))) return [];
+      if (!(await addOrg(deps.pool, viewer, target.org, target.teamId))) return [];
       if (!(await deps.pool.query("select 1 from org_teams where id = $1 and org = $2", [target.teamId, target.org])).rowCount) return [];
       to = { orgTeamId: target.teamId };
     } else if (target.kind === "league") {

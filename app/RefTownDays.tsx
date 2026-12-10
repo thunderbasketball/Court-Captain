@@ -1,6 +1,6 @@
 import type { SessionUser } from "@/lib/auth/service";
 import { db } from "@/lib/db";
-import { orgHasArea } from "@/lib/org-admin";
+import { mayReftownSettings } from "@/lib/reftown";
 import type { OrgSlug } from "@/lib/orgs";
 import { orgGameDays } from "@/lib/org-game-days";
 import { easternDate } from "@/lib/time";
@@ -14,22 +14,22 @@ const dayLabel = (d: string) =>
 const btn =
   "rounded-full bg-white px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:bg-zinc-900 dark:text-blue-400";
 
-// ⬇ RefTown (Earl, Dec 9: everything RefTown with the League's officials, in Members): a row per coming Game Day of the
-// League's own, each with ⬇ RefTown (its preview, Gyms and Download; app/reftown checks who may again); then, for its
-// Directors of Events, each current League's referee assignor and 📍 RefTown gyms (moved from the League's gear →
-// Officials; lib/reftown checks again).
+// ⬇ RefTown (Earl, Dec 9: on the officials group's page, e.g. Scenic City Officials → Games to officiate): a row per
+// coming Game Day of the League (`org`), each with ⬇ RefTown (its preview, Gyms and Download; app/reftown checks who may
+// again); then, for whoever may change them (lib/reftown mayReftownSettings, checked again on save), each current
+// League's referee assignor and 📍 RefTown gyms.
 export default async function RefTownDays({ org, user, now }: { org: OrgSlug; user: SessionUser; now: Date }) {
-  const [d, manage] = await Promise.all([orgGameDays(db, org, now, true), orgHasArea(db, user.coachId, org, "programs")]);
+  const [d, current] = await Promise.all([
+    orgGameDays(db, org, now, true),
+    db.query<{ id: string; name: string; assignor: string | null }>(
+      `select id::text, name, ref_assignor as assignor from scenic_programs
+        where org = $1 and kind = 'League' and ends_on >= $2::date order by starts_on, name`,
+      [org, easternDate(now)],
+    ),
+  ]);
   const days = d?.league ? d.days.filter((x) => !x.played && x.ours.length > 0) : [];
-  const leagues = manage
-    ? (
-        await db.query<{ id: string; name: string; assignor: string | null }>(
-          `select id::text, name, ref_assignor as assignor from scenic_programs
-            where org = $1 and kind = 'League' and ends_on >= $2::date order by starts_on, name`,
-          [org, easternDate(now)],
-        )
-      ).rows
-    : [];
+  const may = await Promise.all(current.rows.map((l) => mayReftownSettings(db, user, l.id)));
+  const leagues = user.actingBy ? [] : current.rows.filter((_, i) => may[i]);
   return (
     <div className="space-y-3">
       {days.length ? (

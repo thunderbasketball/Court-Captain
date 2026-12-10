@@ -298,7 +298,8 @@ export async function listDirectors(pool: Pick<Queryable, "query">, org: OrgSlug
             has_role(u.coach_id, $1, 'Owner') as owner, has_role(u.coach_id, $1, 'Admin') as admin,
             array(select area from director_areas a where a.coach_id = u.coach_id and a.org = $1) as areas
      from users u
-     where (has_role(u.coach_id, $1, 'Director') or has_role(u.coach_id, $1, 'Admin'))
+     -- From the organization's roles, not every user (Dec 10: it read every login, ~45 ms each time).
+     where u.coach_id in (select x.coach_id from org_roles x where x.org = $1 and x.role in ('Director', 'Admin'))
        and (u.coach_id = $2 or not exists (select 1 from platform_admins p where p.coach_id = u.coach_id)) -- CourtCaptain staff stay in the background
      order by lower(u.last_name), lower(u.first_name)`,
     [org, me],

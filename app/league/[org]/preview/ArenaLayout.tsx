@@ -53,6 +53,12 @@ export type OrgCardItem = {
   alert: boolean;
 };
 
+// Every League team of a person's, as Coach and as Parent, with the organization it belongs to (team id → slug).
+export type AllTeams = {
+  coach: string[];
+  parent: string[];
+  home: Record<string, string>;
+};
 export type SwitchOrg = {
   slug: string;
   name: string;
@@ -120,7 +126,9 @@ export default function ArenaLayout({
   cameFrom = null,
   whoRoles = [],
   coachNext,
+  parentNext,
   byRole,
+  allTeams,
   events,
   eventHref,
   rules,
@@ -171,13 +179,21 @@ export default function ArenaLayout({
   orgLogo: string | null; // the header's logo (the event's own, `logo`, sits above Event in the menus)
   orgColor: string | null;
   coachNext: Record<string, ReactNode>;
+  parentNext: Record<string, ReactNode>; // a Parent's At a Glance: each child's team's Next 10 days (built on the server)
+  allTeams: AllTeams; // every League team of theirs (Coach, Parent) with its own organization: ⭐ My teams
   byRole: { coach: string[]; parent: string[] }; // the person's teams as a coach and as a parent (My teams opens each so) // Coach At a Glance: each coached team's Next 10 days (built on the server)
   filters: Partial<Record<View, ReactNode>>; // one filter per view, frozen on top while scrolling (Live, Boys, Girls)
 }) {
   const { ids, own } = useMine();
   // ⭐ My teams in the menus: their own first, then followed; a tap opens the team's page.
   // ⭐ My teams: every team of theirs whatever See it as shows (coached and their children's, Earl Dec 8), then followed ones.
-  const allOwn = new Set([...own, ...byRole.coach, ...byRole.parent]);
+  const allOwn = new Set([
+    ...own,
+    ...byRole.coach,
+    ...byRole.parent,
+    ...allTeams.coach,
+    ...allTeams.parent,
+  ]);
   const myTeams = [
     ...strip.filter((t) => allOwn.has(t.id)).sort(byGrade),
     ...strip.filter((t) => ids.has(t.id) && !allOwn.has(t.id)).sort(byGrade),
@@ -208,7 +224,7 @@ export default function ArenaLayout({
         teams={strip}
         today={today}
         role={role === "parent" ? "parent" : "coach"}
-        next10={role === "parent" ? {} : coachNext}
+        next10={role === "parent" ? parentNext : coachNext}
         all={[...byRole.coach, ...byRole.parent]}
       />
     ),
@@ -480,6 +496,9 @@ export default function ArenaLayout({
       </button>
     </div>
   );
+  // 🏆 League view in the menus: the public view of an organization, and anyone logged in viewing an organization other
+  // than the League (Earl, Dec 9: a Thunder parent lands on Thunder, the League one tap away).
+  const toLeague = orgOnly || (!!viewing && viewing !== org);
   const leagueButton = (big: boolean) => (
     <button
       type="button"
@@ -531,6 +550,24 @@ export default function ArenaLayout({
         : byRole.parent.includes(id) && roles.includes("parent")
           ? "parent"
           : null;
+    // A team of theirs in another organization (Earl, Dec 10: a Thunder coach is Coach in Thunder): that organization's
+    // page, as its Coach or Parent, the team's card opened (?team=).
+    const home = allTeams.home[id];
+    const there: ViewRole | null = allTeams.coach.includes(id)
+      ? "coach"
+      : allTeams.parent.includes(id)
+        ? "parent"
+        : null;
+    if (!as && there && home && home !== (viewing ?? org)) {
+      setTeam(null);
+      pickRole(there);
+      startSwitch(() =>
+        router.push(`${asHref(home)}&team=${encodeURIComponent(id)}`, {
+          scroll: false,
+        }),
+      );
+      return;
+    }
     if (!as) {
       setTeam((t) => (t === id ? null : id)); // the same team again closes it
       toTop();
@@ -553,11 +590,13 @@ export default function ArenaLayout({
       {myTeams.length ? (
         <div className="flex flex-col gap-0.5">
           {myTeams.map((t) => {
-            const as = byRole.coach.includes(t.id)
-              ? "Coach"
-              : byRole.parent.includes(t.id)
-                ? "Parent"
-                : null;
+            const as =
+              byRole.coach.includes(t.id) || allTeams.coach.includes(t.id)
+                ? "Coach"
+                : byRole.parent.includes(t.id) ||
+                    allTeams.parent.includes(t.id)
+                  ? "Parent"
+                  : null;
             return (
               <button
                 key={t.id}
@@ -1313,7 +1352,7 @@ export default function ArenaLayout({
             >
               <div className="mt-2">{myMenu}</div>
               {orgsMenu && <div className="mt-3">{orgsMenu}</div>}
-              {orgOnly && <div className="mt-3">{leagueButton(true)}</div>}
+              {toLeague && <div className="mt-3">{leagueButton(true)}</div>}
               {!orgOnly && views
                 .filter((v) => v === "me" || v === "day")
                 .map((v) => phoneView(v))}
@@ -1366,7 +1405,7 @@ export default function ArenaLayout({
           >
             {myMenu}
             {orgsMenu}
-            {orgOnly && leagueButton(true)}
+            {toLeague && leagueButton(true)}
             {wide && !orgOnly && (
               <div className="rounded-3xl [&>*:first-child]:mt-0 bg-gradient-to-b from-zinc-900 to-black p-3 ring-1 ring-white/10">
                 {nextAndSearch}

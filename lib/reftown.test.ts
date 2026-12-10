@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
-import { REFTOWN_HEADER, officials, reftownGames, reftownPlaces, reftownFile, reftownPreview, reftownRows, reftownUnplaced, reftownDayPlaces, saveReftownDayPlaces, saveReftownPlaces, setRefAssignor, type RefGame } from "./reftown";
+import { REFTOWN_HEADER, officials, reftownGames, reftownPlaces, reftownFile, reftownPreview, reftownRows, reftownUnplaced, reftownDayPlaces, saveReftownDayPlaces, mayExportReftown, saveReftownPlaces, setRefAssignor, type RefGame } from "./reftown";
 import { createTestDb, grant } from "./testing/db";
 import { xlsx } from "./xlsx";
 
@@ -64,7 +64,7 @@ describe("reftownPreview", () => {
     expect(p.games).toBe(3);
     expect(p.rows.map((r) => r && r.flags)).toEqual([["Two games on this court at this time"], ["Not published yet", "Two games on this court at this time"], null, ["Opponent TBD"]]);
     expect(p.questions).toEqual([
-      "No referee assignor set: the Assignor column is empty. Set it in Members → ⬇ RefTown → RefTown settings.",
+      "No referee assignor set: the Assignor column is empty. Set it in Games to officiate → ⬇ RefTown → RefTown settings.",
       "No RefTown name for Gym B, Main: the app's name is used. Check it matches RefTown (Gyms, below).",
       "1 game not published yet: it may still change.",
       "1 game with the opponent TBD: still needs referees?",
@@ -163,5 +163,29 @@ describe("RefTown games and the assignor", () => {
     expect(await saveReftownDayPlaces(deps, sue, org, "2026-12-05", [{ key: `o${gym}`, location: "", subLocation: "", excluded: false }])).toEqual({ ok: true, saved: 0, excluded: 0 });
     expect((await reftownFile(db.pool, org, "2026-12-05")).games).toBe(1);
     expect(await reftownGames(db.pool, org, "2026-12-12")).toEqual([]);
+
+    // The officials group approved for the League (Earl, Dec 9: RefTown on its page): its Director of Officials exports
+    // and sets the assignor and RefTown gyms; not before it's approved, and not a Director of something else there.
+    const refs = "refs-test";
+    await db.pool.query(`delete from org_role_types where org = '${refs}'; delete from organizations where slug = '${refs}'`);
+    await db.pool.query(`insert into organizations (slug, name, short_name, kind) values ('${refs}', 'Refs', 'RF', 'Officials')`);
+    await db.pool.query(`insert into org_role_types (org, role) select '${refs}', r from unnest(array['Request', 'Coach', 'Director', 'Admin', 'Owner']) r`);
+    await db.pool.query(`insert into org_features (org, feature, source, turned_on_by) values ('${refs}', 'court-officials', 'setup', 't')`);
+    await db.pool.query("insert into users (coach_id, first_name, last_name, cell) values ('5570003', 'Ora', 'X', '4235570003'), ('5570004', 'Pat', 'X', '4235570004')");
+    const ora = { coachId: "5570003", firstName: "Ora", lastName: "X" } as SessionUser;
+    const pat = { coachId: "5570004", firstName: "Pat", lastName: "X" } as SessionUser;
+    await grant(db.pool, `5570003 ${refs} Director`);
+    await grant(db.pool, `5570004 ${refs} Director`);
+    await db.pool.query(`insert into director_areas (coach_id, org, area, granted_by) values ('5570003', '${refs}', 'officials', 't'), ('5570004', '${refs}', 'uniforms', 't')`);
+    await db.pool.query("insert into officiating_partnerships (officials_org, for_org, status, requested_by) values ($1, $2, 'pending', 't')", [refs, org]);
+    expect(await mayExportReftown(db.pool, ora, org)).toBe(false);
+    expect(await setRefAssignor(deps, ora, prog, "Ora X")).toMatchObject({ ok: false });
+    await db.pool.query("update officiating_partnerships set status = 'approved' where officials_org = $1", [refs]);
+    expect(await mayExportReftown(db.pool, ora, org)).toBe(true);
+    expect(await reftownDayPlaces(db.pool, ora, org, "2026-12-05")).toMatchObject({ ok: true });
+    expect(await setRefAssignor(deps, ora, prog, "Ora X")).toEqual({ ok: true });
+    expect(await reftownPlaces(db.pool, ora, prog)).toMatchObject({ ok: true });
+    expect(await mayExportReftown(db.pool, pat, org)).toBe(false);
+    expect(await setRefAssignor(deps, pat, prog, "Pat X")).toMatchObject({ ok: false });
   });
 });

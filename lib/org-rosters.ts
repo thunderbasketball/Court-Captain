@@ -1,7 +1,8 @@
-// Rosters for a registered organization's teams (SPEC.md section 14). Without CourtPlayers its Admins, Directors of Programs
-// and the team's staff (coaches, Team Managers, Team Parents) add players (first, last, grade, birthdate, optional jersey
-// number) one at a time or many at once (pasted or a CSV, with a preview first) and fix their information; Admins,
-// Directors of Programs and the Head and Assistant Coaches remove them. Names and numbers are unique on a team. A player without a
+// Rosters for a registered organization's teams (SPEC.md section 14). Without CourtPlayers only the organization's staff who
+// run its teams (Admins, Directors of Programs, a Center's Directors for its teams) add players (first, last, grade,
+// birthdate, optional jersey number) one at a time or many at once (pasted or a CSV, with a preview first) and remove them
+// (Earl, Dec 10: a coach only when also an Admin there; Team Managers and Team Parents never); the team's staff (coaches,
+// Team Managers, Team Parents) still fix their information (name, grade, number, birthdate). Names and numbers are unique on a team. A player without a
 // birthdate is warned about (and it can be filled in on the roster).
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
@@ -22,7 +23,8 @@ type Deps = { pool: Pool; now: () => Date };
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 const by = (v: SessionUser) => `${v.firstName} ${v.lastName}`;
 const isId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
-const coachesOnly = { ok: false as const, message: "Only an Admin or Director of Programs, or the team's Head or Assistant Coach, can remove a player." };
+const coachesOnly = { ok: false as const, message: "Only the organization's Admins and Directors of Programs can remove a player." };
+const addersOnly = { ok: false as const, message: "Only the organization's Admins and Directors of Programs can add players." };
 const managersOnly = { ok: false as const, message: "Only an Admin or Director of Programs, or the team's staff, can change its roster." };
 
 export type OrgPlayer = {
@@ -47,18 +49,17 @@ const jerseyOf = (v: unknown) => {
 
 // The team, if this person may see its roster: its organization's Admins and Directors of Programs, or its coaches.
 // Who enters it (SPEC.md section 14): with CourtPlayers the roster comes from player registrations, set by its
-// Directors; without it (CourtOrg, CourtClub) the organization's Admins and Directors of Programs or the team's staff type or
-// import it (`remove`: its Head and Assistant Coaches, not a Team Manager or Team Parent).
+// Directors; without it (CourtOrg, CourtClub) the organization's Admins and Directors of Programs type or import it and
+// remove players (`add`, `remove`); the team's staff only fix its players' information (`manage`; Earl, Dec 10).
 async function teamFor(q: Pick<Queryable, "query">, viewer: SessionUser, org: string, teamId: string) {
   const t = await q.query("select 1 from org_teams where id = $1 and org = $2", [teamId, org]);
   if (!t.rowCount) return null;
   // Everyone who runs all teams, or the team's Center Director (CourtCenters).
-  if (isOrgSlug(org) && (await mayManageTeam(q, viewer, org, teamId))) return { manage: true, remove: true };
-  const c = await q.query<{ role: string }>("select role from org_team_coaches where team_id = $1 and coach_id = $2", [teamId, viewer.coachId]);
+  if (isOrgSlug(org) && (await mayManageTeam(q, viewer, org, teamId))) return { manage: true, add: true, remove: true };
+  const c = await q.query("select 1 from org_team_coaches where team_id = $1 and coach_id = $2", [teamId, viewer.coachId]);
   if (!c.rowCount) return null;
-  const coach = c.rows.some((r) => r.role === "HeadCoach" || r.role === "AsstCoach");
   const typed = !(await hasFeature(q, org, "player-registration"));
-  return { manage: typed, remove: coach && typed };
+  return { manage: typed, add: false, remove: false };
 }
 
 export async function listOrgRoster(
@@ -66,7 +67,7 @@ export async function listOrgRoster(
   viewer: SessionUser,
   org: string,
   teamId: string,
-): Promise<{ players: OrgPlayer[]; canManage: boolean; canRemove: boolean } | null> {
+): Promise<{ players: OrgPlayer[]; canManage: boolean; canAdd: boolean; canRemove: boolean } | null> {
   if (!isId(teamId)) return null;
   const t = await teamFor(deps.pool, viewer, org, teamId);
   if (!t) return null;
@@ -77,7 +78,7 @@ export async function listOrgRoster(
      order by jersey::int nulls last, lower(last_name), lower(first_name)`, // by jersey number (none last), then name
     [teamId],
   );
-  return { players: r.rows, canManage: t.manage, canRemove: t.remove };
+  return { players: r.rows, canManage: t.manage, canAdd: t.add, canRemove: t.remove };
 }
 
 // The organization, when this person may change this team's roster (see teamFor).
@@ -86,6 +87,14 @@ export async function rosterOrg(q: Pick<Queryable, "query">, viewer: SessionUser
   if (o) return o;
   if (typeof org !== "string" || !isId(teamId)) return null;
   return (await teamFor(q, viewer, org, teamId))?.manage ? org : null;
+}
+
+// The organization, when this person may add players to this team (its staff who run its teams; see teamFor).
+export async function addOrg(q: Pick<Queryable, "query">, viewer: SessionUser, org: unknown, teamId: unknown): Promise<string | null> {
+  const o = await teamsManagerOf(q, viewer, org);
+  if (o) return o;
+  if (typeof org !== "string" || !isId(teamId)) return null;
+  return (await teamFor(q, viewer, org, teamId))?.add ? org : null;
 }
 
 export type PlayerInput = { first: unknown; last: unknown; grade: unknown; jersey?: unknown; birthdate?: unknown };
@@ -105,8 +114,8 @@ export function cleanPlayer(p: PlayerInput): { first: string; last: string; grad
 
 // Adds players to a team, skipping (and naming) any already on it or whose jersey number is taken. In one transaction.
 async function addPlayers(deps: Deps, viewer: SessionUser, org: unknown, teamId: unknown, list: PlayerInput[]) {
-  const o = await rosterOrg(deps.pool, viewer, org, teamId);
-  if (!o) return managersOnly;
+  const o = await addOrg(deps.pool, viewer, org, teamId);
+  if (!o) return addersOnly;
   if (!isId(teamId)) return { ok: false as const, message: "That team no longer exists." };
   return withTx(deps.pool, async (q) => {
     const t = await q.query("select 1 from org_teams where id = $1 and org = $2 for update", [teamId, o]);
@@ -286,8 +295,8 @@ export function checkImportRows(v: unknown): PlayerImportRow[] | string {
 
 // Each row: New, On the team (same first and last name), or Fix (what's wrong, or listed twice).
 async function previewRows(deps: Deps, viewer: SessionUser, org: unknown, teamId: unknown, parsed: PlayerImportRow[] | string): Promise<Result<{ rows: PreviewRow[] }>> {
-  const o = await rosterOrg(deps.pool, viewer, org, teamId);
-  if (!o) return managersOnly;
+  const o = await addOrg(deps.pool, viewer, org, teamId);
+  if (!o) return addersOnly;
   if (!isId(teamId)) return { ok: false, message: "That team no longer exists." };
   if (typeof parsed === "string") return { ok: false, message: parsed };
   const have = new Set(
