@@ -6,7 +6,7 @@
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { COACHES_SQL } from "./coach-checkin";
-import { byOrgTeamPerson, type CoachUse, type PersonRow } from "./coach-use";
+import { byOrgTeamPerson, whenLabel, type CoachUse, type PersonRow } from "./coach-use";
 import { scheduledGames, type ScheduledGame } from "./scenic-games";
 import { withTx, type Queryable } from "./sql";
 import { INFO } from "./game-confirm-sides";
@@ -144,4 +144,75 @@ export async function weekConfirmed(q: Q, org: string, now: Date): Promise<WeekC
       .sort((a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first))
       .map((c) => ({ name: c.name, teams: [...new Set(c.teams)].sort((a, b) => a.localeCompare(b)) })),
   };
+}
+
+// This week's confirmations by team (Earl, Dec 10): every team (one of the organization's, or in its current Leagues)
+// with a published game today or in the 6 days after. Confirmed: one of its Head or Assistant Coaches has seen every one
+// of its games this week as it is now; when: the first such coach's latest ✓. Each with its staff (coaches, Team Manager,
+// Team Parent), their cells for 💬 Text team staff, and when each was last in the app (login or a page visit).
+export type WeekStaff = { name: string; role: string; cell: string | null; lastIn: string | null };
+export type WeekTeam = { teamId: string; team: string; org: string; firstGame: string; confirmedAt: string | null; confirmed: boolean; staff: WeekStaff[] };
+export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[]> {
+  const r = await q.query<Omit<WeekTeam, "staff" | "firstGame" | "confirmedAt"> & { firstGame: Date; confirmedAt: Date | null }>(
+    `with t as (
+       select st.id from scenic_teams st left join org_teams ot on ot.id = st.org_team_id left join partners pa on pa.id = st.partner_id
+        where ot.org = $1 or ($1 = 'thunder' and st.thunder_team_id is not null) or pa.org_slug = $1
+           or exists (select 1 from scenic_registrations r join scenic_programs p on p.id = r.program_id
+                       where r.team_id = st.id and r.removed_by is null and p.org = $1 and p.ends_on >= $2::date)),
+     w as (${WEEK("select id from t")}),
+     wt as (select team, min(at) as first from w group by team),
+     k as (${COACHES_SQL}),
+     kc as (
+       select k.team, k.coach,
+              not exists (select 1 from w left join coach_game_seen s on s.coach_id = k.coach and s.matchup_id = w.matchup
+                           where w.team = k.team and s.info is distinct from w.info) as done,
+              (select max(s.seen_at) from w join coach_game_seen s on s.coach_id = k.coach and s.matchup_id = w.matchup where w.team = k.team) as at
+         from k join wt on wt.team = k.team)
+     select st.id::text as "teamId", st.name as team, wt.first as "firstGame",
+            coalesce(pa.name, (select o.name from organizations o where o.slug = ot.org),
+                     case when st.thunder_team_id is not null then (select o.name from organizations o where o.slug = 'thunder') end, 'Solo teams') as org,
+            exists (select 1 from kc where kc.team = st.id and kc.done) as confirmed,
+            (select min(kc.at) from kc where kc.team = st.id and kc.done) as "confirmedAt"
+       from wt join scenic_teams st on st.id = wt.team
+       left join partners pa on pa.id = st.partner_id left join org_teams ot on ot.id = st.org_team_id
+      order by wt.first, lower(st.name)`,
+    [org, easternDate(now)],
+  );
+  if (!r.rows.length) return [];
+  const ids = r.rows.map((x) => x.teamId);
+  const s = await q.query<{ team: string; first: string; last: string; role: string; cell: string | null; last_in: Date | null }>(
+    `with staff as (
+       select st.id as team, st.coach_id as coach, 'HeadCoach' as role, null::text as first, null::text as last, null::text as cell
+         from scenic_teams st where st.id = any($1::bigint[]) and st.coach_id is not null
+       union all
+       select s.team_id, s.coach_id, s.role, s.first_name, s.last_name, s.cell from scenic_team_staff s where s.team_id = any($1::bigint[])
+       union all
+       select st.id, c.coach_id, c.role, null, null, null from scenic_teams st join org_team_coaches c on c.team_id = st.org_team_id where st.id = any($1::bigint[])
+       union all
+       select st.id, s.coach_id, s.role, null, null, null from scenic_teams st join team_staff s on s.team_id = st.thunder_team_id where st.id = any($1::bigint[]))
+     select distinct on (x.team, coalesce(x.coach, x.cell, x.first || x.last)) x.team::text, coalesce(u.first_name, x.first) as first,
+            coalesce(u.last_name, x.last) as last, x.role, coalesce(u.cell, x.cell) as cell,
+            greatest(u.last_login_at, v.hour) as last_in
+       from staff x left join users u on u.coach_id = x.coach
+       left join (select v.coach_id, max(v.hour) as hour from site_visits v
+                   where v.coach_id in (select coach from staff where coach is not null) group by v.coach_id) v on v.coach_id = x.coach
+      order by x.team, coalesce(x.coach, x.cell, x.first || x.last),
+               case x.role when 'HeadCoach' then 1 when 'AsstCoach' then 2 when 'AsstCoach2' then 2 when 'Manager' then 3 else 4 end`,
+    [ids],
+  );
+  const order = (role: string) => ({ HeadCoach: 1, AsstCoach: 2, AsstCoach2: 2, Manager: 3 })[role] ?? 4;
+  const by = new Map<string, WeekStaff[]>();
+  for (const x of s.rows.sort((a, b) => order(a.role) - order(b.role) || a.last.localeCompare(b.last) || a.first.localeCompare(b.first)))
+    (by.get(x.team) ?? by.set(x.team, []).get(x.team)!).push({
+      name: `${x.first} ${x.last}`,
+      role: x.role,
+      cell: x.cell,
+      lastIn: x.last_in ? whenLabel(x.last_in) : null,
+    });
+  return r.rows.map((x) => ({
+    ...x,
+    firstGame: whenLabel(x.firstGame),
+    confirmedAt: x.confirmedAt ? whenLabel(x.confirmedAt) : null,
+    staff: by.get(x.teamId) ?? [],
+  }));
 }

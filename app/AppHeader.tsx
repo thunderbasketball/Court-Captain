@@ -721,11 +721,9 @@ export default async function AppHeader({
     </>
   );
 
-  // Scheduler View and 🆕 New site preview: beside the chips on wider screens, on their own row on a phone.
-  const hasShortcuts =
-    !!schedulerView ||
-    (!!gear && !user.actingBy) ||
-    !!officialsView;
+  // Scheduler View: beside the chips on wider screens, on their own row on a phone.
+  // (🆕 New site preview button removed Dec 10 while the new site is paused; the page still works at /league/<org>/preview.)
+  const hasShortcuts = !!schedulerView || !!officialsView;
   const shortcuts = (
     <>
       {schedulerView && (
@@ -734,16 +732,6 @@ export default async function AppHeader({
           className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10"
         >
           Scheduler View
-        </Link>
-      )}
-      {/* 🆕 Preview the new site: each organization's Admins and Owners (Earl, Dec 9: one view for every organization,
-          its Owners first; the page checks again), opening on that organization. */}
-      {gear && !user.actingBy && (
-        <Link
-          href={`/league/${org}/preview`}
-          className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-500/40 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/10"
-        >
-          🆕 New site preview
         </Link>
       )}
       {officialsView && (

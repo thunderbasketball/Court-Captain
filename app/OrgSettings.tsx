@@ -65,13 +65,6 @@ export default function OrgSettings({
             <p className="text-sm text-zinc-500">
               Login link: <span className="font-mono text-zinc-800 dark:text-zinc-200">{login}</span>
             </p>
-            {/* The new site (Earl, Dec 9): the organization's page; anyone not logged in sees its public view. */}
-            <p className="-mt-3 text-sm text-zinc-500">
-              Organization page (new site preview):{" "}
-              <a href={`/league/${org}/preview`} className="font-mono text-thunder-blue hover:underline dark:text-blue-400">
-                /league/{org}/preview
-              </a>
-            </p>
             {canRename && (
               <NameForm
                 org={org}

@@ -40,6 +40,10 @@ import RegistrationsCard from "./RegistrationsCard";
 import FinancialsCard from "./FinancialsCard";
 import ProgramsCard, { programCount } from "./ProgramsCard";
 import SubCard from "./SubCard";
+import { RosterDiffList } from "./RosterDiffs";
+import WeekConfirmations from "./WeekConfirmations";
+import { weekTeams } from "@/lib/game-confirm";
+import { orgRosterDiffs } from "@/lib/roster-variance";
 import { CardsOutline, HeaderOutline } from "./PageOutline";
 import SupportCard from "./SupportCard";
 import WhatsNew from "./support/WhatsNew";
@@ -261,6 +265,10 @@ export async function homeCardList(
   // What the card titles need (counts and red alerts); the cards' contents are built only when opened.
   const metrics = admin ? await orgMetrics({ pool: db, now: () => now }, user, org) : null;
   const todo = metrics ? todoCounts(metrics) : null;
+  // Roster differences (Earl, Dec 10): League rosters against current team rosters, for its Owners, Admins and Directors of Teams.
+  const rosterDiffs = admin || teamsArea ? await orgRosterDiffs(db, user, org, now) : [];
+  // This week's game confirmations by team (Earl, Dec 10), for the same people.
+  const weekList = admin || teamsArea ? await weekTeams(db, org, now) : [];
   const clubTeams = has("team-building") && (teamsArea || !!clubCoach.rowCount || myCenters.length > 0);
   const leagueTeams = has("team-registration") && (teamsArea || leagueMember);
   // CourtCenters with every team in a Center: the teams live under each Center, so the Centers card stands in for the
@@ -510,17 +518,26 @@ export async function homeCardList(
         ]
       : []),
     // Home: uniform requests (Directors of Programs), the metrics (Owners and Admins), the schedule analysis (Scheduler).
-    ...(metrics || requests || scheduler || pastDue.length
+    ...(metrics || requests || scheduler || pastDue.length || rosterDiffs.length || weekList.length
       ? [
           {
             key: "home",
             title: "At a Glance",
             count: pastDue.length ? `${pastDue.length} invoice${pastDue.length === 1 ? "" : "s"} past due` : undefined,
-            alert: (todo?.open ?? 0) > 0 || (requests?.length ?? 0) > 0 || pastDue.length > 0,
+            alert: (todo?.open ?? 0) > 0 || (requests?.length ?? 0) > 0 || pastDue.length > 0 || rosterDiffs.length > 0,
             body: (
               <div className="space-y-3">
                 {pastDue.length > 0 && <PastDueNotice list={pastDue} mine={org !== "scenic-city"} />}
                 {requests && <UniformRequests list={requests} />}
+                {weekList.length > 0 && <WeekConfirmations teams={weekList} />}
+                {rosterDiffs.length > 0 && (
+                  <SubCard title="⚠ Roster differences" count={`${rosterDiffs.length} team${rosterDiffs.length === 1 ? "" : "s"}`} warn>
+                    <div className="space-y-2 p-3">
+                      <p className="text-xs text-zinc-500">Each team&apos;s current roster against its League roster (locked at its 1st game).</p>
+                      <RosterDiffList list={rosterDiffs} />
+                    </div>
+                  </SubCard>
+                )}
                 {metrics && (
                   <OrgMetricsWithVisits
                     user={user}

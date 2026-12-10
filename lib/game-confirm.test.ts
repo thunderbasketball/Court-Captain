@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
-import { confirmWeek, needsConfirm, weekConfirmed, weekToConfirm } from "./game-confirm";
+import { confirmWeek, needsConfirm, weekConfirmed, weekTeams, weekToConfirm } from "./game-confirm";
 import { createTestDb } from "./testing/db";
 import { confirmedSides } from "./game-confirm-sides";
 import { checkTone } from "./game-confirm-tone";
@@ -106,6 +106,16 @@ describe("coaches confirm their week's games", () => {
     // Home: 0 of 2 confirmed; both waiting.
     expect(await weekConfirmed(db.pool, org, now)).toMatchObject({ using: 0, total: 2, waiting: [{ name: "Ann X", teams: ["Magic"] }, { name: "Hal X", teams: ["Magic"] }] });
 
+    // By team: none confirmed yet; Magic's staff (Head Coach first) with when last in the app (Ann never).
+    await db.pool.query("update users set last_login_at = '2026-12-01T23:42:00Z' where coach_id = '5560001'");
+    const before = await weekTeams(db.pool, org, now);
+    // By first game, then name: Hawks and Magic at 9, Lions at 1.
+    expect(before.map((t) => [t.team, t.confirmed])).toEqual([["Hawks", false], ["Magic", false], ["Lions", false]]);
+    expect(before.find((t) => t.team === "Magic")!.staff).toEqual([
+      { name: "Hal X", role: "HeadCoach", cell: "4235560001", lastIn: "Tue, Dec 1, 6:42 PM" },
+      { name: "Ann X", role: "AsstCoach", cell: "4235560002", lastIn: null },
+    ]);
+
     expect(await confirmedSides(db.pool, [late])).toEqual(new Set());
     // Hal taps ✓: gone for him, not for Ann; Home 1 of 2.
     expect(await confirmWeek(deps(), hal)).toEqual({ ok: true });
@@ -118,6 +128,10 @@ describe("coaches confirm their week's games", () => {
     expect(await weekToConfirm(db.pool, hal, now)).toBeNull();
     expect(await weekToConfirm(db.pool, ann, now)).not.toBeNull();
     expect(await weekConfirmed(db.pool, org, now)).toMatchObject({ using: 1, total: 2, percent: 50, waiting: [{ name: "Ann X" }] });
+    // One coach is enough for the team: Magic confirmed, with when; its opponents not.
+    const after = await weekTeams(db.pool, org, now);
+    expect(after.filter((t) => t.confirmed).map((t) => t.team)).toEqual(["Magic"]);
+    expect(after.find((t) => t.team === "Magic")!.confirmedAt).toMatch(/^\w{3}, \w{3} \d+, \d+:\d{2} [AP]M$/);
 
     // The 1 PM game moves to 2 PM: it pops up again, that game marked Changed.
     await db.pool.query("update scenic_matchups set starts = '14:00' where id = $1", [late]);
@@ -133,5 +147,6 @@ describe("coaches confirm their week's games", () => {
     const sunday = new Date("2026-12-06T14:00:00Z");
     expect(await weekToConfirm(db.pool, ann, sunday)).toBeNull();
     expect(await weekConfirmed(db.pool, org, sunday)).toBeNull();
+    expect(await weekTeams(db.pool, org, sunday)).toEqual([]);
   });
 });

@@ -3,6 +3,7 @@
 import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import { addSnapshotPlayer, setSnapshotPlayer } from "@/lib/roster-snapshot";
+import { acceptRosterDiff } from "@/lib/roster-variance";
 
 const deps = { pool: db, now: () => new Date() };
 
@@ -28,4 +29,8 @@ export async function addToLeagueRoster(
 }
 export async function setOnLeagueRoster(playerId: string, off: boolean) {
   return guarded((u) => setSnapshotPlayer(deps, u, playerId, off));
+}
+// Accept changes: the League roster becomes the team's current roster (who may: lib/roster-variance).
+export async function acceptLeagueRosterChanges(programId: string, teamId: string) {
+  return guarded((u) => acceptRosterDiff(deps, u, programId, teamId));
 }

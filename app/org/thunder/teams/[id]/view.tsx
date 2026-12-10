@@ -46,6 +46,7 @@ import HowUniformsWork from "../../uniforms/HowUniformsWork";
 import { AddPlayersButton, RemovePlayerButton } from "./RosterTools";
 import { scheduledGames } from "@/lib/scenic-games";
 import { leagueRosters } from "@/lib/roster-snapshot";
+import { teamRosterDiffs } from "@/lib/roster-variance";
 import { leaguePrograms } from "@/lib/scenic-team-page";
 import LeagueRosterCards from "../../../../league-roster/LeagueRosterCards";
 import { teamRequests } from "@/lib/schedule-requests";
@@ -181,6 +182,8 @@ async function TeamBody({
   const parentEmails = [...new Set(players.flatMap((p) => p.parents.flatMap((g) => (g.email ? [g.email.toLowerCase()] : []))))];
   const [copy, requests] = await Promise.all([copyOf, requestsOf]); // already loading beside the rest
   const leagueRosterList = await leagueRosters({ pool: db, now: () => new Date() }, user, copy); // locked at its 1st game in a League
+  // Where the roster differs from its League roster (warned on the Roster card).
+  const rosterDiffs = leagueRosterList.length ? await teamRosterDiffs(db, user, copy, new Date()) : [];
   const regs = copy ? await leaguePrograms(db, copy) : []; // what it's registered in
   const published = games.filter((g) => g.published); // the Games card: only once its League's schedule is published
   // Owners and Admins: 👁 View as on the team's staff, even while on the team's own chip; who they may view is checked again
@@ -401,6 +404,7 @@ async function TeamBody({
           ),
         }}
         cart={embedded ? null : await teamCart(user, "thunder")}
+        rosterDiffs={rosterDiffs}
         leagueRosters={
           copy && leagueRosterList.length
             ? {

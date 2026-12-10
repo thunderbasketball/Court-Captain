@@ -18,6 +18,7 @@ import { teamPrograms } from "@/lib/org-leagues";
 import { scheduledGames } from "@/lib/scenic-games";
 import { currentContexts } from "@/lib/contexts-server";
 import { leagueRosters } from "@/lib/roster-snapshot";
+import { teamRosterDiffs } from "@/lib/roster-variance";
 import { MissingNumbers, PlayerNumber } from "../../../../roster-numbers/RosterNumbers";
 import LeagueRosterCards from "../../../../league-roster/LeagueRosterCards";
 import { teamRequests } from "@/lib/schedule-requests";
@@ -156,6 +157,8 @@ async function TeamBody({
   const carts = progs?.canRegister || progs?.canAddDates ? await inCarts(db, new Date(), user, { orgTeamId: t.id }) : [];
   const [copy, requests] = await Promise.all([copyOf, requestsOf]); // already loading beside the rest
   const leagueRosterList = await leagueRosters({ pool: db, now: () => new Date() }, user, copy); // locked at its 1st game in a League
+  // Where the roster differs from its League roster (warned on the Roster card).
+  const rosterDiffs = leagueRosterList.length ? await teamRosterDiffs(db, user, copy, new Date()) : [];
   const schedule = requests && requests.length ? requests : null;
   const published = games.filter((g) => g.published);
   const scrims = scrimsByTeam[t.id] ?? [];
@@ -425,6 +428,7 @@ async function TeamBody({
           empty: roster?.canAdd ? "No players yet. Tap the add icon (or import)." : "No players on the roster yet.",
         }}
         cart={embedded ? null : await teamCart(user, slug)}
+        rosterDiffs={rosterDiffs}
         leagueRosters={
           copy && leagueRosterList.length
             ? {

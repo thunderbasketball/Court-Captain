@@ -24,6 +24,75 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.45.1",
+    kind: "minor",
+    date: "2026-12-10",
+    title: "Game confirmations by team, roster differences, clearer schedule requests and Matchups",
+    items: [
+      {
+        key: "preview-buttons-hidden",
+        title: "🆕 New site preview is hidden for now",
+        purpose: "For Owners and Admins: the new site is on hold for a couple of weeks while we make the current app run smoother.",
+        how: [
+          "The 🆕 New site preview button beside your name and the Organization page link in your gear are gone for now.",
+          "They'll come back when work on the new site starts again.",
+        ],
+        who: managers,
+      },
+      {
+        key: "requests-summary",
+        title: "Schedule requests: clearer can't-play times and your request spelled out",
+        purpose: "For coaches and League staff: no mix-up about whether the boxes are times the team can or can't play.",
+        how: [
+          "Open your team page → Schedule requests.",
+          "Each Game Day says 🚫 Check the times the team CAN'T play in red.",
+          "Right under the boxes, Your request shows the times you checked (or none: the team can play any time).",
+        ],
+        who: ["coach", ...managers],
+        needs: ["has-teams"],
+      },
+      {
+        key: "division-level-lines",
+        title: "Matchups: REC and COMP each say ✓ Good or what's wrong",
+        purpose: "For League Schedulers: see at a glance which level of each division is done and which needs work.",
+        how: [
+          "Scheduler → a Game Day → Matchups.",
+          "Each division card has a REC line and a COMP line: ✓ Good in green when that level is done.",
+          "Otherwise ⚠ Needs a look (or Not done yet), with its problems listed right below: TBD games, teams short of their games, games to schedule, and its extra games.",
+        ],
+        who: managers,
+        needs: ["court-teams"],
+        areas: ["scheduling"],
+      },
+      {
+        key: "roster-differences",
+        title: "⚠ Roster differences: team rosters that don't match the League roster",
+        purpose: "For Owners, Admins, Directors of Teams and coaches: catch players added to or taken off a team after its League roster locked at its 1st game.",
+        how: [
+          "Home → At a Glance → ⚠ Roster differences lists each team whose roster differs from its League roster: who's only on the League roster, and who's only on the team. Tap a team to open it.",
+          "On the team page, the Roster card flashes and shows the same warning in red.",
+          "Tap a warning to open it and see the players.",
+          "League staff (Owners, Admins, Directors of Programs): tap ✓ Accept changes to League roster to make the League roster match the team (players no longer on the team are crossed out, new ones added; your name is recorded).",
+        ],
+        who: ["coach", ...managers],
+        needs: ["has-teams"],
+      },
+      {
+        key: "week-confirmations",
+        title: "📅 Game confirmations this week, by team",
+        purpose: "For Owners, Admins and Directors of Teams: see which teams haven't confirmed this week's games, and text their staff.",
+        how: [
+          "Home → At a Glance → 📅 Game confirmations this week (teams with a published game in the next 7 days).",
+          "⚠ Not confirmed lists those teams by first game. Tap 💬 beside a team to text its staff, or Text all their staff at the top.",
+          "Tap a team's name to see its coaches, Team Manager and Team Parent, and when each was last in the app.",
+          "✓ Confirmed lists the rest, each with when it confirmed (any of its coaches tapping the green ✓).",
+        ],
+        who: managers,
+        needs: ["has-teams"],
+      },
+    ],
+  },
+  {
     version: "1.7.44.1",
     kind: "minor",
     date: "2026-12-09",

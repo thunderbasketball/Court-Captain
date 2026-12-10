@@ -927,6 +927,14 @@ function Matchups({ day, coaches, who, published, wrong, readOnly = false, off }
                     ),
                   ];
                   const notes = [...levelWarnings, ...extra];
+                  // Each level the division plays (Earl, Dec 10): ✓ Good, or what's left besides the ⚠ warnings.
+                  const levels = (["REC", "COMP"] as const)
+                    .filter((l) => playing.some((t) => t.level === l))
+                    .map((l) => {
+                      const mine = games.filter((m) => gameLevel(m) === l);
+                      const left = mine.filter((m) => !m.court).length;
+                      return { level: l, todo: !mine.length ? "No matchups yet" : left ? `${plural(left, "game")} to schedule` : null };
+                    });
                   const done = games.length > 0 && !short.length && !unplaced && !notes.some((n) => n.startsWith("⚠"));
                   return {
                     key: divisionId,
@@ -934,6 +942,7 @@ function Matchups({ day, coaches, who, published, wrong, readOnly = false, off }
                     status: `${plural(playing.length, "team")} · ${games.length ? `${plural(games.length, "matchup")}${unplaced ? ` · ${unplaced} to schedule` : ""}` : "Not created"}`,
                     tone: done ? ("green" as const) : notes.some((n) => n.startsWith("⚠")) ? ("warn" as const) : ("plain" as const),
                     notes,
+                    levels,
                     body: (
                       <>
                         <MatchupBoard

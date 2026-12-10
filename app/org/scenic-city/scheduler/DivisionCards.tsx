@@ -10,6 +10,7 @@ export type DivisionCard = {
   status: string; // "17 teams · 9 matchups"
   tone: "green" | "warn" | "plain"; // every game scheduled / something to look at / neither
   notes: string[]; // warnings and extra games, shown on the card
+  levels?: { level: "REC" | "COMP"; todo: string | null }[]; // each level it plays: what's left besides warnings (null: nothing)
   body: ReactNode;
 };
 
@@ -64,11 +65,7 @@ export default function DivisionCards({ cards: saved, day }: { cards: DivisionCa
                 {c.status}
               </span>
             </span>
-            {c.notes.map((n) => (
-              <span key={n} className={`mt-0.5 block text-xs ${n.startsWith("⚠") ? "font-semibold text-red-700 dark:text-red-300" : "text-violet-700 dark:text-violet-300"}`}>
-                <Note text={n} />
-              </span>
-            ))}
+            <LevelLines notes={c.notes} levels={c.levels} />
           </summary>
           <div className="px-3 py-3">{c.body}</div>
         </details>
@@ -106,6 +103,57 @@ function Note({ text }: { text: string }) {
   return (
     <>
       Extra game <LevelTag level={m[1]} className="mx-0.5 align-[1px]" /> {m[2]}
+    </>
+  );
+}
+
+// Each level on its own line (Earl, Dec 10): REC ✓ Good, or REC then its problems listed below it; the same for COMP.
+// Its extra games follow. Notes of no level (none expected) last, as before.
+function LevelLines({ notes, levels }: { notes: string[]; levels?: DivisionCard["levels"] }) {
+  const line = (n: string) => (
+    <span key={n} className={`mt-0.5 block text-xs ${n.startsWith("⚠") ? "font-semibold text-red-700 dark:text-red-300" : "text-violet-700 dark:text-violet-300"}`}>
+      <Note text={n} />
+    </span>
+  );
+  if (!levels?.length) return <>{notes.map(line)}</>;
+  const of = (l: string) => (n: string) => n.startsWith(`⚠ ${l}: `) || n.startsWith(`Extra ${l} game: `);
+  const rest = notes.filter((n) => !levels.some((x) => of(x.level)(n)));
+  return (
+    <>
+      {levels.map(({ level, todo }) => {
+        const mine = notes.filter(of(level));
+        const problems = mine.filter((n) => n.startsWith("⚠"));
+        const extras = mine.filter((n) => !n.startsWith("⚠"));
+        const good = !problems.length && !todo;
+        return (
+          <span key={level} className="mt-1 block">
+            <span className="flex items-center gap-1.5 text-xs">
+              <LevelTag level={level} />
+              {good ? (
+                <span className="font-semibold text-emerald-700 dark:text-emerald-300">✓ Good</span>
+              ) : problems.length ? (
+                <span className="font-semibold text-red-700 dark:text-red-300">⚠ Needs a look</span>
+              ) : (
+                <span className="font-semibold text-amber-700 dark:text-amber-300">Not done yet</span>
+              )}
+            </span>
+            <span className="block pl-3">
+              {problems.map((n) => (
+                <span key={n} className="mt-0.5 block text-xs font-semibold text-red-700 dark:text-red-300">
+                  • {n.slice(`⚠ ${level}: `.length)}
+                </span>
+              ))}
+              {todo && <span className="mt-0.5 block text-xs font-semibold text-amber-700 dark:text-amber-300">• {todo}</span>}
+              {extras.map((n) => (
+                <span key={n} className="mt-0.5 block text-xs text-violet-700 dark:text-violet-300">
+                  • Extra game: {n.slice(`Extra ${level} game: `.length)}
+                </span>
+              ))}
+            </span>
+          </span>
+        );
+      })}
+      {rest.map(line)}
     </>
   );
 }

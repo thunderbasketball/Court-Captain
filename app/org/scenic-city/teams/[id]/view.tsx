@@ -10,6 +10,7 @@ import { seesWho } from "@/lib/org-admin";
 import { scheduledGames } from "@/lib/scenic-games";
 import { leagueTeamPage } from "@/lib/scenic-team-page";
 import { leagueRosters } from "@/lib/roster-snapshot";
+import { teamRosterDiffs } from "@/lib/roster-variance";
 import { ImportPlayersButton, PlayerBirthdate, PlayerInfo } from "../../../[slug]/teams/RosterTools";
 import { MissingNumbers, PlayerNumber } from "../../../../roster-numbers/RosterNumbers";
 import LeagueRosterCards from "../../../../league-roster/LeagueRosterCards";
@@ -40,6 +41,8 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
   }
   const deps = { pool: db, now: () => new Date() };
   const leagueRosterList = await leagueRosters(deps, user, id); // locked at its 1st game in a League
+  // Where the roster differs from its League roster (warned on the Roster card).
+  const rosterDiffs = leagueRosterList.length ? await teamRosterDiffs(db, user, id, new Date()) : [];
   const remover = await mayManageLeagueTeam(db, user, id, true); // removing players: not the Team Manager
   const [who, games, requests, players, manage, kept, staffBy] = await Promise.all([
     seesWho(db, user, "scenic-city"),
@@ -162,6 +165,7 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
           empty: kept ? "No players yet." : `${t.from}: its roster is kept on its own team page.`,
         }}
         cart={embedded ? null : await teamCart(user, "scenic-city")}
+        rosterDiffs={rosterDiffs}
         leagueRosters={
           leagueRosterList.length
             ? {

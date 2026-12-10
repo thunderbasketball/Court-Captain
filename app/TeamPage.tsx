@@ -1,3 +1,5 @@
+import type { RosterDiff } from "@/lib/roster-variance";
+import { TeamRosterWarning } from "./RosterDiffs";
 import { inName } from "@/lib/team-names";
 import TeamLogoEditor from "./TeamLogoEditor";
 import Link from "next/link";
@@ -91,6 +93,7 @@ export default function TeamPage(p: {
     after?: ReactNode; // Available players
   };
   leagueRosters?: { count: number; body: ReactNode } | null; // locked at its 1st game in a League (none yet: no card)
+  rosterDiffs?: RosterDiff[]; // where its roster differs from its League roster (warned on the Roster card)
   games: ReactNode; // the Games card's inside
   leagues?: TeamLeague[]; // the Leagues it plays in: 📖 League rules and 🏆 League standings & schedule, opened in place
   gamesCount: number;
@@ -294,7 +297,7 @@ export default function TeamPage(p: {
         title="Roster"
         count={p.roster.rows.length}
         open={p.opened === "roster"}
-        alert={p.roster.alert || dups.length > 0}
+        alert={p.roster.alert || dups.length > 0 || !!p.rosterDiffs?.length}
         badge={p.roster.badge}
         actionPad="pr-56"
         action={
@@ -325,6 +328,7 @@ export default function TeamPage(p: {
             Two players have {dupLabel(dups)}. Each player on the team needs their own number.
           </p>
         )}
+        {p.rosterDiffs && <TeamRosterWarning diffs={p.rosterDiffs} />}
         <Suspense fallback={null}>
           <TeamDoubles org={p.org} id={t.id} className="mx-4 mb-3" />
         </Suspense>

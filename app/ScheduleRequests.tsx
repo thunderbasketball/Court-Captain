@@ -128,7 +128,13 @@ export default function ScheduleRequests({ teamId, days: initial }: { teamId: st
                 <div className="space-y-1 px-3 py-2">
                   {d.requests && !out && (
                     <>
-                      <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-300">Times the team can&apos;t play</p>
+                      {/* Easy to tell these are times the team CAN'T play (Earl, Dec 10). */}
+                      <p className="text-sm font-semibold text-red-700 dark:text-red-400">
+                        <span aria-hidden className="mr-1">
+                          🚫
+                        </span>
+                        Check the times the team <span className="uppercase underline">can&apos;t</span> play
+                      </p>
                       <div className="flex flex-wrap gap-x-4 gap-y-1">
                         {d.options.map((b) => {
                           const off = d.blocks.includes(b.key);
@@ -145,13 +151,29 @@ export default function ScheduleRequests({ teamId, days: initial }: { teamId: st
                           );
                         })}
                       </div>
+                      {/* What they've asked for, right under the boxes (Earl, Dec 10). */}
+                      {d.blocks.length > 0 ? (
+                        <p className="mt-1 rounded-lg bg-red-50 px-2.5 py-1.5 text-sm text-red-800 ring-1 ring-red-600/20 ring-inset dark:bg-red-500/10 dark:text-red-300">
+                          <span className="font-semibold">Your request:</span> the team can&apos;t play{" "}
+                          <span className="font-semibold">
+                            {d.options
+                              .filter((b) => d.blocks.includes(b.key))
+                              .map((b) => b.label)
+                              .join(", ")}
+                          </span>
+                          {d.setBy && <span className="text-red-700/80 dark:text-red-300/80"> · {d.setBy}</span>}
+                        </p>
+                      ) : (
+                        <p className="mt-1 rounded-lg bg-zinc-50 px-2.5 py-1.5 text-sm text-zinc-600 ring-1 ring-zinc-950/10 ring-inset dark:bg-white/5 dark:text-zinc-300">
+                          <span className="font-semibold">Your request:</span> none · the team can play any time
+                        </p>
+                      )}
                       <p className="text-xs text-zinc-400">
                         {d.staffOnly
                           ? `Closed to the team ${day(d.closes)} night · still open to you (League staff)`
                           : d.open
                             ? `Requests close ${day(d.closes)} night`
                             : "Requests closed"}
-                        {d.blocks.length > 0 && ` · can't play checked times · ${d.setBy}`}
                       </p>
                     </>
                   )}
