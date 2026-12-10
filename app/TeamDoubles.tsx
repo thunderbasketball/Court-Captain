@@ -22,13 +22,14 @@ export default async function TeamDoubles({ org, id, className = "mt-2" }: { org
     <div className={`space-y-2 ${className}`}>
       {bad.length > 0 && (
         <ul className="space-y-1 rounded-xl bg-red-50 p-3 text-sm text-red-700 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30">
-          <li className="font-semibold">ON TWO ROSTERS, NOT ALLOWED</li>
+          <li className="font-semibold">{bad.some((d) => d.ineligible) ? "⚠ INELIGIBLE: ON TWO ROSTERS" : "LISTED TWICE"}</li>
           {bad.map((d, i) => (
             <li key={i}>
+              {d.ineligible && <span className="font-semibold">INELIGIBLE: </span>}
               {line(d)}. {ruleWhy(d.broken)}
             </li>
           ))}
-          <li className="text-xs">To fix it: take the player off one roster, fix a name or birthdate that&rsquo;s wrong, or ask the League.</li>
+          <li className="text-xs">To fix it: take the player off one roster, fix a name or birthdate that&rsquo;s wrong, or ask the League to allow it or mark them different players. Ineligible until then.</li>
         </ul>
       )}
       {fine.length > 0 && (
@@ -43,4 +44,16 @@ export default async function TeamDoubles({ org, id, className = "mt-2" }: { org
       )}
     </div>
   );
+}
+
+// Beside a player on a roster: INELIGIBLE while they're on two rosters against the rules.
+export async function DoubleChip({ org, id, name }: { org: string; id: string; name: string }) {
+  if (!/^\d{1,18}$/.test(id)) return null;
+  const key = nameOf(name);
+  return (await read(org, id)).some((d) => d.ineligible && nameOf(d.name) === key) ? <IneligibleChip why="on two rosters" /> : null;
+}
+const nameOf = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+export function IneligibleChip({ why }: { why: string }) {
+  return <span className="inline-flex shrink-0 items-center rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">INELIGIBLE: {why}</span>;
 }

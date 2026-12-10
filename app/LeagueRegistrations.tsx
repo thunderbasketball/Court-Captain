@@ -58,7 +58,7 @@ export default async function LeagueRegistrations({
             {p.entry && (
               <p className="text-zinc-600 dark:text-zinc-300">
                 {p.entry.allSeason
-                  ? "ALL Season"
+                  ? `ALL Season (1 game every Game Day)`
                   : Object.entries(p.entry.perDate)
                       .sort(([a], [b]) => a.localeCompare(b))
                       .map(([d, gg]) => `${day(d)} ${gg}GG`)
@@ -66,6 +66,8 @@ export default async function LeagueRegistrations({
                 {p.entry.bracket && <span className="font-medium text-violet-700 dark:text-violet-300"> · Brackets</span>}
               </p>
             )}
+            {/* Booked 2nd games: on ALL Season nothing else says which days play 2. */}
+            {p.entry?.allSeason && <SecondGames perDate={p.entry.perDate} />}
             <LeagueGames games={games.filter((g) => g.programId === p.id)} today={today} />
             <InCartNote list={carts.filter((c) => c.programId === p.id)} />
             {t?.entry && (
@@ -76,5 +78,22 @@ export default async function LeagueRegistrations({
       })}
       {requests && requests.length > 0 && <ScheduleRequests teamId={teamId} days={requests} />}
     </div>
+  );
+}
+
+function SecondGames({ perDate }: { perDate: Record<string, number> }) {
+  const dates = Object.keys(perDate)
+    .filter((d) => perDate[d] === 2)
+    .sort();
+  if (!dates.length) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-1.5">
+      <span className="text-zinc-600 dark:text-zinc-300">2nd game booked:</span>
+      {dates.map((d) => (
+        <Chip key={d} tone="green">
+          ✓ {day(d)}
+        </Chip>
+      ))}
+    </p>
   );
 }

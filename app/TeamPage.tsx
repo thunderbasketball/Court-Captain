@@ -4,7 +4,7 @@ import { inName } from "@/lib/team-names";
 import TeamLogoEditor from "./TeamLogoEditor";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import TeamDoubles from "./TeamDoubles";
+import TeamDoubles, { DoubleChip, IneligibleChip } from "./TeamDoubles";
 import SupportCards from "./support/SupportCards";
 import { formatCell } from "@/lib/phone";
 import { dupLabel } from "@/lib/duplicate-numbers";
@@ -110,6 +110,10 @@ export default function TeamPage(p: {
   // Numbers two players share (wherever the roster is kept): warned on the team's card, the Roster card and each player.
   const dups = dupNumbers(p.roster.rows.map((r) => r.number));
   const t = p.team;
+  // On the team but not on its locked League roster: ineligible until the League accepts them.
+  const playerKey = (first: string, last: string) => `${first.trim()}|${last.trim()}`.toLowerCase();
+  const unlocked = new Set((p.rosterDiffs ?? []).flatMap((d) => d.current.filter((x) => x.differs).map((x) => playerKey(x.first, x.last))));
+  const unlockedNames = p.roster.rows.filter((r) => unlocked.has(playerKey(r.first, r.last))).map((r) => `${r.first} ${r.last}`);
   const hasHead = p.staff.list.some((s) => s.role === "HeadCoach");
   const staffEmails = [...new Set(p.staff.list.flatMap((s) => (s.email ? [s.email.toLowerCase()] : [])))];
   return (
@@ -154,6 +158,13 @@ export default function TeamPage(p: {
             {[...p.musts, ...(dups.length ? [`DUPLICATE NUMBERS: ${dupLabel(dups)}` as const] : [])].map((m) => (
               <MustBeEntered key={m} what={m} />
             ))}
+            {unlockedNames.length > 0 && (
+              <p className="mt-2 rounded-xl bg-red-50 p-3 text-sm text-red-700 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30">
+                <span className="font-semibold">⚠ INELIGIBLE: NOT ON THE LOCKED LEAGUE ROSTER</span>
+                <span className="block">{unlockedNames.join(", ")}</span>
+                <span className="block text-xs">Ineligible until the League verifies the roster justification.</span>
+              </p>
+            )}
             <Suspense fallback={null}>
               <TeamDoubles org={p.org} id={t.id} />
             </Suspense>
@@ -297,7 +308,7 @@ export default function TeamPage(p: {
         title="Roster"
         count={p.roster.rows.length}
         open={p.opened === "roster"}
-        alert={p.roster.alert || dups.length > 0 || !!p.rosterDiffs?.length}
+        alert={p.roster.alert || dups.length > 0 || !!p.rosterDiffs?.some((d) => d.rows.some((x) => x.change !== null && (x.change !== "details" || x.birthdate)))}
         badge={p.roster.badge}
         actionPad="pr-56"
         action={
@@ -348,6 +359,10 @@ export default function TeamPage(p: {
                       {r.first} <span className="font-semibold">{r.last}</span>
                     </span>
                     {r.chips}
+                    {unlocked.has(playerKey(r.first, r.last)) && <IneligibleChip why="not on locked roster" />}
+                    <Suspense fallback={null}>
+                      <DoubleChip org={p.org} id={t.id} name={`${r.first} ${r.last}`} />
+                    </Suspense>
                   </span>
                   <span className="shrink-0 text-right text-xs text-zinc-400">{r.right}</span>
                 </>

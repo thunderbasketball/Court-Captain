@@ -23,10 +23,12 @@ export default function StripeInPage({
   pay,
   onCancel,
   amount,
+  what,
 }: {
   pay: { clientSecret: string; account: string };
   onCancel: () => void;
   amount?: string; // "$35", shown above the form
+  what?: string; // what it books: "Dec 19 2nd Game"
 }) {
   const stripe = useMemo(() => stripeFor(pay.account), [pay.account]);
   return (
@@ -37,6 +39,7 @@ export default function StripeInPage({
           Cancel
         </button>
       </div>
+      {what && <p className="px-1 text-base font-semibold">You&apos;re booking: {what}</p>}
       <div className="overflow-hidden rounded-lg bg-white">
         <EmbeddedCheckoutProvider key={pay.clientSecret} stripe={stripe} options={{ clientSecret: pay.clientSecret }}>
           <EmbeddedCheckout />

@@ -24,6 +24,97 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.47.1",
+    kind: "minor",
+    date: "2026-12-10",
+    title: "Reports for hosting sites, officials' pay by week, and ineligible players on rosters",
+    items: [
+      {
+        key: "host-staff-reports",
+        title: "📊 Reports for all of a hosting site's staff",
+        purpose: "For hosting sites' Owners, Admins and Directors (Scorers and Gate Staff too; before, only Owners): see how Game Day went and how the officiating was rated at your gyms.",
+        how: [
+          "Open Home → 📊 Reports (just above What's New).",
+          "🦓 Officiating Report: our gyms shows once a game at your gyms has been rated.",
+          "📋 Game Day Report shows your gyms for a week from the Game Day's first tip-off.",
+        ],
+        who: managers,
+        needs: ["sync-host"],
+      },
+      {
+        key: "official-pay-report",
+        title: "💵 Officials' Pay: what you owe each week",
+        purpose: "For hosting sites' Owners, Admins and Directors, and Centers' Directors, Scorers and Gate Staff (their own Center's gyms): what to pay each official for the week.",
+        how: [
+          "Open Home → 📊 Reports → 💵 Officials' Pay.",
+          "Each week (Monday to Sunday) shows the total, each gym's total and each official's games and pay. This week counts games still to come.",
+          "Amber notes list games with no official down or no pay rate: those aren't in the total.",
+        ],
+        who: managers,
+        needs: ["sync-host"],
+      },
+      {
+        key: "rosters-side-by-side",
+        title: "⚠ Roster differences: both rosters, line for line",
+        purpose: "For the League, organizations and teams: see the locked roster beside the team roster (number, name and birthdate), and who's ineligible.",
+        how: [
+          "Open Home → At a Glance → Roster differences (or the red warning on a team's Roster card) and tap a team.",
+          "A player on the team but not on the locked roster is INELIGIBLE until the League verifies the roster justification. It shows on the team's page too.",
+          "The League's Owners, Admins and Directors of Programs: tap ✓ Approve on one line (a player, name, number or birthdate), or Approve all changes.",
+        ],
+        who: ["coach", ...managers],
+        needs: ["has-teams"],
+      },
+      {
+        key: "two-rosters-ineligible",
+        title: "On two rosters: ineligible until it's corrected",
+        purpose: "For the League, organizations and teams: a player on two rosters against the rules is marked on the team's page, its Roster and its League roster.",
+        how: [
+          "INELIGIBLE goes away when the player comes off one roster, or the League marks them Different players or allows it.",
+          "The League: Roster conflicts now has Remove from locked roster under each player on a locked roster.",
+        ],
+        who: ["coach", ...managers],
+        needs: ["has-teams"],
+      },
+      {
+        key: "confirm-reach",
+        title: "📅 Game confirmations at the top of Home, with when the app last reached each coach",
+        purpose: "For every organization's staff (Owners, Admins and Directors): which of your own teams haven't confirmed this week's games, and what their coaches have already been sent.",
+        how: [
+          "Open Home: it's the top card until all your teams have confirmed. Tap a team that hasn't.",
+          "Under each coach: 📱 when the pop-up was posted in the app, ✉️ the last email (to which address, and when), ⏭ the next attempt.",
+        ],
+        who: managers,
+        needs: ["has-teams"],
+      },
+      {
+        key: "transfer-past-day",
+        title: "⇄ Transfer a registration after its Game Day has passed",
+        purpose: "A team sat out and you forgot to move its registration: move it now to a Game Day still to come.",
+        how: [
+          "Home → Financials → Registrations → tap the team → ⇄ Transfer to another Game Day.",
+          "Pick the day to move from, the day it moves to and 1 or 2 games, then Transfer. The coaches are emailed.",
+          "A past day shows only if the team had no game that day.",
+        ],
+        who: managers,
+        needs: ["court-teams"],
+        areas: ["programs"],
+      },
+      {
+        key: "clear-booking",
+        title: "🗓️ Clearer what you're booking",
+        purpose: "When you add dates or a 2nd game, see exactly which day it's for before you pay, on the payment page, and afterward on the team's page.",
+        how: [
+          "On the team's page tap + Add a 2nd Game (or + Add dates) and tap a date. You're booking spells out the day, like A 2nd game on Saturday, Dec 19, with its price; the Pay button says it too.",
+          "Dates you already have show ✓ booked in green; closed dates are crossed out and say closed.",
+          "After paying, a green box says what was booked, and the team's page keeps listing its 2nd games.",
+        ],
+        who: ["coach", ...managers],
+        needs: ["has-teams"],
+      },
+    ],
+  },
+  {
     version: "1.7.46.1",
     kind: "minor",
     date: "2026-12-10",

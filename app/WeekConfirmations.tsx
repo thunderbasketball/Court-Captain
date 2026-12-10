@@ -1,4 +1,4 @@
-import type { WeekStaff, WeekTeam } from "@/lib/game-confirm";
+import type { CoachReach, WeekStaff, WeekTeam } from "@/lib/game-confirm";
 import { TextIcon } from "./CardIcons";
 import SubCard from "./SubCard";
 
@@ -6,6 +6,40 @@ import SubCard from "./SubCard";
 // game), each with 💬 Text team staff, opening to its staff and when each was last in the app; then the confirmed teams,
 // each with when it confirmed.
 const ROLE: Record<string, string> = { HeadCoach: "Head Coach", AsstCoach: "Assistant Coach", AsstCoach2: "Assistant Coach", Manager: "Team Manager", TeamParent: "Team Parent" };
+
+// How the app last reached this coach, a line each: the pop-up in the app, the last email, the next one.
+function Reach({ r }: { r: CoachReach }) {
+  return (
+    <span className="mt-0.5 block space-y-0.5 text-zinc-600 dark:text-zinc-300">
+      {r.posted && (
+        <span className="block">
+          📱 {r.up ? "Posted in the app" : "Posts in the app"} {r.posted}
+          {r.up && (r.opened ? " · opened the app since, not confirmed" : " · hasn't opened the app since")}
+        </span>
+      )}
+      <span className="block break-words">
+        ✉️{" "}
+        {!r.email ? (
+          <span className="font-semibold text-red-700 dark:text-red-300">No email address</span>
+        ) : r.emailedAt ? (
+          `Emailed ${r.email} ${r.emailedAt}`
+        ) : (
+          `Not emailed yet: ${r.email}`
+        )}
+      </span>
+      <span className="block">
+        ⏭ Next attempt:{" "}
+        {r.next
+          ? `email ${r.next}`
+          : !r.email
+            ? `${r.posted ? "only in the app" : "none"} (no email address)`
+            : !r.emailsOn
+              ? "no email (Confirm your schedule is off)"
+              : "no more emails before their game"}
+      </span>
+    </span>
+  );
+}
 
 function Staff({ list }: { list: WeekStaff[] }) {
   if (!list.length) return <p className="px-3 pb-2 text-xs text-zinc-500">No staff on this team.</p>;
@@ -18,6 +52,7 @@ function Staff({ list }: { list: WeekStaff[] }) {
           <span className={`block ${s.lastIn ? "text-zinc-500" : "font-semibold text-red-700 dark:text-red-300"}`}>
             {s.lastIn ? `Last in the app ${s.lastIn}` : "Never in the app"}
           </span>
+          {s.reach && <Reach r={s.reach} />}
         </li>
       ))}
     </ul>
@@ -49,19 +84,28 @@ function Team({ t }: { t: WeekTeam }) {
   );
 }
 
+export const confirmCount = (teams: readonly WeekTeam[]) => {
+  const waiting = teams.filter((t) => !t.confirmed).length;
+  return waiting ? `${waiting} not confirmed · ${teams.length - waiting} of ${teams.length}` : `all ${teams.length} confirmed`;
+};
+
+// In At a Glance, once every team has confirmed (until then it's Home's top card, for all the organization's staff).
 export default function WeekConfirmations({ teams }: { teams: WeekTeam[] }) {
+  return (
+    <SubCard title="📅 Game confirmations this week" count={confirmCount(teams)}>
+      <WeekConfirmationsBody teams={teams} />
+    </SubCard>
+  );
+}
+
+export function WeekConfirmationsBody({ teams }: { teams: WeekTeam[] }) {
   const waiting = teams.filter((t) => !t.confirmed);
   const done = teams.filter((t) => t.confirmed).sort((a, b) => a.team.localeCompare(b.team));
   return (
-    <SubCard
-      title="📅 Game confirmations this week"
-      count={waiting.length ? `${waiting.length} not confirmed · ${done.length} of ${teams.length}` : `all ${teams.length} confirmed`}
-      warn={waiting.length > 0}
-    >
-      <div className="space-y-3 p-3">
+    <div className="space-y-3">
         <p className="text-xs text-zinc-500">
           Teams with a published game in the next 7 days. A team confirms when one of its coaches taps the green ✓ on their games pop-up; a changed game asks
-          again. Tap a team for its staff; 💬 texts its staff.
+          again. Tap a team for its staff and when the app last reached each coach; 💬 texts its staff.
         </p>
         {waiting.length > 0 && (
           <section>
@@ -92,6 +136,5 @@ export default function WeekConfirmations({ teams }: { teams: WeekTeam[] }) {
           </details>
         )}
       </div>
-    </SubCard>
   );
 }

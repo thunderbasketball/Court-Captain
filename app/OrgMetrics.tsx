@@ -76,6 +76,7 @@ export default async function OrgMetrics({
   now,
   roster = false,
   canAct = false,
+  canRemove = false,
   org,
   resets = [],
 }: {
@@ -87,6 +88,7 @@ export default async function OrgMetrics({
   thunder: boolean;
   now: Date;
   roster?: boolean;
+  canRemove?: boolean; // may take players off locked League rosters
   canAct?: boolean; // not in View as: conflicts can be marked
 }) {
   // The League (it runs programs): its Teams not using the app are every team in its Leagues (lib/org-metrics).
@@ -260,7 +262,7 @@ export default async function OrgMetrics({
             <SubCard title="Roster conflicts" count={todo.conflicts || `${allowedCount(m.rosterConflicts)} allowed`} alert={todo.conflicts > 0}>
               <p className="mb-2 text-xs text-zinc-500">Players who look like they&rsquo;re on two teams. Mark each one that&rsquo;s against the rules; the League&rsquo;s Roster conflicts card has the maybes too.</p>
               {m.rosterConflicts.map((p) => (
-                <ConflictGroups key={p.programId} p={p} canAct={canAct} />
+                <ConflictGroups key={p.programId} p={p} canAct={canAct} canRemove={canRemove} />
               ))}
             </SubCard>
           )}

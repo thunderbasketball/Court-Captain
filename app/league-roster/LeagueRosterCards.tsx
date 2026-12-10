@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { JerseyNumber } from "../ui";
 import { useRouter } from "next/navigation";
 import { BirthdateWarning, WarningLines, useRosterWarning } from "../RosterWarning";
@@ -13,7 +13,7 @@ const day = (iso: string) =>
 
 // A team page's League rosters (inside its card): locked at the team's 1st game. The League's Directors of Programs fix one:
 // + Add player, Take off, Put back. Who did it shows to Owners and Admins (`who`).
-export default function LeagueRosterCards({ rosters, teamId, who }: { rosters: LeagueRoster[]; teamId: string; who: boolean }) {
+export default function LeagueRosterCards({ rosters, teamId, who, marks }: { rosters: LeagueRoster[]; teamId: string; who: boolean; marks?: Record<string, ReactNode> }) {
   return (
     <div className="space-y-4 px-4 pb-4">
       {rosters.map((r) => (
@@ -24,7 +24,7 @@ export default function LeagueRosterCards({ rosters, teamId, who }: { rosters: L
           </p>
           <ul className="mt-1 divide-y divide-zinc-100 dark:divide-white/5">
             {r.players.map((p) => (
-              <Player key={p.id} p={p} mayFix={r.mayFix} who={who} />
+              <Player key={p.id} p={p} mayFix={r.mayFix} who={who} mark={marks?.[p.id]} />
             ))}
           </ul>
           {!r.players.length && <p className="text-sm text-red-600 dark:text-red-400">No players were on the roster at its 1st game.</p>}
@@ -35,7 +35,7 @@ export default function LeagueRosterCards({ rosters, teamId, who }: { rosters: L
   );
 }
 
-function Player({ p, mayFix, who }: { p: SnapshotPlayer; mayFix: boolean; who: boolean }) {
+function Player({ p, mayFix, who, mark }: { p: SnapshotPlayer; mayFix: boolean; who: boolean; mark?: ReactNode }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -52,6 +52,7 @@ function Player({ p, mayFix, who }: { p: SnapshotPlayer; mayFix: boolean; who: b
             {p.first} {p.last}
           </span>
         </span>
+        {!off && mark && <span className="ml-1.5">{mark}</span>}
         <span className="block pl-8 text-xs text-zinc-500">
           {born ? `Born ${born}` : <span className="font-medium text-red-600 dark:text-red-400">no birthdate</span>}
           {p.addedBy && (who ? ` · added by ${p.addedBy}` : " · added by the League")}

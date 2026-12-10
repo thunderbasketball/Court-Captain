@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addLabel, addable, closeLabel, closedReason, optionLastDay, planChoice, type Choice, type ProgramOption } from "./program-options";
+import { addLabel, addable, bookingLines, choiceCode, fromChoiceCode, closeLabel, closedReason, optionLastDay, planChoice, type Choice, type ProgramOption } from "./program-options";
 
 const offered: ProgramOption[] = [
   { kind: "all_season", feeCents: 30000 },
@@ -91,5 +91,16 @@ describe("what a registered team can still add (the Add button's words)", () => 
     expect(addLabel(addable(rec, dates, { allSeason: true, days: [] }, today))).toBeNull();
     // Everything closed (the day before the last Game Day's 6-day close): nothing.
     expect(addLabel(addable(opts, dates, { allSeason: true, days: [] }, "2026-12-07"))).toBeNull();
+  });
+
+  it("says in full what's being booked, and carries it through a page address", () => {
+    const c: Choice = { allSeason: true, days: [{ date: "2026-12-19", kind: "single_2nd" }] };
+    expect(bookingLines(c).map((l) => l.text)).toEqual([
+      "ALL Season: 1 game every Game Day, and the brackets",
+      "A 2nd game on Saturday, Dec 19 (2 games that day)",
+    ]);
+    expect(bookingLines({ allSeason: false, days: [{ date: "2027-01-09", kind: "single_1" }] })[0].text).toBe("1 game on Saturday, Jan 9");
+    expect(fromChoiceCode(choiceCode(c))).toEqual(c);
+    for (const bad of [null, "", "hello", "2026-12-19.<b>", "2026-12-19"]) expect(fromChoiceCode(bad)).toBeNull();
   });
 });

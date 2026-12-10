@@ -27,9 +27,10 @@ type Player = TeamFacts & {
   org: string;
   division: string;
   locked: boolean;
+  snapshotId: string | null; // on a locked League roster: this player's entry
 };
 
-export type ConflictSide = { name: string; dob: string | null; grade: string | null; team: string; org: string; division: string; locked: boolean; orgKey: string; teamId: string; sourceId: string | null };
+export type ConflictSide = { name: string; dob: string | null; grade: string | null; team: string; org: string; division: string; locked: boolean; orgKey: string; teamId: string; sourceId: string | null; snapshotId: string | null };
 export type RosterConflict = {
   pair: string;
   strength: Strength;
@@ -67,7 +68,7 @@ async function playersOf(q: Pick<Queryable, "query">, programId: string): Promis
     org_key: string;
     org: string;
     locked: boolean;
-    players: { first: string; last: string; dob: string | null; grade: string | null }[];
+    players: { id?: string; first: string; last: string; dob: string | null; grade: string | null }[];
   }>(
     `select st.id::text as team_id, coalesce(st.thunder_team_id, st.org_team_id)::text as source_id, st.name as team, g.level, d.id::text as division_id, d.gender, d.grade_low as low, d.grade_high as high,
             -- An outside club's teams share a partner; FastBreak's are each their own.
@@ -77,7 +78,7 @@ async function playersOf(q: Pick<Queryable, "query">, programId: string): Promis
             coalesce(o.short_name, case when st.thunder_team_id is not null then 'Thunder' end, pa.name, 'Solo') as org,
             s.team_id is not null as locked,
             case when s.team_id is not null then
-              coalesce((select json_agg(json_build_object('first', x.first_name, 'last', x.last_name, 'dob', to_char(x.birthdate, 'YYYY-MM-DD'), 'grade', x.grade))
+              coalesce((select json_agg(json_build_object('id', x.id::text, 'first', x.first_name, 'last', x.last_name, 'dob', to_char(x.birthdate, 'YYYY-MM-DD'), 'grade', x.grade))
                           from scenic_snapshot_players x where x.program_id = r.program_id and x.team_id = r.team_id and x.removed_by is null), '[]')
             else coalesce((select json_agg(y) from (
               select p.first_name as first, p.last_name as last, to_char(rg.birthdate, 'YYYY-MM-DD') as dob, p.grade::text as grade
@@ -114,6 +115,7 @@ async function playersOf(q: Pick<Queryable, "query">, programId: string): Promis
         last: p.last,
         dob: p.dob,
         grade: gradeOf(p.grade),
+        snapshotId: p.id ?? null,
       })),
     ),
   };
@@ -165,6 +167,7 @@ export async function rosterReport(q: Pick<Queryable, "query">, programId: strin
     orgKey: p.orgKey,
     teamId: p.teamId,
     sourceId: p.sourceId,
+    snapshotId: p.snapshotId,
   });
   for (const list of buckets.values())
     for (let x = 0; x < list.length; x++)
@@ -258,7 +261,7 @@ export async function orgConflicts(q: Pick<Queryable, "query">, org: string, now
     [org, easternDate(now)],
   );
   const key = `org:${org}`;
-  const other = (s: ConflictSide): ConflictSide => ({ ...s, dob: null, grade: null, locked: false, orgKey: "", teamId: "", sourceId: null });
+  const other = (s: ConflictSide): ConflictSide => ({ ...s, dob: null, grade: null, locked: false, orgKey: "", teamId: "", sourceId: null, snapshotId: null });
   const mine = (list: RosterConflict[]) =>
     list
       .filter((c) => c.a.orgKey === key || c.b.orgKey === key)
@@ -274,7 +277,8 @@ export async function orgConflicts(q: Pick<Queryable, "query">, org: string, now
 
 // A team's players on another of its Leagues' rosters too, for its team page (the caller may see the team): allowed, just
 // noted with why; not allowed, a warning with the rule, naming the other team (and its organization).
-export type Doubled = { name: string; maybe: boolean; other: string; program: string; allowed: string | null; broken: string[] };
+// `ineligible`: on two teams against the rules, until it's fixed or the League marks it (Earl, Dec 10).
+export type Doubled = { name: string; ineligible: boolean; maybe: boolean; other: string; program: string; allowed: string | null; broken: string[] };
 export async function teamDoubles(q: Pick<Queryable, "query">, team: { thunderTeamId: string } | { orgTeamId: string } | { teamId: string }, now: Date): Promise<Doubled[]> {
   const [col, id] = "thunderTeamId" in team ? ["thunder_team_id", team.thunderTeamId] : "orgTeamId" in team ? ["org_team_id", team.orgTeamId] : ["id", team.teamId];
   const regs = await q.query<{ programId: string; program: string; teamId: string }>(
@@ -292,7 +296,7 @@ export async function teamDoubles(q: Pick<Queryable, "query">, team: { thunderTe
         if (!me) return [];
         const them = me === c.a ? c.b : c.a;
         const other = them.teamId === me.teamId ? "this roster twice" : them.orgKey === me.orgKey ? them.team : `${them.org} · ${them.team}`;
-        return [{ name: me.name, maybe: c.strength !== "Conflict", other, program: g.program, allowed: c.allowed, broken: c.broken }];
+        return [{ name: me.name, ineligible: !c.allowed && them.teamId !== me.teamId, maybe: c.strength !== "Conflict", other, program: g.program, allowed: c.allowed, broken: c.broken }];
       });
     }),
   );

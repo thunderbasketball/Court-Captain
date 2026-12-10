@@ -1,13 +1,31 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
 import { addSnapshotPlayer, leagueRosters, setSnapshotPlayer } from "./roster-snapshot";
-import { acceptRosterDiff, orgRosterDiffs, teamRosterDiffs } from "./roster-variance";
+import { acceptRosterDiff, orgRosterDiffs, rosterRows, teamRosterDiffs, type RosterLine } from "./roster-variance";
 import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser =>
   ({ coachId, firstName, lastName: "X", isDirector: false, isCoach: false, requestPending: false, hasThunderRole: false }) as SessionUser;
 const dee = person("9913694", "Dee"); // Scenic City Director of Programs
 const kim = person("5550101", "Kim"); // a coach
+
+describe("roster differences, line for line", () => {
+  it("lines up the same player; a corrected name shares a line; twins don't; a blank number isn't a change", () => {
+    const p = (first: string, last: string, number: string | null, birthdate: string | null): RosterLine => ({ first, last, number, birthdate, differs: false });
+    const rows = rosterRows(
+      [p("Jon", "Cox", "4", "2016-01-01"), p("Al", "Bay", "1", "2016-02-02"), p("Ed", "Twin", null, "2016-03-03"), p("Gus", "Gone", "7", null)],
+      [p("John", "Cox", "4", "2016-01-01"), p("AL", "Bay ", null, "2016-02-02"), p("Max", "Twin", "8", "2016-03-03"), p("Moe", "Twin", "9", "2016-03-03")],
+    );
+    expect(rows.map((r) => [r.locked?.first ?? null, r.team?.first ?? null, r.change])).toEqual([
+      ["Al", "AL", null],
+      ["Jon", "John", "name"],
+      ["Gus", null, "off"],
+      ["Ed", null, "off"],
+      [null, "Max", "add"],
+      [null, "Moe", "add"],
+    ]);
+  });
+});
 
 describe("League rosters: the snapshot at a team's 1st game", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -119,7 +137,20 @@ describe("League rosters: the snapshot at a team's 1st game", () => {
     // Accept changes: the League's staff only; Ava taken off (kept, crossed out), " new p" added with who; then they match.
     expect((await teamRosterDiffs(db.pool, kim, a, new Date()))[0].mayAccept).toBe(false);
     expect(await acceptRosterDiff(deps, kim, prog, a)).toMatchObject({ ok: false });
-    expect(await acceptRosterDiff(deps, dee, prog, a)).toEqual({ ok: true, added: 1, removed: 1 });
+    // Both whole rosters, with what differs; one player's change accepted at a time, by the League's staff only.
+    const both = (await teamRosterDiffs(db.pool, dee, a, new Date()))[0];
+    expect(both.locked.map((p) => [p.first, p.differs]).sort()).toEqual([["Ava", true], ["Eve", false], ["Zed", false]]);
+    expect(both.current.map((p) => [p.first, p.differs, p.takenOff]).sort()).toEqual([[" new ", true, false], ["Eve", false, false], ["Zed", false, false]]);
+    expect(await acceptRosterDiff(deps, kim, prog, a, [{ first: " new ", last: "p" }])).toMatchObject({ ok: false });
+    expect(await acceptRosterDiff(deps, dee, prog, a, [{ first: "No", last: "One" }])).toMatchObject({ ok: false });
+    expect(await acceptRosterDiff(deps, dee, prog, a, "x")).toMatchObject({ ok: false });
+    expect(await acceptRosterDiff(deps, dee, prog, a, [{ first: " new ", last: "p" }])).toEqual({ ok: true, added: 1, removed: 0, changed: 0 });
+    expect((await teamRosterDiffs(db.pool, dee, a, new Date()))[0]).toMatchObject({ notOnTeam: ["Ava P"], notOnLeague: [] });
+    // Taken off by the League: on the team only again, and it says so.
+    const added = (await leagueRosters(deps, dee, a))[0].players.find((p) => p.first === " new ")!;
+    expect(await setSnapshotPlayer(deps, dee, added.id, true)).toEqual({ ok: true });
+    expect((await teamRosterDiffs(db.pool, dee, a, new Date()))[0].current.filter((p) => p.differs)).toMatchObject([{ first: " new ", takenOff: true }]);
+    expect(await acceptRosterDiff(deps, dee, prog, a)).toEqual({ ok: true, added: 1, removed: 1, changed: 0 });
     expect(await teamRosterDiffs(db.pool, dee, a, new Date())).toEqual([]);
     expect((await leagueRosters(deps, dee, a))[0].players.map((p) => [p.first, p.addedBy, p.removedBy])).toEqual([
       ["Zed", "Dee X", null],
@@ -129,9 +160,23 @@ describe("League rosters: the snapshot at a team's 1st game", () => {
     ]);
     // Back on the team: accepting puts the crossed-out player back (no second copy).
     await q("insert into scenic_team_players (team_id, first_name, last_name, grade, added_by) values ($1, 'Ava', 'P', 5, 't')", [a]);
-    expect(await acceptRosterDiff(deps, dee, prog, a)).toEqual({ ok: true, added: 1, removed: 0 });
+    expect(await acceptRosterDiff(deps, dee, prog, a)).toEqual({ ok: true, added: 1, removed: 0, changed: 0 });
     expect(await q("select count(*)::int as n from scenic_snapshot_players where team_id = $1 and first_name = 'Ava'", [a])).toEqual([{ n: 1 }]);
     expect(await teamRosterDiffs(db.pool, dee, a, new Date())).toEqual([]);
+    // A number or birthdate the team changed: listed, approved line by line; a birthdate keeps the old one, crossed out.
+    await q("update scenic_team_players set jersey = '44' where team_id = $1 and first_name = 'Zed'", [a]);
+    await q("update scenic_team_players set birthdate = '2016-06-06' where team_id = $1 and first_name = 'Eve'", [a]);
+    const changes = async () => (await teamRosterDiffs(db.pool, dee, a, new Date())).flatMap((x) => x.rows.filter((r) => r.change).map((r) => [r.team!.first, r.change, r.number, r.birthdate])).sort();
+    expect(await changes()).toEqual([["Eve", "details", false, true], ["Zed", "details", true, false]]);
+    expect(await acceptRosterDiff(deps, kim, prog, a, [{ first: "Zed", last: "P" }])).toMatchObject({ ok: false });
+    expect(await acceptRosterDiff(deps, dee, prog, a, [{ first: "Zed", last: "P" }])).toEqual({ ok: true, added: 0, removed: 0, changed: 1 });
+    expect(await changes()).toEqual([["Eve", "details", false, true]]);
+    expect(await acceptRosterDiff(deps, dee, prog, a, [{ first: "Eve", last: "P" }])).toEqual({ ok: true, added: 0, removed: 0, changed: 1 });
+    expect(await changes()).toEqual([]);
+    expect((await leagueRosters(deps, dee, a))[0].players.filter((p) => p.first === "Eve").map((p) => [p.birthdate, p.addedBy, p.removedBy])).toEqual([
+      ["2016-06-06", "Dee X", null],
+      ["2016-05-03", null, "Dee X"],
+    ]);
     expect(await addSnapshotPlayer(deps, dee, prog, d, { first: "Zed", last: "P" })).toMatchObject({ ok: false }); // no snapshot yet
     // Deleting a team with a snapshot still works.
     await q("delete from scenic_teams where id = $1", [b]);

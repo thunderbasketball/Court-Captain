@@ -3,10 +3,13 @@
 import { useState, useTransition } from "react";
 import {
   REG_OPTIONS,
+  bookingLines,
   closeLabel,
   closedReason,
   entryLine,
   money,
+  optionLastDay,
+  pickedLine,
   planChoice,
   shortDate,
   type Choice,
@@ -96,12 +99,24 @@ export default function RegisterChoices({
         : [...days, { date, kind }],
     );
   const nothing = !all && !days.length;
+  const closedOn = (o: ProgramOption, d: string) => {
+    const last = optionLastDay(o, d);
+    return !!last && today > last;
+  };
+  // The button says what it books: "Dec 19 2nd Game", or how many dates.
+  const words = !all && days.length > 2 ? `${days.length} dates` : pickedLine(add);
+  const feeFor = (kind: string) => options.find((o) => o.kind === kind)?.feeCents ?? null;
 
   return (
     <div className="space-y-4">
       {entry && (
         <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
-          Registered so far: {entryLine(entry)} · Brackets: {entry.bracket ? "Yes" : "No"}
+          <span className="font-semibold">Already booked</span>
+          {bookingLines(had).map((l) => (
+            <span key={l.key} className="block">
+              ✓ {l.text}
+            </span>
+          ))}
         </p>
       )}
       {REG_OPTIONS.filter((o) => options.some((x) => x.kind === o.key)).map((o) => {
@@ -128,6 +143,8 @@ export default function RegisterChoices({
           );
         const kind = o.key as SingleKind;
         const second = kind === "single_2nd";
+        // ALL Season already plays every Game Day: only a 2nd Game can be added.
+        if (had.allSeason && !second) return null;
         const open = upcoming.filter((d) => canPick(d, kind));
         return (
           <div
@@ -146,9 +163,9 @@ export default function RegisterChoices({
               <span className="text-zinc-500">{price}</span>
             </p>
             <p className="mb-2 text-xs text-zinc-500">
-              {o.about}.{" "}
+              {second ? "Play 2 games on a day you already play" : o.about}.{" "}
               {open.length
-                ? "Tap the dates."
+                ? "Tap each date you want to book."
                 : second
                   ? "Pick a day the team plays first."
                   : "Not available: closed, or the team already plays those days."}
@@ -162,10 +179,11 @@ export default function RegisterChoices({
                     key={d}
                     type="button"
                     disabled={done || off}
-                    className={`${off ? "rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 line-through ring-1 ring-zinc-950/5 dark:text-zinc-600 dark:ring-white/5" : chip(done || picked(d, kind))} disabled:cursor-not-allowed`}
+                    className={`${off ? "rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 line-through ring-1 ring-zinc-950/5 dark:text-zinc-600 dark:ring-white/5" : done ? "rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-medium text-emerald-800 ring-1 ring-emerald-600/30 dark:bg-emerald-500/15 dark:text-emerald-300" : chip(picked(d, kind))} disabled:cursor-not-allowed`}
                     onClick={() => toggle(d, kind)}
                   >
-                    {shortDate(d)}
+                    {done ? `✓ ${shortDate(d)} booked` : shortDate(d)}
+                    {off && closedOn(opt, d) && " closed"}
                   </button>
                 );
               })}
@@ -180,7 +198,18 @@ export default function RegisterChoices({
           <Alert tone="red">{plan.error}</Alert>
         ) : (
           <div className="rounded-xl bg-zinc-50 p-3 text-sm dark:bg-zinc-800/50">
-            <p>{entryLine({ ...plan.merged, ...plan.result }) || "—"}</p>
+            <p className="font-semibold">You&apos;re booking</p>
+            <ul className="mt-0.5">
+              {bookingLines(add).map((l) => {
+                const cents = feeFor(l.kind);
+                return (
+                  <li key={l.key} className="flex items-baseline justify-between gap-3 text-base font-semibold">
+                    <span>{l.text}</span>
+                    {cents !== null && cents > 0 && <span className="shrink-0 tabular-nums">{money(cents)}</span>}
+                  </li>
+                );
+              })}
+            </ul>
             <p className="mt-1">
               Brackets:{" "}
               {plan.result.bracket ? (
@@ -229,8 +258,10 @@ export default function RegisterChoices({
         {busy
           ? "Saving…"
           : cart && !nothing && !("error" in plan) && plan.newFeeCents > 0
-            ? `Pay now · ${money(plan.newFeeCents)}`
-            : (saveLabel ?? (entry ? "Add to registration" : "Register"))}
+            ? `Pay ${money(plan.newFeeCents)} now · ${words}`
+            : nothing
+              ? "Pick a date first"
+              : (saveLabel ?? (entry ? "Add to registration" : "Register"))}
       </button>
       )}
       {cart && (
@@ -246,7 +277,7 @@ export default function RegisterChoices({
             })
           }
         >
-          Add to cart
+          {nothing ? "Add to cart" : `Add to cart · ${words}`}
         </button>
       )}
     </div>

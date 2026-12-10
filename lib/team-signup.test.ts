@@ -321,7 +321,7 @@ describe("Register (an organization's teams, no login yet)", () => {
     expect(await confirmPayment(pdeps, id, `cs_test_${id}`)).toMatchObject({ ok: true, registered: false });
     paid.add(`cs_test_${id}`);
     expect(await confirmPayment(pdeps, id, `cs_test_${id}`)).toEqual({
-      ok: true,
+      ok: true, booked: null,
       registered: true,
       teamPage: "/org/hixson-hoops?open=teams",
       message: "Paid and registered 2 teams.",

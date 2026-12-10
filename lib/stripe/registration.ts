@@ -10,6 +10,7 @@ import { copyOf, partnerFor, registerOrgTeam, teamRegistrar } from "../org-leagu
 import { leagueEntry, payLater, programRegStatus, saveChoice, type Entry } from "../scenic-programs";
 import { withTx, type Queryable } from "../sql";
 import type { StripeApi } from "./connect";
+import { cleanChoice, pickedLine, type Choice } from "../program-options";
 import { cardFee } from "./card-fee";
 
 type Deps = { pool: Pool; stripe: StripeApi | null; now: () => Date };
@@ -112,15 +113,15 @@ async function startCheckout(deps: Deps, paymentId: string, base: string, cancel
       [paymentId],
     )
   ).rows[0];
-  const teams = await deps.pool.query<{ name: string; fee_cents: number }>(
-    `select coalesce(x.team_name, 'Team') as name, x.fee_cents from registration_payment_teams x
+  const teams = await deps.pool.query<{ name: string; fee_cents: number; choice: unknown }>(
+    `select coalesce(x.team_name, 'Team') as name, x.fee_cents, x.choice from registration_payment_teams x
       where x.payment_id = $1 and x.fee_cents > 0 order by lower(x.team_name), x.id`,
     [paymentId],
   );
   const checkout = await stripe.createCheckout({
     account: pay.account_id,
     lines: [
-      ...teams.rows.map((t) => ({ name: `${pay.program}: ${t.name}`, cents: t.fee_cents })),
+      ...teams.rows.map((t) => ({ name: lineName(`${pay.program}: ${t.name}`, t.choice), cents: t.fee_cents })),
       ...(pay.card_fee_cents ? [{ name: "Card processing", cents: pay.card_fee_cents }] : []),
     ],
     successUrl: `${base}/stripe/paid?p=${paymentId}&session_id={CHECKOUT_SESSION_ID}`,
@@ -206,9 +207,16 @@ export async function registerOrPay(
   return { ok: true, pay: await openCheckout(deps, id, base, `${page}?paid=cancelled&tab=register`) };
 }
 
+// A line on Stripe's page: the program, the team and what's booked ("Winter: Bolts, Dec 19 2nd Game").
+function lineName(of: string, choice: unknown): string {
+  const c = cleanChoice(choice);
+  const what = c && pickedLine(c);
+  return (what ? `${of}, ${what}` : of).slice(0, 240);
+}
+
 export type ConfirmResult =
   // `paidNow`: it went through on this call (so its invoice is emailed once): the program and the teams' organization.
-  | { ok: true; registered: boolean; teamPage: string | null; message: string; paidNow?: { programId: string; org: string } }
+  | { ok: true; registered: boolean; teamPage: string | null; message: string; booked?: Choice | null; paidNow?: { programId: string; org: string } }
   | { ok: false; message: string; teamPage: string | null };
 
 // Back from Stripe (or Stripe's own notice): asks Stripe whether it's paid, and if so registers its teams as each picked
@@ -254,7 +262,9 @@ export async function confirmPayment(deps: Deps, paymentId: unknown, sessionId: 
           : teams.length === 1 && teams[0].org_team_id
             ? `/org/${org}/teams/${teams[0].org_team_id}`
             : `/org/${org}?open=teams`;
-    if (p.status === "registered") return { ok: true as const, registered: true, teamPage, message: "Paid and registered." };
+    // What it booked, said back to whoever paid (one team's).
+    const booked = p.kind === "register" && teams.length === 1 ? cleanChoice(teams[0].choice) : null;
+    if (p.status === "registered") return { ok: true as const, registered: true, teamPage, booked, message: "Paid and registered." };
     if (p.status === "failed") return { ok: false as const, message: `Paid, but not registered: ${p.error}`, teamPage };
     if (!stripe) return { ok: false as const, message: "Online payments aren't set up on CourtCaptain.", teamPage };
     if (!(await stripe.checkoutPaid({ account: p.account_id, id: sessionId })))
@@ -327,6 +337,7 @@ export async function confirmPayment(deps: Deps, paymentId: unknown, sessionId: 
       ok: true as const,
       registered: true,
       teamPage,
+      booked,
       ...(p.team_org && !league ? { paidNow: { programId: p.program_id, org: p.team_org } } : {}), // its organization's invoice
       message:
         teams.length > 1

@@ -4,6 +4,8 @@
 // team is taken off. Each transfer is kept (registration_transfers) with who, when and what each day cost.
 // Money: the new day's option against the old one's. A paid registration whose new day costs more owes the difference:
 // an invoice (T + its number) is emailed to the team's coaches with the details, and the League's Owners mark it paid.
+// A Game Day that has passed moves too, when the team had no game that day (it sat out and the transfer was forgotten);
+// the new day is always today or later.
 // An unpaid registration simply owes the new total. ALL Season days aren't moved (it plays every Game Day): only its
 // Add a 2nd Game days.
 import type { Pool } from "pg";
@@ -82,8 +84,8 @@ export async function transferDay(
       ).rows[0];
       if (!reg) throw new Stop("That team isn't registered.");
       const today = easternDate(deps.now());
-      if (from < today) throw new Stop(`${dayName(from)} has passed: it can't be transferred.`);
       if (to <= from) throw new Stop("Pick a later Game Day to move to.");
+      if (to < today) throw new Stop(`${dayName(to)} has passed: pick a Game Day still to come.`);
       const opts = await q.query<ProgramOption>(`select kind, fee_cents as "feeCents" from scenic_program_options where program_id = $1`, [programId]);
       const dates = (
         await q.query<{ day: string }>(
@@ -114,12 +116,15 @@ export async function transferDay(
       const owed = reg.paid ? Math.max(0, toCents - fromCents) : 0;
 
       // Its games on the old day: TBD in its place (a game it played against TBD goes). A game with a score stays: refused.
-      const old = await q.query<{ id: string; scored: boolean }>(
-        `select id::text, (score_a is not null or forfeit is not null) as scored from scenic_matchups
+      const old = await q.query<{ id: string; scored: boolean; tbd: boolean }>(
+        `select id::text, (score_a is not null or forfeit is not null) as scored, team_b is null as tbd from scenic_matchups
           where program_id = $1 and day = $2::date and $3::bigint in (team_a, team_b) for update`,
         [programId, from, teamId],
       );
       if (old.rows.some((g) => g.scored)) throw new Stop(`Its game on ${dayName(from)} has a score: it can't be transferred.`);
+      // A day that has passed with a game against another team: it may have been played, its score not in yet.
+      if (from < today && old.rows.some((g) => !g.tbd))
+        throw new Stop(`Its game on ${dayName(from)} is still on the schedule with no score: enter the score if it was played, or take the game off the schedule, then transfer.`);
       for (const g of old.rows) {
         const no = await gameToTbd(q, g.id, teamId);
         if (no) throw new Stop(`${no} Change that game on the Grid first, then transfer.`);
@@ -163,6 +168,25 @@ export async function transfersOf(q: Pick<Queryable, "query">, programId: string
     [programId, teamId ?? null],
   );
   return r.rows;
+}
+
+// The days each team has a game against another team on a program's schedule ("program-team-date"): a past one of these isn't offered to move.
+export async function gameDaysPlayed(q: Pick<Queryable, "query">, programIds: string[]): Promise<Set<string>> {
+  const r = await q.query<{ key: string }>(
+    `select distinct m.program_id || '-' || t.team || '-' || m.day::text as key
+       from scenic_matchups m cross join lateral (values (m.team_a), (m.team_b)) t(team)
+      where m.program_id = any($1::bigint[]) and m.team_b is not null`,
+    [programIds],
+  );
+  return new Set(r.rows.map((x) => x.key));
+}
+
+// Pure: the Single Days a team's form offers to move: every one still to come, and a past one it had no game on.
+export function movableDays(days: { date: string; kind: string }[], today: string, hadGame: (date: string) => boolean): { date: string; kinds: string[] }[] {
+  return [...new Set(days.map((d) => d.date))]
+    .filter((date) => date >= today || !hadGame(date))
+    .sort()
+    .map((date) => ({ date, kinds: days.filter((d) => d.date === date).map((d) => d.kind) }));
 }
 
 // The email: what moved, and the invoice when the difference is owed. Returns who it went to (none: no coach email on file).

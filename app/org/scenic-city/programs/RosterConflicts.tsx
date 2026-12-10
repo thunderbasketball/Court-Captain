@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ConflictSide, LeagueConflicts, RosterConflict, RosterReport } from "@/lib/roster-conflicts";
 import { ruleWhy } from "@/lib/roster-match";
+import { Toast, useConfirm } from "../../../client-ui";
+import { setOnLeagueRoster } from "../../../league-roster/actions";
 import SubCard from "../../../SubCard";
 import { reviewRosterConflict } from "../actions";
 
@@ -17,8 +19,8 @@ const dob = (d: string | null) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slic
 
 // A League program's Roster conflicts card (its Owners, Admins and Directors of Events): players who look like they're on
 // two of its teams against the rules, by how sure it is. Each is marked as different players or allowed (who did is kept).
-export default function RosterConflicts({ programId, report: r, canAct }: { programId: string; report: RosterReport; canAct: boolean }) {
-  const list = (items: RosterConflict[]) => <ConflictList programId={programId} items={items} canAct={canAct} />;
+export default function RosterConflicts({ programId, report: r, canAct, canRemove = false }: { programId: string; report: RosterReport; canAct: boolean; canRemove?: boolean }) {
+  const list = (items: RosterConflict[]) => <ConflictList programId={programId} items={items} canAct={canAct} canRemove={canRemove} />;
   const allowed = [...r.allowed, ...r.reviewed.filter((c) => c.allowed)];
   const different = r.reviewed.filter((c) => !c.allowed);
   const group = (title: string, count: number, about: string, body: ReactNode, tone?: "alert" | "warn") =>
@@ -67,7 +69,7 @@ export default function RosterConflicts({ programId, report: r, canAct }: { prog
 }
 
 // Home's To Do, Teams → Warnings: a League's pairs in the same cards, Conflict (red), Likely (amber) and Allowed (noted, with why).
-export function ConflictGroups({ p, canAct, base }: { p: LeagueConflicts; canAct: boolean; base?: string }) {
+export function ConflictGroups({ p, canAct, canRemove = false, base }: { p: LeagueConflicts; canAct: boolean; canRemove?: boolean; base?: string }) {
   return (
     <div className="mb-2 space-y-2">
       <p className="text-sm font-medium">{p.program}</p>
@@ -77,7 +79,7 @@ export function ConflictGroups({ p, canAct, base }: { p: LeagueConflicts; canAct
           items.length > 0 && (
             <SubCard key={s} title={s} count={items.length} alert={s === "Conflict"} warn={s === "Likely"} open>
               <p className="mb-2 text-xs text-zinc-500">{ABOUT[s]}</p>
-              <ConflictList programId={p.programId} items={items} canAct={canAct} base={base} />
+              <ConflictList programId={p.programId} items={items} canAct={canAct} canRemove={canRemove} base={base} />
             </SubCard>
           )
         );
@@ -85,7 +87,7 @@ export function ConflictGroups({ p, canAct, base }: { p: LeagueConflicts; canAct
       {p.allowed.length > 0 && (
         <SubCard title="Allowed" count={p.allowed.length}>
           <p className="mb-2 text-xs text-zinc-500">On two rosters and allowed, each with why.</p>
-          <ConflictList programId={p.programId} items={p.allowed} canAct={canAct} base={base} />
+          <ConflictList programId={p.programId} items={p.allowed} canAct={canAct} canRemove={canRemove} base={base} />
         </SubCard>
       )}
     </div>
@@ -93,18 +95,19 @@ export function ConflictGroups({ p, canAct, base }: { p: LeagueConflicts; canAct
 }
 
 // Pairs, side by side on a PC, each with its two buttons (Home's To Do shows them too).
-// `base`: an organization's own address, to open its teams.
-export function ConflictList({ programId, items, canAct, base }: { programId: string; items: RosterConflict[]; canAct: boolean; base?: string }) {
+// `base`: an organization's own address, to open its teams. `canRemove`: the League's staff who fix League rosters take a
+// player off a locked one right here.
+export function ConflictList({ programId, items, canAct, canRemove = false, base }: { programId: string; items: RosterConflict[]; canAct: boolean; canRemove?: boolean; base?: string }) {
   return (
     <ul className="space-y-2">
       {items.map((c) => (
-        <Pair key={c.pair} programId={programId} c={c} canAct={canAct} base={base} />
+        <Pair key={c.pair} programId={programId} c={c} canAct={canAct} canRemove={canRemove} base={base} />
       ))}
     </ul>
   );
 }
 
-function Side({ s, base }: { s: ConflictSide; base?: string }) {
+function Side({ s, base, remove }: { s: ConflictSide; base?: string; remove?: ReactNode }) {
   const team = [s.org, s.team].filter(Boolean).join(" · ");
   return (
     <div className="min-w-0 rounded-lg bg-zinc-50 px-2.5 py-1.5 dark:bg-white/5">
@@ -124,13 +127,14 @@ function Side({ s, base }: { s: ConflictSide; base?: string }) {
       </p>
       <p className="text-xs text-zinc-500">
         {s.division}
-        {s.locked && " · League roster"}
+        {s.locked && " · 🔒 Locked roster"}
       </p>
+      {remove}
     </div>
   );
 }
 
-function Pair({ programId, c, canAct, base }: { programId: string; c: RosterConflict; canAct: boolean; base?: string }) {
+function Pair({ programId, c, canAct, canRemove, base }: { programId: string; c: RosterConflict; canAct: boolean; canRemove: boolean; base?: string }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -143,6 +147,35 @@ function Pair({ programId, c, canAct, base }: { programId: string; c: RosterConf
       setWhy(null);
       router.refresh();
     });
+  const [confirm, dialog] = useConfirm();
+  const [msg, setMsg] = useState<string | null>(null);
+  // Off one team's locked League roster (kept there crossed out, with who; Put back is on the team's League roster card).
+  const takeOff = async (s: ConflictSide) => {
+    const ok = await confirm({
+      title: `Remove ${s.name}?`,
+      message: `${s.name} comes off ${s.team}'s locked League roster. They stay on the team's own roster, marked ineligible, until the team takes them off.`,
+      confirmLabel: "Remove",
+    });
+    if (!ok) return;
+    start(async () => {
+      setErr(null);
+      const r = await setOnLeagueRoster(s.snapshotId!, true);
+      if (!r.ok) return setErr(r.message);
+      setMsg(`${s.name} is off ${s.team}'s locked roster.`);
+      router.refresh();
+    });
+  };
+  const remove = (s: ConflictSide) =>
+    canAct && canRemove && s.snapshotId && !c.allowed && c.review?.decision !== "different" ? (
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => takeOff(s)}
+        className="mt-1.5 rounded-full px-3 py-1 text-xs font-semibold text-red-600 ring-1 ring-red-300 disabled:opacity-50 dark:text-red-400 dark:ring-red-500/40"
+      >
+        Remove from locked roster
+      </button>
+    ) : null;
   const btn = "rounded-full px-3 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/40 disabled:opacity-50 dark:text-blue-400";
   return (
     <li className="space-y-1.5 rounded-xl p-2.5 text-sm ring-1 ring-zinc-950/10 dark:ring-white/10">
@@ -151,8 +184,8 @@ function Pair({ programId, c, canAct, base }: { programId: string; c: RosterConf
         {c.broken.length > 0 && <span className="font-semibold text-red-600 dark:text-red-400"> · {c.broken.join(", ")}</span>}
       </p>
       <div className="grid gap-1.5 sm:grid-cols-2">
-        <Side s={c.a} base={base} />
-        <Side s={c.b} base={base} />
+        <Side s={c.a} base={base} remove={remove(c.a)} />
+        <Side s={c.b} base={base} remove={remove(c.b)} />
       </div>
       {c.allowed && <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">✓ {c.allowed}</p>}
       {!c.allowed && !c.review && c.broken.length > 0 && (
@@ -161,6 +194,8 @@ function Pair({ programId, c, canAct, base }: { programId: string; c: RosterConf
         </p>
       )}
       {c.review?.decision === "different" && <p className="text-xs text-zinc-500">Different players · {c.review.by}</p>}
+      {dialog}
+      {msg && <Toast key={msg} message={msg} />}
       {canAct && (c.review || c.broken.length > 0) && (
         <div className="flex flex-wrap gap-2">
           {c.review ? (

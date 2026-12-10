@@ -112,6 +112,22 @@ describe("roster conflicts in a League", () => {
     expect(await doubles(a4.ot)).toEqual([["Ava Up", "A6", true], ["Max Mix", "ARec", false], ["Zoe Two", "BBB · B4", false]]);
     expect(await teamDoubles(db.pool, { orgTeamId: a4.ot }, new Date("2029-01-01"))).toEqual([]); // over
 
+    // Ineligible until it's fixed or the League marks it (Earl, Dec 10): against the rules only.
+    const out = async (id: string) => (await teamDoubles(db.pool, { orgTeamId: id }, now)).filter((d) => d.ineligible).map((d) => d.name).sort();
+    expect(await out(a6.ot)).toEqual([]);
+    expect(await out(a4.ot)).toEqual(["Max Mix", "Zoe Two"]);
+    // A locked side says which League roster entry it is (to take it off), only to the League; off it, the conflict is gone.
+    const b4Id = (await q("select id::text from scenic_teams where org_team_id = $1", [b4.ot]))[0].id;
+    await q("insert into scenic_roster_snapshots (program_id, team_id, first_game_at, taken_at) values ($1, $2, now(), now())", [prog, b4Id]);
+    const entry = (await q("insert into scenic_snapshot_players (program_id, team_id, first_name, last_name, grade, birthdate) values ($1, $2, 'Zoe', 'Two', '4', '2026-07-07') returning id::text", [prog, b4Id]))[0].id;
+    const zoe = (await look()).conflicts.find((c) => c.a.name === "Zoe Two")!;
+    expect([zoe.a, zoe.b].map((s) => [s.team, s.snapshotId]).sort()).toEqual([["A4", null], ["B4", entry]]);
+    expect((await orgConflicts(db.pool, "aaa", now))[0].conflicts.flatMap((c) => [c.a.snapshotId, c.b.snapshotId]).every((x) => x === null)).toBe(true);
+    await q("update scenic_snapshot_players set removed_by = 't', removed_at = now() where id = $1", [entry]);
+    expect(await out(b4.ot)).toEqual([]);
+    await q("delete from scenic_snapshot_players where id = $1", [entry]);
+    await q("delete from scenic_roster_snapshots where program_id = $1 and team_id = $2", [prog, b4Id]);
+
     // Decided: kept with who, only by a Director of Events; changed or taken back.
     const pair = r.conflicts[1].pair;
     expect(await reviewConflict(deps, kim, prog, pair, "different")).toMatchObject({ ok: false });
@@ -122,7 +138,9 @@ describe("roster conflicts in a League", () => {
     expect(await reviewConflict(deps, dee, prog, pair, "allowed", "  Board vote\n Nov 20 ")).toEqual({ ok: true });
     expect((await look()).reviewed[0].allowed).toBe("The League allowed it: Board vote Nov 20 (Dee X)");
     expect(await doubles(b4.ot)).toEqual([["Zoe Two", "AAA · A4", true]]);
+    expect(await out(b4.ot)).toEqual([]);
     expect(await reviewConflict(deps, dee, prog, pair, "different")).toEqual({ ok: true });
+    expect(await out(b4.ot)).toEqual([]);
     r = await look();
     expect(r.conflicts).toHaveLength(1);
     expect(r.reviewed).toMatchObject([{ pair, review: { decision: "different", by: "Dee X" } }]);
@@ -137,6 +155,8 @@ describe("roster conflicts in a League", () => {
 
     // Warned before adding: only whoever may change that roster, and another organization's team isn't named.
     await q("insert into org_team_coaches (team_id, coach_id, role, added_by) values ($1, '5550101', 'HeadCoach', 't')", [a6.ot]); // Kim coaches A6
+    await q("insert into org_role_types (org, role) values ('aaa', 'Admin') on conflict do nothing");
+    await grant(db.pool, "5550101 aaa Admin"); // only an organization's staff add players (Dec 10)
     const t6 = { kind: "org" as const, org: "aaa", teamId: a6.ot };
     const typed = (first: string, last: string, birthdate: string) => [{ first, last, grade: "4", birthdate }];
     const warn = (who: SessionUser, target: Parameters<typeof rosterAddWarnings>[2], p: unknown) => rosterAddWarnings(deps, who, target, p);

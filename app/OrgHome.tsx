@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { orgFeatures } from "@/lib/features";
 import { innerParams } from "@/lib/home-card-href";
 import { seesHostDocuments } from "@/lib/host-documents";
-import { assignerCount, hasArea, isOrgAdmin, isOrgOwner, orgHasArea, type Area } from "@/lib/org-admin";
+import { assignerCount, hasArea, isOrgAdmin, isOrgOwner, isOrgStaff, orgHasArea, type Area } from "@/lib/org-admin";
 import { orgMetrics, practiceMetrics, teamsMissing } from "@/lib/org-metrics";
 import { orgInfo } from "@/lib/org-registry";
 import { followRename } from "@/lib/org-rename";
@@ -41,7 +41,7 @@ import FinancialsCard from "./FinancialsCard";
 import ProgramsCard, { programCount } from "./ProgramsCard";
 import SubCard from "./SubCard";
 import { RosterDiffList } from "./RosterDiffs";
-import WeekConfirmations from "./WeekConfirmations";
+import WeekConfirmations, { WeekConfirmationsBody, confirmCount } from "./WeekConfirmations";
 import { weekTeams } from "@/lib/game-confirm";
 import { orgRosterDiffs } from "@/lib/roster-variance";
 import { CardsOutline, HeaderOutline } from "./PageOutline";
@@ -54,10 +54,12 @@ import { myOwnerRemovals } from "@/lib/owner-removal";
 import ScoresList from "./scores/ScoresList";
 import OfficialReview, { HostOfficialReview } from "./OfficialReview";
 import GameDayReport from "./GameDayReport";
+import OfficialPayReport, { weekLabel } from "./OfficialPayReport";
 import GymNotesCard from "./GymNotesCard";
 import OutsideGamesCard from "./games/OutsideGamesCard";
 import { gymNotes } from "@/lib/gym-notes";
 import { groupReview, hostFacilityReview, officialReview, unratedTeams } from "@/lib/official-review";
+import { officialPayReport } from "@/lib/official-pay-report";
 import { gameDayReport, gymFlags } from "@/lib/gameday-report";
 import OfficialsDay from "./OfficialsDay";
 import { scoresheetDay, type SheetGym } from "@/lib/scoresheet-days";
@@ -267,8 +269,10 @@ export async function homeCardList(
   const todo = metrics ? todoCounts(metrics) : null;
   // Roster differences (Earl, Dec 10): League rosters against current team rosters, for its Owners, Admins and Directors of Teams.
   const rosterDiffs = admin || teamsArea ? await orgRosterDiffs(db, user, org, now) : [];
-  // This week's game confirmations by team (Earl, Dec 10), for the same people.
-  const weekList = admin || teamsArea ? await weekTeams(db, org, now) : [];
+  // This week's game confirmations by team (Earl, Dec 10), for all its staff (Owners, Admins and Directors): Home's top card
+  // until every one of its teams has confirmed, then inside At a Glance.
+  const weekList = (await isOrgStaff(db, user.coachId, org)) ? await weekTeams(db, org, now) : [];
+  const notConfirmed = weekList.some((t) => !t.confirmed);
   const clubTeams = has("team-building") && (teamsArea || !!clubCoach.rowCount || myCenters.length > 0);
   const leagueTeams = has("team-registration") && (teamsArea || leagueMember);
   // CourtCenters with every team in a Center: the teams live under each Center, so the Centers card stands in for the
@@ -489,6 +493,19 @@ export async function homeCardList(
   // A referee in this officials group (their level is their role here): their own games first.
   const refLevel = roles.find((r) => r.startsWith("Official:"))?.slice("Official:".length) ?? null;
   const cards: MemberCard[] = [
+    ...(notConfirmed
+      ? [
+          {
+            key: "confirmations",
+            title: "📅 Game confirmations this week",
+            count: confirmCount(weekList),
+            alert: true,
+            tint: "yellow" as const,
+            wide: true,
+            body: <WeekConfirmationsBody teams={weekList} />,
+          },
+        ]
+      : []),
     ...(notes?.length
       ? [
           {
@@ -518,7 +535,7 @@ export async function homeCardList(
         ]
       : []),
     // Home: uniform requests (Directors of Programs), the metrics (Owners and Admins), the schedule analysis (Scheduler).
-    ...(metrics || requests || scheduler || pastDue.length || rosterDiffs.length || weekList.length
+    ...(metrics || requests || scheduler || pastDue.length || rosterDiffs.length || (weekList.length && !notConfirmed)
       ? [
           {
             key: "home",
@@ -529,7 +546,7 @@ export async function homeCardList(
               <div className="space-y-3">
                 {pastDue.length > 0 && <PastDueNotice list={pastDue} mine={org !== "scenic-city"} />}
                 {requests && <UniformRequests list={requests} />}
-                {weekList.length > 0 && <WeekConfirmations teams={weekList} />}
+                {weekList.length > 0 && !notConfirmed && <WeekConfirmations teams={weekList} />}
                 {rosterDiffs.length > 0 && (
                   <SubCard title="⚠ Roster differences" count={`${rosterDiffs.length} team${rosterDiffs.length === 1 ? "" : "s"}`} warn>
                     <div className="space-y-2 p-3">
@@ -548,6 +565,7 @@ export async function homeCardList(
                     now={now}
                     roster={teamsArea}
                     canAct={!user.actingBy}
+                    canRemove={admin || teamsArea}
                   />
                 )}
                 {scheduler && <Analysis user={user} />}
@@ -814,7 +832,7 @@ export async function homeCardList(
         ]
       : []),
     // 📊 Reports (Earl, Dec 6): one card holding the reports each person sees, each opening in place: 🦓 Officiating
-    // Report (Scenic City's, an officials group's, or a hosting site's at its gyms), then 📋 Game Day Report.
+    // Report (Scenic City's, an officials group's, or a hosting site's at its gyms), then 📋 Game Day Report, then 💵 Officials' Pay.
     ...(reports.length
       ? [
           {
@@ -862,7 +880,8 @@ export async function homeCardList(
   // Scoresheets first).
   // 📊 Reports sits just above What's New (Earl, Dec 6): its place in the list of cards.
   const first = [...(gateToday || todayGames.length || showSheets ? ["gym-notes", "checkin", "scoresheets", "scores", "officials-today"] : [])];
-  const ordered = [...first.flatMap((k) => cards.filter((c) => c.key === k)), ...cards.filter((c) => !first.includes(c.key))];
+  const top = cards.filter((c) => c.key === "confirmations"); // above everything while a team hasn't confirmed
+  const ordered = [...top, ...first.flatMap((k) => cards.filter((c) => c.key === k)), ...cards.filter((c) => !first.includes(c.key) && !top.includes(c))];
   // Teams standing under Centers: a link to the Teams card (?open=teams) opens Centers.
   // (A Center Director's: their first Center's own card.)
   const centersKey = ownCenters.length ? `center-${ownCenters[0].id}` : "centers";
@@ -1079,14 +1098,19 @@ export async function reportParts(user: SessionUser, org: OrgSlug, now: Date): P
   const review = org === "scenic-city" ? await officialReview(db, user) : null;
   // Teams whose Head Coach hasn't rated a played game (Earl only, with the review).
   const unrated = review ? await unratedTeams(db, user, now) : null;
-  // A hosting site's Owners: the officiating at its own gyms (the Facilities part of it).
+  // A hosting site's staff: the officiating at its own gyms (the Facilities part of it).
   const hostReview = review ? null : await hostFacilityReview(db, user, org);
   // An officials group (CourtOfficials): its Owners, Admins and Director of Officials see the review for its own officials.
   const crewReview = org === "scenic-city" ? null : await groupReview(db, user, org);
   // 📋 Game Day Report (lib/gameday-report.ts): the League's Owners, Admins and Directors of Events (every gym), a hosting
-  // site's Owners (its gyms); from the first tip-off of the latest Game Day for 7 days. A problem never breaks Home.
+  // site's staff (its gyms); from the first tip-off of the latest Game Day for 7 days. A problem never breaks Home.
   const report = await gameDayReport(db, user, org, now).catch((e) => {
     console.error("Game Day Report failed:", e);
+    return null;
+  });
+  // 💵 Officials' Pay by week (lib/official-pay-report.ts): a hosting site's staff (its gyms), a Center's (theirs).
+  const pay = await officialPayReport(db, user, org, now).catch((e) => {
+    console.error("Officials' Pay report failed:", e);
     return null;
   });
   const reportFlags = report ? report.gyms.filter((g) => gymFlags(g).length).length : 0;
@@ -1140,6 +1164,17 @@ export async function reportParts(user: SessionUser, org: OrgSlug, now: Date): P
             summary: `Game Day ${shortDay(report.day)}${reportFlags ? `: ${reportFlags} to look at` : ""}`,
             warn: reportFlags > 0,
             body: <GameDayReport r={report} org={org} />,
+          },
+        ]
+      : []),
+    ...(pay
+      ? [
+          {
+            key: "official-pay",
+            title: "💵 Officials' Pay",
+            count: `${weekLabel(pay[0])}: ${money(pay[0].owed)}`,
+            summary: `Officials' Pay ${money(pay[0].owed)}`,
+            body: <OfficialPayReport weeks={pay} />,
           },
         ]
       : []),

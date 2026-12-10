@@ -76,6 +76,15 @@ export async function isOrgAdmin(pool: Pick<Queryable, "query">, coachId: string
   });
 }
 
+// Anyone on the organization's staff: its Owners, Admins and Directors (whatever their staff roles: Scorer, Gate Staff…);
+// CourtCaptain staff pass too. Coaches, parents and officials aren't.
+export async function isOrgStaff(pool: Pick<Queryable, "query">, coachId: string, org: OrgSlug): Promise<boolean> {
+  return memo(pool, `staff:${coachId}:${org}`, async () => {
+    const r = await pool.query<{ ok: boolean }>("select acts_as($1, $2, 'Owner') or acts_as($1, $2, 'Admin') or acts_as($1, $2, 'Director') as ok", [coachId, org]);
+    return r.rows[0].ok;
+  });
+}
+
 // Who did it (Added by, Rostered by, Set by, Booked by, changed by…) shows only to the organization's Owners and Admins
 // (Owners also hold Admin; CourtCaptain staff pass too). It's still recorded for everyone.
 export async function seesWho(

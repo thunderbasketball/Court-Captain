@@ -141,7 +141,7 @@ describe("paying to register", () => {
     expect(inPage).toMatchObject({ ok: true, payInPage: { clientSecret: expect.stringMatching(/_secret$/), account: "acct_league" } });
     const r = await addLeagueDates(deps, jo, lp, copy, add13, BASE);
     expect(r).toMatchObject({ ok: true, pay: expect.stringContaining("https://checkout.stripe.test/") });
-    expect(s.checkouts.at(-1)).toMatchObject({ lines: [{ name: "Spring League: 4B East Ridge TBD", cents: 3500 }] });
+    expect(s.checkouts.at(-1)).toMatchObject({ lines: [{ name: "Spring League: 4B East Ridge TBD, Mar 13 1 game", cents: 3500 }] });
     const id = String((r as { pay: string }).pay.split("cs_test_")[1]);
     const dates = async () => Object.keys((await leagueEntry(db.pool, lp, copy)).entry!.perDate);
     expect(await dates()).toEqual(["2027-03-06"]); // not added until it's paid
@@ -192,7 +192,7 @@ describe("paying to register", () => {
     expect(r).toEqual({ ok: true, pay: `https://checkout.stripe.test/${cs}` });
     expect(s.checkouts[0]).toMatchObject({
       account: "acct_league", // the League's own Stripe account
-      lines: [{ name: "Winter League 2027: 4B East Ridge TBD", cents: 15000 }], // the organization pays the card fee
+      lines: [{ name: "Winter League 2027: 4B East Ridge TBD, ALL Season", cents: 15000 }], // the organization pays the card fee
       successUrl: `${BASE}/stripe/paid?p=${id}&session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${BASE}/org/${org}/teams/${tid}?paid=cancelled&tab=register`,
     });
@@ -206,6 +206,7 @@ describe("paying to register", () => {
     s.paid.add(cs);
     expect(await confirmPayment(deps, id, cs)).toEqual({
       ok: true,
+      booked: { allSeason: true, days: [] },
       registered: true,
       teamPage: `/org/${org}/teams/${tid}`,
       message: "Paid and registered: Boys 3rd–4th · 4th REC · Pool A.",
@@ -223,7 +224,7 @@ describe("paying to register", () => {
     const t2 = await team();
     expect(await registerOrPay(deps, jo, org, t2, pid, ALL, BASE)).toMatchObject({ ok: true, pay: expect.any(String) });
     expect(s.checkouts[1].lines).toEqual([
-      { name: "Winter League 2027: 4B East Ridge TBD 2", cents: 15000 }, // the second TBD team's name
+      { name: "Winter League 2027: 4B East Ridge TBD 2, ALL Season", cents: 15000 }, // the second TBD team's name
       { name: "Card processing", cents: cardFee(15000) },
     ]);
   });
@@ -417,7 +418,7 @@ describe("paying to register", () => {
     const shown = (await teamPrograms(deps, jo, org, t1))!.programs[0].options.find((o) => o.kind === "all_season");
     expect(shown?.feeCents).toBe(10000);
     expect(await registerOrPay(deps, jo, org, t1, pid, ALL, BASE)).toMatchObject({ ok: true, pay: expect.any(String) });
-    expect(s.checkouts[0].lines).toEqual([{ name: "Winter League 2027: 4B East Ridge TBD", cents: 10000 }]);
+    expect(s.checkouts[0].lines).toEqual([{ name: "Winter League 2027: 4B East Ridge TBD, ALL Season", cents: 10000 }]);
 
     // The group changed to Pay later (standard price): asked first; Pay later registers at once, no Checkout, not paid.
     expect(await savePriceGroup(deps, dee, pid, g.id, { name: "Invited", allSeason: "", payLater: true })).toEqual({ ok: true, id: g.id });

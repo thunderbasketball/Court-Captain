@@ -57,7 +57,7 @@ export function TransferHistory({ list, canMarkPaid }: { list: TransferRow[]; ca
   );
 }
 
-// Directors of Events: move one of the team's Game Days to a later one. Opens in place: the day it can't make, the day
+// Directors of Events: move one of the team's Game Days (a past one too, when it had no game that day) to a later one. Opens in place: the day it can't make, the day
 // it moves to, 1 or 2 games there, a note; shows what it costs before moving. The server checks everything again.
 export function TransferDay({
   programId,
@@ -73,7 +73,7 @@ export function TransferDay({
   teamId: string;
   name: string;
   allSeason: boolean;
-  days: { date: string; kinds: string[] }[]; // its Single Days from today on
+  days: { date: string; kinds: string[] }[]; // its Single Days that can move (lib: movableDays)
   gameDates: string[]; // the League's Game Days from today on
   fees: Fees;
   paid: boolean;
@@ -88,7 +88,7 @@ export function TransferDay({
   const [why, setWhy] = useState("");
   const [busy, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
-  if (!days.length) return null;
+  if (!days.length || !gameDates.length) return null;
   const taken = new Set(days.map((d) => d.date));
   const later = gameDates.filter((d) => d > from && !taken.has(d));
   const fee = (k: string) => fees[k as keyof Fees] ?? 0;
@@ -106,12 +106,12 @@ export function TransferDay({
   return (
     <div className="mt-2">
       <button type="button" className={`${smallBtn} ${navy}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-        ⇄ Transfer to a later Game Day
+        ⇄ Transfer to another Game Day
       </button>
       {open && (
         <div className="mt-2 space-y-2 rounded-xl bg-zinc-50 p-3 dark:bg-white/5">
           <label className="block text-xs font-medium text-zinc-500">
-            Can&apos;t make
+            Move from
             <select className={inputCls} value={from} onChange={(e) => (setFrom(e.target.value), setTo(""))}>
               {days.map((d) => (
                 <option key={d.date} value={d.date}>
@@ -142,7 +142,7 @@ export function TransferDay({
             </div>
           )}
           <input className={inputCls} maxLength={300} placeholder="Note (optional): why it moved" value={why} onChange={(e) => setWhy(e.target.value)} />
-          {to && <p className="text-xs text-zinc-600 dark:text-zinc-300">{cost} Its game on {day(from)}, if placed, gets TBD in its place.</p>}
+          {to && <p className="text-xs text-zinc-600 dark:text-zinc-300">{cost} {from < gameDates[0] ? `It had no game on ${day(from)}.` : `Its game on ${day(from)}, if placed, gets TBD in its place.`}</p>}
           <button
             type="button"
             disabled={busy || !to}

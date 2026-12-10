@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { currentUser, devBypass } from "@/lib/auth/server";
 import { currentScenic } from "@/lib/contexts-server";
 import { db } from "@/lib/db";
-import { isOrgOwner, seesWho } from "@/lib/org-admin";
+import { isOrgOwner, orgHasArea, seesWho } from "@/lib/org-admin";
 import { entryLine } from "@/lib/program-options";
 import { requireFeature } from "@/lib/features-server";
 import { formatCell } from "@/lib/phone";
@@ -45,7 +45,7 @@ import DirectionsLink from "../../../../DirectionsLink";
 import SubCard from "../../../../SubCard";
 import RosterConflicts from "../RosterConflicts";
 import { TransferDay, TransferHistory, type TransferRow } from "../TransferDay";
-import { transfersOf } from "@/lib/registration-transfer";
+import { gameDaysPlayed, movableDays, transfersOf } from "@/lib/registration-transfer";
 import { rosterConflicts } from "@/lib/roster-conflicts";
 import OrgPrices from "../OrgPrices";
 import { programPriceGroups, termsOrgChoices } from "@/lib/scenic-programs";
@@ -111,8 +111,7 @@ export async function ProgramContent({
   const feeOf = (k: string) => p.options.find((o) => o.kind === k)?.feeCents ?? 0;
   const singleFees = { single_1: feeOf("single_1"), single_2: feeOf("single_2"), single_2nd: feeOf("single_2nd") };
   const futureDates = p.gameDates.filter((d) => d >= p.today);
-  const singleDays = (days: { date: string; kind: string }[]) =>
-    [...new Set(days.filter((d) => d.date >= p.today).map((d) => d.date))].map((date) => ({ date, kinds: days.filter((d) => d.date === date).map((d) => d.kind) }));
+  const played = manage && p.kind === "League" ? await gameDaysPlayed(db, [p.id]) : new Set<string>();
   const unpaid = (t: { paid: boolean; removedBy: string | null }) => charges && !t.paid && !t.removedBy;
   const shown = manage ? p.divisionList : p.divisionList.filter((d) => d.teams);
   // A League's Game Days with their teams, then the Brackets (lib: teamsByDate, shared with the Scheduler).
@@ -415,7 +414,7 @@ export async function ProgramContent({
                                                     teamId={t.teamId}
                                                     name={t.name}
                                                     allSeason={t.entry.allSeason}
-                                                    days={singleDays(t.entry.days)}
+                                                    days={movableDays(t.entry.days, p.today, (d) => played.has(`${p.id}-${t.teamId}-${d}`))}
                                                     gameDates={futureDates}
                                                     fees={singleFees}
                                                     paid={t.paid}
@@ -610,7 +609,7 @@ export async function ProgramContent({
         {conflicts && (
           <div className="mt-4">
             <SubCard title="Roster conflicts" count={conflicts.conflicts.length} alert={conflicts.conflicts.some((c) => c.strength !== "Check")}>
-              <RosterConflicts programId={p.id} report={conflicts} canAct={!user.actingBy} />
+              <RosterConflicts programId={p.id} report={conflicts} canAct={!user.actingBy} canRemove={await orgHasArea(db, user.coachId, "scenic-city", "teams")} />
             </SubCard>
           </div>
         )}

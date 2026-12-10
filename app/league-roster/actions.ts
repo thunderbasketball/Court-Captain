@@ -31,6 +31,7 @@ export async function setOnLeagueRoster(playerId: string, off: boolean) {
   return guarded((u) => setSnapshotPlayer(deps, u, playerId, off));
 }
 // Accept changes: the League roster becomes the team's current roster (who may: lib/roster-variance).
-export async function acceptLeagueRosterChanges(programId: string, teamId: string) {
-  return guarded((u) => acceptRosterDiff(deps, u, programId, teamId));
+// `only`: one line's difference.
+export async function acceptLeagueRosterChanges(programId: string, teamId: string, only?: { first: string; last: string }[]) {
+  return guarded((u) => acceptRosterDiff(deps, u, programId, teamId, only));
 }

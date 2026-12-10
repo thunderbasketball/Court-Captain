@@ -111,10 +111,41 @@ describe("coaches confirm their week's games", () => {
     const before = await weekTeams(db.pool, org, now);
     // By first game, then name: Hawks and Magic at 9, Lions at 1.
     expect(before.map((t) => [t.team, t.confirmed])).toEqual([["Hawks", false], ["Magic", false], ["Lions", false]]);
-    expect(before.find((t) => t.team === "Magic")!.staff).toEqual([
+    expect(before.find((t) => t.team === "Magic")!.staff).toMatchObject([
       { name: "Hal X", role: "HeadCoach", cell: "4235560001", lastIn: "Tue, Dec 1, 6:42 PM" },
       { name: "Ann X", role: "AsstCoach", cell: "4235560002", lastIn: null },
     ]);
+
+    // How the app reached each coach: the pop-up, the last confirm email (not a test, a refused one, or another email), the next one.
+    await db.pool.query("update users set email = 'Hal@x.com' where coach_id = '5560001'");
+    const reach = async (at = now) => Object.fromEntries((await weekTeams(db.pool, org, at)).find((t) => t.team === "Magic")!.staff.map((x) => [x.name, x.reach]));
+    expect((await reach())["Hal X"]).toMatchObject({ email: "Hal@x.com", emailedAt: null, next: null, emailsOn: false });
+    expect((await reach())["Ann X"]).toMatchObject({ email: null, emailedAt: null, next: null, opened: false });
+    await db.pool.query("update scenic_published_schedules set published_at = '2026-11-28T12:00:00Z'");
+    await db.pool.query("insert into program_weekly_emails (program_id, kind, enabled, weekday, send_at, set_by) values ($1, 'confirm-schedule', true, 3, '18:00', 't')", [prog]);
+    const send = (kind: string, at: string, test: boolean, error: string | null) =>
+      db.pool.query("insert into program_weekly_email_sends (program_id, kind, slot, test, recipients, sent_by, sent_at, sent_to, error) values ($1, $2, $3, $4, 1, 't', $3, $5, $6)", [
+        prog, kind, at, test, JSON.stringify([{ name: "Hal X", teams: ["Magic"], email: "hal@x.com" }]), error,
+      ]);
+    await send("confirm-schedule", "2026-12-01T23:00:00Z", false, null);
+    await send("confirm-schedule", "2026-12-02T01:00:00Z", true, null);
+    await send("confirm-schedule", "2026-12-02T02:00:00Z", false, "refused");
+    await send("rate-officials", "2026-12-02T03:00:00Z", false, null);
+    const friday = new Date("2026-12-04T15:00:00Z"); // 10 AM Eastern
+    expect((await reach(friday))["Hal X"]).toEqual({
+      posted: "Tue, Dec 1, 9:00 AM",
+      up: true,
+      opened: true,
+      email: "Hal@x.com",
+      emailedAt: "Tue, Dec 1, 6:00 PM",
+      next: "Fri, Dec 4, 6:00 PM",
+      emailsOn: true,
+    });
+    expect((await reach(friday))["Ann X"]).toMatchObject({ up: true, opened: false, email: null, next: null });
+    // Saturday 8 AM: no email before the last game (6 PM is after it).
+    expect((await reach(new Date("2026-12-05T13:00:00Z")))["Hal X"]).toMatchObject({ next: null, emailsOn: true });
+    await db.pool.query("delete from program_weekly_emails");
+    await db.pool.query("delete from program_weekly_email_sends");
 
     expect(await confirmedSides(db.pool, [late])).toEqual(new Set());
     // Hal taps ✓: gone for him, not for Ann; Home 1 of 2.

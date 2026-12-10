@@ -173,6 +173,30 @@ const DAY_WORDS: Record<SingleKind, string> = { single_1: "1 game", single_2: "2
 export const pickedLine = (c: Choice) =>
   [...(c.allSeason ? ["ALL Season"] : []), ...[...c.days].sort((a, b) => a.date.localeCompare(b.date)).map((d) => `${shortDate(d.date)} ${DAY_WORDS[d.kind]}`)].join(" · ");
 
+// Every thing picked in full, a line each, with the day spelled out: "A 2nd game on Saturday, Dec 19 (2 games that day)".
+const longDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
+export const bookingLines = (c: Choice): { key: string; kind: RegOptionKind; text: string }[] => [
+  ...(c.allSeason ? [{ key: "all", kind: "all_season" as const, text: "ALL Season: 1 game every Game Day, and the brackets" }] : []),
+  ...[...c.days]
+    .sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind))
+    .map((d) => ({
+      key: `${d.date}-${d.kind}`,
+      kind: d.kind,
+      text: d.kind === "single_2nd" ? `A 2nd game on ${longDate(d.date)} (2 games that day)` : `${d.kind === "single_1" ? "1 game" : "2 games"} on ${longDate(d.date)}`,
+    })),
+];
+
+// A choice in a page address ("all,2026-12-19.single_2nd") and back; only dates and kinds we know (null: none).
+export const choiceCode = (c: Choice) => [...(c.allSeason ? ["all"] : []), ...c.days.map((d) => `${d.date}.${d.kind}`)].join(",");
+export function fromChoiceCode(code: string | null): Choice | null {
+  if (!code || code.length > 4000) return null;
+  const parts = code.split(",");
+  return cleanChoice({
+    allSeason: parts.includes("all"),
+    days: parts.filter((x) => x !== "all").map((x) => ({ date: x.split(".")[0], kind: x.split(".")[1] })),
+  });
+}
+
 // What a new registration starts as: ALL Season while the League offers it and it isn't closed; else null (pick dates).
 export function startingChoice(options: ProgramOption[], gameDates: string[], today: string): Choice | null {
   const all: Choice = { allSeason: true, days: [] };

@@ -236,7 +236,7 @@ export const nextSlot = (weekday: number, time: string, now: Date) => {
 };
 
 // An email's times each week: its set times, every day, the days picked, or the day picked; at the time picked.
-const slotsOf = (kind: Kind, weekday: number, time: string, weekdays: number[] | null = null) => {
+export const slotsOf = (kind: Kind, weekday: number, time: string, weekdays: number[] | null = null) => {
   const w = WEEKLY[kind];
   if (w.fixed) return w.fixed;
   if (w.repeatHours) {
@@ -319,6 +319,28 @@ const ROWS = `select e.program_id::text, p.name as league, p.org, e.kind, e.enab
 // One person an email went to, for the Sent log: their name (from their login), their teams here, their email.
 export type SentTo = { name: string; teams: string[]; email: string };
 type Who = { emails: string[]; teams: number; noEmail: number; rows: { team: string; emails: string[] }[] }; // rows: for the Sent log (peopleOf), only when it sends
+
+// Pure: the next time a team still not confirmed is emailed to confirm its games, by the League's emails that are on
+// (Confirm your schedule; a schedule change, once its coaches had confirmed a game): the first time that comes with one
+// of its games still to play in that email's week. Null: none before its games.
+export function nextConfirmEmail(
+  on: readonly { kind: Kind; weekday: number; time: string }[],
+  games: readonly { day: string; at: Date }[],
+  confirmedBefore: boolean,
+  now: Date,
+): Date | null {
+  const times: number[] = [];
+  for (const e of on) {
+    const changed = e.kind === "schedule-change";
+    if (e.kind !== "confirm-schedule" && !(changed && confirmedBefore)) continue;
+    for (const s of slotsOf(e.kind, e.weekday, e.time)) {
+      const at = nextSlot(s.weekday, s.time, now);
+      const from = easternDate(changed ? at : lastSlot(e.weekday, e.time, at));
+      if (games.some((g) => g.at > at && g.day >= from && g.day <= plus(from, 6))) times.push(at.getTime());
+    }
+  }
+  return times.length ? new Date(Math.min(...times)) : null;
+}
 
 // The people behind a list of teams' emails, sorted by name: each email once, with its teams.
 async function peopleOf(q: Q, rows: { team: string; emails: string[] }[]): Promise<SentTo[]> {

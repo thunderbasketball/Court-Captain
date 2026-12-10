@@ -655,7 +655,7 @@ export const JOB_AIDS: readonly JobAid[] = [
       {
         title: "📋 Game Day Report",
         kind: "steps",
-        lead: "The League's Owners, Admins and Directors of Events see every gym; a hosting site's Owners see their own gyms. From the first tip-off, for a week.",
+        lead: "The League's Owners, Admins and Directors of Events see every gym; a hosting site's staff (Owners, Admins and Directors) see their own gyms. From the first tip-off, for a week.",
         items: [
           "Home → 📊 Reports (just above What's New) → 📋 Game Day Report.",
           "The tiles on top: scores in and how fast, coaches checked in, forfeits, games short of officials, teams that confirmed, the officiating average, late scores.",
@@ -668,10 +668,20 @@ export const JOB_AIDS: readonly JobAid[] = [
         title: "🦓 Officiating Report",
         kind: "bullets",
         items: [
-          "Home → 📊 Reports → 🦓 Officiating Report (at a hosting site: Officiating at our gyms).",
+          "Home → 📊 Reports → 🦓 Officiating Report (at a hosting site: Officiating Report: our gyms, for its Owners, Admins and Directors).",
           "Head Coaches rate each game 1 (worst) to 5 (best). Coaches are never named.",
           "Open a gym for its average against the League's, games both benches were unhappy or happy with, and each official who worked there. All gyms compares every League gym (yours marked ⭐).",
           "League staff also see Coach Habits: how each coach usually rates, so a tough or easy grader is easy to spot.",
+        ],
+      },
+      {
+        title: "💵 Officials' Pay",
+        kind: "steps",
+        lead: "A hosting site's staff see all its gyms; a Center's Director, Scorer and Gate Staff see their own Center's.",
+        items: [
+          "Home → 📊 Reports → 💵 Officials' Pay.",
+          "Open a week (Monday to Sunday): the total owed, each gym's total, then each official's games and pay.",
+          "Check the amber notes: games with no official down or no pay rate aren't in the total.",
         ],
       },
     ],

@@ -657,7 +657,7 @@ export function RegisterLeagueButton({
   const [asked, setAsked] = useState<{ choice: Choice; cents: number; card: number } | null>(null);
   const [busy, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
-  const [paying, setPaying] = useState<{ clientSecret: string; account: string } | null>(null);
+  const [paying, setPaying] = useState<{ clientSecret: string; account: string; what: string } | null>(null);
   // Registered: its words follow what's left to add (more dates, a 2nd Game, or both); nothing left: no button.
   const label = entry ? addLabel(addable(options, gameDates, { allSeason: entry.allSeason, days: entry.days }, today)) : "Register";
   if (!label) return msg ? <Toast key={msg} message={msg} /> : null;
@@ -671,13 +671,14 @@ export function RegisterLeagueButton({
         {(close) =>
           paying ? (
             // Stripe's form right here; registered (or added) once it's paid. Cancel: back to the picks, nothing added.
-            <StripeInPage pay={paying} onCancel={() => setPaying(null)} />
+            <StripeInPage pay={paying} what={paying.what} onCancel={() => setPaying(null)} />
           ) : asked ? (
             <div className="space-y-3">
               <StepGuide name="register-team" step={2} total={2} title="Pay">
                 Pay now: Stripe&apos;s secure card page opens (card, Apple Pay or Google Pay). Pay later: your team is registered
                 now and the invoice is emailed to you (check Spam if you don&apos;t see it).
               </StepGuide>
+              <p className="text-base font-semibold">You&apos;re booking: {pickedLine(asked.choice)}</p>
               <p className="text-sm">
                 Fee: <strong>{money(asked.cents)}</strong>
                 {asked.card > 0 && <span className="text-zinc-500"> (+ {money(asked.card)} card processing when paid by card)</span>}
@@ -689,7 +690,7 @@ export function RegisterLeagueButton({
                   start(async () => {
                     const r = await registerTeam(org, teamId, programId, asked.choice, "card", payInPage);
                     if (!r.ok) return setErr(r.message);
-                    if (r.payInPage) return setPaying(r.payInPage);
+                    if (r.payInPage) return setPaying({ ...r.payInPage, what: pickedLine(asked.choice) });
                     if (r.pay) window.location.href = r.pay; // to Stripe; registered once paid (invoice: PAID)
                   })
                 }
@@ -735,7 +736,7 @@ export function RegisterLeagueButton({
                 const r = await registerTeam(org, teamId, programId, choice, undefined, payInPage);
                 if (!r.ok) return r;
                 if (r.payInPage) {
-                  setPaying(r.payInPage); // Stripe's form opens right here
+                  setPaying({ ...r.payInPage, what: pickedLine(choice) }); // Stripe's form opens right here
                   return { ok: true as const };
                 }
                 if (r.choose) {
@@ -748,7 +749,7 @@ export function RegisterLeagueButton({
                   return { ok: true as const };
                 }
                 close();
-                setMsg(r.division ? `Registered: ${r.division}.` : "Registration updated.");
+                setMsg(r.division ? `Registered: ${r.division}.` : `Booked: ${pickedLine(choice)}.`);
                 router.refresh();
                 return { ok: true as const };
               }}
@@ -759,7 +760,7 @@ export function RegisterLeagueButton({
                       const r = await addCartItem(programId, { org, orgTeamId: teamId }, choice);
                       if (!r.ok) return r;
                       close();
-                      setMsg(r.replaced ? "Your cart is updated. Nothing is registered until you pay." : "In your cart. Nothing is registered until you pay.");
+                      setMsg(`${r.replaced ? "Your cart is updated" : "In your cart"}: ${pickedLine(choice)}. Nothing is booked until you pay.`);
                       router.refresh();
                       return { ok: true as const };
                     }

@@ -1,3 +1,4 @@
+import PaidNotice from "../../../../PaidNotice";
 import { teamCart } from "../../../../cart/teamCart";
 import { Suspense } from "react";
 import { HeaderOutline, TeamOutline } from "../../../../PageOutline";
@@ -48,7 +49,7 @@ import { scheduledGames } from "@/lib/scenic-games";
 import { leagueRosters } from "@/lib/roster-snapshot";
 import { teamRosterDiffs } from "@/lib/roster-variance";
 import { leaguePrograms } from "@/lib/scenic-team-page";
-import LeagueRosterCards from "../../../../league-roster/LeagueRosterCards";
+import MarkedLeagueRosters from "../../../../league-roster/MarkedLeagueRosters";
 import { teamRequests } from "@/lib/schedule-requests";
 import LeagueRegistrations from "../../../../LeagueRegistrations";
 import { easternDate } from "@/lib/time";
@@ -227,6 +228,12 @@ async function TeamBody({
   const logo = await teamLogo(db, user, "thunder", String(team.id));
   return (
     <>
+      {/* Back from paying: what was booked. */}
+      {!embedded && (
+        <Suspense fallback={null}>
+          <PaidNotice />
+        </Suspense>
+      )}
       <SharedTeamPage
         org="thunder"
         logo={{ url: logo.logo, kind: "thunder", id: String(team.id), canSet: logo.canSet }}
@@ -409,7 +416,7 @@ async function TeamBody({
           copy && leagueRosterList.length
             ? {
                 count: leagueRosterList.reduce((n, r) => n + r.players.filter((x) => !x.removedBy).length, 0),
-                body: <LeagueRosterCards rosters={leagueRosterList} teamId={copy} who={who} />,
+                body: <MarkedLeagueRosters rosters={leagueRosterList} teamId={copy} who={who} org="thunder" id={String(team.id)} />,
               }
             : null
         }

@@ -1,4 +1,5 @@
 import { confirmPayment } from "@/lib/stripe/registration";
+import { choiceCode } from "@/lib/program-options";
 import { after } from "next/server";
 import { goTo, siteOrigin, stripeDeps } from "../deps";
 import { sendInvoice } from "../invoice-mail";
@@ -19,5 +20,6 @@ export async function GET(request: Request) {
     after(() => sendInvoice(programId, org, siteOrigin(request))); // paid: its invoice, marked PAID
   }
   const page = r.teamPage ?? "/";
-  return goTo(`${page}${page.includes("?") ? "&" : "?"}paid=${!r.ok ? "failed" : r.registered ? "done" : "pending"}`);
+  const booked = r.ok && r.registered && r.booked ? `&booked=${encodeURIComponent(choiceCode(r.booked))}` : "";
+  return goTo(`${page}${page.includes("?") ? "&" : "?"}paid=${!r.ok ? "failed" : r.registered ? "done" : "pending"}${booked}`);
 }

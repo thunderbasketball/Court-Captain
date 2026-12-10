@@ -14,6 +14,8 @@ import type { SessionUser } from "./auth/service";
 import { RATINGS_FROM, RATINGS_VIEWERS } from "./official-ratings";
 import { SCORE_AFTER_MIN } from "./scores";
 import { managesOfficials } from "./officials";
+import { isOrgStaff } from "./org-admin";
+import { isOrgSlug } from "./orgs";
 import type { Queryable } from "./sql";
 
 type Q = Pick<Queryable, "query">;
@@ -369,17 +371,18 @@ export async function groupReview(q: Q, viewer: SessionUser, org: string): Promi
   return loadReview(q, new Set(ids));
 }
 
-// A hosting site's Home (Earl, Dec 5): its Owners (CourtCaptain's too) see the Facilities part, Our gyms (its own) or
-// All gyms (every League gym, its own marked), measured against the whole League's average. Null when they aren't its Owner or no rated game was played at its gyms.
+// A hosting site's Home (Earl, Dec 5): its staff (Owners, Admins and Directors since Dec 10; CourtCaptain's too) see the Facilities part, Our gyms (its own) or
+// All gyms (every League gym, its own marked), measured against the whole League's average. Null when they aren't its staff or no rated game was played at its gyms.
 export type HostReview = { average: number; votes: number; facilities: Facility[]; all: Facility[] }; // facilities: its own; all: every gym (Our gyms or All gyms)
 export async function hostFacilityReview(q: Q, viewer: SessionUser, org: string): Promise<HostReview | null> {
+  if (!isOrgSlug(org) || !(await isOrgStaff(q, viewer.coachId, org))) return null;
   const ok = (
     await q.query<{ ok: boolean }>(
-      `select acts_as($1, $2, 'Owner') and exists (
+      `select exists (
                 select 1 from official_ratings r join scenic_matchups m on m.id = r.matchup_id
                   join gyms g on m.court_key like 'o%' and g.id::text = split_part(substr(m.court_key, 2), '-', 1)
-                 where g.org = $2) as ok`,
-      [viewer.coachId, org],
+                 where g.org = $1) as ok`,
+      [org],
     )
   ).rows[0]?.ok;
   if (!ok) return null;

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
 import { gameDayReport, gymFlags, gymIndicators, gymLine, reportTiles, type ReportGame } from "./gameday-report";
+import { hostFacilityReview } from "./official-review";
 import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser =>
@@ -62,14 +63,14 @@ describe("Game Day Report: who sees what", () => {
   }, 180_000);
   afterAll(async () => db?.drop());
 
-  it("the League's Admins see every gym, a host's Owners only theirs, nobody else; from the first tip-off", async () => {
+  it("the League's Admins see every gym, a host's staff only theirs, nobody else; from the first tip-off", async () => {
     await db.pool.query(
       `insert into users (coach_id, first_name, last_name, cell) values ('5550601', 'Olive', 'X', '4235550601'), ('5550602', 'Sam', 'X', '4235550602'),
-         ('5550603', 'Dee', 'X', '4235550603'), ('5550604', 'Hank', 'X', '4235550604')`,
+         ('5550603', 'Dee', 'X', '4235550603'), ('5550604', 'Hank', 'X', '4235550604'), ('5550605', 'Ada', 'X', '4235550605'), ('5550606', 'Dot', 'X', '4235550606')`,
     );
     await db.pool.query("insert into organizations (slug, name, short_name, kind) values ('host', 'Host Rec', 'Host', 'Organization'), ('other', 'Other Rec', 'Other', 'Organization')");
-    await db.pool.query("insert into org_role_types (org, role) values ('host', 'Owner') on conflict do nothing");
-    await grant(db.pool, "5550601 host Owner", "5550603 scenic-city Admin");
+    await db.pool.query("insert into org_role_types (org, role) values ('host', 'Owner'), ('host', 'Admin'), ('host', 'Director') on conflict do nothing");
+    await grant(db.pool, "5550601 host Owner", "5550605 host Admin", "5550606 host Director", "5550603 scenic-city Admin");
     const gym = async (name: string, org: string) => (await db.pool.query<{ id: string }>("insert into gyms (name, org) values ($1, $2) returning id::text", [name, org])).rows[0].id;
     const hostGym = await gym("Host Gym", "host");
     const otherGym = await gym("Other Gym", "other");
@@ -123,6 +124,18 @@ describe("Game Day Report: who sees what", () => {
     const host = (await gameDayReport(db.pool, person("5550601", "Olive"), "host", evening))!;
     expect(host.scope).toBe("host");
     expect(host.gyms.map((g) => g.name)).toEqual(["Host Gym"]);
+    // Its Admins and Directors too, for both reports (Earl, Dec 10), only for their own organization.
+    await db.pool.query("insert into director_areas (coach_id, org, area, granted_by) values ('5550606', 'host', 'gate', 't')");
+    await db.pool.query("insert into official_ratings (matchup_id, coach_id, rating) values ($1, '5550604', 4)", [g1]);
+    for (const id of ["5550601", "5550605", "5550606"]) {
+      expect((await gameDayReport(db.pool, person(id, "Staff"), "host", evening))!.gyms.map((g) => g.name)).toEqual(["Host Gym"]);
+      expect((await hostFacilityReview(db.pool, person(id, "Staff"), "host"))!.facilities.map((f) => f.name)).toEqual(["Host Gym"]);
+      expect(await gameDayReport(db.pool, person(id, "Staff"), "other", evening)).toBeNull();
+      expect(await hostFacilityReview(db.pool, person(id, "Staff"), "other")).toBeNull();
+    }
+    // A coach there isn't staff.
+    expect(await gameDayReport(db.pool, person("5550604", "Hank"), "host", evening)).toBeNull();
+    expect(await hostFacilityReview(db.pool, person("5550604", "Hank"), "host")).toBeNull();
     // Viewing as someone: never.
     expect(await gameDayReport(db.pool, { ...person("5550601", "Olive"), actingBy: { coachId: "1", name: "x" } }, "host", evening)).toBeNull();
     // A week later it's gone.

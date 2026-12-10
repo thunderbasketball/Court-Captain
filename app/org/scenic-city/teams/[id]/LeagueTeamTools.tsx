@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { BirthdateWarning, WarningLines, useRosterWarning } from "../../../../RosterWarning";
 import { Toast } from "../../../../client-ui";
-import { addLabel, addable, type Choice, type ChoiceResult, type ProgramOption } from "@/lib/program-options";
+import { addLabel, addable, pickedLine, type Choice, type ChoiceResult, type ProgramOption } from "@/lib/program-options";
 import RegisterChoices from "../../programs/RegisterChoices";
 import StripeInPage, { payInPage } from "../../../../StripeInPage";
 import { addCartItem } from "../../../../cart/actions";
@@ -318,7 +318,7 @@ export function AddLeagueDates({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [paying, setPaying] = useState<{ clientSecret: string; account: string } | null>(null);
+  const [paying, setPaying] = useState<{ clientSecret: string; account: string; what: string } | null>(null);
   // Its words follow what's left to add (more dates, a 2nd Game, or both); nothing left: no button.
   const label = addLabel(addable(options, gameDates, entry ? { allSeason: entry.allSeason, days: entry.days } : { allSeason: false, days: [] }, today));
   if (!label && !open) return msg ? <Toast key={msg} message={msg} /> : null;
@@ -343,7 +343,7 @@ export function AddLeagueDates({
               Close
             </button>
           </div>
-          {paying && <StripeInPage pay={paying} onCancel={() => setPaying(null)} />}
+          {paying && <StripeInPage pay={paying} what={paying.what} onCancel={() => setPaying(null)} />}
           <div className={paying ? "hidden" : ""}>
           <RegisterChoices
             options={options}
@@ -356,7 +356,7 @@ export function AddLeagueDates({
               const r = await addDatesToLeagueTeam(programId, teamId, choice, payInPage);
               if (!r.ok) return r;
               if (r.payInPage) {
-                setPaying(r.payInPage); // Stripe's form opens right here; added once it's paid
+                setPaying({ ...r.payInPage, what: pickedLine(choice) }); // Stripe's form opens right here; added once it's paid
                 return { ok: true as const };
               }
               if (r.pay) {
@@ -364,7 +364,7 @@ export function AddLeagueDates({
                 return { ok: true as const };
               }
               setOpen(false);
-              setMsg("unpaid" in r && r.unpaid ? "Added. The fee went up, so it shows Unpaid until it's paid." : "Added to the registration.");
+              setMsg("unpaid" in r && r.unpaid ? `Booked: ${pickedLine(choice)}. The fee went up, so it shows Unpaid until it's paid.` : `Booked: ${pickedLine(choice)}.`);
               router.refresh();
               return { ok: true as const };
             }}
@@ -372,7 +372,7 @@ export function AddLeagueDates({
               const r = await addCartItem(programId, { teamId }, choice);
               if (!r.ok) return r;
               setOpen(false);
-              setMsg(r.replaced ? "Your cart is updated. Nothing is added until you pay." : "In your cart. Nothing is added until you pay.");
+              setMsg(`${r.replaced ? "Your cart is updated" : "In your cart"}: ${pickedLine(choice)}. Nothing is booked until you pay.`);
               router.refresh();
               return { ok: true as const };
             }}

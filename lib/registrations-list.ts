@@ -2,7 +2,7 @@
 // current (not ended more than 30 days ago), with what it registered for, its fee and Paid, who registered it and when,
 // and its Head Coach's cell and email. Its Owners only for now (it shows contact details); null for anyone else.
 // The page offers several views of the same rows (newest first, by division, by organization, unpaid).
-import { transfersOf } from "./registration-transfer";
+import { gameDaysPlayed, movableDays, transfersOf } from "./registration-transfer";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { entryLine, optionName } from "./program-options";
@@ -38,7 +38,7 @@ export type TeamRegistration = {
   // with when, who and (what was bought) its fee at this team's prices.
   activity: Activity[];
   lastAt: string; // ISO: its newest activity (the list's order)
-  // A League team with Single Days from today on: what Transfer to a later Game Day needs (null: nothing to move).
+  // A League team with Single Days still to come, or past ones it had no game on: what Transfer to a later Game Day needs (null: nothing to move).
   move: { allSeason: boolean; days: { date: string; kinds: string[] }[]; gameDates: string[]; fees: { single_1: number; single_2: number; single_2nd: number } } | null;
   transfers: TransferRow[]; // its transfers, newest first (an owed one with its invoice)
 };
@@ -79,6 +79,7 @@ export async function teamRegistrations(
         ...(moved.get(`${p}-${x.teamId}`) ?? []),
         { id: x.id, from: x.from, to: x.to, toGames: x.toGames, owedCents: x.owedCents, why: x.why, by: x.by, at: x.at.toISOString(), emailedTo: x.emailedTo, paidBy: x.paidBy },
       ]);
+  const played = await gameDaysPlayed(deps.pool, ids);
   const iso = (d: Date) => new Date(d).toISOString();
   const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   const KIND_GG: Record<string, string> = { single_1: "1GG", single_2: "2GG", single_2nd: "now 2GG" };
@@ -138,12 +139,12 @@ export async function teamRegistrations(
               transfers: moved.get(`${p.id}-${t.teamId}`) ?? [],
               move: (() => {
                 if (p.kind !== "League" || !t.entry || t.removedBy) return null;
-                const future = t.entry.days.filter((x) => x.date >= p.today);
-                if (!future.length) return null;
+                const days = movableDays(t.entry.days, p.today, (d) => played.has(`${p.id}-${t.teamId}-${d}`));
+                if (!days.length) return null;
                 const fee = (k: string) => p.options.find((o) => o.kind === k)?.feeCents ?? 0;
                 return {
                   allSeason: t.entry.allSeason,
-                  days: [...new Set(future.map((x) => x.date))].map((date) => ({ date, kinds: future.filter((x) => x.date === date).map((x) => x.kind) })),
+                  days,
                   gameDates: p.gameDates.filter((x) => x >= p.today),
                   fees: { single_1: fee("single_1"), single_2: fee("single_2"), single_2nd: fee("single_2nd") },
                 };

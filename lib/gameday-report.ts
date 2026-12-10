@@ -3,13 +3,13 @@
 // games short of officials (1 for K and 1st, else 2; and who said they can't make it), the officiating
 // ratings (games only: coaches are never named), coaches who confirmed their week, and the gym's note that day.
 // Who sees it: Scenic City's Owners, Admins and Directors of Events see every gym in its Leagues; a hosting site's
-// Owners see their own gyms. Shown on Home from the first tip-off of the most recent Game Day for 7 days. Read-only.
+// staff (Owners, Admins and Directors; Earl, Dec 10) see their own gyms. Shown on Home from the first tip-off of the most recent Game Day for 7 days. Read-only.
 import type { SessionUser } from "./auth/service";
 import { confirmedSides } from "./game-confirm-sides";
 import { gameIncidents, type Incident } from "./game-incidents";
 import { officialNotes, type OfficialNote } from "./official-notes";
 import { isOrgSlug } from "./orgs";
-import { orgHasArea } from "./org-admin";
+import { isOrgStaff, orgHasArea } from "./org-admin";
 import type { Queryable } from "./sql";
 import { easternDate, zonedTime } from "./time";
 
@@ -120,12 +120,11 @@ export function gymFlags(g: ReportGym): string[] {
 }
 
 // Which games they may see: every League game (Scenic City's Owners, Admins, Directors of Events), or the games at
-// their own organization's gyms (its Owners). Null: neither.
+// their own organization's gyms (its staff). Null: neither.
 async function scopeFor(q: Q, viewer: SessionUser, org: string): Promise<"league" | "host" | null> {
   if (!isOrgSlug(org)) return null;
   if (org === LEAGUE) return (await orgHasArea(q, viewer.coachId, org, "programs")) ? "league" : null;
-  const r = await q.query<{ ok: boolean }>("select acts_as($1, $2, 'Owner') as ok", [viewer.coachId, org]);
-  return r.rows[0]?.ok ? "host" : null;
+  return (await isOrgStaff(q, viewer.coachId, org)) ? "host" : null;
 }
 
 // The games in scope: League games placed on a court with both teams. $1 day, $2 org, $3 league scope.

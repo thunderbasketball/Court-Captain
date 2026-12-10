@@ -1,3 +1,5 @@
+import PaidNotice from "../../../../PaidNotice";
+import { Suspense } from "react";
 import { wrongBirthdate } from "@/lib/roster-match";
 import { teamCart } from "../../../../cart/teamCart";
 import type { ReactNode } from "react";
@@ -13,7 +15,7 @@ import { leagueRosters } from "@/lib/roster-snapshot";
 import { teamRosterDiffs } from "@/lib/roster-variance";
 import { ImportPlayersButton, PlayerBirthdate, PlayerInfo } from "../../../[slug]/teams/RosterTools";
 import { MissingNumbers, PlayerNumber } from "../../../../roster-numbers/RosterNumbers";
-import LeagueRosterCards from "../../../../league-roster/LeagueRosterCards";
+import MarkedLeagueRosters from "../../../../league-roster/MarkedLeagueRosters";
 import { teamRequests } from "@/lib/schedule-requests";
 import { easternDate } from "@/lib/time";
 import { ScheduleList } from "../../../../LeagueGames";
@@ -68,6 +70,12 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
 
   return (
     <>
+      {/* Back from paying: what was booked. */}
+      {!embedded && (
+        <Suspense fallback={null}>
+          <PaidNotice />
+        </Suspense>
+      )}
       <TeamPage
         org="scenic-city"
         logo={logo ? { url: logo.logo, kind: logo.kind, id: logo.id, canSet: logo.canSet } : undefined}
@@ -170,7 +178,7 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
           leagueRosterList.length
             ? {
                 count: leagueRosterList.reduce((n, r) => n + r.players.filter((x) => !x.removedBy).length, 0),
-                body: <LeagueRosterCards rosters={leagueRosterList} teamId={id} who={who} />,
+                body: <MarkedLeagueRosters rosters={leagueRosterList} teamId={id} who={who} org="scenic-city" id={id} />,
               }
             : null
         }

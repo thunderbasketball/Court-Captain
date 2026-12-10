@@ -20,7 +20,7 @@ import { currentContexts } from "@/lib/contexts-server";
 import { leagueRosters } from "@/lib/roster-snapshot";
 import { teamRosterDiffs } from "@/lib/roster-variance";
 import { MissingNumbers, PlayerNumber } from "../../../../roster-numbers/RosterNumbers";
-import LeagueRosterCards from "../../../../league-roster/LeagueRosterCards";
+import MarkedLeagueRosters from "../../../../league-roster/MarkedLeagueRosters";
 import { teamRequests } from "@/lib/schedule-requests";
 import ScheduleRequests from "../../../../ScheduleRequests";
 import { LeagueGames, ScheduleList } from "../../../../LeagueGames";
@@ -433,7 +433,7 @@ async function TeamBody({
           copy && leagueRosterList.length
             ? {
                 count: leagueRosterList.reduce((n, r) => n + r.players.filter((x) => !x.removedBy).length, 0),
-                body: <LeagueRosterCards rosters={leagueRosterList} teamId={copy} who={who} />,
+                body: <MarkedLeagueRosters rosters={leagueRosterList} teamId={copy} who={who} org={slug} id={String(t.id)} />,
               }
             : null
         }

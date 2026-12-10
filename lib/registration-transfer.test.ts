@@ -118,8 +118,28 @@ describe("transfer a registration to a later Game Day", () => {
     await q("update scenic_matchups set score_a = 20, score_b = 10 where day = $1 and team_b is not null", [D1]);
     expect(await move(t.Lightning, D1, D3, 1)).toMatchObject({ ok: false, message: "Its game on Sat, Dec 5 has a score: it can't be transferred." });
     const late = { ...deps(), now: () => new Date("2026-12-06T15:00:00Z") };
-    expect(await transferDay(late, dee, { programId: prog, teamId: t.Hawks, from: D1, to: D2, games: 1 })).toMatchObject({ ok: false, message: "Sat, Dec 5 has passed: it can't be transferred." });
+    // The day has passed and its game has no score: it may have been played.
+    await q("update scenic_matchups set score_a = null, score_b = null");
+    expect((await transferDay(late, dee, { programId: prog, teamId: t.Storm, from: D1, to: D2, games: 1 })) as { message: string }).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("still on the schedule with no score"),
+    });
+    const later = { ...deps(), now: () => new Date("2026-12-13T15:00:00Z") };
+    expect(await transferDay(later, dee, { programId: prog, teamId: t.Hawks, from: D1, to: D2, games: 1 })).toMatchObject({ ok: false, message: "Sat, Dec 12 has passed: pick a Game Day still to come." });
     expect(await days(t.Lightning)).toEqual([{ date: D1, kind: "single_1" }, { date: D2, kind: "single_1" }]); // nothing changed
     expect(sent).toEqual([]);
+  });
+
+  it("a day that has passed with no game (it sat out): offered in Registrations, and moves to a day to come", async () => {
+    await q("delete from scenic_matchups where team_a = $1", [t.Hawks]);
+    await q("insert into scenic_team_off (program_id, team_id, off, set_by) values ($1, $2, $3, 't')", [prog, t.Hawks, D1]);
+    const late = { ...deps(), now: () => new Date("2026-12-10T15:00:00Z") };
+    const rows = (await teamRegistrations({ pool: db.pool, now: late.now }, dee))!.rows;
+    expect(rows.find((x) => x.teamId === t.Hawks)!.move).toMatchObject({ days: [{ date: D1, kinds: ["single_1"] }], gameDates: [D2, D3] });
+    expect(rows.find((x) => x.teamId === t.Storm)!.move).toBeNull(); // it played Dec 5
+    expect(await transferDay(late, dee, { programId: prog, teamId: t.Hawks, from: D1, to: D2, games: 1 })).toMatchObject({ ok: true, tbd: 0 });
+    expect(await days(t.Hawks)).toEqual([{ date: D2, kind: "single_1" }]);
+    expect((await transfersOf(db.pool, prog, t.Hawks))[0]).toMatchObject({ from: D1, to: D2, owedCents: 0, by: "Dee X" });
+    expect(await q("select 1 from scenic_team_off where team_id = $1", [t.Hawks])).toEqual([]);
   });
 });
