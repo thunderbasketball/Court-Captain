@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.46.1",
+    kind: "minor",
+    date: "2026-12-10",
+    title: "Read the app in your language",
+    items: [
+      {
+        key: "translate-page",
+        title: "Read the app in Spanish or another language",
+        purpose: "For everyone (parents, coaches, staff): read any page in your own language with your phone's Translate.",
+        how: [
+          "iPhone (Safari): tap AA at the left of the address bar → Translate to Spanish.",
+          "Android (Chrome): tap ⋮ → Translate… and pick your language.",
+          "Step by step: 🧰 Job Aids → Everyone → Reading the app in your language.",
+        ],
+        who: everyoneIn,
+      },
+    ],
+  },
+  {
     version: "1.7.45.1",
     kind: "minor",
     date: "2026-12-10",

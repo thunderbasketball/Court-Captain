@@ -13,6 +13,8 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const TRANSLATE_GUARD = `(function(){if(typeof Node!=="function"||!Node.prototype)return;var r=Node.prototype.removeChild;Node.prototype.removeChild=function(c){if(c.parentNode!==this)return c;return r.apply(this,arguments)};var i=Node.prototype.insertBefore;Node.prototype.insertBefore=function(n,f){if(f&&f.parentNode!==this)return n;return i.apply(this,arguments)}})();`;
+
 export const metadata: Metadata = {
   title: "CourtCaptain",
   description: "CourtCaptain: Thunder Basketball and Scenic City Basketball teams, practices, rosters and leagues",
@@ -28,6 +30,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* The loading screen's logo (app/Splash.tsx), set once as the page arrives. */}
         <script dangerouslySetInnerHTML={{ __html: BRAND_SCRIPT }} />
+        {/* Translate this page (Earl, Dec 10): the browser's translator swaps the page's text for its own, so React can't
+            find a piece it's changing. Skip that piece instead of failing the page (React issue 11538). */}
+        <script dangerouslySetInnerHTML={{ __html: TRANSLATE_GUARD }} />
       </head>
       <body className="flex min-h-full flex-col font-sans">{children}</body>
     </html>

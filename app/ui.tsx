@@ -332,6 +332,7 @@ export function TeamName({ name, className = "" }: { name: string; className?: s
 export function LevelTag({ level, className = "" }: { level: string; className?: string }) {
   return (
     <span
+      translate="no" // REC and COMP stay as they are on a translated page
       className={`inline-block rounded px-1 text-[10px] leading-4 font-bold tracking-wide ${
         level === "COMP"
           ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"

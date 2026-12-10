@@ -30,16 +30,18 @@ export type ShotKey =
 export type JobAidSection =
   | { title: string; kind: "bullets" | "steps"; lead?: string; items: string[]; shots?: Record<number, ShotKey>; note?: string }
   | { title: string; kind: "table"; lead?: string; head: [string, string]; rows: [string, string][]; note?: string };
-export type JobAidRole = "coach" | "host" | "league" | "officials";
+export type JobAidRole = "everyone" | "coach" | "host" | "league" | "officials";
 // Who an aid is for (lib/job-aid-groups.ts works out which a person has): a Head or Assistant Coach; a hosting site's
 // Owners, Admins and Directors of Facilities ("host"); its Gate Workers too ("gate"); its Owners, Admins and Scorers
 // ("scores"); a League's Directors of Events and Schedulers ("league"); an officials group's Directors of Officials and
 // Schedulers ("officials"); anyone who officiates for a group ("referee").
-export type JobAidNeed = "coach" | "host" | "gate" | "scores" | "league" | "officials" | "referee";
+// "everyone": every signed-in person (parents too).
+export type JobAidNeed = "everyone" | "coach" | "host" | "gate" | "scores" | "league" | "officials" | "referee";
 export type JobAid = { key: string; title: string; who: JobAidRole; need: readonly JobAidNeed[]; intro: string; sections: JobAidSection[] };
 
 // The groups, in this order.
 export const JOB_AID_GROUPS: readonly { key: JobAidRole; title: string }[] = [
+  { key: "everyone", title: "Everyone" },
   { key: "coach", title: "Coaches" },
   { key: "host", title: "Hosting sites" },
   { key: "league", title: "League staff" },
@@ -47,6 +49,61 @@ export const JOB_AID_GROUPS: readonly { key: JobAidRole; title: string }[] = [
 ];
 
 export const JOB_AIDS: readonly JobAid[] = [
+  {
+    key: "translate-page",
+    title: "Reading the app in your language",
+    who: "everyone",
+    need: ["everyone"],
+    intro: "The app is in English, but your phone's browser can translate any page into Spanish or another language. Translation is done by your phone, not the app, so a word may come out a little odd.",
+    sections: [
+      {
+        title: "iPhone (Safari)",
+        kind: "steps",
+        items: [
+          "Open the app in Safari.",
+          "Tap the page menu at the left of the address bar (the AA icon, or the page icon with lines).",
+          "Tap Translate to Spanish (or your language). The first time, tap Enable Translation.",
+          "To go back to English, open the same menu and tap View Original.",
+        ],
+        note: "Don't see Translate? Settings → General → Language & Region: add your language, then try again.",
+      },
+      {
+        title: "Android (Chrome)",
+        kind: "steps",
+        items: [
+          "Open the app in Chrome.",
+          "Tap ⋮ (top right), then Translate… (or tap the translate bar at the bottom if it shows up).",
+          "Pick your language. Every page you open after that is translated too.",
+          "To go back to English, tap ⋮ → Translate… again and pick English, or tap Show original.",
+        ],
+        note: "To translate every page without asking: in the translate bar, tap ⚙ and turn on Always translate.",
+      },
+      {
+        title: "On a computer (Chrome or Edge)",
+        kind: "steps",
+        items: ["Right-click anywhere on the page and pick Translate to Español (or your language).", "Or click the translate icon in the address bar."],
+      },
+      {
+        title: "Good to know",
+        kind: "bullets",
+        items: [
+          "Everything you type (names, notes, messages) is saved as you typed it. Translation only changes what you see.",
+          "Team names, people's names, REC and COMP may stay in English. That's on purpose so they match the schedule.",
+          "Translation only works in the browser (Safari or Chrome). If you open the app from an icon on your home screen, open it in the browser to translate.",
+        ],
+      },
+      {
+        title: "If something goes wrong",
+        kind: "table",
+        head: ["Problem", "What to do"],
+        rows: [
+          ["No Translate option", "Make sure you're in Safari or Chrome (not a home-screen icon), and that your phone has your language added."],
+          ["A word looks wrong or stays in English", "Translation is done by your phone. Tap View Original (iPhone) or Show original (Android) to see the English."],
+          ["A number or time didn't change after you tapped something", "Pull down to refresh the page; it translates again."],
+        ],
+      },
+    ],
+  },
   {
     key: "confirm-week-games",
     title: "Confirming your games for the week",

@@ -43,7 +43,7 @@ export function Loader({ org, heading = true }: { org?: string; heading?: boolea
   return (
     <div className="space-y-3">
       {heading && <h2 className="text-lg font-semibold">🧰 Job Aids</h2>}
-      {needs.length ? <JobAids needs={needs} /> : <p className="text-sm text-zinc-500">No job aids for your roles yet.</p>}
+      <JobAids needs={needs} /> {/* Everyone's aids show even with no role's */}
       {/* Only this organization's: All roles shows every one of theirs (Owners and Admins: every role's). */}
       {(more || allRoles) && org && (
         <button type="button" onClick={() => setAllRoles((a) => !a)} className="text-xs font-medium text-thunder-blue dark:text-blue-400">

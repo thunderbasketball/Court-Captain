@@ -64,7 +64,7 @@ function Aid({ a }: { a: JobAid }) {
 // The Job Aids for the roles a person holds (🧰 Job Aids in the header): only aids for those roles, a card per group
 // (Coaches, Hosting sites), each aid a card inside it that opens in place. With one group, its aids are listed straight away.
 export default function JobAids({ needs }: { needs: JobAidNeed[] }) {
-  const mine = JOB_AIDS.filter((a) => a.need.some((n) => needs.includes(n)));
+  const mine = JOB_AIDS.filter((a) => a.need.some((n) => n === "everyone" || needs.includes(n))); // "everyone": every signed-in person
   const list = JOB_AID_GROUPS.map((g) => ({ ...g, aids: mine.filter((a) => a.who === g.key) })).filter((g) => g.aids.length);
   if (list.length === 1)
     return (
