@@ -1,7 +1,7 @@
 // Scenic City League games for teams (SPEC.md section 13, step 7): each matchup with its opponent and, once placed on
 // the Scheduler's Grid, the gym, court and start time. Shown on the Scheduler's Teams tab and on each team's card.
 import { suspensionMap, type GameSuspension } from "./suspensions";
-import type { Pool } from "pg";
+import type { Queryable } from "./sql";
 import { directionsUrl } from "./directions";
 import { gradeLabel } from "./scenic-teams";
 import { confirmedSides } from "./game-confirm-sides";
@@ -58,7 +58,7 @@ export const PLACE_SQL = `left join lateral (
 
 // Teams' matchups in Scenic City Leagues (scenic team ids), by date then time, with the opponent and, once placed on the
 // Grid, the gym, court and start time. Callers check the viewer may see these teams.
-export async function scheduledGames(q: Pick<Pool, "query">, teamIds: string[]): Promise<Record<string, ScheduledGame[]>> {
+export async function scheduledGames(q: Pick<Queryable, "query">, teamIds: string[]): Promise<Record<string, ScheduledGame[]>> {
   if (!teamIds.length) return {};
   const r = await q.query<
     Omit<ScheduledGame, "opponentGroup" | "map"> & {

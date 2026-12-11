@@ -110,22 +110,26 @@ export function MatchupBoard({
   const gameLocked = (g: Game | undefined) => !!g && (g.fill ? locked(g.a === g.fill ? g.b : g.a) : locked(g.a) || locked(g.b));
   const placed = (id: string) => games.reduce((n, g) => n + (g.fill === id ? 0 : (g.a === id ? 1 : 0) + (g.b === id ? 1 : 0)), 0);
   const sandbox = teams.filter((t) => placed(t.id) < t.need);
+  // A game's level: its teams' (a fill-in's game: the team it fills in for). Games are grouped by it.
+  const levelOf = (g: Pick<Game, "a" | "b" | "fill">) => team.get((g.fill ? (g.a === g.fill ? g.b : g.a) : (g.a ?? g.b)) ?? "")?.level ?? "REC";
   // Its card's header counts, right after each change (the page's reload confirms them).
   const counts = JSON.stringify(
     (["REC", "COMP"] as const).map((l) => [
       l,
       games.length ? sandbox.filter((t) => t.level === l).length : 0,
       games.filter((g) => !(g.a && g.b) && team.get(g.a ?? g.b ?? "")?.level === l).length,
+      games.filter((g) => g.a && g.b && levelOf(g) === l && otherDays[pairKey(g.a, g.b)]).length,
     ]),
   );
   useEffect(() => {
-    const list = JSON.parse(counts) as [string, number, number][];
+    const list = JSON.parse(counts) as [string, number, number, number][];
     announceCounts({
       day,
       division: divisionId,
       matchups: games.length,
       short: Object.fromEntries(list.map(([l, n]) => [l, n])),
       tbd: Object.fromEntries(list.map(([l, , n]) => [l, n])),
+      again: Object.fromEntries(list.map(([l, , , n]) => [l, n])),
     });
   }, [counts, day, divisionId, games.length]);
   const dirty = sign(games) !== sign(start0);
@@ -416,8 +420,6 @@ export function MatchupBoard({
       if (!r.ok) return setNote({ tone: "red", lines: [r.message] });
       router.refresh();
     });
-  // A game's level: its teams' (a fill-in's game: the team it fills in for). Games are grouped by it.
-  const levelOf = (g: Pick<Game, "a" | "b" | "fill">) => team.get((g.fill ? (g.a === g.fill ? g.b : g.a) : (g.a ?? g.b)) ?? "")?.level ?? "REC";
   const has = (["REC", "COMP"] as const).filter((l) => teams.some((t) => t.level === l) || games.some((g) => levelOf(g) === l));
   // Clear: every matchup of that level here that isn't on the grid (or published).
   const clearable = (l: string) => (published.includes(l) ? 0 : initial.filter((g) => !g.placed && levelOf(g) === l).length);
@@ -481,26 +483,27 @@ export function MatchupBoard({
                   ? "animate-pulse bg-yellow-200 ring-4 ring-orange-500 dark:bg-yellow-400/30"
                   : wrong
                     ? "bg-red-50 ring-1 ring-red-300 dark:bg-red-500/10"
+                    : twice
+                      ? "bg-red-100 ring-2 ring-red-500 dark:bg-red-500/20"
+                      : met
+                        ? "bg-orange-100 ring-2 ring-orange-500 dark:bg-orange-500/20"
                     : "bg-zinc-50 dark:bg-white/5"
               }`}
             >
               {/* A tag only when something needs attention: REC against COMP (an old game: no longer allowed), the pair meets on another Game Day, or twice today. */}
               {wrong && <p className="mb-1 px-1 text-[11px] font-semibold text-red-700 dark:text-red-300">⚠ To correct: {wrong}</p>}
-              {(met || twice || mixed) && (
+              {/* The pair plays again: a solid bar across the whole game (Earl, Dec 10: the small tag was missed). */}
+              {(twice || met) && (
+                <p className={`mb-2 rounded-md px-2 py-1 text-center text-sm font-bold text-white ${twice ? "bg-red-600" : "bg-orange-600"}`}>
+                  {twice ? (one ? "⚠ TBD TWICE TODAY" : "⚠ SAME GAME TWICE TODAY") : "🔁 REPEAT GAME"}
+                  {met && ` · also play ${met.map(shortDay).join(", ")}`}
+                </p>
+              )}
+              {mixed && (
                 <div className="mb-0.5 flex justify-end gap-2 px-1 text-[11px]">
                   {mixed && (
                     <span className="rounded-full bg-red-100 px-1.5 font-semibold text-red-800 dark:bg-red-500/15 dark:text-red-300">
                       REC vs COMP: not allowed, change it
-                    </span>
-                  )}
-                  {met && (
-                    <span className="rounded-full bg-amber-100 px-1.5 font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                      Also {met.map(shortDay).join(", ")}
-                    </span>
-                  )}
-                  {twice && (
-                    <span className="font-semibold text-red-600 dark:text-red-400">
-                      {one ? "TBD twice" : "Same matchup twice"}
                     </span>
                   )}
                 </div>

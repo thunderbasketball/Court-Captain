@@ -303,6 +303,18 @@ export async function teamDoubles(q: Pick<Queryable, "query">, team: { thunderTe
   return lists.flat();
 }
 
+// Every team's players who are ineligible in this League: on two teams' rosters against the rules, until it's fixed or the
+// League marks it (the same ones as the team pages, teamDoubles). Team id → names (rosterName). For the scoresheets.
+export const rosterName = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+export async function ineligibleByTeam(q: Pick<Queryable, "query">, programId: string, now: Date): Promise<Map<string, Set<string>>> {
+  const out = new Map<string, Set<string>>();
+  for (const c of brief(await rosterReport(q, programId, now)).conflicts) {
+    if (c.a.teamId === c.b.teamId) continue; // listed twice on one roster
+    for (const s of [c.a, c.b]) out.set(s.teamId, (out.get(s.teamId) ?? new Set()).add(rosterName(s.name)));
+  }
+  return out;
+}
+
 // ---- Warnings while adding players (SPEC.md section 13): the same match and rule, before they're saved ----
 
 export type AddTo = { orgTeamId: string } | { thunderTeamId: string } | { teamId: string } | { teamId: string; programId: string };

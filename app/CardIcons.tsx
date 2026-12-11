@@ -13,7 +13,7 @@ const EVENT = "card-panel";
 // title-line icon (📣, +) while it's closed waits here, and the panel opens as soon as it arrives.
 const pending = new Set<string>();
 
-export function TextIcon({ cells, label }: { cells: (string | null)[]; label: string }) {
+export function TextIcon({ cells, label, body }: { cells: (string | null)[]; label: string; body?: string }) {
   const numbers = [...new Set(cells.filter((c): c is string => !!c && /^\d{10}$/.test(c)))].map((c) => `+1${c}`);
   const parts: string[][] = [];
   for (let i = 0; i < numbers.length; i += MAX_GROUP_TEXT) parts.push(numbers.slice(i, i + MAX_GROUP_TEXT));
@@ -26,7 +26,7 @@ export function TextIcon({ cells, label }: { cells: (string | null)[]; label: st
           type="button"
           aria-label={`${label} (${part.length})${parts.length > 1 ? `, group ${i + 1}` : ""}`}
           title={`${label} (${part.length})`}
-          onClick={() => openGroupText(part)}
+          onClick={() => openGroupText(part, body)}
           className={iconBtn}
         >
           <span aria-hidden className="text-sm">

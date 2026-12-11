@@ -74,15 +74,19 @@ export default function DivisionCards({ cards: saved, day }: { cards: DivisionCa
   );
 }
 
+// Teams that play each other on another Game Day too: told on the card, without taking away its ✓ (late in the season it can't be helped).
+const repeatNote = (l: string, n: number) => `🔁 ${l}: ${n} repeat game${n === 1 ? "" : "s"}`;
+
 // The card with Matchups' live counts: its "n TBD" and "n short of their games" warnings and its matchups count.
 function withCounts(c: DivisionCard, n: DivisionCounts): DivisionCard {
-  const notes = c.notes.filter((x) => !/^⚠ (REC|COMP): \d+ (TBD|short of their games)$/.test(x));
+  const notes = c.notes.filter((x) => !/^(⚠ (REC|COMP): \d+ (TBD|short of their games)|🔁 .*)$/u.test(x));
+  const again = (["REC", "COMP"] as const).flatMap((l) => (n.again[l] ? [repeatNote(l, n.again[l])] : []));
   const add = (["REC", "COMP"] as const).flatMap((l) => [
     ...(n.tbd[l] ? [`⚠ ${l}: ${n.tbd[l]} TBD`] : []),
     ...(n.short[l] ? [`⚠ ${l}: ${n.short[l]} short of their games`] : []),
   ]);
   // Kept in the server's order: each level's other warnings first, then TBD and short.
-  const all = [...notes.filter((x) => x.startsWith("⚠")), ...add, ...notes.filter((x) => !x.startsWith("⚠"))];
+  const all = [...notes.filter((x) => x.startsWith("⚠")), ...add, ...again, ...notes.filter((x) => !x.startsWith("⚠"))];
   const status = c.status.replace(/\d+ matchups?/, `${n.matchups} matchup${n.matchups === 1 ? "" : "s"}`);
   const warn = all.some((x) => x.startsWith("⚠"));
   return { ...c, notes: all, status, tone: warn ? "warn" : c.tone === "warn" ? "plain" : c.tone };
@@ -116,14 +120,15 @@ function LevelLines({ notes, levels }: { notes: string[]; levels?: DivisionCard[
     </span>
   );
   if (!levels?.length) return <>{notes.map(line)}</>;
-  const of = (l: string) => (n: string) => n.startsWith(`⚠ ${l}: `) || n.startsWith(`Extra ${l} game: `);
+  const of = (l: string) => (n: string) => n.startsWith(`⚠ ${l}: `) || n.startsWith(`🔁 ${l}: `) || n.startsWith(`Extra ${l} game: `);
   const rest = notes.filter((n) => !levels.some((x) => of(x.level)(n)));
   return (
     <>
       {levels.map(({ level, todo }) => {
         const mine = notes.filter(of(level));
         const problems = mine.filter((n) => n.startsWith("⚠"));
-        const extras = mine.filter((n) => !n.startsWith("⚠"));
+        const again = mine.filter((n) => n.startsWith("🔁"));
+        const extras = mine.filter((n) => !n.startsWith("⚠") && !n.startsWith("🔁"));
         const good = !problems.length && !todo;
         return (
           <span key={level} className="mt-1 block">
@@ -144,6 +149,11 @@ function LevelLines({ notes, levels }: { notes: string[]; levels?: DivisionCard[
                 </span>
               ))}
               {todo && <span className="mt-0.5 block text-xs font-semibold text-amber-700 dark:text-amber-300">• {todo}</span>}
+              {again.map((n) => (
+                <span key={n} className="mt-1 block w-fit rounded-md bg-orange-600 px-2 py-0.5 text-xs font-bold text-white">
+                  🔁 {n.slice(`🔁 ${level}: `.length)}
+                </span>
+              ))}
               {extras.map((n) => (
                 <span key={n} className="mt-0.5 block text-xs text-violet-700 dark:text-violet-300">
                   • Extra game: {n.slice(`Extra ${level} game: `.length)}

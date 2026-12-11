@@ -1,5 +1,5 @@
-// 💵 Officials' Pay, week by week (SPEC.md section 14; Earl, Dec 10): what a hosting site owes the officials who work
-// League games at its gyms, each week (Monday to Sunday), this week first, up to 12 weeks back. The same pay rules as the
+// 💵 Officials' Pay, date by date (SPEC.md section 14; Earl, Dec 10): what a hosting site owes the officials who work
+// League games at its gyms, each Game Day, newest first, this week's and up to 11 weeks before it. The same pay rules as the
 // Game Day Officials card (lib/official-pay.ts): the League's rate for their Level per game, not the ones they can't make.
 // Who sees it: the organization's staff (Owners, Admins, Directors), every gym of its; a Center's Director, Scorer or
 // Gate Staff, only their Centers' gyms. Read-only.
@@ -14,14 +14,13 @@ import { easternDate, weekOf } from "./time";
 type Q = Pick<Queryable, "query">;
 export const PAY_WEEKS = 12; // this week and the 11 before it
 
-// One official's games at one gym on one day.
-export type PayLine = { day: string; gym: string; games: number; cents: number };
+// One official's games at one gym that day.
+export type PayLine = { gym: string; games: number; cents: number };
 export type PayOfficial = { id: string; name: string; level: string | null; games: number; owed: number; unpriced: number; lines: PayLine[] };
 export type PayGym = { name: string; games: number; owed: number };
-export type PayWeek = {
-  monday: string;
-  sunday: string;
-  current: boolean; // this week: its games still to come are counted too
+export type PayDay = {
+  day: string;
+  toCome: boolean; // after today
   games: number; // games at the gyms
   nobody: number; // of those, games with no official down
   owed: number; // cents
@@ -42,12 +41,13 @@ async function gymsFor(q: Q, viewer: SessionUser, org: string): Promise<"all" | 
 }
 
 // Null: not theirs to see, or no games at those gyms in these weeks.
-export async function officialPayReport(q: Q, viewer: SessionUser, org: string, now: Date): Promise<PayWeek[] | null> {
+export async function officialPayReport(q: Q, viewer: SessionUser, org: string, now: Date): Promise<PayDay[] | null> {
   const gyms = await gymsFor(q, viewer, org);
   if (!gyms) return null;
+  const today = easternDate(now);
   const thisMonday = easternDate(weekOf(now).start);
-  const r = await q.query<{ id: string; day: string; monday: string; gym: string; gym_id: string }>(
-    `select m.id::text, m.day::text, date_trunc('week', m.day::timestamp)::date::text as monday, g.name as gym, g.id::text as gym_id
+  const r = await q.query<{ id: string; day: string; gym: string; gym_id: string }>(
+    `select m.id::text, m.day::text, g.name as gym, g.id::text as gym_id
        from gyms g join scenic_matchups m on m.court_key like 'o%' and split_part(substr(m.court_key, 2), '-', 1) = g.id::text
        join scenic_programs p on p.id = m.program_id and p.kind = 'League'
        join scenic_teams ta on ta.id = m.team_a join scenic_teams tb on tb.id = m.team_b
@@ -59,10 +59,10 @@ export async function officialPayReport(q: Q, viewer: SessionUser, org: string, 
   if (!r.rows.length) return null;
   const all = await hostOfficials(q, r.rows.map((x) => x.id));
   const gameOf = new Map(r.rows.map((x) => [x.id, x]));
-  return [...new Set(r.rows.map((x) => x.monday))]
+  return [...new Set(r.rows.map((x) => x.day))]
     .sort((a, b) => b.localeCompare(a))
-    .map((monday) => {
-      const games = r.rows.filter((x) => x.monday === monday);
+    .map((day) => {
+      const games = r.rows.filter((x) => x.day === day);
       const gymTotals = new Map<string, PayGym>();
       for (const g of games) {
         const t = gymTotals.get(g.gym_id) ?? { name: g.gym, games: 0, owed: 0 };
@@ -78,18 +78,16 @@ export async function officialPayReport(q: Q, viewer: SessionUser, org: string, 
           const g = gameOf.get(x.matchupId)!;
           staffed.add(g.id);
           gymTotals.get(g.gym_id)!.owed += x.cents ?? 0;
-          const key = `${g.day}:${g.gym_id}`;
-          const line = lines.get(key) ?? { day: g.day, gym: g.gym, games: 0, cents: 0 };
+          const line = lines.get(g.gym_id) ?? { gym: g.gym, games: 0, cents: 0 };
           line.games++;
           line.cents += x.cents ?? 0;
-          lines.set(key, line);
+          lines.set(g.gym_id, line);
         }
         return [{ id: o.id, name: o.name, level: o.level, games: working.length, owed: o.owed, unpriced: o.unpriced, lines: [...lines.values()] }];
       });
       return {
-        monday,
-        sunday: plusDays(monday, 6),
-        current: monday === thisMonday,
+        day,
+        toCome: day > today,
         games: games.length,
         nobody: games.filter((x) => !staffed.has(x.id)).length,
         owed: officials.reduce((n, o) => n + o.owed, 0),

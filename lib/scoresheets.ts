@@ -2,6 +2,7 @@
 // court then start time, filled in with the League, division, date, time, gym and court, Home and Away teams, their
 // coaches and their rosters (jersey numbers when the team has them). For the Scheduler's Admins and Directors of
 // Scheduling, and for an organization's own gyms its Admins and Directors of Events (Documents card). Read only.
+import { ineligibleByTeam, rosterName } from "./roster-conflicts";
 import { takeSnapshots } from "./roster-snapshot";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
@@ -15,7 +16,13 @@ import { suspensionLine, suspensionsFor } from "./suspensions";
 
 type Deps = { pool: Pool; now?: () => Date };
 
-export type SheetPlayer = { jersey: string | null; name: string };
+// ineligible: on two League rosters against the rules, until the League clears it (lib/roster-conflicts).
+export type SheetPlayer = { jersey: string | null; name: string; ineligible?: boolean };
+// The line under a team's name for its ineligible players (null: none).
+export function ineligibleLine(t: SheetTeam | null): string | null {
+  const who = (t?.players ?? []).filter((p) => p.ineligible).map((p) => `${p.jersey ? `#${p.jersey} ` : ""}${p.name}`);
+  return who.length ? `INELIGIBLE (on two rosters): ${who.join(", ")}. May not play until the League clears it.` : null;
+}
 // level: printed before the name (Earl, Dec 6): REC black on white in a black box, COMP white on black.
 export type SheetTeam = { name: string; level?: "REC" | "COMP" | null; coach: string | null; players: SheetPlayer[] };
 // A player or coach suspended for the game (lib/game-incidents suspensionsFor), noted by name under their team.
@@ -125,11 +132,13 @@ export async function gymScoresheets(deps: Deps, viewer: SessionUser, day: unkno
         where t.id = any($1::bigint[])`,
       [teamIds],
     );
-    for (const program of new Set(games.rows.map((g) => g.program)))
+    for (const program of new Set(games.rows.map((g) => g.program))) {
+      const ineligible = await ineligibleByTeam(deps.pool, program, deps.now?.() ?? new Date());
       for (const t of r.rows) {
         const key = `${program}:${t.id}`;
-        teams.set(key, { name: t.name, level: t.level === "REC" || t.level === "COMP" ? t.level : null, coach: t.coach, players: lockedOf.get(key) ?? t.players });
+        teams.set(key, { name: t.name, level: t.level === "REC" || t.level === "COMP" ? t.level : null, coach: t.coach, players: (lockedOf.get(key) ?? t.players).map((p) => (ineligible.get(t.id)?.has(rosterName(p.name)) ? { ...p, ineligible: true } : p)) });
       }
+    }
   }
   // The games' assigned referees (the officials group scheduling that gym), by spot.
   const refs = new Map<string, string[]>();

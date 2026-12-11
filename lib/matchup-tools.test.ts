@@ -224,6 +224,7 @@ describe("Scheduler: unschedule a gym, clear a division, fill in a TBD", () => {
     const list = (await games()).map((x) => (x.home === "b" && x.b ? [x.b, x.a] : [x.a, x.b]));
     expect(await saveMatchups(deps(), dee, prog, D1, div, list)).toEqual({ ok: true, saved: 3 });
     expect((await games()).find((x) => x.fill)).toMatchObject({ a: owner, b: t.CompA, court, starts: "09:00" });
+    expect((await games()).find((x) => x.fill)!.id).toBe(g.id); // the same game, with its coaches' ✓ and officials
     expect((await q("select filled_by as id from scenic_matchups where fill_team is not null"))[0].id).toBe("Dee X");
     expect(await saveMatchups(deps(), dee, prog, D1, div, [[t.Solo, t.CompB]])).toMatchObject({ ok: false });
 

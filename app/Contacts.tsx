@@ -116,10 +116,12 @@ export function ContactChip({
   );
 }
 
-// Open the phone's Messages app with these numbers in one group text.
-export function openGroupText(to: string[]) {
+// Open the phone's Messages app with these numbers in one group text, and the words filled in when there are any.
+export function openGroupText(to: string[], body?: string) {
   const apple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
-  window.location.href = apple ? `sms://open?addresses=${to.join(",")}` : `sms:${to.join(",")}`;
+  window.location.href = apple
+    ? `sms://open?addresses=${to.join(",")}${body ? `&body=${encodeURIComponent(body)}` : ""}`
+    : `sms:${to.join(",")}${body ? `?body=${encodeURIComponent(body)}` : ""}`;
 }
 
 // Opens the phone's Messages app with everyone in one group text. iPhones/Macs and Android phones expect different link

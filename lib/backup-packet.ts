@@ -11,7 +11,7 @@ import type { Mail } from "./email";
 import { LEAGUE_STAFF_SQL } from "./org-metrics";
 import { orgGameDays, type DayGame, type GameDay } from "./org-game-days";
 import { formatCell } from "./phone";
-import { gymScoresheets, type Scoresheet, type SheetSuspension, type SheetTeam } from "./scoresheets";
+import { gymScoresheets, ineligibleLine, type Scoresheet, type SheetSuspension, type SheetTeam } from "./scoresheets";
 import { easternDate } from "./time";
 
 type Deps = { pool: Pool; now: () => Date; mail: (m: Mail) => Promise<void> };
@@ -102,9 +102,10 @@ function teamBlock(side: string, t: SheetTeam | null, count: number, px: number,
   const font = px < 14 ? `;font-size:${Math.max(7, px - 3)}px;line-height:1` : "";
   const rows = Array.from({ length: count }, (_, i) => {
     const p = t?.players[i];
-    return `<tr style="height:${px}px${font}"><td style="text-align:center;padding-top:0;padding-bottom:0">${esc(p?.jersey)}</td><td style="padding-top:0;padding-bottom:0">${esc(p?.name)}${p && sitting.has(bare(p.name)) ? " <b>⛔ SUSPENDED</b>" : ""}</td>${"<td></td>".repeat(5)}${"<td></td>".repeat(5)}<td></td></tr>`;
+    return `<tr style="height:${px}px${font}"><td style="text-align:center;padding-top:0;padding-bottom:0">${esc(p?.jersey)}</td><td style="padding-top:0;padding-bottom:0">${esc(p?.name)}${p && sitting.has(bare(p.name)) ? " <b>⛔ SUSPENDED</b>" : ""}${p?.ineligible ? " <b>⛔ INELIGIBLE</b>" : ""}</td>${"<td></td>".repeat(5)}${"<td></td>".repeat(5)}<td></td></tr>`;
   }).join("");
-  return `<p style="margin:6px 0 2px;font-weight:bold;font-size:13px">${side}: ${level(t)}${esc(t?.name ?? "TBD")}${t?.coach ? ` <span class="small" style="font-weight:normal">· Coach ${esc(t.coach)}</span>` : ""}</p>${out.map((x) => `<p style="margin:0 0 2px;border:2px solid #000;padding:1px 4px;font-weight:bold">⛔ ${esc(x.line)}</p>`).join("")}
+  const no = ineligibleLine(t);
+  return `<p style="margin:6px 0 2px;font-weight:bold;font-size:13px">${side}: ${level(t)}${esc(t?.name ?? "TBD")}${t?.coach ? ` <span class="small" style="font-weight:normal">· Coach ${esc(t.coach)}</span>` : ""}</p>${out.map((x) => `<p style="margin:0 0 2px;border:2px solid #000;padding:1px 4px;font-weight:bold">⛔ ${esc(x.line)}</p>`).join("")}${no ? `<p style="margin:0 0 2px;border:2px solid #000;padding:1px 4px;font-weight:bold">⛔ ${esc(no)}</p>` : ""}
 <table class="small"><tr><th style="width:0.35in">#</th><th>Player</th><th colspan="5" style="width:1in">Fouls</th><th>1</th><th>2</th><th>3</th><th>4</th><th>OT</th><th style="width:0.45in">Pts</th></tr>${rows}</table>`;
 }
 function sheet(s: Scoresheet, n: number) {

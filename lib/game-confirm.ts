@@ -9,6 +9,7 @@ import { COACHES_SQL } from "./coach-checkin";
 import { byOrgTeamPerson, whenLabel, type CoachUse, type PersonRow } from "./coach-use";
 import { scheduledGames, type ScheduledGame } from "./scenic-games";
 import { confirmReach } from "./confirm-reach";
+import { confirmText, loginLink } from "./confirm-text";
 import { withTx, type Queryable } from "./sql";
 import { INFO } from "./game-confirm-sides";
 import { easternDate } from "./time";
@@ -153,18 +154,22 @@ export async function weekConfirmed(q: Q, org: string, now: Date): Promise<WeekC
 // Team Parent), their cells for 💬 Text team staff, and when each was last in the app (login or a page visit).
 // `reach` (a Head or Assistant Coach of a team not confirmed): how the app last reached them and when it tries next.
 export type CoachReach = {
-  posted: string | null; // when the games pop-up went up in the app (null: no game left this week)
+  posted: string | null; // when their games were first posted (null: no game left this week)
+  asks: string | null; // when the pop-up went up in the app (null: as they were posted)
   up: boolean; // it's up now (else it goes up then)
-  opened: boolean; // they've been in the app since
+  opened: boolean; // they've been in the app since it went up, or since the change
+  confirmedAt: string | null; // their own latest ✓ on these games (as they were then)
+  changed: { at: string | null; what: string[] } | null; // the latest real change since they were posted
   email: string | null;
   emailedAt: string | null; // the last confirm email to it
+  emailedBefore: boolean; // it went before the change
   next: string | null; // the next one (null: none before their games)
   emailsOn: boolean; // the League's Confirm your schedule email is on
 };
 export type WeekStaff = { name: string; role: string; cell: string | null; lastIn: string | null; reach?: CoachReach };
-export type WeekTeam = { teamId: string; team: string; org: string; firstGame: string; confirmedAt: string | null; confirmed: boolean; staff: WeekStaff[] };
+export type WeekTeam = { teamId: string; team: string; org: string; firstGame: string; confirmedAt: string | null; confirmed: boolean; staff: WeekStaff[]; link: string; text: string }; // text: what 💬 opens with (lib/confirm-text); link: its organization's login
 export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[]> {
-  const r = await q.query<Omit<WeekTeam, "staff" | "firstGame" | "confirmedAt"> & { firstGame: Date; confirmedAt: Date | null }>(
+  const r = await q.query<Omit<WeekTeam, "staff" | "firstGame" | "confirmedAt" | "link" | "text"> & { slug: string; firstGame: Date; confirmedAt: Date | null }>(
     `with t as (
        select st.id from scenic_teams st left join org_teams ot on ot.id = st.org_team_id left join partners pa on pa.id = st.partner_id
         where ot.org = $1 or ($1 = 'thunder' and st.thunder_team_id is not null) or pa.org_slug = $1
@@ -182,6 +187,7 @@ export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[
      select st.id::text as "teamId", st.name as team, wt.first as "firstGame",
             coalesce(pa.name, (select o.name from organizations o where o.slug = ot.org),
                      case when st.thunder_team_id is not null then (select o.name from organizations o where o.slug = 'thunder') end, 'Solo teams') as org,
+            coalesce(pa.org_slug, ot.org, case when st.thunder_team_id is not null then 'thunder' end, $1) as slug,
             exists (select 1 from kc where kc.team = st.id and kc.done) as confirmed,
             (select min(kc.at) from kc where kc.team = st.id and kc.done) as "confirmedAt"
        from wt join scenic_teams st on st.id = wt.team
@@ -191,7 +197,7 @@ export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[
   );
   if (!r.rows.length) return [];
   const ids = r.rows.map((x) => x.teamId);
-  const s = await q.query<{ team: string; first: string; last: string; role: string; cell: string | null; last_in: Date | null; email: string | null; login: boolean }>(
+  const s = await q.query<{ team: string; coach: string | null; first: string; last: string; role: string; cell: string | null; last_in: Date | null; email: string | null; login: boolean }>(
     `with staff as (
        select st.id as team, st.coach_id as coach, 'HeadCoach' as role, null::text as first, null::text as last, null::text as cell
          from scenic_teams st where st.id = any($1::bigint[]) and st.coach_id is not null
@@ -201,7 +207,7 @@ export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[
        select st.id, c.coach_id, c.role, null, null, null from scenic_teams st join org_team_coaches c on c.team_id = st.org_team_id where st.id = any($1::bigint[])
        union all
        select st.id, s.coach_id, s.role, null, null, null from scenic_teams st join team_staff s on s.team_id = st.thunder_team_id where st.id = any($1::bigint[]))
-     select distinct on (x.team, coalesce(x.coach, x.cell, x.first || x.last)) x.team::text, coalesce(u.first_name, x.first) as first,
+     select distinct on (x.team, coalesce(x.coach, x.cell, x.first || x.last)) x.team::text, x.coach, coalesce(u.first_name, x.first) as first,
             coalesce(u.last_name, x.last) as last, x.role, coalesce(u.cell, x.cell) as cell,
             greatest(u.last_login_at, v.hour) as last_in, u.email, coalesce(u.active, false) as login
        from staff x left join users u on u.coach_id = x.coach
@@ -211,22 +217,33 @@ export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[
                case x.role when 'HeadCoach' then 1 when 'AsstCoach' then 2 when 'AsstCoach2' then 2 when 'Manager' then 3 else 4 end`,
     [ids],
   );
-  const open = r.rows.filter((x) => !x.confirmed).map((x) => x.teamId);
-  const games = open.length
-    ? (await q.query<{ team: string; matchup: string; at: Date }>(`select w.team::text, w.matchup::text, w.at from (${WEEK("select unnest($1::bigint[])")}) w`, [open, easternDate(now)])).rows
-    : [];
+  const all = (
+    await q.query<{ team: string; matchup: string; at: Date }>(`select w.team::text, w.matchup::text, w.at from (${WEEK("select unnest($1::bigint[])")}) w`, [ids, easternDate(now)])
+  ).rows;
+  const open = new Set(r.rows.filter((x) => !x.confirmed).map((x) => x.teamId));
+  const games = all.filter((g) => open.has(g.team));
+  // Each team's own games this week, as its text says them.
+  const week = new Set(all.map((g) => `${g.team}:${g.matchup}`));
+  const schedule = await scheduledGames(q, ids);
   const reach = await confirmReach(q, games, CONFIRM_HOURS, now);
   const reachOf = (x: (typeof s.rows)[number]): CoachReach | undefined => {
     const t = reach.teams.get(x.team);
     if (!t || !x.login || !["HeadCoach", "AsstCoach", "AsstCoach2"].includes(x.role)) return undefined;
     const email = x.email?.trim() || null;
     const sent = email ? reach.emailed.get(`${x.team}|${email.toLowerCase()}`) : undefined;
+    const ok = x.coach ? reach.seen.get(`${x.team}|${x.coach}`) : undefined;
+    const changedAt = t.changed?.at ?? null;
+    const since = t.asks && changedAt && changedAt > t.asks ? changedAt : t.asks;
     return {
       posted: t.posted ? whenLabel(t.posted) : null,
-      up: !!t.posted && t.posted <= now,
-      opened: !!t.posted && !!x.last_in && x.last_in >= t.posted,
+      asks: t.asks && t.posted && t.asks > t.posted ? whenLabel(t.asks) : null,
+      up: !!t.asks && t.asks <= now,
+      opened: !!since && !!x.last_in && x.last_in >= since,
+      confirmedAt: ok ? whenLabel(ok) : null,
+      changed: t.changed ? { at: changedAt ? whenLabel(changedAt) : null, what: t.changed.what } : null,
       email,
       emailedAt: sent ? whenLabel(sent) : null,
+      emailedBefore: !!sent && !!changedAt && sent < changedAt,
       next: email && t.next ? whenLabel(t.next) : null,
       emailsOn: t.emailsOn,
     };
@@ -241,8 +258,15 @@ export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[
       lastIn: x.last_in ? whenLabel(x.last_in) : null,
       reach: reachOf(x),
     });
-  return r.rows.map((x) => ({
+  return r.rows.map(({ slug, ...x }) => ({
     ...x,
+    link: loginLink(slug),
+    text: confirmText({
+      team: x.team,
+      confirmed: x.confirmed,
+      games: (schedule[x.teamId] ?? []).filter((g) => week.has(`${x.teamId}:${g.id}`)),
+      link: loginLink(slug),
+    }),
     firstGame: whenLabel(x.firstGame),
     confirmedAt: x.confirmedAt ? whenLabel(x.confirmedAt) : null,
     staff: by.get(x.teamId) ?? [],

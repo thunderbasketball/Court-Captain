@@ -926,7 +926,14 @@ function Matchups({ day, coaches, who, published, wrong, readOnly = false, off }
                       }),
                     ),
                   ];
-                  const notes = [...levelWarnings, ...extra];
+                  // Teams that play each other on another Game Day too (the same count as Matchups' own: DivisionCards, withCounts).
+                  const again = (["REC", "COMP"] as const).flatMap((l) => {
+                    const n = games.filter(
+                      (m) => m.b && m.ta && m.tb && gameLevel(m) === l && p.otherDays[BigInt(m.a) < BigInt(m.b) ? `${m.a}-${m.b}` : `${m.b}-${m.a}`],
+                    ).length;
+                    return n ? [`🔁 ${l}: ${plural(n, "repeat game")}`] : [];
+                  });
+                  const notes = [...levelWarnings, ...again, ...extra];
                   // Each level the division plays (Earl, Dec 10): ✓ Good, or what's left besides the ⚠ warnings.
                   const levels = (["REC", "COMP"] as const)
                     .filter((l) => playing.some((t) => t.level === l))

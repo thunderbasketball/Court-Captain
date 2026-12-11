@@ -40,7 +40,7 @@ export function onShowGame(fn: (shown: ShownGame) => void): () => void {
 
 // Matchups → its division's card header (Earl, Dec 7): the live counts right after each change, so "n short of their
 // games", "n TBD" and the matchups count update at once instead of waiting for the page to reload (which then replaces them).
-export type DivisionCounts = { day: string; division: string; matchups: number; short: Record<string, number>; tbd: Record<string, number> };
+export type DivisionCounts = { day: string; division: string; matchups: number; short: Record<string, number>; tbd: Record<string, number>; again: Record<string, number> };
 const COUNTS = "scheduler:counts";
 export function announceCounts(c: DivisionCounts) {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent<DivisionCounts>(COUNTS, { detail: c }));

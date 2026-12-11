@@ -680,7 +680,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         lead: "A hosting site's staff see all its gyms; a Center's Director, Scorer and Gate Staff see their own Center's.",
         items: [
           "Home → 📊 Reports → 💵 Officials' Pay.",
-          "Open a week (Monday to Sunday): the total owed, each gym's total, then each official's games and pay.",
+          "Open a date (newest first): the total owed, each gym's total, then each official's games and pay.",
           "Check the amber notes: games with no official down or no pay rate aren't in the total.",
         ],
       },

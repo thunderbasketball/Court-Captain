@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb, grant } from "./testing/db";
-import { gymScoresheets } from "./scoresheets";
+import { gymScoresheets, ineligibleLine } from "./scoresheets";
 
 describe("printable scoresheets", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -91,6 +91,25 @@ describe("printable scoresheets", () => {
     expect(r.sheets[1].away).toEqual({ name: "Magic", level: "COMP", coach: "Bo Fay", players: [] });
     expect(r.sheets[1].suspended).toEqual([]);
     expect((await gymScoresheets(deps(), fay, "2026-12-12", `p${gym}`))!.sheets).toEqual([]);
+  });
+
+  it("a player on two rosters against the rules is marked ineligible on both teams' sheets, until the League marks it", async () => {
+    await db.pool.query("insert into director_areas (coach_id, org, area, granted_by) values ('5550004', 'scenic-city', 'scheduling', 't')");
+    await db.pool.query("update org_team_players set birthdate = '2015-05-01' where first_name = 'Al'");
+    await db.pool.query(
+      "insert into scenic_team_players (team_id, first_name, last_name, birthdate, grade, jersey, added_by) select id, 'Al', 'Brown', '2015-05-01', 5, '9', 't' from scenic_teams where name in ('Magic')",
+    );
+    const at = { pool: db.pool, now: () => new Date("2026-12-04T15:00:00Z") };
+    const s = (await gymScoresheets(at, fay, "2026-12-05", `p${gym}`))!.sheets[1];
+    expect(s.home!.players.map((p) => [p.name, !!p.ineligible])).toEqual([["Al Brown", true], ["Zed Adams", false], ["Cy Cole", false]]);
+    expect(s.away!.players).toEqual([{ jersey: "9", name: "Al Brown", ineligible: true }]);
+    expect(ineligibleLine(s.home)).toBe("INELIGIBLE (on two rosters): #4 Al Brown. May not play until the League clears it.");
+    const { rosterReport } = await import("./roster-conflicts");
+    const prog = (await db.pool.query<{ id: string }>("select id::text from scenic_programs")).rows[0].id;
+    const pair = (await rosterReport(db.pool, prog, at.now())).conflicts[0].pair;
+    await db.pool.query("insert into roster_conflict_reviews (program_id, pair, decision, reviewed_by, reviewed_at) values ($1, $2, 'different', 't', now())", [prog, pair]);
+    const after = (await gymScoresheets(at, fay, "2026-12-05", `p${gym}`))!.sheets[1];
+    expect([ineligibleLine(after.home), ineligibleLine(after.away)]).toEqual([null, null]);
   });
 
   it("a suspended player or coach is noted by name: a 1st ejection sits out the team's next game, a 2nd the League's next 3 Game Days (a coach: all their teams)", async () => {

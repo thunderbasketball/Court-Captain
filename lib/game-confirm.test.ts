@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
 import { confirmWeek, needsConfirm, weekConfirmed, weekTeams, weekToConfirm } from "./game-confirm";
-import { createTestDb } from "./testing/db";
+import { snapshotGames } from "./schedule-snapshots";
+import { publishedDay, publishedDays } from "./published-report";
+import { createTestDb, grant } from "./testing/db";
 import { confirmedSides } from "./game-confirm-sides";
 import { checkTone } from "./game-confirm-tone";
 import { scheduledGames } from "./scenic-games";
@@ -116,6 +118,11 @@ describe("coaches confirm their week's games", () => {
       { name: "Ann X", role: "AsstCoach", cell: "4235560002", lastIn: null },
     ]);
 
+    // Its text: its games and the link to log in.
+    const text = before.find((t) => t.team === "Magic")!.text;
+    expect(text).toContain("Magic: please confirm your games this week:\nSat, Dec 5, 9:00 AM vs Hawks at Action Church, Main\nSat, Dec 5, 1:00 PM @ Lions at Action Church, Main\n");
+    expect(text).toContain(`https://court-captain.com/login/${org}`);
+
     // How the app reached each coach: the pop-up, the last confirm email (not a test, a refused one, or another email), the next one.
     await db.pool.query("update users set email = 'Hal@x.com' where coach_id = '5560001'");
     const reach = async (at = now) => Object.fromEntries((await weekTeams(db.pool, org, at)).find((t) => t.team === "Magic")!.staff.map((x) => [x.name, x.reach]));
@@ -133,15 +140,43 @@ describe("coaches confirm their week's games", () => {
     await send("rate-officials", "2026-12-02T03:00:00Z", false, null);
     const friday = new Date("2026-12-04T15:00:00Z"); // 10 AM Eastern
     expect((await reach(friday))["Hal X"]).toEqual({
-      posted: "Tue, Dec 1, 9:00 AM",
+      posted: "Sat, Nov 28, 7:00 AM",
+      asks: "Tue, Dec 1, 9:00 AM",
       up: true,
       opened: true,
+      confirmedAt: null,
+      changed: null,
       email: "Hal@x.com",
       emailedAt: "Tue, Dec 1, 6:00 PM",
+      emailedBefore: false,
       next: "Fri, Dec 4, 6:00 PM",
       emailsOn: true,
     });
     expect((await reach(friday))["Ann X"]).toMatchObject({ up: true, opened: false, email: null, next: null });
+    // First posted Nov 28, published again the same Dec 2: still Nov 28. Then the time really changes, published Dec 3.
+    const copy = async (at: string, starts: string) =>
+      db.pool.query(
+        `insert into schedule_snapshots (program_id, day, days, level, games, published_by, published_at) select $1, '2026-12-05', '{2026-12-05}', 'COMP', $2, 't', $3`,
+        [prog, JSON.stringify((await snapshotGames(db.pool, prog, ["2026-12-05"], "COMP")).map((g) => (g.id === late ? { ...g, starts } : g))), at],
+      );
+    await copy("2026-11-28T12:00:00Z", "13:00");
+    await copy("2026-12-02T12:00:00Z", "13:00");
+    await db.pool.query("update scenic_published_schedules set published_at = '2026-12-02T12:00:00Z'");
+    expect((await reach(friday))["Hal X"]).toMatchObject({ posted: "Sat, Nov 28, 7:00 AM", changed: null });
+    await db.pool.query("delete from schedule_snapshots");
+    await copy("2026-11-28T12:00:00Z", "12:00");
+    await copy("2026-12-03T12:00:00Z", "13:00");
+    await db.pool.query("insert into coach_game_seen (coach_id, matchup_id, info, seen_at) values ('5560001', $1, 'before', '2026-12-02T00:00:00Z')", [late]);
+    expect((await reach(friday))["Hal X"]).toMatchObject({
+      posted: "Sat, Nov 28, 7:00 AM",
+      confirmedAt: "Tue, Dec 1, 7:00 PM",
+      changed: { at: "Thu, Dec 3, 7:00 AM", what: ["time 12:00 PM → 1:00 PM"] },
+      opened: false, // in the app Dec 1, not since the change
+      emailedBefore: true,
+    });
+    expect((await reach(friday))["Ann X"]).toMatchObject({ confirmedAt: null });
+    await db.pool.query("delete from coach_game_seen");
+    await db.pool.query("delete from schedule_snapshots");
     // Saturday 8 AM: no email before the last game (6 PM is after it).
     expect((await reach(new Date("2026-12-05T13:00:00Z")))["Hal X"]).toMatchObject({ next: null, emailsOn: true });
     await db.pool.query("delete from program_weekly_emails");
@@ -163,6 +198,22 @@ describe("coaches confirm their week's games", () => {
     const after = await weekTeams(db.pool, org, now);
     expect(after.filter((t) => t.confirmed).map((t) => t.team)).toEqual(["Magic"]);
     expect(after.find((t) => t.team === "Magic")!.confirmedAt).toMatch(/^\w{3}, \w{3} \d+, \d+:\d{2} [AP]M$/);
+
+    // The Published Games report (those who see the Scheduler): Magic's side is confirmed; then once the time changes, it was.
+    await db.pool.query("delete from schedule_snapshots");
+    await copy("2026-11-28T12:00:00Z", "13:00");
+    await grant(db.pool, "5560003 scenic-city Director", "5560003 scenic-city Admin");
+    expect(await publishedDay(db.pool, hal, prog, "2026-12-05")).toBeNull();
+    const first = (await publishedDay(db.pool, sam, prog, "2026-12-05"))!;
+    expect(first).toMatchObject({ games: 2, both: 0, one: 2, down: [] });
+    expect(first.publishes.map((x) => [x.level, x.first, x.games.length, x.changes.length])).toEqual([["COMP", true, 2, 0]]);
+    expect(first.publishes[0].games[1]).toMatchObject({ home: "Lions", homeOk: "no", away: "Magic", awayOk: "now", current: true });
+    await db.pool.query("update scenic_matchups set starts = '14:00' where id = $1", [late]);
+    const then = (await publishedDay(db.pool, sam, prog, "2026-12-05"))!;
+    expect(then.publishes[0].games[1]).toMatchObject({ awayOk: "was", current: false });
+    expect(then.publishes[1]).toMatchObject({ at: null, changes: [{ kind: "changed", what: ["Time: 1:00 PM → 2:00 PM"], game: { awayOk: "no" } }] });
+    expect(await publishedDays(db.pool, sam, now)).toMatchObject([{ day: "2026-12-05", publishes: 1, games: 2 }]);
+    await db.pool.query("update scenic_matchups set starts = '13:00' where id = $1", [late]);
 
     // The 1 PM game moves to 2 PM: it pops up again, that game marked Changed.
     await db.pool.query("update scenic_matchups set starts = '14:00' where id = $1", [late]);

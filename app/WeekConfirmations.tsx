@@ -1,4 +1,5 @@
 import type { CoachReach, WeekStaff, WeekTeam } from "@/lib/game-confirm";
+import { confirmAllText } from "@/lib/confirm-text";
 import { TextIcon } from "./CardIcons";
 import SubCard from "./SubCard";
 
@@ -7,14 +8,37 @@ import SubCard from "./SubCard";
 // each with when it confirmed.
 const ROLE: Record<string, string> = { HeadCoach: "Head Coach", AsstCoach: "Assistant Coach", AsstCoach2: "Assistant Coach", Manager: "Team Manager", TeamParent: "Team Parent" };
 
-// How the app last reached this coach, a line each: the pop-up in the app, the last email, the next one.
+// How the app last reached this coach, a line each, in order: first posted, their ✓ (if any), a real change since, the last
+// email, the next one.
 function Reach({ r }: { r: CoachReach }) {
+  // The pop-up: said on the change's line when there's one, else on the posted line.
+  const popup = !r.up
+    ? ` · pop-up starts ${r.asks ?? r.posted}`
+    : r.opened
+      ? " · opened the app since, not confirmed"
+      : r.asks && !r.changed
+        ? ` · hasn't opened the app since the pop-up started ${r.asks}`
+        : " · hasn't opened the app since";
   return (
     <span className="mt-0.5 block space-y-0.5 text-zinc-600 dark:text-zinc-300">
       {r.posted && (
         <span className="block">
-          📱 {r.up ? "Posted in the app" : "Posts in the app"} {r.posted}
-          {r.up && (r.opened ? " · opened the app since, not confirmed" : " · hasn't opened the app since")}
+          📱 Posted in the app {r.posted}
+          {!r.changed && popup}
+        </span>
+      )}
+      {r.confirmedAt && (
+        <span className="block">
+          ✓ Confirmed {r.confirmedAt}
+          {r.changed && " (the games as they were then)"}
+        </span>
+      )}
+      {r.changed && (
+        <span className="block break-words">
+          <span className="font-semibold text-amber-800 dark:text-amber-300">
+            🔁 Changed{r.changed.at ? ` ${r.changed.at}` : " since it was posted"}: {r.changed.what.join("; ")}
+          </span>
+          {popup}
         </span>
       )}
       <span className="block break-words">
@@ -22,7 +46,7 @@ function Reach({ r }: { r: CoachReach }) {
         {!r.email ? (
           <span className="font-semibold text-red-700 dark:text-red-300">No email address</span>
         ) : r.emailedAt ? (
-          `Emailed ${r.email} ${r.emailedAt}`
+          `Emailed ${r.email} ${r.emailedAt}${r.emailedBefore ? " (before the change)" : ""}`
         ) : (
           `Not emailed yet: ${r.email}`
         )}
@@ -79,7 +103,7 @@ function Team({ t }: { t: WeekTeam }) {
         </summary>
         <Staff list={t.staff} />
       </details>
-      <TextIcon cells={t.staff.map((s) => s.cell)} label={`Text ${t.team} staff`} />
+      <TextIcon cells={t.staff.map((s) => s.cell)} label={`Text ${t.team} staff`} body={t.text} />
     </li>
   );
 }
@@ -105,7 +129,7 @@ export function WeekConfirmationsBody({ teams }: { teams: WeekTeam[] }) {
     <div className="space-y-3">
         <p className="text-xs text-zinc-500">
           Teams with a published game in the next 7 days. A team confirms when one of its coaches taps the green ✓ on their games pop-up; a changed game asks
-          again. Tap a team for its staff and when the app last reached each coach; 💬 texts its staff.
+          again. Tap a team for its staff and when the app last reached each coach; 💬 texts its staff, with their games and the link to log in already written.
         </p>
         {waiting.length > 0 && (
           <section>
@@ -113,7 +137,11 @@ export function WeekConfirmationsBody({ teams }: { teams: WeekTeam[] }) {
               <p className="text-sm font-semibold text-red-700 dark:text-red-300">⚠ Not confirmed ({waiting.length})</p>
               <span className="flex items-center gap-1.5 text-xs text-zinc-500">
                 Text all their staff
-                <TextIcon cells={waiting.flatMap((t) => t.staff.map((s) => s.cell))} label="Text the staff of every team not confirmed" />
+                <TextIcon
+                  cells={waiting.flatMap((t) => t.staff.map((s) => s.cell))}
+                  label="Text the staff of every team not confirmed"
+                  body={confirmAllText(waiting.map((t) => t.link))}
+                />
               </span>
             </div>
             <ul className="space-y-1.5">

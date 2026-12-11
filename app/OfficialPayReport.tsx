@@ -1,29 +1,30 @@
 import { money } from "@/lib/official-pay";
-import type { PayWeek } from "@/lib/official-pay-report";
+import type { PayDay } from "@/lib/official-pay-report";
 import SubCard from "./SubCard";
 
-// 💵 Officials' Pay (lib/official-pay-report.ts): a card a week, newest first (the first one open): what's owed in all and
+// 💵 Officials' Pay (lib/official-pay-report.ts): a card a date, newest first (the latest one played, or today's, open): what's owed in all and
 // at each gym, then each official by last name with their games and pay.
-const short = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const long = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const games = (n: number) => `${n} game${n === 1 ? "" : "s"}`;
-export const weekLabel = (w: Pick<PayWeek, "monday" | "sunday">) => `${short(w.monday)} – ${short(w.sunday)}`;
+export const payDate = (w: Pick<PayDay, "day">) => long(w.day);
+// The date people look at first: the latest one played (or today's); before any, the next one.
+export const latestPay = (days: PayDay[]) => days.find((d) => !d.toCome) ?? days[days.length - 1];
 
-export default function OfficialPayReport({ weeks }: { weeks: PayWeek[] }) {
+export default function OfficialPayReport({ days }: { days: PayDay[] }) {
+  const latest = latestPay(days);
   return (
     <div className="space-y-2">
       <p className="text-xs text-zinc-500">
-        Each official&apos;s games at your gyms, Monday to Sunday, at the League&apos;s current pay for their Level. Games they said they can&apos;t make
+        Each official&apos;s games at your gyms on each date, at the League&apos;s current pay for their Level. Games they said they can&apos;t make
         aren&apos;t counted.
       </p>
-      {weeks.map((w, i) => (
-        <SubCard key={w.monday} title={weekLabel(w)} count={`${w.current ? "this week · " : ""}${money(w.owed)}`} open={i === 0}>
+      {days.map((w) => (
+        <SubCard key={w.day} title={payDate(w)} count={`${w.toCome ? "coming up · " : ""}${money(w.owed)}`} open={w === latest}>
           <div className="space-y-3 text-sm">
             <p>
               <span className="text-xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{money(w.owed)}</span>{" "}
               <span className="text-zinc-500">
-                owed · {w.officials.length} official{w.officials.length === 1 ? "" : "s"} · {games(w.games)} played here
-                {w.current ? ", counting those still to come" : ""}
+                owed · {w.officials.length} official{w.officials.length === 1 ? "" : "s"} · {games(w.games)}{w.toCome ? " to play" : ""}
               </span>
             </p>
             {(w.nobody > 0 || w.unpriced > 0) && (
@@ -32,7 +33,7 @@ export default function OfficialPayReport({ weeks }: { weeks: PayWeek[] }) {
                 {w.unpriced > 0 && <li>{w.unpriced} without a pay rate (the League sets it, or their Level isn&apos;t set): not in the total.</li>}
               </ul>
             )}
-            {w.gyms.length > 1 && (
+            {w.gyms.length > 0 && (
               <ul className="space-y-0.5">
                 {w.gyms.map((g, n) => (
                   <li key={n} className="flex justify-between gap-2">
@@ -57,11 +58,12 @@ export default function OfficialPayReport({ weeks }: { weeks: PayWeek[] }) {
                       </span>
                       <span className="shrink-0 font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{money(o.owed)}</span>
                     </div>
+                    {/* Which gym: said once above when there's only one. */}
                     <ul className="mt-0.5 text-xs text-zinc-500">
-                      {o.lines.map((l, n) => (
+                      {w.gyms.length > 1 && o.lines.map((l, n) => (
                         <li key={n} className="flex justify-between gap-2">
                           <span className="min-w-0">
-                            {long(l.day)} · {l.gym} · {games(l.games)}
+                            {l.gym} · {games(l.games)}
                           </span>
                           <span className="shrink-0 tabular-nums">{money(l.cents)}</span>
                         </li>

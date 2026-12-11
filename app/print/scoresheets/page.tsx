@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { currentUser, devBypass } from "@/lib/auth/server";
 import { db } from "@/lib/db";
-import { gymScoresheets, scrimmageScoresheet, type Scoresheet, type SheetSuspension, type SheetTeam } from "@/lib/scoresheets";
+import { gymScoresheets, ineligibleLine, scrimmageScoresheet, type Scoresheet, type SheetSuspension, type SheetTeam } from "@/lib/scoresheets";
 import PrintButton from "./PrintButton";
 import FitOnePage from "./FitOnePage";
 
@@ -301,6 +301,7 @@ function TeamBlock({
           ⛔ {x.line}
         </p>
       ))}
+      {ineligibleLine(team) && <p className="mb-0.5 border-2 border-black px-1 py-0.5 text-[11px] font-bold">⛔ {ineligibleLine(team)}</p>}
       <RunningScore />
       <table>
         <thead>
@@ -327,6 +328,7 @@ function TeamBlock({
                 <td className="px-1">
                   {p?.name ?? ""}
                   {p && sitting.has(bare(p.name)) && <span className="ml-1 font-bold">⛔ SUSPENDED</span>}
+                  {p?.ineligible && <span className="ml-1 font-bold">⛔ INELIGIBLE</span>}
                 </td>
                 {[1, 2, 3, 4, 5].map((f) => (
                   <td key={f} className="w-[17px] text-center text-[8px] text-zinc-400">

@@ -24,6 +24,84 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.48.1",
+    kind: "minor",
+    date: "2026-12-10",
+    title: "Ineligible players on scoresheets, Officials' Pay by date, and repeat games stand out in Matchups",
+    items: [
+      {
+        key: "published-games",
+        title: "📰 Published Games report",
+        purpose: "For League staff: every time a Game Day was published, what changed each time, and which teams confirmed.",
+        how: [
+          "Home → 📊 Reports → 📰 Published Games → open a date.",
+          "The first publish opens to every game. Each one after opens to only what changed.",
+          "Beside each team: a green ✓ confirmed the game as it is now, an amber ✓ confirmed before it changed, a red ○ not confirmed.",
+          "Saving a division's matchups again no longer clears the confirmations of games that didn't change.",
+        ],
+        who: managers,
+        needs: ["court-teams"],
+        areas: ["scheduling"],
+      },
+      {
+        key: "confirm-text",
+        title: "💬 Game confirmation texts are written for you",
+        purpose: "Coaches get their schedule and the link to the app in the text, so confirming takes one tap.",
+        how: [
+          "Home → Game confirmations this week → 💬 beside a team: the text has that team's games this week (date, time, opponent, gym and court) and the link to log in. Change the words if you like, then send.",
+          "Text all their staff goes to many teams at once, so it has the link but not each team's games.",
+        ],
+        who: managers,
+        needs: ["has-teams"],
+      },
+      {
+        key: "posted-and-changed",
+        title: "📅 Game confirmations: when games were first posted, and what changed",
+        purpose: "Publishing the same games again no longer looks like a new posting, and a real change shows what changed and who has been told.",
+        how: [
+          "Home → Game confirmations this week → tap a team that hasn't confirmed.",
+          "Each coach, in order: 📱 first posted, ✓ when they confirmed (if they did), 🔁 what changed and when, ✉️ the last email, ⏭ the next attempt.",
+        ],
+        who: managers,
+        needs: ["has-teams"],
+      },
+      {
+        key: "ineligible-scoresheets",
+        title: "⛔ Ineligible players marked on scoresheets",
+        purpose: "The table, referees and coaches see on the scoresheet who can't play because they're on two rosters.",
+        how: [
+          "Print scoresheets as usual: a player on two rosters says ⛔ INELIGIBLE beside their name, with a boxed note under the team.",
+          "It goes away once the League marks them Different players or Allowed, or one team takes them off. Reprint sheets made before that.",
+        ],
+        who: managers,
+        needs: ["sync-host"],
+      },
+      {
+        key: "repeat-games",
+        title: "🔁 Repeat games stand out in Matchups",
+        purpose: "For League Schedulers: see right away when two teams already play each other on another Game Day.",
+        how: [
+          "Scheduler → a Game Day → Matchups: a division's card says how many repeat games it has, before you open it.",
+          "Inside, the whole game is orange with a REPEAT GAME bar and the other date. The same game twice in one day is red.",
+        ],
+        who: managers,
+        needs: ["court-teams"],
+        areas: ["scheduling"],
+      },
+      {
+        key: "official-pay-by-date",
+        title: "💵 Officials' Pay by date",
+        purpose: "For hosting sites: what you owe each official for each Game Day, rather than for the whole week.",
+        how: [
+          "Open Home → 📊 Reports → 💵 Officials' Pay.",
+          "Each date is its own card, newest first; the latest one played is already open. It shows the total, each gym's total and each official's games and pay.",
+        ],
+        who: managers,
+        needs: ["sync-host"],
+      },
+    ],
+  },
+  {
     version: "1.7.47.1",
     kind: "minor",
     date: "2026-12-10",

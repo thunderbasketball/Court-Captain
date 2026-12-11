@@ -54,7 +54,9 @@ import { myOwnerRemovals } from "@/lib/owner-removal";
 import ScoresList from "./scores/ScoresList";
 import OfficialReview, { HostOfficialReview } from "./OfficialReview";
 import GameDayReport from "./GameDayReport";
-import OfficialPayReport, { weekLabel } from "./OfficialPayReport";
+import PublishedReport from "./PublishedReport";
+import { publishedDays } from "@/lib/published-report";
+import OfficialPayReport, { latestPay, payDate } from "./OfficialPayReport";
 import GymNotesCard from "./GymNotesCard";
 import OutsideGamesCard from "./games/OutsideGamesCard";
 import { gymNotes } from "@/lib/gym-notes";
@@ -1108,11 +1110,16 @@ export async function reportParts(user: SessionUser, org: OrgSlug, now: Date): P
     console.error("Game Day Report failed:", e);
     return null;
   });
-  // 💵 Officials' Pay by week (lib/official-pay-report.ts): a hosting site's staff (its gyms), a Center's (theirs).
+  // 💵 Officials' Pay by date (lib/official-pay-report.ts): a hosting site's staff (its gyms), a Center's (theirs).
   const pay = await officialPayReport(db, user, org, now).catch((e) => {
     console.error("Officials' Pay report failed:", e);
     return null;
   });
+  // 📰 Published Games (lib/published-report.ts): the League's, those who see the Scheduler.
+  const published = org === "scenic-city" ? await publishedDays(db, user, now).catch((e) => {
+    console.error("Published Games report failed:", e);
+    return null;
+  }) : null;
   const reportFlags = report ? report.gyms.filter((g) => gymFlags(g).length).length : 0;
   const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   // 📊 Reports' parts, in order (the card's count lists each one's summary).
@@ -1167,14 +1174,25 @@ export async function reportParts(user: SessionUser, org: OrgSlug, now: Date): P
           },
         ]
       : []),
+    ...(published?.length
+      ? [
+          {
+            key: "published-games",
+            title: "📰 Published Games",
+            count: `${published.length} date${published.length === 1 ? "" : "s"}`,
+            summary: "Published Games",
+            body: <PublishedReport days={published} />,
+          },
+        ]
+      : []),
     ...(pay
       ? [
           {
             key: "official-pay",
             title: "💵 Officials' Pay",
-            count: `${weekLabel(pay[0])}: ${money(pay[0].owed)}`,
-            summary: `Officials' Pay ${money(pay[0].owed)}`,
-            body: <OfficialPayReport weeks={pay} />,
+            count: `${payDate(latestPay(pay))}: ${money(latestPay(pay).owed)}`,
+            summary: `Officials' Pay ${money(latestPay(pay).owed)}`,
+            body: <OfficialPayReport days={pay} />,
           },
         ]
       : []),

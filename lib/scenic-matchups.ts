@@ -555,6 +555,33 @@ async function insertGames(
   }
 }
 
+// A division's matchups on a Game Day, made or saved again (not the published ones; `only`: one level's). A pair that's still
+// there stays the same game, with all that's kept on it (its coaches' green ✓, its officials); the others go, the new ones are added.
+async function replaceGames(q: PoolClient, programId: string, divisionId: string, day: string, games: (Parameters<typeof insertGames>[4][number])[], by: string, now: Date, only: unknown) {
+  const there = (
+    await q.query<{ id: string; a: string; b: string | null; side: "a" | "b"; fill: string | null }>(
+      `select m.id::text, m.team_a::text as a, m.team_b::text as b, coalesce(m.home_side, 'a') as side, m.fill_team::text as fill from scenic_matchups m
+        where m.program_id = $1 and m.day = $2::date and m.division_id = $3 and not scenic_game_published(m.program_id, m.day, m.team_a)
+          and ($4::text is null or $4 = ${GAME_LEVEL}) order by m.id`,
+      [programId, day, divisionId, only],
+    )
+  ).rows;
+  const name = (a: string, b: string | null, fill: string | null) => `${b === null ? `${a}-TBD` : key(a, b)} ${fill ?? ""}`;
+  const fresh: typeof games = [];
+  for (const g of games) {
+    const i = there.findIndex((x) => name(x.a, x.b, x.fill) === name(g.a, g.b, g.fill?.team ?? null));
+    if (i < 0) {
+      fresh.push(g);
+      continue;
+    }
+    const [x] = there.splice(i, 1);
+    const side = (g.side === "a" ? g.a : g.b) === x.a ? "a" : "b";
+    if (side !== x.side) await q.query("update scenic_matchups set home_side = $2, home_set_by = null where id = $1", [x.id, side]);
+  }
+  await q.query("delete from scenic_matchups where id = any($1::bigint[])", [there.map((x) => x.id)]);
+  await insertGames(q, programId, divisionId, day, fresh, by, now);
+}
+
 const shortDate = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -635,12 +662,7 @@ export async function createMatchups(
     ];
     const sides = assignHome(games, h.home, h.today, h.coachSide, room, shares);
     const kept = await keepSlots(q, programId, day, divisionId);
-    await q.query(
-      `delete from scenic_matchups m where m.program_id = $1 and m.day = $2::date and m.division_id = $3 and not scenic_game_published(m.program_id, m.day, m.team_a)
-          and ($4::text is null or $4 = ${GAME_LEVEL})`,
-      [programId, day, divisionId, only],
-    );
-    await insertGames(
+    await replaceGames(
       q,
       programId,
       divisionId,
@@ -648,6 +670,7 @@ export async function createMatchups(
       games.map((g, i) => ({ ...g, side: sides[i] })),
       by,
       deps.now(),
+      only,
     );
     await kept.restore();
     const left = (s: { id: string; games: number }) => s.games - (tbd.includes(s.id) ? 1 : 0);
@@ -772,12 +795,7 @@ export async function saveMatchups(
       room,
       shares,
     );
-    await q.query("delete from scenic_matchups where program_id = $1 and day = $2::date and division_id = $3 and not scenic_game_published(program_id, day, team_a)", [
-      programId,
-      day,
-      divisionId,
-    ]);
-    await insertGames(
+    await replaceGames(
       q,
       programId,
       divisionId,
@@ -785,6 +803,7 @@ export async function saveMatchups(
       list.map((g, i) => ({ ...g, side: sides[i] })),
       by,
       deps.now(),
+      null,
     );
     await kept.restore();
     return { ok: true as const, saved: games0.length };
