@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
-import { confirmStamp, confirmWeek, needsConfirm, weekConfirmed, weekTeams, weekToConfirm } from "./game-confirm";
+import { confirmStamp, confirmWeek, deviceConfirm, needsConfirm, weekConfirmed, weekTeams, weekToConfirm } from "./game-confirm";
 import { snapshotGames } from "./schedule-snapshots";
 import { publishedDay, publishedDays } from "./published-report";
 import { createTestDb, grant } from "./testing/db";
@@ -103,6 +103,9 @@ describe("coaches confirm their week's games", () => {
     expect(await weekToConfirm(db.pool, sam, now)).toBeNull();
     expect(await confirmStamp(db.pool, hal, now)).toBe("confirm");
     expect(await confirmStamp(db.pool, sam, now)).toBe("none");
+    // Logged out on their device (lib/device-coach): asked to log in, with only their first name and where.
+    expect(await deviceConfirm(db.pool, "5560001", now)).toMatchObject({ first: "Hal", login: expect.stringMatching(/^\/login(\/[a-z0-9-]+)?$/) });
+    expect(await deviceConfirm(db.pool, "5560003", now)).toBeNull(); // not a coach of a team playing
     // Never while viewed as.
     const viewing = person("5560001", "Hal", { actingBy: { coachId: "5560003", name: "Sam" } });
     expect(await weekToConfirm(db.pool, viewing, now)).toBeNull();
@@ -198,6 +201,7 @@ describe("coaches confirm their week's games", () => {
     expect(await weekToConfirm(db.pool, hal, now)).toBeNull();
     expect(await weekToConfirm(db.pool, ann, now)).not.toBeNull();
     expect(await confirmStamp(db.pool, hal, now)).toBe("none"); // after the ✓
+    expect(await deviceConfirm(db.pool, "5560001", now)).toBeNull();
     expect(await weekConfirmed(db.pool, org, now)).toMatchObject({ using: 1, total: 2, percent: 50, waiting: [{ name: "Ann X" }] });
     // One coach is enough for the team: Magic confirmed, with when; its opponents not.
     const after = await weekTeams(db.pool, org, now);

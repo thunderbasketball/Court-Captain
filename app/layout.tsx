@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { Suspense } from "react";
 import { BRAND_SCRIPT } from "@/lib/brand-script";
+import LoginToConfirm from "./LoginToConfirm";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -34,7 +36,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             find a piece it's changing. Skip that piece instead of failing the page (React issue 11538). */}
         <script dangerouslySetInnerHTML={{ __html: TRANSLATE_GUARD }} />
       </head>
-      <body className="flex min-h-full flex-col font-sans">{children}</body>
+      <body className="flex min-h-full flex-col font-sans">
+        {children}
+        {/* Not logged in: this device's coach is asked to log in to confirm their games (app/LoginToConfirm.tsx). */}
+        <Suspense fallback={null}>
+          <LoginToConfirm />
+        </Suspense>
+      </body>
     </html>
   );
 }

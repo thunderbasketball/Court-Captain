@@ -1,6 +1,6 @@
 "use server";
 
-import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
+import { VIEW_ONLY, currentUser, rememberDevice } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import { confirmStamp, confirmWeek } from "@/lib/game-confirm";
 
@@ -23,6 +23,8 @@ export async function checkMyWeek(): Promise<string | null> {
   const user = await currentUser();
   if (!user || user.actingBy) return null;
   try {
+    // Someone logged in before the device was remembered at login (Dec 11): remember it now (lib/device-coach).
+    await rememberDevice(user.coachId).catch((e) => console.error("Remembering the device's coach failed:", e));
     return await confirmStamp(db, user, new Date());
   } catch (e) {
     console.error("Checking the week's games failed:", e);

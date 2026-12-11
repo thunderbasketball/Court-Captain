@@ -70,6 +70,27 @@ export async function confirmStamp(q: Q, viewer: SessionUser, now: Date): Promis
   return needsConfirm(await myWeek(q, viewer.coachId, now), now) ? "confirm" : "none";
 }
 
+// A public page on a device whose coach's login has run out (lib/device-coach; the coach id is from the signed cookie, not
+// a login): whether their week's games need confirming, with only their first name and where they log in (their team's
+// organization's login page, else the main one). Null: nothing to ask, or not an active user.
+export async function deviceConfirm(q: Q, coachId: string, now: Date): Promise<{ first: string; login: string } | null> {
+  const rows = await myWeek(q, coachId, now);
+  if (!needsConfirm(rows, now)) return null;
+  const r = await q.query<{ first: string; org: string | null }>(
+    `select u.first_name as first,
+            (select coalesce(pa.org_slug, ot.org, case when st.thunder_team_id is not null then 'thunder' end)
+               from scenic_teams st left join partners pa on pa.id = st.partner_id left join org_teams ot on ot.id = st.org_team_id
+              where st.id = any($2::bigint[])
+                and coalesce(pa.org_slug, ot.org, case when st.thunder_team_id is not null then 'thunder' end) is not null
+              order by st.id limit 1) as org
+       from users u where u.coach_id = $1 and u.active`,
+    [coachId, [...new Set(rows.map((x) => x.team))]],
+  );
+  const u = r.rows[0];
+  if (!u) return null;
+  return { first: u.first ?? "", login: u.org && /^[a-z0-9-]+$/.test(u.org) ? `/login/${u.org}` : "/login" };
+}
+
 // The coach's week to confirm (null: nothing to confirm now). By day and time.
 export async function weekToConfirm(q: Q, viewer: SessionUser, now: Date): Promise<WeekToConfirm | null> {
   if (viewer.actingBy) return null; // never while someone views as them

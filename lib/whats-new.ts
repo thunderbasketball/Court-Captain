@@ -24,6 +24,26 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.50.1",
+    kind: "minor",
+    date: "2026-12-11",
+    title: "Log in to confirm your games",
+    items: [
+      {
+        key: "login-to-confirm",
+        title: "🏀 Log in to confirm your games",
+        purpose: "For Head and Assistant Coaches: if your login has run out and you open the app, or a public page, on the phone you use, it asks you to log in to confirm this week's games.",
+        how: [
+          "Open the app or the League's page on the phone you've logged in with before.",
+          "If your team has games this week you haven't confirmed, a pop-up asks you to log in.",
+          "Tap Log in, log in, and your games pop up. Tap the green ✓.",
+          "Not now closes it until the next page. Log out on a shared phone and it stops asking there.",
+        ],
+        who: ["coach"],
+      },
+    ],
+  },
+  {
     version: "1.7.49.1",
     kind: "minor",
     date: "2026-12-11",
