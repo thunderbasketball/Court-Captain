@@ -2,7 +2,7 @@
 
 import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
-import { confirmWeek } from "@/lib/game-confirm";
+import { confirmStamp, confirmWeek } from "@/lib/game-confirm";
 
 // The green ✓ on the week's games pop-up: the session is read here, and the coach's games again in lib/game-confirm.
 export async function confirmMyWeek() {
@@ -14,5 +14,18 @@ export async function confirmMyWeek() {
   } catch (e) {
     console.error("Confirming the week failed:", e);
     return { ok: false as const, message: "Something went wrong. Please try again." };
+  }
+}
+
+// Whether the week's games pop-up should be up now (the session read here): checked when a coach comes back to the app
+// and every few minutes, so a page left open on a phone still shows it (app/AppHeader.tsx). Null: can't tell now.
+export async function checkMyWeek(): Promise<string | null> {
+  const user = await currentUser();
+  if (!user || user.actingBy) return null;
+  try {
+    return await confirmStamp(db, user, new Date());
+  } catch (e) {
+    console.error("Checking the week's games failed:", e);
+    return null;
   }
 }

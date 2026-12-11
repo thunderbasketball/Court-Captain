@@ -24,6 +24,37 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.49.1",
+    kind: "minor",
+    date: "2026-12-11",
+    title: "Your games pop-up shows on a page left open, and game confirmations by organization",
+    items: [
+      {
+        key: "week-games-on-return",
+        title: "🏀 Your games pop-up comes up when you come back to the app",
+        purpose: "For Head and Assistant Coaches: the pop-up to confirm your week's games now shows even if you left the app open on your phone, so you don't miss it.",
+        how: [
+          "Just open the app as usual, even if it's still on the page you left days ago.",
+          "Within a moment, your games this week pop up if they need confirming (it also checks every 5 minutes while the app is open).",
+          "Check them and tap the green ✓.",
+        ],
+        who: ["coach"],
+      },
+      {
+        key: "week-confirmations-by-org",
+        title: "📅 Game confirmations grouped by organization",
+        purpose: "For League staff: see at a glance which organizations' teams haven't confirmed this week's games, and text just one organization's teams.",
+        how: [
+          "Home → 📅 Game confirmations this week.",
+          "Not confirmed and Confirmed are each grouped by organization, A to Z, with how many teams. Tap an organization to close or open it.",
+          "Tap 💬 beside an organization to text the staff of its teams not confirmed.",
+        ],
+        who: managers,
+        needs: ["has-teams"],
+      },
+    ],
+  },
+  {
     version: "1.7.48.1",
     kind: "minor",
     date: "2026-12-10",

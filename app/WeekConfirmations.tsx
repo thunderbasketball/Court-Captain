@@ -1,11 +1,12 @@
-import type { CoachReach, WeekStaff, WeekTeam } from "@/lib/game-confirm";
+import { NO_ORG, type CoachReach, type WeekStaff, type WeekTeam } from "@/lib/game-confirm";
 import { confirmAllText } from "@/lib/confirm-text";
 import { TextIcon } from "./CardIcons";
 import SubCard from "./SubCard";
 
 // At a Glance (Earl, Dec 10): this week's teams by whether they've confirmed their games. Not confirmed first (by first
 // game), each with 💬 Text team staff, opening to its staff and when each was last in the app; then the confirmed teams,
-// each with when it confirmed.
+// each with when it confirmed. Each grouped by organization, A to Z (Earl, Dec 11), with a 💬 for an organization's teams
+// not confirmed.
 const ROLE: Record<string, string> = { HeadCoach: "Head Coach", AsstCoach: "Assistant Coach", AsstCoach2: "Assistant Coach", Manager: "Team Manager", TeamParent: "Team Parent" };
 
 // How the app last reached this coach, a line each, in order: first posted, their ✓ (if any), a real change since, the last
@@ -97,14 +98,48 @@ function Team({ t }: { t: WeekTeam }) {
           {t.confirmed ? (
             <span className="ml-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">✓ confirmed {t.confirmedAt}</span>
           ) : null}
-          <span className="block pl-3 text-xs text-zinc-500">
-            {t.org} · 1st game {t.firstGame}
-          </span>
+          <span className="block pl-3 text-xs text-zinc-500">1st game {t.firstGame}</span>
         </summary>
         <Staff list={t.staff} />
       </details>
       <TextIcon cells={t.staff.map((s) => s.cell)} label={`Text ${t.team} staff`} body={t.text} />
     </li>
+  );
+}
+
+// The teams by organization, A to Z (no organization last), keeping each organization's teams in the order given.
+function byOrg(teams: readonly WeekTeam[]): [string, WeekTeam[]][] {
+  const m = new Map<string, WeekTeam[]>();
+  for (const t of teams) (m.get(t.org) ?? m.set(t.org, []).get(t.org)!).push(t);
+  return [...m].sort(([a], [b]) => Number(a === NO_ORG) - Number(b === NO_ORG) || a.localeCompare(b)); // no organization last
+}
+
+function OrgGroups({ teams, open, text }: { teams: readonly WeekTeam[]; open: boolean; text: boolean }) {
+  return (
+    <div className="space-y-2">
+      {byOrg(teams).map(([org, list]) => (
+        <div key={org} className="flex items-start gap-2">
+          <details open={open} className="group/org min-w-0 flex-1">
+            <summary className="cursor-pointer list-none py-1 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <span className="mr-1 inline-block text-zinc-400 transition group-open/org:rotate-90">›</span>
+              {org} <span className="font-normal text-zinc-500">({list.length})</span>
+            </summary>
+            <ul className="mt-1 space-y-1.5">
+              {list.map((t) => (
+                <Team key={t.teamId} t={t} />
+              ))}
+            </ul>
+          </details>
+          {text && (
+            <TextIcon
+              cells={list.flatMap((t) => t.staff.map((s) => s.cell))}
+              label={`Text the staff of ${org}'s teams not confirmed`}
+              body={confirmAllText(list.map((t) => t.link))}
+            />
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -129,7 +164,7 @@ export function WeekConfirmationsBody({ teams }: { teams: WeekTeam[] }) {
     <div className="space-y-3">
         <p className="text-xs text-zinc-500">
           Teams with a published game in the next 7 days. A team confirms when one of its coaches taps the green ✓ on their games pop-up; a changed game asks
-          again. Tap a team for its staff and when the app last reached each coach; 💬 texts its staff, with their games and the link to log in already written.
+          again. Grouped by organization. Tap a team for its staff and when the app last reached each coach; 💬 texts its staff, with their games and the link to log in already written.
         </p>
         {waiting.length > 0 && (
           <section>
@@ -144,11 +179,7 @@ export function WeekConfirmationsBody({ teams }: { teams: WeekTeam[] }) {
                 />
               </span>
             </div>
-            <ul className="space-y-1.5">
-              {waiting.map((t) => (
-                <Team key={t.teamId} t={t} />
-              ))}
-            </ul>
+            <OrgGroups teams={waiting} open text />
           </section>
         )}
         {done.length > 0 && (
@@ -156,11 +187,9 @@ export function WeekConfirmationsBody({ teams }: { teams: WeekTeam[] }) {
             <summary className="cursor-pointer list-none text-sm font-semibold text-emerald-700 dark:text-emerald-300 [&::-webkit-details-marker]:hidden">
               <span className="mr-1 inline-block transition group-open/done:rotate-90">›</span>✓ Confirmed ({done.length})
             </summary>
-            <ul className="mt-1.5 space-y-1.5">
-              {done.map((t) => (
-                <Team key={t.teamId} t={t} />
-              ))}
-            </ul>
+            <div className="mt-1.5">
+              <OrgGroups teams={done} open={false} text={false} />
+            </div>
           </details>
         )}
       </div>

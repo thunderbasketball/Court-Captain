@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
-import { confirmWeek, needsConfirm, weekConfirmed, weekTeams, weekToConfirm } from "./game-confirm";
+import { confirmStamp, confirmWeek, needsConfirm, weekConfirmed, weekTeams, weekToConfirm } from "./game-confirm";
 import { snapshotGames } from "./schedule-snapshots";
 import { publishedDay, publishedDays } from "./published-report";
 import { createTestDb, grant } from "./testing/db";
@@ -88,6 +88,7 @@ describe("coaches confirm their week's games", () => {
 
     // Not published: nothing.
     expect(await weekToConfirm(db.pool, hal, now)).toBeNull();
+    expect(await confirmStamp(db.pool, hal, now)).toBe("none"); // the quick check a page left open makes agrees
     await db.pool.query("insert into scenic_published_schedules (program_id, day, level, published_by, published_at) values ($1, '2026-12-05', 'COMP', 't', now())", [prog]);
 
     // More than 96 hours out (Monday before): nothing yet.
@@ -100,9 +101,12 @@ describe("coaches confirm their week's games", () => {
     ]);
     expect(await weekToConfirm(db.pool, ann, now)).not.toBeNull(); // the Assistant Coach too
     expect(await weekToConfirm(db.pool, sam, now)).toBeNull();
+    expect(await confirmStamp(db.pool, hal, now)).toBe("confirm");
+    expect(await confirmStamp(db.pool, sam, now)).toBe("none");
     // Never while viewed as.
     const viewing = person("5560001", "Hal", { actingBy: { coachId: "5560003", name: "Sam" } });
     expect(await weekToConfirm(db.pool, viewing, now)).toBeNull();
+    expect(await confirmStamp(db.pool, viewing, now)).toBe("none");
     expect(await confirmWeek(deps(), viewing)).toMatchObject({ ok: false });
 
     // Home: 0 of 2 confirmed; both waiting.
@@ -193,6 +197,7 @@ describe("coaches confirm their week's games", () => {
     ]);
     expect(await weekToConfirm(db.pool, hal, now)).toBeNull();
     expect(await weekToConfirm(db.pool, ann, now)).not.toBeNull();
+    expect(await confirmStamp(db.pool, hal, now)).toBe("none"); // after the ✓
     expect(await weekConfirmed(db.pool, org, now)).toMatchObject({ using: 1, total: 2, percent: 50, waiting: [{ name: "Ann X" }] });
     // One coach is enough for the team: Magic confirmed, with when; its opponents not.
     const after = await weekTeams(db.pool, org, now);

@@ -18,6 +18,8 @@ type Q = Pick<Queryable, "query">;
 type Deps = { pool: Pool; now: () => Date };
 
 export const CONFIRM_HOURS = 96;
+// Game confirmations' group for teams with no organization of their own (listed last).
+export const NO_ORG = "No organization (from FastBreak)";
 
 // A Head or Assistant Coach's League teams ($1: their coach id), wherever the team is kept.
 const MY_TEAMS = `
@@ -59,6 +61,13 @@ export function needsConfirm(rows: readonly { at: Date; info: string; seen: stri
   const t = now.getTime();
   const soon = rows.some((r) => r.at.getTime() >= t && r.at.getTime() <= t + CONFIRM_HOURS * 3_600_000);
   return soon && rows.some((r) => r.seen !== r.info);
+}
+
+// Whether the coach's week pops up now ("confirm") or not ("none"): one quick read, for the check a page makes when a
+// coach comes back to it (app/AppHeader.tsx, app/LiveRefresh.tsx). Matches weekToConfirm: "confirm" exactly when it isn't null.
+export async function confirmStamp(q: Q, viewer: SessionUser, now: Date): Promise<"confirm" | "none"> {
+  if (viewer.actingBy) return "none";
+  return needsConfirm(await myWeek(q, viewer.coachId, now), now) ? "confirm" : "none";
 }
 
 // The coach's week to confirm (null: nothing to confirm now). By day and time.
@@ -185,7 +194,9 @@ export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[
               (select max(s.seen_at) from w join coach_game_seen s on s.coach_id = k.coach and s.matchup_id = w.matchup where w.team = k.team) as at
          from k join wt on wt.team = k.team)
      select st.id::text as "teamId", st.name as team, wt.first as "firstGame",
-            coalesce(pa.name, (select o.name from organizations o where o.slug = ot.org),
+            -- The stand-in "FastBreak" club (teams brought in from FastBreak before their clubs were kept) isn't an
+            -- organization (Earl, Dec 11): its teams show as having none.
+            coalesce(case when pa.name = 'FastBreak' and pa.created_by = 'FastBreak' then '${NO_ORG}' else pa.name end, (select o.name from organizations o where o.slug = ot.org),
                      case when st.thunder_team_id is not null then (select o.name from organizations o where o.slug = 'thunder') end, 'Solo teams') as org,
             coalesce(pa.org_slug, ot.org, case when st.thunder_team_id is not null then 'thunder' end, $1) as slug,
             exists (select 1 from kc where kc.team = st.id and kc.done) as confirmed,
