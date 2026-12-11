@@ -1,7 +1,7 @@
 // How the app last reached each coach about confirming this week's games, and when it tries next (SPEC.md section 14;
 // Earl, Dec 10): when their games were first posted and any real change since (lib/schedule-history), the games pop-up (in the app from 96 hours before the team's next game, once published), the last
 // Confirm your schedule or schedule change email that went to them (the weekly emails' Sent log), and the next one.
-import { COACHES_SQL } from "./coach-checkin";
+import { CONFIRMERS_SQL } from "./coach-checkin";
 import { later, teamHistories, type TeamHistory } from "./schedule-history";
 import type { Queryable } from "./sql";
 import { easternDate } from "./time";
@@ -39,7 +39,7 @@ export async function confirmReach(
       [easternDate(now)],
     ),
     q.query<{ team: string; coach: string; at: Date }>(
-      `with k as (${COACHES_SQL})
+      `with k as (${CONFIRMERS_SQL})
        select x.team::text, k.coach, max(g.seen_at) as at from unnest($1::bigint[], $2::bigint[]) x (team, matchup)
          join k on k.team = x.team join coach_game_seen g on g.coach_id = k.coach and g.matchup_id = x.matchup group by 1, 2`,
       [games.map((g) => g.team), games.map((g) => g.matchup)],

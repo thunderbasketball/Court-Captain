@@ -1,11 +1,11 @@
-// Coaches confirm their week's games (SPEC.md section 14): within 96 hours of a Head or Assistant Coach's next published
+// Coaches confirm their week's games (SPEC.md section 14): within 96 hours of a Head Coach's, Assistant Coach's or Team Manager's next published
 // League game, their games this week (today and the 6 days after, every team they coach) pop up on any page until they
 // tap the green ✓. Each game is then kept as seen with what it was (day, time, court, opponent, home/away); a game that
 // changes, or a new one, pops the week up again. Home's Metrics (an organization's Owners and Admins, its own teams; a
 // League's, every team in its current Leagues) show how many coaches with a game in the next 96 hours have confirmed.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
-import { COACHES_SQL } from "./coach-checkin";
+import { CONFIRMERS_SQL } from "./coach-checkin";
 import { byOrgTeamPerson, whenLabel, type CoachUse, type PersonRow } from "./coach-use";
 import { scheduledGames, type ScheduledGame } from "./scenic-games";
 import { confirmReach } from "./confirm-reach";
@@ -21,12 +21,8 @@ export const CONFIRM_HOURS = 96;
 // Game confirmations' group for teams with no organization of their own (listed last).
 export const NO_ORG = "No organization (from FastBreak)";
 
-// A Head or Assistant Coach's League teams ($1: their coach id), wherever the team is kept.
-const MY_TEAMS = `
-  select st.id from scenic_teams st where st.coach_id = $1
-  union select s.team_id from scenic_team_staff s where s.coach_id = $1 and s.role in ('AsstCoach', 'AsstCoach2')
-  union select st.id from scenic_teams st join org_team_coaches c on c.team_id = st.org_team_id where c.coach_id = $1 and c.role in ('HeadCoach', 'AsstCoach')
-  union select st.id from scenic_teams st join team_staff s on s.team_id = st.thunder_team_id where s.coach_id = $1 and s.role in ('HeadCoach', 'AsstCoach')`;
+// The League teams whose games a coach or Team Manager confirms ($1: their coach id), wherever the team is kept.
+const MY_TEAMS = `select k.team from (${CONFIRMERS_SQL}) k where k.coach = $1`;
 
 // The published games this week ($2: today, Eastern) of the teams given: when each starts and what it is ("info": a
 // change to any part pops it up again). A day the team was taken out of doesn't count.
@@ -144,7 +140,7 @@ export async function weekConfirmed(q: Q, org: string, now: Date): Promise<WeekC
                        where r.team_id = st.id and r.removed_by is null and p.org = $1 and p.ends_on >= $2::date)),
      w as (${WEEK("select id from t")}),
      soon as (select distinct team from w where at between $3::timestamptz and $3::timestamptz + make_interval(hours => ${CONFIRM_HOURS})),
-     k as (${COACHES_SQL})
+     k as (${CONFIRMERS_SQL})
      select distinct u.coach_id as coach, u.first_name as first, u.last_name as last, st.name as team, st.id::text as "teamId",
             coalesce(pa2.name, (select o.name from organizations o where o.slug = ot2.org),
                      case when st.thunder_team_id is not null then (select o.name from organizations o where o.slug = 'thunder') end, 'Solo teams') as org,
@@ -207,7 +203,7 @@ export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[
                        where r.team_id = st.id and r.removed_by is null and p.org = $1 and p.ends_on >= $2::date)),
      w as (${WEEK("select id from t")}),
      wt as (select team, min(at) as first from w group by team),
-     k as (${COACHES_SQL}),
+     k as (${CONFIRMERS_SQL}),
      kc as (
        select k.team, k.coach,
               not exists (select 1 from w left join coach_game_seen s on s.coach_id = k.coach and s.matchup_id = w.matchup

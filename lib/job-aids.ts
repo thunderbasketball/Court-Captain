@@ -114,7 +114,7 @@ export const JOB_AIDS: readonly JobAid[] = [
       {
         title: "Confirm your games",
         kind: "steps",
-        lead: "Head and Assistant Coaches each confirm. It covers every team you coach.",
+        lead: "Head Coaches, Assistant Coaches and Team Managers each confirm. It covers every team you're on the staff of.",
         items: [
           "Open the app. Your games this week pop up: each day's games with the time, your team, the opponent, Home or Away, the gym and court, and Directions.",
           "Check every game: the day, the time and the gym.",
@@ -149,7 +149,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         kind: "table",
         head: ["Problem", "What to do"],
         rows: [
-          ["Your games never popped up", "It shows only within 4 days of your next published game, to Head and Assistant Coaches. Check your name is in the team's Staff card."],
+          ["Your games never popped up", "It shows only within 4 days of your next published game, to Head Coaches, Assistant Coaches and Team Managers. Check your name is in the team's Staff card."],
           ["The rules popped up first", "Read the League rules to the bottom and check I have read the rules; your games come next."],
           ["A game looks wrong", "Confirm what you see, then tell your Director or the League's Scheduler right away."],
         ],

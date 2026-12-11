@@ -27,6 +27,12 @@ export const COACHES_SQL = `
   union select st.id, c.coach_id, c.role from scenic_teams st join org_team_coaches c on c.team_id = st.org_team_id where c.role in ('HeadCoach', 'AsstCoach')
   union select st.id, s.coach_id, s.role from scenic_teams st join team_staff s on s.team_id = st.thunder_team_id where s.role in ('HeadCoach', 'AsstCoach')`;
 
+// Who confirms a League team's games (lib/game-confirm): its coaches and its Team Manager, wherever the team is kept.
+export const CONFIRMERS_SQL = `${COACHES_SQL}
+  union select s.team_id, s.coach_id, 'Manager' from scenic_team_staff s where s.coach_id is not null and s.role = 'Manager'
+  union select st.id, c.coach_id, c.role from scenic_teams st join org_team_coaches c on c.team_id = st.org_team_id where c.role = 'Manager'
+  union select st.id, s.coach_id, s.role from scenic_teams st join team_staff s on s.team_id = st.thunder_team_id where s.role = 'Manager'`;
+
 // Where a game is played: its gym (key 'p<id>' a partner's, 'o<id>' an organization's), court and host.
 const PLACE = `left join lateral (
     select 'p' || g.id as gym_key, g.name as gym, c.name as court, g.partner_id, null::text as host_org

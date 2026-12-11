@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.54.1",
+    kind: "minor",
+    date: "2026-12-11",
+    title: "Team Managers confirm games too",
+    items: [
+      {
+        key: "manager-confirms",
+        title: "✓ Team Managers are asked to confirm their team's games",
+        purpose: "For Team Managers, and the Directors who need every team confirmed: a team's Manager can now confirm its week's games, not just its coaches.",
+        how: [
+          "A Team Manager gets the same games pop-up as the coaches, within 96 hours of the team's next game; tap the green ✓ to confirm.",
+          "The 📅 Confirm your schedule email goes to Team Managers too, and their ✓ counts for the team on 📅 Game confirmations this week and beside team names.",
+          "Check-in and armbands stay Head and Assistant Coaches only.",
+        ],
+        who: ["coach", "staff", ...managers],
+      },
+    ],
+  },
+  {
     version: "1.7.53.1",
     kind: "minor",
     date: "2026-12-11",

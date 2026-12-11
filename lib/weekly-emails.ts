@@ -18,7 +18,7 @@ import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import type { Mail } from "./email";
 import { unratedRows } from "./official-review";
-import { COACHES_SQL } from "./coach-checkin";
+import { CONFIRMERS_SQL } from "./coach-checkin";
 import { rosterStaff, teamCopies } from "./coach-nudges";
 import { rosterTeams } from "./roster-done";
 import { INFO } from "./game-confirm-sides";
@@ -60,7 +60,7 @@ export const WEEKLY: Record<
 > = {
   "confirm-schedule": {
     title: "📅 Confirm your schedule",
-    audience: "the Head and Assistant Coaches of teams with games in the next 7 days they haven't confirmed",
+    audience: "the Head Coaches, Assistant Coaches and Team Managers of teams with games in the next 7 days they haven't confirmed",
     button: "Confirm your games",
     weekday: 3, // Wednesday
     time: "18:00",
@@ -77,7 +77,7 @@ export const WEEKLY: Record<
         "2. Your games for the week pop up: each game's day, time, opponent, Home or Away, gym and court, with Directions.",
         "3. Check every game: the day, the time and the gym.",
         "4. Tap the big green check at the bottom (I've seen my games). That's it: a green check now shows beside your team.",
-        "If the League changes a game later, the pop-up comes back with that game marked Changed: look it over and tap the green check again. Head and Assistant Coaches can each confirm, and it covers every team you coach.",
+        "If the League changes a game later, the pop-up comes back with that game marked Changed: look it over and tap the green check again. Head Coaches, Assistant Coaches and Team Managers can each confirm, and it covers every team you coach.",
         "",
         "Why confirming matters:",
         "• Everyone at the right place: schedules can change (a gym, a time, an opponent). Confirming means you've seen the latest, so your players and families get the right information from you.",
@@ -95,7 +95,7 @@ export const WEEKLY: Record<
   },
   "schedule-change": {
     title: "⚠️ Acknowledge a schedule change",
-    audience: "the Head and Assistant Coaches of teams whose games changed (or a game was added) after they confirmed",
+    audience: "the Head Coaches, Assistant Coaches and Team Managers of teams whose games changed (or a game was added) after they confirmed",
     button: "Confirm the change",
     weekday: 4,
     time: "12:00",
@@ -391,7 +391,7 @@ async function recipients(q: Q, kind: Kind, programId: string, now: Date): Promi
     from = easternDate(lastSlot(set?.weekday ?? w.weekday, set?.time ?? w.time, now));
   }
   const r = await q.query<{ team: string; emails: string[] }>(
-    `with k as (${COACHES_SQL}),
+    `with k as (${CONFIRMERS_SQL}),
           w as (
             select x.me as team, m.id as matchup, ${INFO} as info
               from scenic_matchups m
@@ -752,7 +752,7 @@ async function actedSince(q: Q, kind: Kind, programId: string, sends: { at: Date
         : `exists (select 1 from coach_game_seen x join scenic_matchups m on m.id = x.matchup_id and m.program_id = $1 and t.id in (m.team_a, m.team_b)
                      join k on k.team = t.id and k.coach = x.coach_id where x.seen_at > p.at)`;
   const r = await q.query<{ at: Date; team: string }>(
-    `with k as (${COACHES_SQL}),
+    `with k as (${CONFIRMERS_SQL}),
           p as (select * from unnest($2::timestamptz[], $3::text[]) as p (at, team))
      select distinct p.at, p.team from p
        join scenic_teams t on t.name = p.team

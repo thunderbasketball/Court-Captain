@@ -3,7 +3,7 @@
 // on a game: ✓ its coaches confirmed it as it is now, or ✓ did before it changed. From the copy kept at each publish
 // (lib/schedule-snapshots). Those who see the Scheduler only.
 import type { SessionUser } from "./auth/service";
-import { COACHES_SQL } from "./coach-checkin";
+import { CONFIRMERS_SQL } from "./coach-checkin";
 import { whenLabel } from "./coach-use";
 import { confirmedSides } from "./game-confirm-sides";
 import { compare, snapshotGames, type SnapGame } from "./schedule-snapshots";
@@ -89,7 +89,7 @@ export async function publishedDay(q: Q, viewer: SessionUser, programId: string,
     ),
     // Each coach's ✓ as the game was then ("day|time|court|opponent|home").
     q.query<{ id: string; team: string; other: string; day: string; starts: string; home: string }>(
-      `with k as (${COACHES_SQL})
+      `with k as (${CONFIRMERS_SQL})
        select g.matchup_id::text as id, t.name as team, coalesce(o.name, 'TBD') as other, split_part(g.info, '|', 1) as day,
               split_part(g.info, '|', 2) as starts, split_part(g.info, '|', 5) as home
          from coach_game_seen g join k on k.coach = g.coach_id join scenic_teams t on t.id = k.team

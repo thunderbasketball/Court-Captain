@@ -240,4 +240,48 @@ describe("coaches confirm their week's games", () => {
     expect(await weekConfirmed(db.pool, org, sunday)).toBeNull();
     expect(await weekTeams(db.pool, org, sunday)).toEqual([]);
   });
+
+  it("a Team Manager is asked too, and their ✓ confirms the team; check-in stays coaches only", async () => {
+    await db.pool.query(
+      `insert into users (coach_id, first_name, last_name, cell) values ('5560011', 'Mia', 'X', '4235560011'), ('5560012', 'Ned', 'X', '4235560012')`,
+    );
+    const mia = person("5560011", "Mia"); // Team Manager of Bulls
+    const prog = await one(
+      "insert into scenic_programs (kind, name, starts_on, ends_on, reg_opens, reg_closes, created_by, updated_by) values ('League', 'M', '2026-12-05', '2027-02-28', '2026-10-01', '2027-01-31', 't', 't') returning id::text",
+    );
+    const div = await one("insert into scenic_divisions (program_id, gender, grade_low, grade_high) values ($1, 'Girls', 6, 6) returning id::text", [prog]);
+    const grp = await one("insert into scenic_grade_groups (division_id, grade, level) values ($1, 6, 'REC') returning id::text", [div]);
+    const pool = await one("insert into scenic_pools (group_id, name) values ($1, 'A') returning id::text", [grp]);
+    const team = async (name: string) => {
+      const id = await one(
+        "insert into scenic_teams (name, gender, grade_low, grade, level, coach_id, owner_coach_id, created_by, updated_by) values ($1, 'Girls', 6, 6, 'REC', null, '5560012', 't', 't') returning id::text",
+        [name],
+      );
+      await db.pool.query("insert into scenic_registrations (program_id, team_id, pool_id, registered_by) values ($1, $2, $3, 't')", [prog, id, pool]);
+      return id;
+    };
+    const [bulls, jets] = [await team("Bulls"), await team("Jets")];
+    await db.pool.query(
+      "insert into scenic_team_staff (team_id, role, first_name, last_name, cell, added_by, coach_id) values ($1, 'Manager', 'Mia', 'X', '4235560011', 't', '5560011')",
+      [bulls],
+    );
+    const [a, b] = Number(bulls) < Number(jets) ? [bulls, jets] : [jets, bulls];
+    const m = await one(
+      `insert into scenic_matchups (program_id, division_id, day, team_a, team_b, home_side, starts, court_key, created_by)
+       values ($1, $2, '2026-12-05', $3, $4, 'a', '10:00', $5, 't') returning id::text`,
+      [prog, div, a, b, `o${await one("insert into gyms (name, org) values ('Bulls Gym', 'thunder') returning id::text")}`],
+    );
+    await db.pool.query("insert into scenic_published_schedules (program_id, day, level, published_by, published_at) values ($1, '2026-12-05', 'REC', 't', now())", [prog]);
+
+    expect((await weekToConfirm(db.pool, mia, now))!.games.map((g) => g.team)).toEqual(["Bulls"]);
+    expect(await confirmStamp(db.pool, mia, now)).toBe("confirm");
+    expect(await deviceConfirm(db.pool, "5560011", now)).toMatchObject({ first: "Mia" });
+    expect(await confirmedSides(db.pool, [m])).toEqual(new Set());
+    expect(await confirmWeek(deps(), mia)).toEqual({ ok: true });
+    expect(await weekToConfirm(db.pool, mia, now)).toBeNull();
+    expect(await confirmedSides(db.pool, [m])).toEqual(new Set([`${m}:${bulls}`])); // Bulls confirmed, Jets not
+    // Check-in (armbands) is still only for Head and Assistant Coaches.
+    const { COACHES_SQL } = await import("./coach-checkin");
+    expect((await db.pool.query(`select 1 from (${COACHES_SQL}) k where k.coach = '5560011'`)).rowCount).toBe(0);
+  });
 });

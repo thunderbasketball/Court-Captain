@@ -12,7 +12,7 @@ import { confirmMyWeek } from "./game-confirm-actions";
 
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "numeric", day: "numeric", timeZone: "UTC" });
 
-// A Head or Assistant Coach within 96 hours of their next game: this week's games pop up until they tap the green ✓
+// A Head Coach, Assistant Coach or Team Manager within 96 hours of their next game: this week's games pop up until they tap the green ✓
 // (it can't be closed any other way). A game that changed since they last confirmed is marked Changed.
 // `change`: a game changed, or one was added, after they confirmed: a Schedule change pop-up asking them to confirm they
 // got the change (Earl, Dec 6).
