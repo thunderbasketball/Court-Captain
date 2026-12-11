@@ -126,6 +126,17 @@ export default function TeamRow({
         ]
       : []),
   ];
+  // What it still needs, in a few words (the same rules as teamNeeds).
+  const needs = [
+    !hasCoach && !waitingCoach && "Head Coach must be entered",
+    waitingCoach && "Head Coach's cell must be entered",
+    (waitingCoach || needsEmail) && "Head Coach's email must be entered",
+    players === 0 && "Roster must be entered",
+    missingBirthdates > 0 && `${missingBirthdates} player birthdate${missingBirthdates === 1 ? "" : "s"} missing`,
+    wrongBirthdates > 0 && `${wrongBirthdates} birthdate${wrongBirthdates === 1 ? "" : "s"} can't be right`,
+    missingNumbers > 0 && `${missingNumbers} player number${missingNumbers === 1 ? "" : "s"} missing`,
+    duplicateNumbers.length > 0 && `Duplicate numbers: ${dupLabel(duplicateNumbers)}`,
+  ].filter((x): x is string => !!x);
   return (
     <li className="px-4 py-2.5">
       <TeamRowMore
@@ -172,6 +183,8 @@ export default function TeamRow({
                   ✓ {registrations.map((r) => `${r.program}${r.paid ? " · Paid" : ""}`).join(", ")}
                 </span>
               )}
+              {/* Why its name is red, always under the name (Earl, Dec 11: with the team page open it didn't say). */}
+              {needs.length > 0 && <span className="block text-xs font-semibold text-red-600 dark:text-red-400">⚠ {needs.join(" · ")}</span>}
               {/* Placed by the League in another division: where, and why. */}
               {registrations?.filter((r) => r.playsIn).map((r) => (
                 <span key={r.program} className="block truncate text-xs font-medium text-violet-700 dark:text-violet-300">
@@ -220,14 +233,6 @@ export default function TeamRow({
                 Head Coach {waitingCoach} <span className="text-zinc-400">· no cell yet</span>
               </span>
             )}
-            {!hasCoach && !waitingCoach && <MustBeEntered what="COACH INFO" />}
-            {waitingCoach && <MustBeEntered what="COACH CELL" />}
-            {(waitingCoach || needsEmail) && <MustBeEntered what="COACH EMAIL" />}
-            {players === 0 && <MustBeEntered what="ROSTER" />}
-            {missingBirthdates > 0 && <MustBeEntered what="PLAYER BIRTHDATES" />}
-            {wrongBirthdates > 0 && <MustBeEntered what="WRONG BIRTHDATES" />}
-            {missingNumbers > 0 && <MustBeEntered what="PLAYER NUMBERS" />}
-            {duplicateNumbers.length > 0 && <MustBeEntered what={`DUPLICATE NUMBERS: ${dupLabel(duplicateNumbers)}`} />}
           </>
         }
       />

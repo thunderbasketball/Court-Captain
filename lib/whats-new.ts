@@ -24,6 +24,35 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.53.1",
+    kind: "minor",
+    date: "2026-12-11",
+    title: "Schedule analysis folds into one card, and why a team is red",
+    items: [
+      {
+        key: "analysis-collapse",
+        title: "📊 Schedule analysis opens and closes as one card",
+        purpose: "For those who schedule League games: Home stays short, and Schedule analysis opens only when you want it.",
+        how: [
+          "Home → Schedule analysis: one card, closed at first. Its line shows the next Game Day and how many Game Days are to come; its badges count what needs attention (red, amber, or OK).",
+          "Tap it to open every Game Day as before; tap again to close.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+      {
+        key: "team-red-why",
+        title: "⚠ Why a team's name is red, right under it",
+        purpose: "For organization staff and coaches: a team whose name flashes red now says why under its name, even with the team page open.",
+        how: [
+          "Teams: under a red team name, ⚠ and what it still needs (for example, Head Coach's email must be entered, or 2 player birthdates missing).",
+          "Fix it (Staff card for a coach's email, Roster for players) and the red goes away.",
+        ],
+        who: [...managers, "coach"],
+      },
+    ],
+  },
+  {
     version: "1.7.52.1",
     kind: "minor",
     date: "2026-12-11",

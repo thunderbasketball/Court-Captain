@@ -99,17 +99,20 @@ function Level({ l }: { l: LevelDay }) {
 // REC and COMP without opening it; every other day is just its line and warnings until opened.
 export function ScheduleAnalysis({ days, compact = false }: { days: DayAnalysis[]; compact?: boolean }) {
   const next = days.findIndex((d) => !d.played);
-  return (
-    <section className={compact ? "" : "mt-6"}>
+  // The whole analysis is one card that opens in place (Earl, Dec 11), closed at first: its line says the next Game Day and
+  // how many things need attention on the days still to play.
+  const upcoming = days.filter((d) => !d.played);
+  const notes = upcoming.flatMap((d) => [...d.notes, ...d.levels.flatMap((l) => l.notes)]);
+  const reds = notes.filter((n) => n.tone === "red").length;
+  const ambers = notes.filter((n) => n.tone === "amber").length;
+  const body = (
+    <>
       {!compact && (
-        <>
-          <h2 className="mb-1 font-semibold">Schedule analysis</h2>
-          <p className="mb-3 text-xs text-zinc-500">
-            Each upcoming Game Day: teams and game slots by organization, and what
-            needs attention. Slots are court × game blocks from hosting sites&apos;
-            hours.
-          </p>
-        </>
+        <p className="mb-3 text-xs text-zinc-500">
+          Each upcoming Game Day: teams and game slots by organization, and what
+          needs attention. Slots are court × game blocks from hosting sites&apos;
+          hours.
+        </p>
       )}
       {!days.length && (
         <p className={`${card} px-4 py-3 text-sm text-zinc-500`}>
@@ -289,6 +292,32 @@ export function ScheduleAnalysis({ days, compact = false }: { days: DayAnalysis[
           );
         })}
       </div>
-    </section>
+    </>
+  );
+  if (compact) return body;
+  return (
+    <details className={`${card} group/analysis mt-6 overflow-hidden`}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0">
+          <span className="block font-semibold">
+            <span aria-hidden className="mr-1 inline-block text-zinc-400 transition-transform group-open/analysis:rotate-90">
+              ▸
+            </span>
+            Schedule analysis
+          </span>
+          <span className="block text-xs text-zinc-500">
+            {upcoming.length
+              ? `Next: ${upcoming[0].brackets ? "Postseason · " : ""}${date(upcoming[0].date)} · ${upcoming.length} Game Day${upcoming.length === 1 ? "" : "s"} to come`
+              : "No upcoming Game Days"}
+          </span>
+        </span>
+        <span className="flex shrink-0 gap-1 text-xs font-semibold">
+          {reds > 0 && <span className="rounded-full bg-red-600 px-2 py-0.5 text-white">{reds}</span>}
+          {ambers > 0 && <span className="rounded-full bg-amber-500 px-2 py-0.5 text-white">{ambers}</span>}
+          {upcoming.length > 0 && !reds && !ambers && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-white">OK</span>}
+        </span>
+      </summary>
+      <div className="border-t border-zinc-950/5 bg-zinc-50/60 p-3 dark:border-white/10 dark:bg-white/5">{body}</div>
+    </details>
   );
 }
