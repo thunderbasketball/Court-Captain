@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import type { RulesSection } from "@/lib/rules-doc";
 
 // The words typed, each found anywhere (any order), ignoring case.
@@ -24,7 +25,7 @@ function Marked({ text, words }: { text: string; words: string[] }): ReactNode {
 
 // The rules with a search box: typing shows only the sections with every word (opened, words highlighted) and how many;
 // with nothing typed, every section is a card that opens in place (one at a time), and the contents' chips jump to one.
-// Print prints all. `inline`: opened inside another card (📖 League rules, app/RulesLinks.tsx): not pinned to the top, its
+// Print prints all, formatted for paper: each section as plain headings and text, never split across pages. `inline`: opened inside another card (📖 League rules, app/RulesLinks.tsx): not pinned to the top, its
 // Print opens the rules page in a new tab with the print dialog (?print=1), and its sections' ids start with `rules-<inline>-` so they never clash with the page's.
 export default function RulesSearch({ sections, inline }: { sections: RulesSection[]; inline?: string }) {
   const sid = (id: string) => (inline ? `rules-${inline}-${id}` : id);
@@ -65,9 +66,10 @@ export default function RulesSearch({ sections, inline }: { sections: RulesSecti
           <button
             type="button"
             onClick={() => {
-              setQ("");
-              setOpen(new Set(sections.map((s) => s.id)));
-              setTimeout(() => window.print(), 50);
+              // Straight from the tap (phones only print from a tap): clear the search first so every section prints
+              // (closed sections print anyway).
+              flushSync(() => setQ(""));
+              window.print();
             }}
             className="shrink-0 rounded-xl px-3 py-2.5 text-sm font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400"
           >
@@ -97,12 +99,13 @@ export default function RulesSearch({ sections, inline }: { sections: RulesSecti
         </nav>
       )}
 
-      <div className="mt-3 space-y-2">
+      {/* On paper: every section, none split across pages (Earl, Dec 11: no contents at the top). */}
+      <div className="mt-3 space-y-2 print:mt-4 print:space-y-0">
         {hits.map((s) => {
           // A group's heading (Game Format, Conduct): a label over its sections, not a card (hidden while searching).
           if (s.title && !s.blocks.length)
             return searching ? null : (
-              <h2 key={s.id} id={sid(s.id)} className="scroll-mt-20 break-after-avoid px-1 pt-4 text-xs font-bold tracking-wide text-zinc-500 uppercase">
+              <h2 key={s.id} id={sid(s.id)} className="scroll-mt-20 break-after-avoid px-1 pt-4 text-xs font-bold tracking-wide text-zinc-500 uppercase print:mt-3 print:border-b-2 print:border-black print:px-0 print:pb-0.5 print:text-[11pt]">
                 {s.title}
               </h2>
             );
@@ -111,11 +114,11 @@ export default function RulesSearch({ sections, inline }: { sections: RulesSecti
             <section
               key={s.id}
               id={sid(s.id)}
-              className={`scroll-mt-20 overflow-hidden rounded-2xl break-inside-avoid bg-white shadow-sm ring-1 ring-zinc-950/5 dark:bg-zinc-900 dark:ring-white/10 ${s.level === 3 ? "ml-4" : ""}`}
+              className={`scroll-mt-20 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-zinc-950/5 dark:bg-zinc-900 dark:ring-white/10 print:break-inside-avoid print:overflow-visible print:rounded-none print:shadow-none print:ring-0 ${s.level === 3 ? "ml-4 print:ml-5" : ""}`}
             >
               {s.title && (
-                <button type="button" onClick={() => toggle(s.id)} aria-expanded={shown} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
-                  <h2 className={s.level === 1 ? "text-lg font-semibold" : "font-semibold"}>
+                <button type="button" onClick={() => toggle(s.id)} aria-expanded={shown} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left print:break-after-avoid print:px-0 print:pt-3 print:pb-1">
+                  <h2 className={`${s.level === 1 ? "text-lg font-semibold" : "font-semibold"} print:text-[12pt] print:font-bold`}>
                     <Marked text={s.title} words={words} />
                   </h2>
                   <span aria-hidden className={`text-zinc-400 transition print:hidden ${shown ? "rotate-90" : ""}`}>
@@ -123,10 +126,10 @@ export default function RulesSearch({ sections, inline }: { sections: RulesSecti
                   </span>
                 </button>
               )}
-              <div className={`${shown ? "" : "hidden print:block"} space-y-2 px-4 pb-4 text-[15px] leading-relaxed ${s.title ? "" : "pt-4"}`}>
+              <div className={`${shown ? "" : "hidden print:block"} space-y-2 px-4 pb-4 text-[15px] leading-relaxed print:space-y-1 print:px-0 print:pt-0 print:pb-1 print:text-[10.5pt] print:leading-snug ${s.title ? "" : "pt-4"}`}>
                 {s.blocks.map((b, i) =>
                   b.kind === "li" ? (
-                    <p key={i} className="flex gap-2" style={{ paddingLeft: `${b.depth * 1.25}rem` }}>
+                    <p key={i} className="flex gap-2 break-inside-avoid" style={{ paddingLeft: `${b.depth * 1.25}rem` }}>
                       <span aria-hidden className="text-zinc-400">
                         •
                       </span>
@@ -135,7 +138,7 @@ export default function RulesSearch({ sections, inline }: { sections: RulesSecti
                       </span>
                     </p>
                   ) : (
-                    <p key={i} className={b.kind === "row" ? "rounded-lg bg-zinc-50 px-3 py-1.5 text-sm dark:bg-white/5" : ""}>
+                    <p key={i} className={`break-inside-avoid ${b.kind === "row" ? "rounded-lg bg-zinc-50 px-3 py-1.5 text-sm dark:bg-white/5 print:rounded-none print:border-b print:border-zinc-300 print:px-0 print:py-0.5 print:text-[10pt]" : ""}`}>
                       <Marked text={b.text} words={words} />
                     </p>
                   ),

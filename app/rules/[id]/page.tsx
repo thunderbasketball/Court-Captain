@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: PageProps<"/rules/[id]">): Pr
 // print dialog once the page is ready.
 export default function RulesPage({ params, searchParams }: PageProps<"/rules/[id]">) {
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
+    <main className="rules-doc mx-auto w-full max-w-3xl flex-1 px-4 py-6 print:max-w-none print:p-0">
       <Suspense fallback={<p className="text-center text-zinc-500">Loading…</p>}>
         <Rules params={params} searchParams={searchParams} />
       </Suspense>
@@ -49,10 +49,13 @@ async function Rules({ params, searchParams }: { params: PageProps<"/rules/[id]"
           ← {o?.name ?? "Back"}
         </Link>
       </div>
-      <h1 className="text-2xl font-semibold tracking-tight">{r.name} rules</h1>
-      {updated && <p className="mt-1 text-sm text-zinc-500">Updated {updated}</p>}
-      <RulesSearch sections={r.sections} />
+      <style>{`@media print { @page { size: letter; margin: 0.5in; } }`}</style>
       {print === "1" && <AutoPrint />}
+      {/* On paper: the organization above the title, a line under it (Earl, Dec 11). */}
+      {o && <p className="hidden text-[10pt] font-semibold tracking-wide uppercase print:block">{o.name}</p>}
+      <h1 className="text-2xl font-semibold tracking-tight print:text-[18pt] print:font-bold">{r.name} rules</h1>
+      {updated && <p className="mt-1 text-sm text-zinc-500 print:mt-0 print:border-b print:border-black print:pb-1 print:text-[9pt]">Updated {updated}</p>}
+      <RulesSearch sections={r.sections} />
     </>
   );
 }

@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.51.1",
+    kind: "minor",
+    date: "2026-12-11",
+    title: "League rules print from phones, in a cleaner layout",
+    items: [
+      {
+        key: "rules-print-phone",
+        title: "🖨 League rules print from your phone, laid out for paper",
+        purpose: "For anyone reading a League's rules: print them (or save a PDF) from a phone, and get pages that read like a rule book.",
+        how: [
+          "Open 📖 League rules and tap 🖨 Print beside the search.",
+          "On a phone, tap 🖨 Print at the top of the page that opens. On a computer, the print window opens by itself.",
+          "The pages show the organization and title, then every section as plain headings and text, black on white, each section kept on one page.",
+        ],
+        who: ["coach", "staff", ...managers],
+      },
+    ],
+  },
+  {
     version: "1.7.50.1",
     kind: "minor",
     date: "2026-12-11",

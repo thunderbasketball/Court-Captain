@@ -92,3 +92,18 @@ summary {
     color: #dc2626;
   }
 }
+
+/* A League's rules on paper (app/rules/[id], which sets its own margins): black on white whatever the phone's dark mode, no highlights. */
+@media print {
+  html:has(.rules-doc),
+  html:has(.rules-doc) body {
+    background: white !important;
+    color-scheme: light;
+  }
+  .rules-doc,
+  .rules-doc * {
+    color: black !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+}
