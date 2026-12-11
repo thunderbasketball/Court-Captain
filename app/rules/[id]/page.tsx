@@ -50,12 +50,12 @@ async function Rules({ params, searchParams }: { params: PageProps<"/rules/[id]"
         </Link>
       </div>
       <style>{`@media print { @page { size: letter; margin: 0.5in; } }`}</style>
-      {print === "1" && <AutoPrint />}
+      {print === "1" && <AutoPrint pdf={`/rules/${encodeURIComponent(id)}/pdf`} />}
       {/* On paper: the organization above the title, a line under it (Earl, Dec 11). */}
       {o && <p className="hidden text-[10pt] font-semibold tracking-wide uppercase print:block">{o.name}</p>}
       <h1 className="text-2xl font-semibold tracking-tight print:text-[18pt] print:font-bold">{r.name} rules</h1>
       {updated && <p className="mt-1 text-sm text-zinc-500 print:mt-0 print:border-b print:border-black print:pb-1 print:text-[9pt]">Updated {updated}</p>}
-      <RulesSearch sections={r.sections} />
+      <RulesSearch sections={r.sections} pdf={`/rules/${encodeURIComponent(id)}/pdf`} />
     </>
   );
 }

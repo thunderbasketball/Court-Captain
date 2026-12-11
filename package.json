@@ -1,6 +1,6 @@
 {
   "name": "thunder-app",
-  "version": "1.7.51",
+  "version": "1.7.52",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -24,6 +24,7 @@
     "@stripe/stripe-js": "10.2.1",
     "next": "16.4.6",
     "nodemailer": "^10.2.1",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.23.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",

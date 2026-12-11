@@ -27,7 +27,12 @@ function Marked({ text, words }: { text: string; words: string[] }): ReactNode {
 // with nothing typed, every section is a card that opens in place (one at a time), and the contents' chips jump to one.
 // Print prints all, formatted for paper: each section as plain headings and text, never split across pages. `inline`: opened inside another card (📖 League rules, app/RulesLinks.tsx): not pinned to the top, its
 // Print opens the rules page in a new tab with the print dialog (?print=1), and its sections' ids start with `rules-<inline>-` so they never clash with the page's.
-export default function RulesSearch({ sections, inline }: { sections: RulesSection[]; inline?: string }) {
+// A phone or tablet: Print opens the rules as a PDF (`pdf`), whose viewer prints from Share in any app (Earl, Dec 11: the
+// print window never opened on an iPhone).
+const isPhone = () => window.matchMedia("(pointer: coarse)").matches;
+
+export default function RulesSearch({ sections, inline, pdf }: { sections: RulesSection[]; inline?: string; pdf?: string }) {
+  const pdfHref = pdf ?? (inline ? `/rules/${encodeURIComponent(inline)}/pdf` : undefined);
   const sid = (id: string) => (inline ? `rules-${inline}-${id}` : id);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Set<string>>(() => new Set(sections.filter((s) => !s.title).map((s) => s.id)));
@@ -57,6 +62,11 @@ export default function RulesSearch({ sections, inline }: { sections: RulesSecti
               href={`/rules/${encodeURIComponent(inline)}?print=1`}
               target="_blank"
               rel="noopener"
+              onClick={(e) => {
+                if (!pdfHref || !isPhone()) return;
+                e.preventDefault();
+                window.open(pdfHref, "_blank", "noopener");
+              }}
               className="shrink-0 rounded-xl px-3 py-2.5 text-sm font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400"
             >
               🖨 Print
@@ -66,6 +76,7 @@ export default function RulesSearch({ sections, inline }: { sections: RulesSecti
           <button
             type="button"
             onClick={() => {
+              if (pdfHref && isPhone()) return void (window.location.href = pdfHref);
               // Straight from the tap (phones only print from a tap): clear the search first so every section prints
               // (closed sections print anyway).
               flushSync(() => setQ(""));

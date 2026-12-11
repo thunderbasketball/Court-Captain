@@ -750,6 +750,7 @@ export default async function AppHeader({
   return (
     <>
       <header
+        data-app-header // app/ConfirmOnPublicPage.tsx: the week's games pop-up is this header's job here
         style={{ borderTopColor: brand.color }}
         className={`sticky top-0 z-10 border-t-[3px] border-b border-zinc-950/5 bg-white/80 backdrop-blur-xl dark:border-white/10 dark:bg-zinc-950/80`}
       >

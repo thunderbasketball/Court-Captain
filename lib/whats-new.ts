@@ -24,6 +24,37 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.52.1",
+    kind: "minor",
+    date: "2026-12-11",
+    title: "League rules as a PDF on phones, and confirm your games from a public page",
+    items: [
+      {
+        key: "rules-pdf",
+        title: "🖨 League rules open as a PDF to print from a phone",
+        purpose: "For anyone printing a League's rules on a phone: iPhones didn't open the print window, especially from a link in email or a text. A PDF prints from any app.",
+        how: [
+          "Open 📖 League rules and tap 🖨 Print (on the rules page, the blue 🖨 Print).",
+          "On a phone the rules open as a PDF, laid out like the printed pages, with page numbers.",
+          "Tap Share, then Print (or save it to Files or send it).",
+          "On a computer, 🖨 Print opens the print window as before.",
+        ],
+        who: ["coach", "staff", ...managers],
+      },
+      {
+        key: "confirm-on-public-page",
+        title: "🏀 Confirm your games from a public page too",
+        purpose: "For Head and Assistant Coaches: if you're logged in but looking at your organization's or the League's public page, your games still ask to be confirmed.",
+        how: [
+          "Open a public page while logged in.",
+          "If your team has games this week you haven't confirmed, a pop-up asks you to.",
+          "Tap See my games, then the green ✓.",
+        ],
+        who: ["coach"],
+      },
+    ],
+  },
+  {
     version: "1.7.51.1",
     kind: "minor",
     date: "2026-12-11",
