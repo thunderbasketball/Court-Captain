@@ -16,7 +16,7 @@ export const PAY_WEEKS = 12; // this week and the 11 before it
 
 // One official's games at one gym that day.
 export type PayLine = { gym: string; games: number; cents: number };
-export type PayOfficial = { id: string; name: string; level: string | null; games: number; owed: number; unpriced: number; lines: PayLine[] };
+export type PayOfficial = { id: string; name: string; cell: string; email: string | null; level: string | null; games: number; owed: number; unpriced: number; lines: PayLine[] };
 export type PayGym = { name: string; games: number; owed: number };
 export type PayDay = {
   day: string;
@@ -83,7 +83,7 @@ export async function officialPayReport(q: Q, viewer: SessionUser, org: string, 
           line.cents += x.cents ?? 0;
           lines.set(g.gym_id, line);
         }
-        return [{ id: o.id, name: o.name, level: o.level, games: working.length, owed: o.owed, unpriced: o.unpriced, lines: [...lines.values()] }];
+        return [{ id: o.id, name: o.name, cell: o.cell, email: o.email, level: o.level, games: working.length, owed: o.owed, unpriced: o.unpriced, lines: [...lines.values()] }];
       });
       return {
         day,

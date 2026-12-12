@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.55.1",
+    kind: "minor",
+    date: "2026-12-11",
+    title: "Officials' contacts on the pay report",
+    items: [
+      {
+        key: "pay-official-contact",
+        title: "💵 Tap an official on Officials' Pay for their cell and email",
+        purpose: "For a hosting site's staff and a Center's: reach an official about their pay without looking them up.",
+        how: [
+          "Home → 📊 Reports → 💵 Officials' Pay, open a date.",
+          "Tap an official's name: their cell and email open under it, with 📞 Call, 📱 Text and ✉️ Email. Tap again to close.",
+        ],
+        who: managers,
+        needs: ["sync-host"],
+      },
+    ],
+  },
+  {
     version: "1.7.54.1",
     kind: "minor",
     date: "2026-12-11",

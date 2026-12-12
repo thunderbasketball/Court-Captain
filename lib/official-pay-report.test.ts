@@ -75,6 +75,7 @@ describe("Officials' Pay by date", () => {
     ]);
     expect(all[2].officials.map((o) => [o.id, o.games, o.owed, o.unpriced])).toEqual([[ann, 1, 3000, 0], [bo, 1, 0, 1]]);
     expect(all[2].officials[0].lines).toEqual([{ gym: "North Gym", games: 1, cents: 3000 }]);
+    expect(all[2].officials[0]).toMatchObject({ cell: `423${ann}`, email: null }); // their contact, to open on the report
     expect(all[1].officials.map((o) => o.id)).toEqual([ann]); // Bo can't make Dec 6
     expect(all[2].gyms).toEqual([{ name: "North Gym", games: 1, owed: 3000 }, { name: "South Gym", games: 1, owed: 0 }]);
 

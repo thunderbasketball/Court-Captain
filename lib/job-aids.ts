@@ -681,6 +681,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         items: [
           "Home → 📊 Reports → 💵 Officials' Pay.",
           "Open a date (newest first): the total owed, each gym's total, then each official's games and pay.",
+          "Tap an official's name for their cell and email: 📞 Call, 📱 Text or ✉️ Email them.",
           "Check the amber notes: games with no official down or no pay rate aren't in the total.",
         ],
       },
