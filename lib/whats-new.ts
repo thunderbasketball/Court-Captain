@@ -24,6 +24,26 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.56.1",
+    kind: "minor",
+    date: "2026-12-12",
+    title: "When games were posted and when each coach confirmed",
+    items: [
+      {
+        key: "confirm-times",
+        title: "📅 Game confirmations show when games were posted and when each coach confirmed",
+        purpose: "For Owners, Admins and Directors of Teams: see at a glance how long a team has had its games, and who confirmed them when.",
+        how: [
+          "Home → 📅 Game confirmations this week: each team's line now says when its games were posted, then its 1st game.",
+          "Tap a team: each Head Coach, Assistant Coach and Team Manager says ✓ Confirmed with the day and time, or Not confirmed yet. Amber means they confirmed before a game changed.",
+          "Confirmed teams show this too, not only the ones still waiting.",
+        ],
+        who: managers,
+        needs: ["has-teams"],
+      },
+    ],
+  },
+  {
     version: "1.7.55.1",
     kind: "minor",
     date: "2026-12-11",

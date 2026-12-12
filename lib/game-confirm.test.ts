@@ -207,6 +207,12 @@ describe("coaches confirm their week's games", () => {
     const after = await weekTeams(db.pool, org, now);
     expect(after.filter((t) => t.confirmed).map((t) => t.team)).toEqual(["Magic"]);
     expect(after.find((t) => t.team === "Magic")!.confirmedAt).toMatch(/^\w{3}, \w{3} \d+, \d+:\d{2} [AP]M$/);
+    // When it was posted, and when each coach confirmed (Hal now; Ann not yet), confirmed or not.
+    const magicAfter = after.find((t) => t.team === "Magic")!;
+    expect(magicAfter.posted).toMatch(/^\w{3}, \w{3} \d+, \d+:\d{2} [AP]M$/);
+    expect(magicAfter.staff.map((x) => [x.name, x.confirmed?.now ?? null])).toEqual([["Hal X", true], ["Ann X", null]]);
+    expect(magicAfter.staff[0].confirmed!.at).toMatch(/^\w{3}, \w{3} \d+, \d+:\d{2} [AP]M$/);
+    expect(magicAfter.staff.every((x) => x.reach === undefined)).toBe(true); // how the app reached them: only while not confirmed
 
     // The Published Games report (those who see the Scheduler): Magic's side is confirmed; then once the time changes, it was.
     await db.pool.query("delete from schedule_snapshots");

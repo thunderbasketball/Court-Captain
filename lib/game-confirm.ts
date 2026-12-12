@@ -192,10 +192,19 @@ export type CoachReach = {
   next: string | null; // the next one (null: none before their games)
   emailsOn: boolean; // the League's Confirm your schedule email is on
 };
-export type WeekStaff = { name: string; role: string; cell: string | null; lastIn: string | null; reach?: CoachReach };
-export type WeekTeam = { teamId: string; team: string; org: string; firstGame: string; confirmedAt: string | null; confirmed: boolean; staff: WeekStaff[]; link: string; text: string }; // text: what 💬 opens with (lib/confirm-text); link: its organization's login
+// confirmed (a coach or Team Manager, Dec 12): their latest ✓ on this week's games ("now": it covers them as they are now;
+// "before": a game changed since), null if they haven't; not set for a Team Parent.
+export type WeekStaff = {
+  name: string;
+  role: string;
+  cell: string | null;
+  lastIn: string | null;
+  confirmed?: { at: string; now: boolean } | null;
+  reach?: CoachReach;
+};
+export type WeekTeam = { teamId: string; team: string; org: string; firstGame: string; posted: string | null; confirmedAt: string | null; confirmed: boolean; staff: WeekStaff[]; link: string; text: string }; // text: what 💬 opens with (lib/confirm-text); link: its organization's login
 export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[]> {
-  const r = await q.query<Omit<WeekTeam, "staff" | "firstGame" | "confirmedAt" | "link" | "text"> & { slug: string; firstGame: Date; confirmedAt: Date | null }>(
+  const r = await q.query<Omit<WeekTeam, "staff" | "firstGame" | "posted" | "confirmedAt" | "link" | "text"> & { slug: string; firstGame: Date; confirmedAt: Date | null; doneBy: string[] | null }>(
     `with t as (
        select st.id from scenic_teams st left join org_teams ot on ot.id = st.org_team_id left join partners pa on pa.id = st.partner_id
         where ot.org = $1 or ($1 = 'thunder' and st.thunder_team_id is not null) or pa.org_slug = $1
@@ -217,7 +226,8 @@ export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[
                      case when st.thunder_team_id is not null then (select o.name from organizations o where o.slug = 'thunder') end, 'Solo teams') as org,
             coalesce(pa.org_slug, ot.org, case when st.thunder_team_id is not null then 'thunder' end, $1) as slug,
             exists (select 1 from kc where kc.team = st.id and kc.done) as confirmed,
-            (select min(kc.at) from kc where kc.team = st.id and kc.done) as "confirmedAt"
+            (select min(kc.at) from kc where kc.team = st.id and kc.done) as "confirmedAt",
+            (select array_agg(kc.coach) from kc where kc.team = st.id and kc.done) as "doneBy"
        from wt join scenic_teams st on st.id = wt.team
        left join partners pa on pa.id = st.partner_id left join org_teams ot on ot.id = st.org_team_id
       order by wt.first, lower(st.name)`,
@@ -249,14 +259,17 @@ export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[
     await q.query<{ team: string; matchup: string; at: Date }>(`select w.team::text, w.matchup::text, w.at from (${WEEK("select unnest($1::bigint[])")}) w`, [ids, easternDate(now)])
   ).rows;
   const open = new Set(r.rows.filter((x) => !x.confirmed).map((x) => x.teamId));
-  const games = all.filter((g) => open.has(g.team));
+  const done = new Set(r.rows.flatMap((x) => (x.doneBy ?? []).map((c) => `${x.teamId}|${c}`)));
   // Each team's own games this week, as its text says them.
   const week = new Set(all.map((g) => `${g.team}:${g.matchup}`));
   const schedule = await scheduledGames(q, ids);
-  const reach = await confirmReach(q, games, CONFIRM_HOURS, now);
+  // Every team's (Dec 12: when its games were posted and each one's ✓, confirmed or not); how the app reached them, only
+  // for teams not confirmed.
+  const reach = await confirmReach(q, all, CONFIRM_HOURS, now);
+  const confirms = (role: string) => ["HeadCoach", "AsstCoach", "AsstCoach2", "Manager"].includes(role);
   const reachOf = (x: (typeof s.rows)[number]): CoachReach | undefined => {
     const t = reach.teams.get(x.team);
-    if (!t || !x.login || !["HeadCoach", "AsstCoach", "AsstCoach2"].includes(x.role)) return undefined;
+    if (!t || !open.has(x.team) || !x.login || !confirms(x.role)) return undefined;
     const email = x.email?.trim() || null;
     const sent = email ? reach.emailed.get(`${x.team}|${email.toLowerCase()}`) : undefined;
     const ok = x.coach ? reach.seen.get(`${x.team}|${x.coach}`) : undefined;
@@ -276,6 +289,10 @@ export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[
       emailsOn: t.emailsOn,
     };
   };
+  const confirmedOf = (x: (typeof s.rows)[number]) => {
+    const at = x.coach ? reach.seen.get(`${x.team}|${x.coach}`) : undefined;
+    return at ? { at: whenLabel(at), now: done.has(`${x.team}|${x.coach}`) } : null;
+  };
   const order = (role: string) => ({ HeadCoach: 1, AsstCoach: 2, AsstCoach2: 2, Manager: 3 })[role] ?? 4;
   const by = new Map<string, WeekStaff[]>();
   for (const x of s.rows.sort((a, b) => order(a.role) - order(b.role) || a.last.localeCompare(b.last) || a.first.localeCompare(b.first)))
@@ -284,10 +301,16 @@ export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[
       role: x.role,
       cell: x.cell,
       lastIn: x.last_in ? whenLabel(x.last_in) : null,
+      ...(confirms(x.role) ? { confirmed: confirmedOf(x) } : {}),
       reach: reachOf(x),
     });
-  return r.rows.map(({ slug, ...x }) => ({
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- doneBy: used above, left out of the result
+  return r.rows.map(({ slug, doneBy: _doneBy, ...x }) => ({
     ...x,
+    posted: (() => {
+      const p = reach.teams.get(x.teamId)?.first;
+      return p ? whenLabel(p) : null;
+    })(),
     link: loginLink(slug),
     text: confirmText({
       team: x.team,

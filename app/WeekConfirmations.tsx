@@ -9,7 +9,7 @@ import SubCard from "./SubCard";
 // not confirmed.
 const ROLE: Record<string, string> = { HeadCoach: "Head Coach", AsstCoach: "Assistant Coach", AsstCoach2: "Assistant Coach", Manager: "Team Manager", TeamParent: "Team Parent" };
 
-// How the app last reached this coach, a line each, in order: first posted, their ✓ (if any), a real change since, the last
+// How the app last reached this coach, a line each, in order: first posted, a real change since (their ✓ is on its own line), the last
 // email, the next one.
 function Reach({ r }: { r: CoachReach }) {
   // The pop-up: said on the change's line when there's one, else on the posted line.
@@ -26,12 +26,6 @@ function Reach({ r }: { r: CoachReach }) {
         <span className="block">
           📱 Posted in the app {r.posted}
           {!r.changed && popup}
-        </span>
-      )}
-      {r.confirmedAt && (
-        <span className="block">
-          ✓ Confirmed {r.confirmedAt}
-          {r.changed && " (the games as they were then)"}
         </span>
       )}
       {r.changed && (
@@ -74,6 +68,14 @@ function Staff({ list }: { list: WeekStaff[] }) {
         <li key={i}>
           <span className="font-semibold">{s.name}</span>
           <span className="text-zinc-500"> · {ROLE[s.role] ?? s.role}</span>
+          {/* When they confirmed (Earl, Dec 12): a coach's or Team Manager's latest ✓ on this week's games. */}
+          {s.confirmed !== undefined && (
+            <span
+              className={`block font-semibold ${s.confirmed?.now ? "text-emerald-700 dark:text-emerald-300" : s.confirmed ? "text-amber-800 dark:text-amber-300" : "text-zinc-500"}`}
+            >
+              {s.confirmed ? `✓ Confirmed ${s.confirmed.at}${s.confirmed.now ? "" : " (before a game changed)"}` : "Not confirmed yet"}
+            </span>
+          )}
           <span className={`block ${s.lastIn ? "text-zinc-500" : "font-semibold text-red-700 dark:text-red-300"}`}>
             {s.lastIn ? `Last in the app ${s.lastIn}` : "Never in the app"}
           </span>
@@ -98,7 +100,9 @@ function Team({ t }: { t: WeekTeam }) {
           {t.confirmed ? (
             <span className="ml-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">✓ confirmed {t.confirmedAt}</span>
           ) : null}
-          <span className="block pl-3 text-xs text-zinc-500">1st game {t.firstGame}</span>
+          <span className="block pl-3 text-xs text-zinc-500">
+            {t.posted ? `Posted ${t.posted} · ` : ""}1st game {t.firstGame}
+          </span>
         </summary>
         <Staff list={t.staff} />
       </details>

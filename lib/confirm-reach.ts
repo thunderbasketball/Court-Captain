@@ -9,7 +9,8 @@ import { nextConfirmEmail, type Kind } from "./weekly-emails";
 
 type Q = Pick<Queryable, "query">;
 // posted: first published (publishing the same games again doesn't change it). asks: when the pop-up went (or goes) up.
-export type TeamReach = { posted: Date | null; asks: Date | null; changed: TeamHistory["changed"]; next: Date | null; emailsOn: boolean };
+// first: when the week's first game (played or not) was first posted, for the team's line.
+export type TeamReach = { posted: Date | null; first: Date | null; asks: Date | null; changed: TeamHistory["changed"]; next: Date | null; emailsOn: boolean };
 
 // `games`: the teams' published games this week. Teams by id; `emailed` by "<team id>|<email>" (about this week's games);
 // `seen` by "<team id>|<coach id>": the coach's latest ✓ on one of those games, as it was then.
@@ -76,8 +77,16 @@ export async function confirmReach(
     });
     const historyOf = (g: { program: string; day: string }) => histories.get(`${g.program}|${g.day}|${id}`);
     const posted = left.length ? (historyOf(left[0])?.posted ?? left[0].published) : null;
+    const week = games
+      .filter((g) => g.team === id)
+      .flatMap((g) => {
+        const x = of.get(`${id}|${g.matchup}`);
+        return x ? [{ ...x, at: g.at }] : [];
+      })
+      .sort((a, b) => a.at.getTime() - b.at.getTime());
     teams.set(id, {
       posted,
+      first: week.length ? (historyOf(week[0])?.posted ?? week[0].published) : null,
       asks: left.length ? new Date(Math.max(left[0].at.getTime() - popupHours * 3_600_000, posted?.getTime() ?? 0)) : null,
       changed: left.reduce<TeamHistory["changed"]>((c, g) => later(c, historyOf(g)?.changed ?? null), null),
       next: next.length ? new Date(Math.min(...next)) : null,
