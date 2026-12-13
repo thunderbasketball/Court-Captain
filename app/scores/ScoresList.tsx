@@ -16,7 +16,8 @@ const weekday = (iso: string) =>
 const box =
   "w-14 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-center text-base tabular-nums dark:border-white/15 dark:bg-zinc-900";
 
-// The Scores card's games, by Game Day (newest first; today's open). Each game: away and home with a score box each,
+// The Scores card's games, by Game Day (newest first; today's open), then by gym (Earl, Dec 12: completed games on a
+// closed card in each gym). Each game: away and home with a score box each,
 // or a forfeit, and Save. Saved ones show the final and who entered it (tap to change). Under each: its technicals and
 // ejections, and + Technical or ejection (app/scores/Incidents).
 // viewOnly: viewing the app as someone else: their games as they see them, nothing saved (the server refuses it too).
@@ -40,15 +41,71 @@ export default function ScoresList({ games, today, viewOnly = false }: { games: 
                 {left ? `${left} to enter` : "All entered ✓"}
               </span>
             </summary>
-            <ul className="divide-y divide-zinc-100 border-t border-zinc-100 dark:divide-white/5 dark:border-white/5">
-              {list.map((g) => (
-                <ScoreRow key={g.id} g={g} viewOnly={viewOnly} />
+            <div className="space-y-2 border-t border-zinc-100 p-2 dark:border-white/5">
+              {byGym(list).map(([gym, games]) => (
+                <GymGames key={gym} gym={gym} games={games} open={days.length === 1 || byGym(list).length === 1} viewOnly={viewOnly} />
               ))}
-            </ul>
+            </div>
           </details>
         );
       })}
     </div>
+  );
+}
+
+const isDone = (g: ScoreGame) => g.homeScore !== null || g.forfeit !== null;
+
+// A Game Day's games by gym (Earl, Dec 12), A to Z, each gym's games in the order given (by time).
+function byGym(list: readonly ScoreGame[]): [string, ScoreGame[]][] {
+  const m = new Map<string, ScoreGame[]>();
+  for (const g of list) {
+    const k = g.gym ?? "Gym not set";
+    (m.get(k) ?? m.set(k, []).get(k)!).push(g);
+  }
+  return [...m].sort(([a], [b]) => a.localeCompare(b));
+}
+
+// One gym's games: those still to enter, then the completed ones on a card closed at first (Earl, Dec 12). A gym
+// with games left starts open; one with all entered starts closed.
+function GymGames({ gym, games, open, viewOnly }: { gym: string; games: ScoreGame[]; open: boolean; viewOnly: boolean }) {
+  const left = games.filter((g) => !isDone(g));
+  const done = games.filter(isDone);
+  return (
+    <details open={open || left.length > 0} className="group/gym overflow-hidden rounded-lg bg-white ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 text-sm font-semibold">
+          <span className="mr-1 inline-block text-zinc-400 transition group-open/gym:rotate-90">›</span>
+          {gym}
+        </span>
+        <span className={`shrink-0 text-xs font-medium ${left.length ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-400"}`}>
+          {left.length ? `${left.length} to enter` : "All entered ✓"}
+        </span>
+      </summary>
+      {left.length > 0 && (
+        <ul className="divide-y divide-zinc-100 border-t border-zinc-100 dark:divide-white/5 dark:border-white/5">
+          {left.map((g) => (
+            <ScoreRow key={g.id} g={g} viewOnly={viewOnly} />
+          ))}
+        </ul>
+      )}
+      {done.length > 0 && (
+        <details className="group/done border-t border-zinc-100 dark:border-white/5">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-sm [&::-webkit-details-marker]:hidden">
+            <span className="font-medium text-emerald-700 dark:text-emerald-400">
+              <span className="mr-1 inline-block text-zinc-400 transition group-open/done:rotate-90">›</span>✓ Completed
+            </span>
+            <span className="text-xs text-zinc-500">
+              {done.length} game{done.length === 1 ? "" : "s"}
+            </span>
+          </summary>
+          <ul className="divide-y divide-zinc-100 border-t border-zinc-100 bg-zinc-50/60 dark:divide-white/5 dark:border-white/5 dark:bg-white/5">
+            {done.map((g) => (
+              <ScoreRow key={g.id} g={g} viewOnly={viewOnly} />
+            ))}
+          </ul>
+        </details>
+      )}
+    </details>
   );
 }
 
@@ -63,7 +120,7 @@ function ScoreBox({ n, won }: { n: number | null; won: boolean }) {
 
 function ScoreRow({ g, viewOnly }: { g: ScoreGame; viewOnly: boolean }) {
   const router = useRouter();
-  const done = g.homeScore !== null || g.forfeit !== null;
+  const done = isDone(g);
   const [edit, setEdit] = useState(!done);
   const [away, setAway] = useState(g.awayScore?.toString() ?? "");
   const [home, setHome] = useState(g.homeScore?.toString() ?? "");
@@ -94,7 +151,7 @@ function ScoreRow({ g, viewOnly }: { g: ScoreGame; viewOnly: boolean }) {
       <div className="flex items-center justify-between gap-2">
         <p className="min-w-0 text-xs text-zinc-500">
           {g.starts ? timeLabel(g.starts) : "Time TBA"} · {g.group}
-          {g.gym && ` · ${g.gym}${g.court ? `, ${g.court}` : ""}`}
+          {g.court && ` · ${g.court}`}
           <DirectionsLink href={g.map} />
           <GymNote note={g.note} />
         </p>

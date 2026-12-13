@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.57.1",
+    kind: "minor",
+    date: "2026-12-12",
+    title: "Scores grouped by gym",
+    items: [
+      {
+        key: "scores-by-gym",
+        title: "🏀 Score entry is grouped by gym, with entered games folded away",
+        purpose: "For Scorers and a hosting site's staff: find the next game to enter quickly on a busy Game Day.",
+        how: [
+          "Home → Scores, open the Game Day: each gym is its own card, saying how many are left to enter (or All entered ✓).",
+          "In a gym, the games still to enter come first, by time. Games already entered sit on a ✓ Completed card, closed; tap it to see them, and Change to fix one.",
+        ],
+        who: managers,
+        areas: ["scores"],
+      },
+    ],
+  },
+  {
     version: "1.7.56.1",
     kind: "minor",
     date: "2026-12-12",
