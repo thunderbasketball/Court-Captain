@@ -31,6 +31,26 @@ export function GamePlace({ g }: { g: ScheduledGame }) {
   );
 }
 
+// A game's result for this team, once entered (Earl, Dec 13): W 35–20 green, L 20–35 red, T, or a forfeit.
+export function GameResult({ g }: { g: ScheduledGame }) {
+  const r = g.result;
+  if (!r) return null;
+  const [tag, text] =
+    "forfeit" in r ? (r.forfeit === "them" ? (["W", "Forfeit win"] as const) : (["L", "Forfeit"] as const)) : ([r.us > r.them ? "W" : r.us < r.them ? "L" : "T", `${r.us}–${r.them}`] as const);
+  const tone =
+    tag === "W"
+      ? "bg-emerald-600 text-white"
+      : tag === "L"
+        ? "bg-red-600 text-white"
+        : "bg-zinc-500 text-white";
+  return (
+    <span className="ml-1 inline-flex items-center gap-1 align-[1px] text-sm font-bold">
+      <span className={`rounded px-1 text-[11px] ${tone}`}>{tag}</span>
+      <span className={tag === "W" ? "text-emerald-700 dark:text-emerald-300" : tag === "L" ? "text-red-700 dark:text-red-300" : "text-zinc-700 dark:text-zinc-200"}>{text}</span>
+    </span>
+  );
+}
+
 // Home or Away, as a small tag before the opponent.
 export function HomeAway({ home }: { home: boolean }) {
   return (
@@ -64,7 +84,7 @@ export function LeagueGames({ games, today }: { games: ScheduledGame[]; today: s
       </summary>
       <ul className="mt-1 space-y-1 border-l-2 border-zinc-200 pl-3 text-xs dark:border-white/10">
         {games.map((g, i) => (
-          <li key={i} className={`flex gap-2 ${g.date < today ? "opacity-50" : ""}`}>
+          <li key={i} className={`flex gap-2 ${g.date < today && !g.result ? "opacity-50" : ""}`}>
             <span className="w-12 shrink-0 text-zinc-500">{shortDate(g.date)}</span>
             <span className="min-w-0">
               <HomeAway home={g.home} />{" "}
@@ -72,6 +92,7 @@ export function LeagueGames({ games, today }: { games: ScheduledGame[]; today: s
                 vs <TeamName name={g.opponent} />
               </span>{" "}
               <span className="text-zinc-500">{g.opponentGroup}</span>
+              <GameResult g={g} />
               {games.some((x) => x.programId !== g.programId) && <span className="text-zinc-500"> · {g.program}</span>}
               <GamePlace g={g} />
             </span>
@@ -106,6 +127,7 @@ export function scheduleItems(
       event: { kind: "game" as const, id: g.id },
       share: g.published && g.starts && g.opponent !== "TBD" ? { id: g.id, text: `GAME DAY · ${g.opponentGroup}: ${g.home ? "vs" : "at"} ${g.opponent}`, v: `${g.date}-${g.starts}` } : undefined,
       details: g.published && g.opponent !== "TBD" ? g.id : undefined, // its Game details (both teams' stats)
+      scored: !!g.result, // a past game with its result stays readable (not greyed)
       node: (
         <>
           <HomeAway home={g.home} />
@@ -113,8 +135,9 @@ export function scheduleItems(
           <span className="font-medium">
             vs <TeamName name={g.opponent} />
           </span>
-          {now && g.seen && g.opponent !== "TBD" && <ConfirmCheck tone={checkTone(g.seen.them, g.date, now)} team={g.opponent} />}{" "}
+          {now && g.seen && !g.result && g.opponent !== "TBD" && <ConfirmCheck tone={checkTone(g.seen.them, g.date, now)} team={g.opponent} />}{" "}
           <span className="text-xs text-zinc-500">{g.opponentGroup}</span>
+          <GameResult g={g} />
           {games.some((x) => x.programId !== g.programId) && <span className="text-xs text-zinc-500"> · {g.program}</span>}
           <GamePlace g={g} />
         </>
@@ -205,7 +228,7 @@ export function ScheduleList({
   return (
     <ul className="divide-y divide-zinc-100 rounded-xl bg-zinc-50 px-3 text-sm dark:divide-white/5 dark:bg-white/5">
       {items.map((x, i) => (
-        <GameItem id={x.details ?? null} key={i} className={`flex flex-wrap gap-x-3 py-1.5 ${x.date < today ? "opacity-50" : ""}`}>
+        <GameItem id={x.details ?? null} key={i} className={`flex flex-wrap gap-x-3 py-1.5 ${x.date < today && !("scored" in x && x.scored) ? "opacity-50" : ""}`}>
           <span className="w-16 shrink-0">
             <DateBadge date={x.date} past={x.date < today} />
           </span>

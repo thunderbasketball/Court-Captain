@@ -236,8 +236,10 @@ export async function weekTeams(q: Q, org: string, now: Date): Promise<WeekTeam[
             (select array_agg(kc.coach) from kc where kc.team = st.id and kc.done) as "doneBy"
        from wt join scenic_teams st on st.id = wt.team
        left join partners pa on pa.id = st.partner_id left join org_teams ot on ot.id = st.org_team_id
+      -- Only once its coaches are asked (Earl, Dec 13: not on Home until it's useful): its first game within 96 hours.
+      where wt.first <= $3::timestamptz + make_interval(hours => ${CONFIRM_HOURS})
       order by wt.first, lower(st.name)`,
-    [org, easternDate(now)],
+    [org, easternDate(now), now],
   );
   if (!r.rows.length) return [];
   const ids = r.rows.map((x) => x.teamId);

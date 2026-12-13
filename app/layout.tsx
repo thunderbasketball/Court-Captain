@@ -4,6 +4,7 @@ import "./globals.css";
 import { Suspense } from "react";
 import { BRAND_SCRIPT } from "@/lib/brand-script";
 import LoginToConfirm from "./LoginToConfirm";
+import AddToHomeScreen from "./AddToHomeScreen";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -20,6 +21,8 @@ const TRANSLATE_GUARD = `(function(){if(typeof Node!=="function"||!Node.prototyp
 export const metadata: Metadata = {
   title: "CourtCaptain",
   description: "CourtCaptain: Thunder Basketball and Scenic City Basketball teams, practices, rosters and leagues",
+  // Added to an iPhone's home screen: opens full screen as CourtCaptain (Earl, Dec 13; app/manifest.ts for Android).
+  appleWebApp: { capable: true, title: "CourtCaptain", statusBarStyle: "default" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -42,6 +45,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}>
           <LoginToConfirm />
         </Suspense>
+        {/* Once on each phone: how to put the app on the home screen (app/AddToHomeScreen.tsx). */}
+        <AddToHomeScreen />
       </body>
     </html>
   );

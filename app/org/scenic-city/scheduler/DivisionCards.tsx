@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { onCounts, type DivisionCounts } from "./board-events";
+import { onCounts, showDivision, type DivisionCounts } from "./board-events";
 import { LevelTag } from "../../../ui";
 
 export type DivisionCard = {
@@ -18,6 +18,11 @@ export type DivisionCard = {
 // A change in Matchups updates its card's counts at once (live, until the page's reload brings the saved ones).
 export default function DivisionCards({ cards: saved, day }: { cards: DivisionCard[]; day: string }) {
   const [open, setOpen] = useState<string | null>(null);
+  // The Grid greys out the other divisions' games while one is open (and shows them all again when it closes).
+  useEffect(() => {
+    showDivision({ day, division: open });
+    return () => showDivision({ day, division: null });
+  }, [day, open]);
   const [live, setLive] = useState<{ for: DivisionCard[]; by: Map<string, DivisionCounts> }>({ for: saved, by: new Map() });
   useEffect(
     () =>

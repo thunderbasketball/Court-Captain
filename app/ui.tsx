@@ -180,8 +180,10 @@ export function CollapseCard({
   badge,
   tint,
   actionPad = "pr-36",
+  inner = false,
   children,
 }: {
+  inner?: boolean; // a card inside another card (the team page's Staff inside Staff, Roster & Uniforms): lighter, no shadow
   tint?: "yellow"; // something in it waiting (the Cart)
   title: string;
   actionPad?: string; // room kept for the title-line buttons, e.g. "pr-52" for several icons
@@ -194,8 +196,11 @@ export function CollapseCard({
 }) {
   return (
     <div className="relative">
-      <details className={`${tint ? yellowCard : card} group overflow-hidden`} open={open}>
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+      <details
+        className={`${inner ? "rounded-xl bg-white ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10" : tint ? yellowCard : card} group overflow-hidden`}
+        open={open}
+      >
+        <summary className={`flex cursor-pointer list-none items-center justify-between gap-3 px-4 ${inner ? "py-2.5" : "py-3"} [&::-webkit-details-marker]:hidden`}>
           <span className={`font-semibold ${alert ? "animate-pulse text-red-600 dark:text-red-400" : ""} ${action ? actionPad : ""}`}>
             {title}
             {count !== undefined && <span className="font-normal text-zinc-500"> ({count})</span>}
@@ -216,7 +221,7 @@ export function CollapseCard({
         </summary>
         <div className="pt-1">{children}</div>
       </details>
-      {action && <div className="absolute top-2 right-11">{action}</div>}
+      {action && <div className={`absolute ${inner ? "top-1.5" : "top-2"} right-11`}>{action}</div>}
     </div>
   );
 }

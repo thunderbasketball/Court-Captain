@@ -50,6 +50,57 @@ export const JOB_AID_GROUPS: readonly { key: JobAidRole; title: string }[] = [
 
 export const JOB_AIDS: readonly JobAid[] = [
   {
+    key: "home-screen",
+    title: "Add CourtCaptain to your home screen",
+    who: "everyone",
+    need: ["everyone"],
+    intro: "Put CourtCaptain on your phone's home screen and it opens like an app: full screen, with its own icon, one tap away. Nothing to download from an app store.",
+    sections: [
+      {
+        title: "iPhone or iPad (Safari)",
+        kind: "steps",
+        items: [
+          "Open CourtCaptain in Safari.",
+          "Tap Share at the bottom (the square with an arrow up). On newer iPhones, tap ⋯ first, then Share.",
+          "Scroll down and tap Add to Home Screen.",
+          "Turn on Open as Web App if you see it, then tap Add.",
+          "Open CourtCaptain from your home screen and log in once.",
+        ],
+        note: "In Chrome on an iPhone: tap Share (top right) → Add to Home Screen. Opened from a link in Facebook, Instagram or Gmail? Tap ⋯ → Open in Safari first.",
+      },
+      {
+        title: "Android (Chrome)",
+        kind: "steps",
+        items: [
+          "Open CourtCaptain in Chrome.",
+          "Tap Install CourtCaptain if the app offers it. Or tap ⋮ (top right) → Add to Home screen (or Install app).",
+          "Tap Install or Add.",
+          "Open CourtCaptain from your home screen and log in once.",
+        ],
+      },
+      {
+        title: "Good to know",
+        kind: "bullets",
+        items: [
+          "The app asks once on each phone, a few seconds after a page opens, and never while you're using it from the home screen.",
+          "Got it: it asks again in 30 days if you're still using the browser. Not now: in a week.",
+          "From the home screen you log in once; you stay logged in there, apart from the browser.",
+          "To translate a page, use the browser (see Reading the app in your language).",
+        ],
+      },
+      {
+        title: "If something goes wrong",
+        kind: "table",
+        head: ["Problem", "What to do"],
+        rows: [
+          ["No Add to Home Screen", "Make sure you're in Safari (iPhone) or Chrome (Android), not inside another app's browser."],
+          ["It opens with the browser's bars", "Remove the icon and add it again; on an iPhone, turn on Open as Web App."],
+          ["It asks me to log in", "That's once: the home-screen app keeps its own login apart from the browser."],
+        ],
+      },
+    ],
+  },
+  {
     key: "translate-page",
     title: "Reading the app in your language",
     who: "everyone",

@@ -26,6 +26,9 @@ export type ScheduledGame = {
   // Published: whether each side's coaches confirmed it as it is now (lib/game-confirm; the checks beside team names).
   seen?: { us: boolean; them: boolean };
   suspended?: GameSuspension[]; // who's suspended for it (lib/suspensions), either team
+  // Its result once entered (Earl, Dec 13: games show results): this team's score and the opponent's, or a forfeit
+  // ("us": this team forfeited, "them": the opponent did).
+  result?: { us: number; them: number } | { forfeit: "us" | "them" };
 };
 
 // Where a game slot is: a partner's court ("123"), or an organization's gym court ("o39-12") or whole gym ("o39-gym").
@@ -69,11 +72,16 @@ export async function scheduledGames(q: Pick<Queryable, "query">, teamIds: strin
       map_lat: number | null;
       map_lng: number | null;
       map_place: string | null;
+      score_us: number | null;
+      score_them: number | null;
+      forfeit: "us" | "them" | null;
     }
   >(
     `select x.me::text as team, x.other::text as other, m.id::text as id, p.id::text as "programId", p.name as program, m.day::text as date,
             coalesce(o.name, 'TBD') as opponent, coalesce(m.home_side, 'a') = x.side as home,
-            gg.grade, gg.level, place.gym, place.court, place.address, place.map_lat, place.map_lng, place.map_place,
+            gg.grade, gg.level, case when x.side = 'a' then m.score_a else m.score_b end as score_us,
+            case when x.side = 'a' then m.score_b else m.score_a end as score_them,
+            case when m.forfeit is null then null when m.forfeit = x.side then 'us' else 'them' end as forfeit, place.gym, place.court, place.address, place.map_lat, place.map_lng, place.map_place,
             place.gym_note as note, to_char(m.starts, 'HH24:MI') as starts,
             scenic_game_published(m.program_id, m.day, m.team_a) as published, coalesce(m.fill_team = x.me, false) as extra
        from scenic_matchups m
@@ -90,9 +98,10 @@ export async function scheduledGames(q: Pick<Queryable, "query">, teamIds: strin
   );
   const [seen, out_] = await Promise.all([confirmedSides(q, r.rows.filter((g) => g.published).map((g) => g.id)), suspensionMap(q, r.rows.map((g) => g.id))]);
   const out: Record<string, ScheduledGame[]> = {};
-  for (const { team, other, grade, level, map_lat, map_lng, map_place, ...g } of r.rows)
+  for (const { team, other, grade, level, map_lat, map_lng, map_place, score_us, score_them, forfeit, ...g } of r.rows)
     (out[team] ??= []).push({
       ...g,
+      ...(forfeit ? { result: { forfeit } } : score_us !== null && score_them !== null ? { result: { us: score_us, them: score_them } } : {}),
       ...(g.published ? { seen: { us: seen.has(`${g.id}:${team}`), them: !!other && seen.has(`${g.id}:${other}`) } } : {}),
       ...(out_.has(g.id) ? { suspended: out_.get(g.id) } : {}),
       map: directionsUrl(map_lat, map_lng, map_place),

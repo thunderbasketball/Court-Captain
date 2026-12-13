@@ -118,6 +118,8 @@ describe("coaches confirm their week's games", () => {
     // By team: none confirmed yet; Magic's staff (Head Coach first) with when last in the app (Ann never).
     await db.pool.query("update users set last_login_at = '2026-12-01T23:42:00Z' where coach_id = '5560001'");
     const before = await weekTeams(db.pool, org, now);
+    // Before its coaches are asked (Monday, more than 96 hours before Saturday's games): not on Home yet (Dec 13).
+    expect(await weekTeams(db.pool, org, new Date("2026-11-30T14:00:00Z"))).toEqual([]);
     // By first game, then name: Hawks and Magic at 9, Lions at 1.
     expect(before.map((t) => [t.team, t.confirmed])).toEqual([["Hawks", false], ["Magic", false], ["Lions", false]]);
     expect(before.find((t) => t.team === "Magic")!.staff).toMatchObject([

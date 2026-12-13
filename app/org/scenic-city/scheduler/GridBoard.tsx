@@ -5,7 +5,7 @@ import { UnusedCheckbox } from "./UnusedGyms";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { askedLabel } from "./asked-label";
 import { joinDivisions } from "./division-label";
-import { onGameChanges, onShowTeam, showGame } from "./board-events";
+import { onGameChanges, onShowDivision, onShowTeam, openDivision, showGame } from "./board-events";
 import { useRouter } from "next/navigation";
 import { Alert, useConfirm } from "../../../client-ui";
 import { placeGame, unscheduleGym } from "../actions";
@@ -161,6 +161,8 @@ export function GridBoard({
   // A team tapped in Matchups: its games here light up (yellow), their gyms open, and the Scheduler View scrolls to the first.
   const [shown, setShown] = useState<{ team: string; at: number } | null>(null);
   useEffect(() => onShowTeam((s) => s.day === day && setShown(s.team ? { team: s.team, at: Date.now() } : null)), [day]);
+  const [focus, setFocus] = useState<string | null>(() => openDivision(day)); // the division open in Matchups: the others' games greyed out
+  useEffect(() => onShowDivision((d) => d.day === day && setFocus(d.division)), [day]);
   const [picked, setPicked] = useState<string | null>(null);
   // The game clicked (picked) lights up its matchup in Matchups; none picked, none lit.
   useEffect(() => showGame({ day, game: picked }), [day, picked]);
@@ -654,7 +656,9 @@ export function GridBoard({
             : lit
               ? "bg-yellow-300 text-zinc-950 ring-4 ring-orange-500 dark:bg-yellow-400"
               : alarm ? "bg-red-600 text-white ring-4 ring-red-300 dark:ring-red-400/60" : genderCls(x)
-        } ${lit ? "animate-pulse" : link ? "outline-3 outline-offset-[-3px] outline-fuchsia-600" : !x.home || !x.away ? "outline-2 outline-offset-[-2px] outline-amber-500 outline-dashed" : ""}`}
+        } ${lit ? "animate-pulse" : link ? "outline-3 outline-offset-[-3px] outline-fuchsia-600" : !x.home || !x.away ? "outline-2 outline-offset-[-2px] outline-amber-500 outline-dashed" : ""} ${
+          focus && x.divisionId !== focus && !on && !lit ? "opacity-30 grayscale" : ""
+        }`}
       >
         {full ? (
           // On the grid: the level badge first, then the home team; "vs" the visitors on the line below.

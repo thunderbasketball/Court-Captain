@@ -50,3 +50,19 @@ export function onCounts(fn: (c: DivisionCounts) => void): () => void {
   window.addEventListener(COUNTS, h);
   return () => window.removeEventListener(COUNTS, h);
 }
+
+// Matchups → Grid (Earl, Dec 13): the division open in Matchups on a Game Day (null: none), so the Grid greys out every
+// other division's games and that division's stand out.
+export type OpenDivision = { day: string; division: string | null };
+const DIVISION = "scheduler:division";
+const openNow = new Map<string, string | null>(); // the last one per day, for a Grid drawn after it opened
+export const openDivision = (day: string) => openNow.get(day) ?? null;
+export function showDivision(d: OpenDivision) {
+  openNow.set(d.day, d.division);
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent<OpenDivision>(DIVISION, { detail: d }));
+}
+export function onShowDivision(fn: (d: OpenDivision) => void): () => void {
+  const h = (e: Event) => fn((e as CustomEvent<OpenDivision>).detail);
+  window.addEventListener(DIVISION, h);
+  return () => window.removeEventListener(DIVISION, h);
+}

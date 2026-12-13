@@ -24,6 +24,138 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.61.1",
+    kind: "minor",
+    date: "2026-12-13",
+    title: "Swap a team into another game (published or not), change a team's requests from Matchups, matchups tinted by fairness, and game confirmations on Home only once coaches are asked",
+    items: [
+      {
+        key: "home-screen",
+        title: "📲 Put CourtCaptain on your home screen",
+        purpose: "For everyone on a phone: open CourtCaptain like an app, full screen with its own icon, one tap away.",
+        how: [
+          "On a phone or tablet in the browser, a pop-up shows the steps a few seconds after a page opens: on an iPhone, Share → Add to Home Screen → Add; on Android, Install CourtCaptain (or ⋮ → Add to Home screen).",
+          "It never shows on a computer, over another pop-up, or once you open CourtCaptain from the home screen. Got it: asked again in 30 days if you're still in the browser; Not now: in a week.",
+          "The steps any time: 🧰 Job Aids → Add CourtCaptain to your home screen. Log in once from the home-screen icon.",
+        ],
+        who: ["everyone"],
+      },
+      {
+        key: "game-results",
+        title: "Games show their results",
+        purpose: "For coaches, Team Managers and parents: see how each game went right in the team's games.",
+        how: [
+          "Team page → Current League → Games (and Next 10 days, and a team's games list): each played game shows W or L (T for a tie) with the score, your team's first, e.g. W 18–15 in green, L 20–35 in red. A forfeit says Forfeit win or Forfeit.",
+          "Played games with a result are no longer greyed out.",
+          "Current League → 🏆 Standings: tap any team for its scores (each played game: date, opponent, W or L and the score), right under its line; tap again to close.",
+        ],
+        who: ["coach", "parent", ...managers],
+      },
+      {
+        key: "requests-closed-sit-out",
+        title: "Schedule requests: only Sit out once times close",
+        purpose: "For coaches and Team Managers: no time boxes you can't use. Once a level's time requests close (REC's already have), only Sit out shows.",
+        how: [
+          "Team page → Current League: while time requests are open for your team, Schedule requests shows the times as before.",
+          "Once they close, the card is called Sit out and each date has only Sit out. League staff change times and the League's hour blocks from 🕒 on Matchups in the Scheduler; the League blocks are no longer on the team page.",
+        ],
+        who: ["coach", ...managers],
+        areas: ["teams"],
+      },
+      {
+        key: "team-next-game",
+        title: "Team page: games stand out in Next 10 days, the team's cards in one, and a Current League card",
+        purpose: "For coaches, Team Managers and parents: see the next game and where the team stands as soon as the team page opens.",
+        how: [
+          "Open your team. Next 10 days is right under its card; each game there stands out in green with 🏀 Game · In 6 days (Today, Tomorrow), Home or Away, the opponent, the gym with Directions and its note, and whether your coaches and the other team's confirmed it. 🔗 shares it.",
+                    "Team logo: tap the + on the corner of the team's logo square (it was a + Team logo button).",
+          "Staff · Roster · Uniforms · Practices · Playbook: one card (below Current League, just above What's New), titled with what's in it, each a card inside it (their 💬 Text, 🗨️ Chat, ✉️ Email, 📅 and add icons as before).",
+          "Current League (open when the page opens): its registrations (what was Current Registrations: Paid, division and level, games, Schedule requests), 📖 League rules and 🏆 League standings & schedule at the top, then 🏆 Standings (your grade's teams by Power Index with wins and losses, your team highlighted, and where it stands, e.g. 3rd of 8; open too), Games, and League roster at the bottom.",
+        ],
+        who: ["coach", "parent"],
+      },
+      {
+        key: "sit-out-tbd-warning",
+        title: "A game whose team sits out counts as TBD on the division card",
+        purpose: "For those who make the League's schedule: a division no longer says ✓ Good while one of its games has a team sitting out that day.",
+        how: [
+          "Scheduler: when a team sits out (or is taken out) for a Game Day, its game shows TBD in Matchups. The division card now says ⚠ TBD for that level too, and the day's badge flashes red, until you fill the TBD or take the game off.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+      {
+        key: "matchups-by-grade",
+        title: "Matchups grouped by grade",
+        purpose: "For those who make the League's schedule: see at a glance who each grade should be playing.",
+        how: [
+          "Scheduler → Matchups: in a division with more than one grade, each level's games are grouped under a heading per grade (e.g. 2nd grade, 3rd grade), with how many games each has.",
+          "Games between two grades come right after the lower grade's games, under their own heading (e.g. 2nd vs 3rd (between grades)), so they stand out.",
+          "You can still drag any team into any game, across grades.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+      {
+        key: "grid-division-focus",
+        title: "The Grid greys out other divisions while one is open in Matchups",
+        purpose: "For those who make the League's schedule: see one division's games on the Grid at a glance.",
+        how: [
+          "Scheduler: open a division's card in Matchups. On that Game Day's Grid, every other division's games turn grey; that division's keep their colors.",
+          "Close the card and every game shows as usual again.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+      {
+        key: "matchup-requests",
+        title: "🕒 A team's requests from Matchups",
+        purpose: "For those who make the League's schedule: see and change a team's schedule requests and the League's blocks without leaving Matchups.",
+        how: [
+          "Scheduler → Matchups: tap the 🕒 under a team (on the right, on the same row as ⇄ Swap). Its requests and the League's blocks for that Game Day open under the game.",
+          "Check or uncheck the times; each change saves at once, as on the team's page. Sit out is there too.",
+          "The purple (not …) under the team's name updates, and ⇄ Swap uses the new times.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+      {
+        key: "swap-opponent",
+        title: "⇄ Swap: move a team into another game, published or not",
+        purpose: "For those who make the League's schedule: before or after publishing, move a team to another game (a time that fits its requests, or a fairer game) without moving any game.",
+        how: [
+          "Scheduler → Matchups: on any game with two teams (published or not), tap ⇄ Swap under the team that needs to move. Every other team's box on the board turns a color for how good it would be to trade places with, with the moving team's new odds and the main reason under its name.",
+          "The colors: bold green ★ Best (no mismatch, no meeting again, fits the schedule requests, League blocks and coaches' other games), green fair, yellow lopsided or worth a note (met before, same organization, another division), red a mismatch, bold red it breaks something (a request or League block, a coach or team in two games at once, REC vs COMP, more than a grade apart): shouldn't happen.",
+          "Then tap ⇄ Swap here on the team to trade with, and confirm (tap ⇄ Stop to stop). Tapping a box never swaps. The two teams trade places: the team you tapped Swap on goes to that team's game (its time and court), and that team comes to play its old opponent. The games themselves don't move. All four teams' coaches confirm again.",
+          "Who swapped is recorded; 📰 Published Games shows it as changed since the last publish.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+      {
+        key: "fair-box",
+        title: "Each matchup's whole box shows how fair it is",
+        purpose: "For those who make the League's schedule: see at a glance which games are even, lopsided or mismatches.",
+        how: [
+          "Scheduler → Matchups: each game's box is green (even), amber (lopsided) or red (a mismatch), with the odds under the vs.",
+          "Repeat games and other warnings keep their own colors.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+      {
+        key: "confirm-card-when-asked",
+        title: "📅 Game confirmations shows once coaches are asked",
+        purpose: "For directors: the card is on Home only when it's useful.",
+        how: [
+          "A team shows on 📅 Game confirmations this week from when its coaches get the pop-up: 96 hours before its first game (Wednesday for Saturday games).",
+          "Before then, the card isn't on Home.",
+        ],
+        who: managers,
+      },
+    ],
+  },
+  {
     version: "1.7.60.1",
     kind: "minor",
     date: "2026-12-12",

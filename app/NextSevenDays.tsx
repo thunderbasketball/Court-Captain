@@ -68,9 +68,14 @@ export default function NextSevenDays({
         <ul className="divide-y divide-zinc-100 rounded-xl bg-zinc-50 px-3 text-sm dark:divide-white/5 dark:bg-white/5">
           {items.map((x) => {
             const key = `${x.event.kind}${x.event.id}`;
+            // A game stands out (Earl, Dec 13: Next game folded back in): green, "🏀 Game · In 6 days", and whether its
+            // coaches confirmed it.
+            const g = x.event.kind === "game" ? games.find((y) => y.id === x.event.id) : undefined;
+            const days = g ? Math.round((Date.parse(`${g.date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000) : 0;
             return (
               <EventLine
                 key={key}
+                game={!!g}
                 org={team.org}
                 teamId={team.teamId}
                 kind={x.event.kind}
@@ -82,7 +87,25 @@ export default function NextSevenDays({
                 rsvpOpen={rsvpOpen(x.date, x.time)}
                 aside={x.share && x.date >= today && <GameShare id={x.share.id} text={x.share.text} v={x.share.v} />}
               >
-                {x.node}
+                {g && (
+                  <span className="mb-0.5 block text-[11px] font-bold tracking-wide text-emerald-700 uppercase dark:text-emerald-300">
+                    🏀 Game · {days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`}
+                  </span>
+                )}
+                <span className={g ? "text-base" : ""}>{x.node}</span>
+                {g?.seen && !g.result && (
+                  <span className="mt-1 block text-xs">
+                    <span className={`font-semibold ${g.seen.us ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}`}>
+                      {g.seen.us ? "✓ Your coaches confirmed it" : "Not confirmed yet by your coaches"}
+                    </span>
+                    {g.opponent !== "TBD" && (
+                      <span className="text-zinc-500">
+                        {" "}
+                        · {g.opponent} {g.seen.them ? "✓ confirmed" : "not yet"}
+                      </span>
+                    )}
+                  </span>
+                )}
               </EventLine>
             );
           })}

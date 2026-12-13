@@ -553,6 +553,15 @@ export async function fillClash(deps: Deps, viewer: SessionUser, q: Pick<Queryab
   return slotClash(q, { ...m, matchupId: m.id, len, lens, minutes: grid.minutes, gyms: gymsOf(grid) });
 }
 
+// The Grid's checks for a game as it is now in this transaction, without schedule requests (the caller checks those), with
+// the day's Grid read once by the caller (lib/matchup-swap tries several swaps): the slot, a team or coach in two games at
+// once, back to back at different gyms. Null: fine.
+export async function gridClash(q: Pick<Queryable, "query">, grid: DayGrid, m: { id: string; day: string; a: string; b: string; court: string; starts: string }): Promise<string | null> {
+  const len = lengthAt(grid, m.starts);
+  const lens = JSON.stringify(Object.fromEntries((grid.slots ?? []).map((x) => [x.start, x.minutes])));
+  return slotClash(q, { ...m, matchupId: m.id, len, lens, minutes: grid.minutes, gyms: gymsOf(grid) });
+}
+
 // Unschedule all games at a gym that day: this program's games there come off the grid (the matchups stay). Published and
 // scored games stay where they are. Admins and Schedulers only.
 export async function unscheduleGym(deps: Deps, viewer: SessionUser, day: unknown, gymKey: unknown, programId: unknown): Promise<Result<{ off: number; kept: number }>> {

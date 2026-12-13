@@ -1,7 +1,8 @@
+import TeamStandings from "./TeamStandings";
 import type { RosterDiff } from "@/lib/roster-variance";
 import { TeamRosterWarning } from "./RosterDiffs";
 import { inName } from "@/lib/team-names";
-import TeamLogoEditor from "./TeamLogoEditor";
+import { TeamLogoPanel, TeamLogoPlus } from "./TeamLogoEditor";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import TeamDoubles, { DoubleChip, IneligibleChip } from "./TeamDoubles";
@@ -115,6 +116,7 @@ export default function TeamPage(p: {
   const unlocked = new Set((p.rosterDiffs ?? []).flatMap((d) => d.current.filter((x) => x.differs).map((x) => playerKey(x.first, x.last))));
   const unlockedNames = p.roster.rows.filter((r) => unlocked.has(playerKey(r.first, r.last))).map((r) => `${r.first} ${r.last}`);
   const hasHead = p.staff.list.some((s) => s.role === "HeadCoach");
+  const rosterAlert = p.roster.alert || dups.length > 0 || !!p.rosterDiffs?.some((d) => d.rows.some((x) => x.change !== null && (x.change !== "details" || x.birthdate)));
   const staffEmails = [...new Set(p.staff.list.flatMap((s) => (s.email ? [s.email.toLowerCase()] : [])))];
   return (
     // A phone: one column. A wide screen: the team, its registrations and Next 10 days on the left; Staff, Roster, Games
@@ -130,6 +132,8 @@ export default function TeamPage(p: {
       )}
       <section className={`${card} p-5`}>
         <div className="flex items-start gap-3">
+          {/* Its logo square, with a + on its corner for those who may set the logo (Earl, Dec 13). */}
+          <span className="relative shrink-0">
           {p.logo?.url ? (
             // eslint-disable-next-line @next/next/no-img-element -- the team's own logo
             <img src={p.logo.url} alt="" className="size-12 shrink-0 rounded-xl bg-white object-contain ring-1 ring-zinc-950/10" />
@@ -142,6 +146,8 @@ export default function TeamPage(p: {
               {t.name.split(" ")[0]}
             </span>
           )}
+          {p.logo?.canSet && <TeamLogoPlus id={`logo-${t.id}`} has={!!p.logo.url} />}
+          </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
               <h1 className="text-2xl font-semibold tracking-tight">
@@ -170,15 +176,14 @@ export default function TeamPage(p: {
             </Suspense>
           </div>
         </div>
-        {/* The whole League and its rules, opened right here in the team's own card (Job Aids: beside your name, top). */}
-        <div className="mt-3 space-y-2">
-          <LeagueLinks leagues={p.leagues} className="" />
-        </div>
-        {p.logo?.canSet && <TeamLogoEditor kind={p.logo.kind} id={p.logo.id} logo={p.logo.url} />}
+        {p.logo?.canSet && <TeamLogoPanel panel={`logo-${t.id}`} kind={p.logo.kind} id={p.logo.id} logo={p.logo.url} />}
         {p.edit}
         {/* Delete team sits with Edit team, in the team's own card. */}
         {p.footer && <div className="mt-2">{p.footer}</div>}
       </section>
+
+      {/* Next game and Next 10 days right under the team's card (Earl, Dec 13: easier to follow). */}
+      {p.next7}
 
       {p.register && (
         <CollapseCard
@@ -202,19 +207,46 @@ export default function TeamPage(p: {
         </CollapseCard>
       )}
 
-      {p.programs && (
-        <CollapseCard title={p.programs.title} count={p.programs.count} open={p.opened === "programs"}>
-          {/* The whole League and its rules here too (also in the team's own card). */}
-          <LeagueLinks leagues={p.leagues} className="px-4 pb-3" />
-          {p.programs.body}
-        </CollapseCard>
-      )}
 
-      {p.next7}
       </div>
 
       <div className="space-y-4">
+      {/* Current League (Earl, Dec 13): its League roster, its grade's standings and its games, in one card. */}
       <CollapseCard
+        title={p.leagues?.length === 1 ? `Current League · ${p.leagues[0].name}` : "Current League"}
+        open // starts open (Earl, Dec 13), Standings open inside it
+      >
+        {/* Its registrations (Earl, Dec 13: on Current League, no card of their own): each program, paid, its
+            division and level, its games and its Schedule requests. */}
+        {p.programs && p.programs.count > 0 && p.programs.body}
+        <div className="space-y-2 px-3 pb-3">
+          {/* 📖 League rules and the whole League (every grade's standings and schedule), opened in place. */}
+          <LeagueLinks leagues={p.leagues} className="px-1" />
+          <TeamStandings leagues={p.leagues} open />
+          <CollapseCard inner title="Games" count={p.gamesCount} open={p.opened === "games"}>
+            <div className="px-4 pb-4">
+              {p.games}
+            </div>
+          </CollapseCard>
+          {/* League roster last (Earl, Dec 13). */}
+          {p.leagueRosters && p.leagueRosters.count > 0 && (
+            <CollapseCard inner title="League roster" count={p.leagueRosters.count} open={p.opened === "league-roster"}>
+              {p.leagueRosters.body}
+            </CollapseCard>
+          )}
+        </div>
+      </CollapseCard>
+
+      {/* Staff, Roster, Uniforms, Practices and Playbook in one card (Earl, Dec 13), each still its own card inside;
+          its title names what's in it. */}
+      <CollapseCard
+        title={["Staff", "Roster", ...(p.uniforms ? ["Uniforms"] : []), ...(p.practices ? ["Practices"] : []), ...(p.playbook ? ["Playbook"] : [])].join(" · ")}
+        open={["staff", "roster", "uniforms", "practices", "playbook"].includes(p.opened)}
+        alert={!hasHead || rosterAlert || !!p.uniforms?.alert}
+      >
+      <div className="space-y-2 px-3 pb-3">
+      <CollapseCard
+        inner
         title="Staff"
         count={p.staff.list.length}
         open={p.opened === "staff"}
@@ -305,10 +337,11 @@ export default function TeamPage(p: {
       </CollapseCard>
 
       <CollapseCard
+        inner
         title="Roster"
         count={p.roster.rows.length}
         open={p.opened === "roster"}
-        alert={p.roster.alert || dups.length > 0 || !!p.rosterDiffs?.some((d) => d.rows.some((x) => x.change !== null && (x.change !== "details" || x.birthdate)))}
+        alert={rosterAlert}
         badge={p.roster.badge}
         actionPad="pr-56"
         action={
@@ -374,36 +407,26 @@ export default function TeamPage(p: {
         {p.roster.after}
       </CollapseCard>
 
-      {p.leagueRosters && p.leagueRosters.count > 0 && (
-        <CollapseCard title="League roster" count={p.leagueRosters.count} open={p.opened === "league-roster"}>
-          {p.leagueRosters.body}
-        </CollapseCard>
-      )}
-
-      <CollapseCard title="Games" count={p.gamesCount} open={p.opened === "games"}>
-        <div className="px-4 pb-4">
-          {!p.programs && <LeagueLinks leagues={p.leagues} className="mb-3" />}
-          {p.games}
-        </div>
-      </CollapseCard>
-
       {p.uniforms && (
-        <CollapseCard title="Uniforms" count={p.uniforms.count} open={p.opened === "uniforms"} alert={p.uniforms.alert}>
+        <CollapseCard inner title="Uniforms" count={p.uniforms.count} open={p.opened === "uniforms"} alert={p.uniforms.alert}>
           {p.uniforms.body}
         </CollapseCard>
       )}
 
       {p.practices && (
-        <CollapseCard title="Practices" count={p.practices.count} open={p.opened === "practices"} action={p.practices.action}>
+        <CollapseCard inner title="Practices" count={p.practices.count} open={p.opened === "practices"} action={p.practices.action}>
           {p.practices.body}
         </CollapseCard>
       )}
 
       {p.playbook && (
-        <CollapseCard title="Playbook" count={p.playbook.count} open={p.opened === "playbook"} action={p.playbook.action}>
+        <CollapseCard inner title="Playbook" count={p.playbook.count} open={p.opened === "playbook"} action={p.playbook.action}>
           {p.playbook.body}
         </CollapseCard>
       )}
+      </div>
+      </CollapseCard>
+
       {/* What's New and Support, for everyone here. */}
       {!p.embedded && (
         <Suspense fallback={null}>

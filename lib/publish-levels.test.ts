@@ -183,11 +183,11 @@ describe("publishing REC and COMP separately", () => {
     expect(await createMatchups(deps(), dee, prog, D1, div, [], "COMP")).toMatchObject({ ok: false, message: expect.stringContaining("COMP schedule is published") });
     expect(await createDayMatchups(deps(), dee, D1, prog, "COMP")).toMatchObject({ ok: true, created: 0, notes: ["COMP: published, left as it is"] });
 
-    // Matchups: COMP's stay the same game; REC's are made again.
+    // Matchups: COMP's stay the same game; REC's are made again (the same pair, so the same game kept, with its ✓ and officials: Dec 11, 1.7.48.1).
     const before = (await games()).find((g) => g.level === "COMP")!;
     expect(await createMatchups(deps(), dee, prog, D1, div)).toMatchObject({ ok: true, created: 1 });
     expect((await games()).find((g) => g.level === "COMP")).toEqual(before);
-    expect((await games()).find((g) => g.level === "REC")!.id).not.toBe(rec.id);
+    expect((await games()).find((g) => g.level === "REC")!.id).toBe(rec.id);
     const recPair = [t.REC1, t.REC2];
     const compPair = [t.COMP1, t.COMP2];
     const save = (list: unknown) => saveMatchups(deps(), dee, prog, D1, div, list);

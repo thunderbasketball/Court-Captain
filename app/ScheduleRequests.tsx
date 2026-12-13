@@ -15,14 +15,19 @@ const short = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("
 // plays in its League, then the Brackets. Each date has Sit out; Game Days that take requests also have the League's time
 // blocks, up to its limit checked as times the team can't play. The Brackets take no time requests. Each tap saves at once; every
 // rule is checked again on the server.
-export default function ScheduleRequests({ teamId, days: initial }: { teamId: string; days: RequestDay[] }) {
+// `open`: starts opened (the Scheduler's 🕒 Requests on Matchups, Dec 13).
+// `full`: League staff see every day's time requests even after they close to the team (🕒 on Matchups). Otherwise
+// (the team page; Earl, Dec 13) a day whose requests closed to the team shows only Sit out, and with none open the card
+// is called "Sit out". The League's hour blocks only with `full` (Earl, Dec 13: set from the Scheduler, not the team page).
+export default function ScheduleRequests({ teamId, days: initial, open: startOpen = false, full = false }: { teamId: string; days: RequestDay[]; open?: boolean; full?: boolean }) {
   const router = useRouter();
   const [days, setDays] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const anyRequests = days.some((d) => d.requests);
-  const limit = days.find((d) => d.requests)?.max ?? 2; // the League's limit (each row checks its own)
-  const open = days.filter((d) => d.requests && d.open && !d.off).length;
+  const asks = (d: RequestDay) => d.requests && (full || (d.open && !d.staffOnly)); // its time requests show
+  const anyRequests = days.some(asks);
+  const limit = days.find(asks)?.max ?? 2; // the League's limit (each row checks its own)
+  const open = days.filter((d) => asks(d) && d.open && !d.off).length;
   const same = (d: RequestDay) => (x: RequestDay) => x.programId === d.programId && x.day === d.day;
 
   async function toggle(d: RequestDay, key: string) {
@@ -63,7 +68,7 @@ export default function ScheduleRequests({ teamId, days: initial }: { teamId: st
   }
 
   return (
-    <SubCard title="Schedule requests" count={open ? `${open} open` : `${days.length} date${days.length === 1 ? "" : "s"}`}>
+    <SubCard title={anyRequests ? "Schedule requests" : "Sit out"} open={startOpen} count={open ? `${open} open` : `${days.length} date${days.length === 1 ? "" : "s"}`}>
       {error && <Toast key={error} message={error} />}
       <div className="space-y-3 px-4 py-3">
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
@@ -73,7 +78,7 @@ export default function ScheduleRequests({ teamId, days: initial }: { teamId: st
               others.{" "}
             </>
           )}
-          Check <span className="font-semibold">Sit out</span> if the team won&apos;t play that week. No time requests during the Brackets.
+          Check <span className="font-semibold">Sit out</span> if the team won&apos;t play that week.{anyRequests && " No time requests during the Brackets."}
         </p>
         {anyRequests && (
           <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 ring-1 ring-amber-600/20 ring-inset dark:bg-amber-500/10 dark:text-amber-300">
@@ -126,7 +131,7 @@ export default function ScheduleRequests({ teamId, days: initial }: { teamId: st
                   </label>
                 </div>
                 <div className="space-y-1 px-3 py-2">
-                  {d.requests && !out && (
+                  {asks(d) && !out && (
                     <>
                       {/* Easy to tell these are times the team CAN'T play (Earl, Dec 10). */}
                       <p className="text-sm font-semibold text-red-700 dark:text-red-400">
@@ -177,8 +182,8 @@ export default function ScheduleRequests({ teamId, days: initial }: { teamId: st
                       </p>
                     </>
                   )}
-                  {!d.requests && !bracket && !out && <p className="text-xs text-zinc-400">No time requests this day</p>}
-                  {d.league && !out && d.league.options.length > 0 && (
+                  {!d.requests && !bracket && !out && anyRequests && <p className="text-xs text-zinc-400">No time requests this day</p>}
+                  {full && d.league && !out && d.league.options.length > 0 && (
                     <div className="mt-2 rounded-lg bg-violet-50 px-2.5 py-2 ring-1 ring-violet-600/20 ring-inset dark:bg-violet-500/10">
                       <p className="text-xs font-semibold text-violet-800 dark:text-violet-300">
                         League blocks for {bracket ? "the Brackets" : day(d.day)}{" "}

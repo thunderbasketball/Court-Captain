@@ -492,7 +492,9 @@ function dayMetrics(d: ScheduleDay, level: string, wrong: Wrong): { chips: { tex
     .reduce((n: number, g) => n + g, 0);
   const need = Math.max(Math.ceil(games / 2), list.length);
   const placed = list.filter((m) => m.court && m.starts);
-  const tbd = list.filter((m) => !m.b).length;
+  // TBD: no second team, or a team sitting out (or taken out) that day, as Matchups shows it (Earl, Dec 13).
+  const outIds = new Set(d.programs.flatMap((p) => p.teams.filter((t) => t.removedBy || t.out).map((t) => t.teamId)));
+  const tbd = list.filter((m) => !m.b || outIds.has(m.a) || outIds.has(m.b)).length;
   const again = list.filter((m) => m.before.length).length;
   const courts = new Set(placed.map((m) => m.court)).size;
   const times = placed.map((m) => m.starts!).sort();
@@ -905,7 +907,9 @@ function Matchups({ day, coaches, who, published, wrong, readOnly = false, off }
                     const mine = games.filter((m) => gameLevel(m) === l);
                     const clashL = mine.filter((m) => m.court && m.starts && clashes(m)).length;
                     const fixL = mine.filter((m) => wrong.has(m.id)).length;
-                    const tbdL = mine.filter((m) => !m.b).length;
+                    // TBD as Matchups shows it: no second team, or a team sitting out (or taken out) that day (Earl, Dec 13).
+                    const gone = (t?: { removedBy?: unknown; out?: unknown }) => !!t && !!(t.removedBy || t.out);
+                    const tbdL = mine.filter((m) => !m.b || gone(m.ta) || gone(m.tb)).length;
                     const shortL = short.filter((t) => t.level === l).length;
                     return [
                       ...(clashL ? [`⚠ ${l}: ${plural(clashL, "game")} at the same time as another of its team's or coach's`] : []),

@@ -9,6 +9,8 @@ import * as partners from "@/lib/scenic-partners";
 import * as programs from "@/lib/scenic-programs";
 import * as teams from "@/lib/scenic-teams";
 import * as clubs from "@/lib/scenic-club-teams";
+import * as swap from "@/lib/matchup-swap";
+import { teamRequests } from "@/lib/schedule-requests";
 import * as matchups from "@/lib/scenic-matchups";
 import { reftownPlaces, saveReftownPlaces, setRefAssignor } from "@/lib/reftown";
 import { leagueCrewMinimums, setProgramCrewMinimum } from "@/lib/official-crew";
@@ -337,6 +339,21 @@ export async function addGame(programId: string, day: string, divisionId: string
 }
 export async function switchHome(matchupId: string) {
   return guarded((u) => matchups.switchHome(deps, u, matchupId), "programs");
+}
+// 🕒 Requests on a Matchups team (Dec 13): its schedule requests and the League's blocks for that Game Day, to change in
+// place (who may: lib/schedule-requests teamRequests; null when they can't).
+export async function teamDayRequests(teamId: string, day: string) {
+  return guarded(async (u) => {
+    const days = await teamRequests(deps, u, String(teamId));
+    return { ok: true as const, days: days ? days.filter((d) => d.day === String(day)) : null };
+  }, "programs");
+}
+// ⇄ Swap on a published game's team (lib/matchup-swap): the candidates, then the swap.
+export async function swapOptionsAction(matchupId: string, teamId: string) {
+  return guarded((u) => swap.swapOptions(deps, u, matchupId, teamId), "programs");
+}
+export async function swapOpponentAction(matchupId: string, teamId: string, otherId: string, otherTeam: string) {
+  return guarded((u) => swap.swapOpponent(deps, u, matchupId, teamId, otherId, otherTeam), "programs");
 }
 export async function fillTbd(matchupId: string, teamId: string | null) {
   return guarded((u) => matchups.fillTbd(deps, u, matchupId, teamId), "programs");

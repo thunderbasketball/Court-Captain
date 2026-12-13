@@ -7,7 +7,7 @@ import { easternDate } from "./time";
 
 export type LeagueRules = { id: string; name: string; href: string };
 // A League the team plays in now: its id, name, whose it is, and where its rules open (null: none added).
-export type TeamLeague = { id: string; name: string; org: string; href: string | null };
+export type TeamLeague = { id: string; name: string; org: string; href: string | null; teamId?: string }; // teamId: its team in that League (its standings)
 type Kind = "thunder" | "org" | "league"; // Thunder's team, another organization's team, or the League team itself
 const COL: Record<Kind, string> = { thunder: "t.thunder_team_id", org: "t.org_team_id", league: "t.id" };
 
@@ -15,8 +15,8 @@ const COL: Record<Kind, string> = { thunder: "t.thunder_team_id", org: "t.org_te
 export async function teamLeagues(q: Pick<Queryable, "query">, kind: Kind, teamIds: string[], now: Date): Promise<Record<string, TeamLeague[]>> {
   const ids = teamIds.filter((x) => /^\d{1,18}$/.test(x));
   if (!ids.length) return {};
-  const r = await q.query<{ team: string; id: string; name: string; org: string; page: boolean; url: string | null; pdf: boolean }>(
-    `select distinct ${COL[kind]}::text as team, p.id::text, p.name, p.org, p.rules_md is not null as page, p.rules_url as url, p.rules is not null as pdf
+  const r = await q.query<{ team: string; lt: string; id: string; name: string; org: string; page: boolean; url: string | null; pdf: boolean }>(
+    `select distinct ${COL[kind]}::text as team, t.id::text as lt, p.id::text, p.name, p.org, p.rules_md is not null as page, p.rules_url as url, p.rules is not null as pdf
        from scenic_teams t join scenic_registrations g on g.team_id = t.id and g.removed_by is null
        join scenic_programs p on p.id = g.program_id and p.kind = 'League' and p.ends_on >= $2::date
       where ${COL[kind]} = any($1::bigint[])
@@ -24,7 +24,7 @@ export async function teamLeagues(q: Pick<Queryable, "query">, kind: Kind, teamI
     [ids, easternDate(now)],
   );
   const out: Record<string, TeamLeague[]> = {};
-  for (const x of r.rows) (out[x.team] ??= []).push({ id: x.id, name: x.name, org: x.org, href: rulesHref(x) });
+  for (const x of r.rows) (out[x.team] ??= []).push({ id: x.id, name: x.name, org: x.org, href: rulesHref(x), teamId: x.lt });
   return out;
 }
 

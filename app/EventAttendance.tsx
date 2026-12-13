@@ -98,7 +98,9 @@ export function EventLine({
   rsvpOpen,
   children,
   aside,
+  game = false,
 }: {
+  game?: boolean; // a game: its line stands out (Earl, Dec 13)
   aside?: ReactNode; // beside the line, outside its tap area (a game's Share)
   org: string;
   teamId: string;
@@ -155,7 +157,11 @@ export function EventLine({
     </>
   );
   return (
-    <li className={dim ? "opacity-50" : ""}>
+    <li
+      className={`${dim ? "opacity-50" : ""} ${
+        game ? "-mx-2 my-1.5 rounded-xl border-0 bg-emerald-50 px-2 ring-2 ring-emerald-400 dark:bg-emerald-500/10 dark:ring-emerald-400/50" : ""
+      }`}
+    >
       <div className="flex flex-wrap items-center gap-x-2">
         {staff ? (
           <button type="button" aria-expanded={open} onClick={toggle} className="flex min-w-0 flex-1 gap-3 py-1.5 text-left">

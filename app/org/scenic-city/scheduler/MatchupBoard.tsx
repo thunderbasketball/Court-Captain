@@ -4,12 +4,15 @@ import { PI_DEFAULTS, fairness, winOdds } from "@/lib/power-index";
 import type { AskedOff } from "@/lib/schedule-requests";
 import { askedLabel } from "./asked-label";
 import { CoachBadge, LevelTag, TeamName, type CoachTag } from "../../../ui";
-import { useEffect, useState, useTransition } from "react";
+import { Fragment, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, useConfirm } from "../../../client-ui";
-import { addGame, clearMatchups, createMatchups, fillTbd, saveMatchups, switchHome } from "../actions";
+import { addGame, clearMatchups, createMatchups, fillTbd, saveMatchups, swapOpponentAction, swapOptionsAction, switchHome } from "../actions";
+import type { SwapOption } from "@/lib/matchup-swap";
+import { timeLabel } from "@/lib/time";
 import { announce, announceCounts, onShowGame, showTeam } from "./board-events";
 import { useTouchDrag } from "../../../touch-drag";
+import RequestPanel from "./RequestPanel";
 
 // group: "4th REC"; level: REC or COMP; coach: set when its coach has another team playing that day.
 export type BoardTeam = { id: string; name: string; group: string; level: string; coach?: CoachTag; need: number; division?: string; grade?: number; gender?: string; pi?: number; off?: AskedOff[] }; // off: its schedule request that day
@@ -40,15 +43,40 @@ const sign = (games: Game[]) =>
 // The odds of winning (Earl, Dec 12): each side's chance from its Power Index (lib/power-index winOdds), the left
 // team's first, tinted by how fair the game looks: green even (favorite up to 65%), amber lopsided (up to 80%), red a
 // mismatch. Nothing until both teams have a Power Index.
-function Odds({ a, b, edge }: { a?: BoardTeam; b?: BoardTeam; edge?: { gradePoints: number; levelPoints: number } }) {
+// The left team's chance of winning (null: a team without a Power Index yet).
+// "3rd", "K" for 0 (a grade group's heading on Matchups).
+const gradeName = (g: number) => (g <= 0 ? "K" : `${g}${["th", "st", "nd", "rd"][g % 10 > 3 || [11, 12, 13].includes(g % 100) ? 0 : g % 10]}`);
+
+function oddsOf(a?: BoardTeam, b?: BoardTeam, edge?: { gradePoints: number; levelPoints: number }): number | null {
   if (!a || !b || a.pi === undefined || b.pi === undefined || a.grade === undefined || b.grade === undefined) return null;
-  const pa = winOdds({ id: a.id, grade: a.grade, level: a.level, pi: a.pi }, { id: b.id, grade: b.grade, level: b.level, pi: b.pi }, edge ?? PI_DEFAULTS);
+  return winOdds({ id: a.id, grade: a.grade, level: a.level, pi: a.pi }, { id: b.id, grade: b.grade, level: b.level, pi: b.pi }, edge ?? PI_DEFAULTS);
+}
+// The whole game's box tinted by how fair it looks (Earl, Dec 13: the box, not just around the numbers).
+const FAIR_BOX = {
+  even: "bg-emerald-100 dark:bg-emerald-500/15",
+  lopsided: "bg-amber-100 dark:bg-amber-500/15",
+  mismatch: "bg-red-100 dark:bg-red-500/15",
+} as const;
+
+// ⇄ Swap mode: each team box tinted by how good a swap with it is (Earl, Dec 13): bold green the best, bold red one that
+// shouldn't happen.
+const SWAP_TINT = {
+  best: "bg-emerald-300 ring-2 ring-emerald-700 dark:bg-emerald-500/40",
+  good: "bg-emerald-100 ring-1 ring-emerald-400 dark:bg-emerald-500/15",
+  ok: "bg-amber-100 ring-1 ring-amber-400 dark:bg-amber-500/15",
+  poor: "bg-red-100 ring-1 ring-red-400 dark:bg-red-500/15",
+  bad: "bg-red-300 ring-2 ring-red-700 dark:bg-red-500/40",
+} as const;
+
+function Odds({ a, b, edge }: { a?: BoardTeam; b?: BoardTeam; edge?: { gradePoints: number; levelPoints: number } }) {
+  const pa = oddsOf(a, b, edge);
+  if (pa === null || !a || !b) return null;
   const left = Math.round(pa * 100);
-  const tone = { even: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300", lopsided: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300", mismatch: "bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300" }[fairness(pa)];
+  const tone = { even: "text-emerald-800 dark:text-emerald-300", lopsided: "text-amber-800 dark:text-amber-300", mismatch: "text-red-800 dark:text-red-300" }[fairness(pa)];
   return (
     <span
       title={`Odds of winning from Power Index: ${a.name} ${left}%, ${b.name} ${100 - left}% (${fairness(pa)})`}
-      className={`mt-0.5 whitespace-nowrap rounded-full px-1.5 text-[10px] font-semibold tabular-nums ${tone}`}
+      className={`mt-0.5 whitespace-nowrap text-[11px] font-bold tabular-nums ${tone}`}
     >
       {left}–{100 - left}
     </span>
@@ -144,6 +172,11 @@ export function MatchupBoard({
   const [working, setWorking] = useState<string | null>(null); // the button pressed ("create REC", "clear COMP"): only it says Working…
   const [confirm, dialog] = useConfirm();
   const team = new Map([...everyone, ...teams].map((t) => [t.id, t]));
+  // ⇄ Swap tapped on a published game's team (Earl, Dec 13: no list; the board's team boxes turn green to red, tap one to
+  // swap): the team, and each candidate's tint and why, by team.
+  const [swapFor, setSwapFor] = useState<{ game: string; team: string } | null>(null);
+  const [swapWith, setSwapWith] = useState<Map<string, SwapOption> | null>(null);
+  const [reqFor, setReqFor] = useState<{ game: string; team: string } | null>(null); // 🕒 Requests open under a game (by its key)
   const [manual, setManual] = useState<string | null>(null); // a TBD in a level's New game box: picking both teams
   const locked = (id: string | null | undefined) => !!id && published.includes(team.get(id)?.level ?? "");
   // A game's level is its teams' (a fill-in's game: the team it fills in for).
@@ -323,6 +356,9 @@ export function MatchupBoard({
   function chip(id: string, from: string) {
     const t = team.get(id);
     const on = picked?.team === id && picked.from === from;
+    // Swap mode: this team's tint as the new opponent, and the one swapping highlighted.
+    const sw = swapFor && swapWith ? swapWith.get(id) : undefined;
+    const swapping = swapFor?.team === id && from.startsWith(`${games.find((x) => x.id === swapFor.game)?.key}:`);
     const other = active && active !== id;
     const before = other ? otherDays[pairKey(active, id)] : undefined;
     const today = other ? playsToday(active, id) : false;
@@ -343,8 +379,13 @@ export function MatchupBoard({
           setPicked(on ? null : { team: id, from });
           showTeam({ day, team: on || id === TBD ? null : id }); // the Grid shows its games
         }}
+        title={sw ? [...sw.warnings, ...sw.notes].join(" · ") || "A good swap" : undefined}
         className={`${from === "sandbox" ? "max-w-full" : "block w-full flex-1"} cursor-grab rounded-md px-2 py-1 text-left text-sm shadow-sm active:cursor-grabbing ${
-          on || dragging === id
+          swapping
+            ? "bg-sky-100 ring-4 ring-scenic-navy dark:bg-sky-500/20"
+            : sw
+              ? SWAP_TINT[sw.tier]
+              : on || dragging === id
             ? "bg-scenic-navy text-white ring-1 ring-scenic-navy"
             : today
               ? "bg-red-50 ring-2 ring-red-500 dark:bg-red-500/15"
@@ -384,9 +425,93 @@ export function MatchupBoard({
             Extra game: {fills[id].map(shortDay).join(", ")}
           </span>
         )}
+        {/* Swap mode: the new game's odds and the first reason it isn't perfect. */}
+        {sw && (
+          <span className="block text-[11px] font-semibold">
+            ⇄ {sw.odds ? `${sw.odds.left}–${100 - sw.odds.left}` : "no PI"}
+            {sw.best && " ★ Best"}
+            {(sw.warnings[0] ?? sw.notes[0]) && <span className="block font-normal">{sw.warnings[0] ? `⚠ ${sw.warnings[0]}` : sw.notes[0]}</span>}
+          </span>
+        )}
       </button>
     );
   }
+
+  // ⇄ Swap: the board's team boxes turn green to red as new opponents; tap one to swap (Earl, Dec 13).
+  const endSwap = () => {
+    setSwapFor(null);
+    setSwapWith(null);
+  };
+  const startSwap = (gameId: string, teamId: string) => {
+    setSwapFor({ game: gameId, team: teamId });
+    setSwapWith(null);
+    setNote({ tone: "green", lines: [`Finding the best opponents for ${team.get(teamId)?.name ?? "the team"}…`] });
+    start(async () => {
+      const r = await swapOptionsAction(gameId, teamId);
+      if (!r.ok) {
+        setSwapFor(null);
+        return setNote({ tone: "red", lines: [r.message] });
+      }
+      setSwapWith(new Map(r.view.options.map((o) => [o.teamId, o])));
+      const best = r.view.options.filter((o) => o.best).map((o) => o.team);
+      setNote({
+        tone: "green",
+        lines: [
+          `Tap ⇄ Swap on the team for ${r.view.team} to trade places with: green best, red shouldn't happen. ${r.view.team} moves into that team's game, and that team plays ${r.view.opponent}. Tap ${r.view.team}'s ⇄ Swap again to stop.`,
+          best.length ? `★ Best: ${best.join(", ")}` : "No swap here passes every check.",
+        ],
+      });
+    });
+  };
+  // The other team's ⇄ Swap tapped in swap mode: confirm, then swap (Earl, Dec 13: a tap of the other team's Swap, with a confirmation).
+  const doSwap = async (o: SwapOption) => {
+    if (!swapFor) return;
+    const was = swapFor;
+    const name = (id: string | null | undefined) => (id ? (team.get(id)?.name ?? "a team") : "TBD");
+    const from = games.find((x) => x.id === was.game);
+    const into = games.find((x) => x.id === o.matchupId);
+    const keeper = from && (from.a === was.team ? from.b : from.a);
+    const newOpp = into && (into.a === o.teamId ? into.b : into.a);
+    const time = (t: string | null) => (t ? ` at ${timeLabel(t)}` : "");
+    const ok = await confirm({
+      title: `Swap ${name(was.team)} and ${o.team}?`,
+      message: (
+        <>
+          <span className="block">
+            {name(was.team)} moves to {o.team}&apos;s game{time(o.starts)} and plays {name(newOpp)}
+            {o.odds && ` (${o.odds.left}–${100 - o.odds.left})`}.
+          </span>
+          <span className="block">
+            {o.team} comes to play {name(keeper)}
+            {o.otherOdds && ` (${o.otherOdds.left}–${100 - o.otherOdds.left})`}.
+          </span>
+          {o.warnings.map((w) => (
+            <span key={w} className="block font-semibold text-red-700 dark:text-red-300">
+              ⚠ {w}
+            </span>
+          ))}
+          {o.notes.map((n) => (
+            <span key={n} className="block text-amber-800 dark:text-amber-300">
+              {n}
+            </span>
+          ))}
+          {from && gameLocked(from) && <span className="mt-1 block text-zinc-500">All four teams&apos; coaches are asked to confirm again.</span>}
+        </>
+      ),
+      confirmLabel: "Swap",
+    });
+    if (!ok) return;
+    start(async () => {
+      const r = await swapOpponentAction(was.game, was.team, o.matchupId, o.teamId);
+      endSwap();
+      if (!r.ok) return setNote({ tone: "red", lines: [r.message] });
+      setNote({
+        tone: r.warnings.length ? "red" : "green",
+        lines: [`${r.team} moved into ${r.into}'s game and now plays ${r.opponent}; ${r.into} plays ${r.keeper} in its place.${from && gameLocked(from) ? " Their coaches confirm again." : ""}`, ...r.warnings.map((w) => `⚠ ${w}`)],
+      });
+      router.refresh();
+    });
+  };
 
   const flipHome = (g: Game) => {
     if (readOnly) return setNote({ tone: "red", lines: [VIEW_ONLY] });
@@ -497,8 +622,16 @@ export function MatchupBoard({
         Day, <span className="font-semibold text-red-600 dark:text-red-400">red</span> today.
       </p>
       {has.map((level) => {
-        // A game still playing TBD (one side empty) goes to the bottom (Earl, Dec 6); the rest keep their order.
-        const list = games.filter((g) => levelOf(g) === level).sort((x, y) => Number(!x.a !== !x.b) - Number(!y.a !== !y.b));
+        // Grouped by grade (Earl, Dec 13: make it clear who they should be playing): each grade's own games, then
+        // games between grades (e.g. "2nd vs 3rd"). Dragging still works across grades. Within a grade, a game
+        // still playing TBD (one side empty) goes to the bottom (Earl, Dec 6); the rest keep their order.
+        const gradesOf = (g: Game) => [...new Set([g.a, g.b].map((id) => (id ? team.get(id)?.grade : undefined)).filter((x): x is number => x !== undefined))].sort((x, y) => x - y);
+        const rank = (g: Game) => { const gs = gradesOf(g); return gs.length ? gs[0] * 100 + (gs.length > 1 ? 50 + gs[gs.length - 1] : 0) : 9999; };
+        const list = games
+          .filter((g) => levelOf(g) === level)
+          .sort((x, y) => rank(x) - rank(y) || Number(!x.a !== !x.b) - Number(!y.a !== !y.b));
+        const groupOf = (g: Game) => { const gs = gradesOf(g); return gs.length ? gs.map(gradeName).join(" vs ") : "No grade"; };
+        const grouped = new Set(list.map(groupOf)).size > 1;
         return (
       <section key={level} className="space-y-2">
       <h4 className="flex items-center gap-2 text-sm font-semibold">
@@ -509,15 +642,26 @@ export function MatchupBoard({
         <FairCount games={list} team={team} edge={piEdge} />
       </h4>
       <ul className="space-y-1">
-        {list.map((g) => {
+        {list.map((g, i) => {
+          const head = grouped && (i === 0 || groupOf(list[i - 1]) !== groupOf(g)) ? groupOf(g) : null;
           const met = g.a && g.b ? otherDays[pairKey(g.a, g.b)] : undefined;
           const twice = (g.a || g.b) && dupes.has(gameKey(g));
           const one = !g.a !== !g.b; // one team: plays TBD
           const wrong = g.wrong;
           const mixed = !wrong && g.a && g.b && !g.fill && team.get(g.a)?.level !== team.get(g.b)?.level;
+          const odds = oddsOf(g.a ? team.get(g.a) : undefined, g.b ? team.get(g.b) : undefined, piEdge);
           return (
+            <Fragment key={g.key}>
+            {head && (
+              <li className={`flex items-center gap-2 px-1 text-xs font-bold uppercase tracking-wide text-scenic-navy dark:text-sky-300 ${i ? "pt-3" : ""}`}>
+                <span>{head.includes(" vs ") ? `${head} (between grades)` : head === "K" ? "Kindergarten" : `${head} grade`}</span>
+                <span className="font-normal normal-case text-zinc-500">
+                  {list.filter((x) => groupOf(x) === head).length} game{list.filter((x) => groupOf(x) === head).length === 1 ? "" : "s"}
+                </span>
+                <span className="h-px flex-1 bg-zinc-200 dark:bg-white/10" />
+              </li>
+            )}
             <li
-              key={g.key}
               data-matchup={g.id}
               className={`rounded-lg p-1 ${
                 g.id && g.id === lit
@@ -528,7 +672,9 @@ export function MatchupBoard({
                       ? "bg-red-100 ring-2 ring-red-500 dark:bg-red-500/20"
                       : met
                         ? "bg-orange-100 ring-2 ring-orange-500 dark:bg-orange-500/20"
-                    : "bg-zinc-50 dark:bg-white/5"
+                        : odds !== null
+                          ? FAIR_BOX[fairness(odds)]
+                          : "bg-zinc-50 dark:bg-white/5"
               }`}
             >
               {/* A tag only when something needs attention: REC against COMP (an old game: no longer allowed), the pair meets on another Game Day, or twice today. */}
@@ -563,7 +709,56 @@ export function MatchupBoard({
                       )}
                       <div {...dropProps(id)} className={`relative flex min-h-10 min-w-0 flex-col rounded-md p-0.5 ${ring(id)}`}>
                         {who ? (
-                          chip(who, id)
+                          <>
+                            {chip(who, id)}
+                            <span className="mt-0.5 flex items-center justify-between gap-1">
+                            {/* ⇄ Swap moves this team into another game, nothing else about the games changing (Dec 13); published or not, once saved. */}
+                            {g.id && g.a && g.b && !g.fill && !dirty && !readOnly && (!swapFor || swapWith?.has(who) || (swapFor.game === g.id && swapFor.team === who)) && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const on = swapFor?.game === g.id && swapFor?.team === who;
+                                  if (on) return endSwap();
+                                  // In swap mode, another team's ⇄ Swap trades places with it (after a confirmation).
+                                  const cand = swapFor ? swapWith?.get(who) : undefined;
+                                  if (cand) return void doSwap(cand);
+                                  if (swapFor) return setNote({ tone: "red", lines: ["That team can't trade places here. Tap the first team's ⇄ Swap again to stop."] });
+                                  startSwap(g.id!, who);
+                                }}
+                                className={`rounded-full px-2 text-[11px] font-semibold ring-1 ${
+                                  swapFor?.game === g.id && swapFor?.team === who
+                                    ? "bg-scenic-navy text-white ring-scenic-navy"
+                                    : swapFor && swapWith?.has(who)
+                                      ? "bg-scenic-navy/90 text-white ring-scenic-navy"
+                                      : "bg-white text-scenic-navy ring-scenic-navy/40 dark:bg-zinc-900 dark:text-sky-300"
+                                }`}
+                              >
+                                {swapFor?.game === g.id && swapFor?.team === who ? "⇄ Stop" : swapFor && swapWith?.has(who) ? "⇄ Swap here" : "⇄ Swap"}
+                              </button>
+                            )}
+                            {/* 🕒 Requests: the team's schedule requests and the League's blocks that day, changed in place (Dec 13). */}
+                            {who !== TBD && team.has(who) && !readOnly && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const on = reqFor?.game === g.key && reqFor?.team === who;
+                                  setReqFor(on ? null : { game: g.key, team: who });
+                                }}
+                                className={`ml-auto rounded-full px-2 text-[11px] font-semibold ring-1 ${
+                                  reqFor?.game === g.key && reqFor?.team === who
+                                    ? "bg-violet-700 text-white ring-violet-700"
+                                    : "bg-white text-violet-700 ring-violet-400/60 dark:bg-zinc-900 dark:text-violet-300"
+                                }`}
+                                aria-label={`Schedule requests: ${team.get(who)?.name ?? "team"}`}
+                                title="Schedule requests and League blocks"
+                              >
+                                🕒
+                              </button>
+                            )}
+                            </span>
+                          </>
                         ) : one && g.id && g.tbd && !dirty && !gameLocked(g) && !busy ? (
                           <FillPicker team={(g.a ?? g.b)!} teams={everyone} division={division} games={games} fills={fills} otherDays={otherDays} onPick={(id) => fill(g, id)} />
                         ) : one && !gameLocked(g) && !busy ? (
@@ -656,7 +851,11 @@ export function MatchupBoard({
                   );
                 })}
               </div>
+              {reqFor && reqFor.game === g.key && (
+                <RequestPanel key={reqFor.team} teamId={reqFor.team} name={team.get(reqFor.team)?.name ?? "Team"} day={day} onClose={() => setReqFor(null)} />
+              )}
             </li>
+            </Fragment>
           );
         })}
       </ul>
