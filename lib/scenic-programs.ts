@@ -6,6 +6,7 @@
 // While registration is open, whoever manages a team (its partner's contacts, its Solo coach, a Director of Programs)
 // registers it; it's in at once, in the smallest pool of the grade group matching its gender, grade and level.
 // Directors of Events mark Paid.
+import { PI_DEFAULTS } from "./power-index";
 import { cleanRulesUrl } from "./rules-link";
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
@@ -473,6 +474,7 @@ export type ScheduleDay = {
     fills: Record<string, string[]>; // team → the Game Days it filled in for a TBD this season
     homeRate: Record<string, { home: number; games: number }>; // team → its games this season (both teams known) and how many at home
     pi: Record<string, number>; // team → its Power Index (0–1000) in this League (none: no stored PI yet)
+    piEdge: { gradePoints: number; levelPoints: number }; // how much stronger an older grade and COMP count (its PI settings), for the odds
     hosts: Record<string, string[] | null>; // each school or organization with courts open that day → the divisions they take (null: any)
     // Each team's matchups on every Game Day of the League (past ones too), soonest first.
     teamGames: Record<string, ScheduledGame[]>;
@@ -516,6 +518,15 @@ export async function gameDaySchedule(deps: Deps, viewer: SessionUser, played = 
   const piRows = await deps.pool.query<{ program: string; team: string; pi: number }>(
     "select program_id::text as program, team_id::text as team, pi from scenic_pi where program_id = any($1::bigint[])",
     [ids.rows.map((r) => r.id)],
+  );
+  // Each League's PI settings: the grade and COMP edges, for the odds of winning on matchups (Earl, Dec 12).
+  const edges = new Map(
+    (
+      await deps.pool.query<{ id: string; gradePoints: number | null; levelPoints: number | null }>(
+        `select id::text, pi_grade_points as "gradePoints", pi_level_points as "levelPoints" from scenic_programs where id = any($1::bigint[])`,
+        [ids.rows.map((r) => r.id)],
+      )
+    ).rows.map((x) => [x.id, { gradePoints: x.gradePoints ?? PI_DEFAULTS.gradePoints, levelPoints: x.levelPoints ?? PI_DEFAULTS.levelPoints }]),
   );
   const pair = (m: { programId: string; a: string; b: string | null }) => `${m.programId}:${pairOf(m.a, m.b)}`;
   const daysOf = new Map<string, string[]>();
@@ -601,6 +612,7 @@ export async function gameDaySchedule(deps: Deps, viewer: SessionUser, played = 
         fills,
         homeRate,
         pi: Object.fromEntries(piRows.rows.filter((x) => x.program === p.id).map((x) => [x.team, Math.round(Number(x.pi))])),
+        piEdge: edges.get(p.id) ?? { gradePoints: PI_DEFAULTS.gradePoints, levelPoints: PI_DEFAULTS.levelPoints },
         hosts: hostsOn.get(e.date) ?? {},
         teamGames: e.bracket ? {} : games,
       });

@@ -1,5 +1,6 @@
 "use client";
 
+import { PI_DEFAULTS, fairness, winOdds } from "@/lib/power-index";
 import type { AskedOff } from "@/lib/schedule-requests";
 import { askedLabel } from "./asked-label";
 import { CoachBadge, LevelTag, TeamName, type CoachTag } from "../../../ui";
@@ -36,6 +37,43 @@ const sign = (games: Game[]) =>
 // One division's matchups on a Game Day, arranged by hand: drag a team (or, on a phone, tap it, then tap where it
 // goes) between games and the Sandbox. Dropping on a team swaps them. Save sends the games to the server, which
 // checks them all again. Create matchups (again) lets the app pair them.
+// The odds of winning (Earl, Dec 12): each side's chance from its Power Index (lib/power-index winOdds), the left
+// team's first, tinted by how fair the game looks: green even (favorite up to 65%), amber lopsided (up to 80%), red a
+// mismatch. Nothing until both teams have a Power Index.
+function Odds({ a, b, edge }: { a?: BoardTeam; b?: BoardTeam; edge?: { gradePoints: number; levelPoints: number } }) {
+  if (!a || !b || a.pi === undefined || b.pi === undefined || a.grade === undefined || b.grade === undefined) return null;
+  const pa = winOdds({ id: a.id, grade: a.grade, level: a.level, pi: a.pi }, { id: b.id, grade: b.grade, level: b.level, pi: b.pi }, edge ?? PI_DEFAULTS);
+  const left = Math.round(pa * 100);
+  const tone = { even: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300", lopsided: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300", mismatch: "bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300" }[fairness(pa)];
+  return (
+    <span
+      title={`Odds of winning from Power Index: ${a.name} ${left}%, ${b.name} ${100 - left}% (${fairness(pa)})`}
+      className={`mt-0.5 whitespace-nowrap rounded-full px-1.5 text-[10px] font-semibold tabular-nums ${tone}`}
+    >
+      {left}–{100 - left}
+    </span>
+  );
+}
+
+// How fair a level's games look (Earl, Dec 12: keep matchups better): how many are even, lopsided and mismatches.
+function FairCount({ games, team, edge }: { games: { a: string | null; b: string | null }[]; team: Map<string, BoardTeam>; edge?: { gradePoints: number; levelPoints: number } }) {
+  const n = { even: 0, lopsided: 0, mismatch: 0 };
+  for (const g of games) {
+    const a = g.a ? team.get(g.a) : undefined;
+    const b = g.b ? team.get(g.b) : undefined;
+    if (!a || !b || a.pi === undefined || b.pi === undefined || a.grade === undefined || b.grade === undefined) continue;
+    n[fairness(winOdds({ id: a.id, grade: a.grade, level: a.level, pi: a.pi }, { id: b.id, grade: b.grade, level: b.level, pi: b.pi }, edge ?? PI_DEFAULTS))]++;
+  }
+  if (!n.even && !n.lopsided && !n.mismatch) return null;
+  return (
+    <span className="text-[11px] font-normal" title="Odds of winning from Power Index: even up to 65% for the favorite, lopsided up to 80%, a mismatch above">
+      {n.even > 0 && <span className="text-emerald-700 dark:text-emerald-400">{n.even} even</span>}
+      {n.lopsided > 0 && <span className="text-amber-700 dark:text-amber-300">{n.even ? " · " : ""}{n.lopsided} lopsided</span>}
+      {n.mismatch > 0 && <span className="text-red-700 dark:text-red-300">{n.even || n.lopsided ? " · " : ""}{n.mismatch} mismatch{n.mismatch === 1 ? "" : "es"}</span>}
+    </span>
+  );
+}
+
 export function MatchupBoard({
   programId,
   day,
@@ -49,7 +87,9 @@ export function MatchupBoard({
   published,
   readOnly = false,
   homeRate = {},
+  piEdge,
 }: {
+  piEdge?: { gradePoints: number; levelPoints: number }; // the League's PI edges, for the odds of winning
   readOnly?: boolean; // Admins and Owners: they see it; only Schedulers change it
   homeRate?: Record<string, { pct: number | null; canHost: boolean }>; // each team's share of home games this season, and whether it can host
   programId: string;
@@ -466,6 +506,7 @@ export function MatchupBoard({
         <span className="font-normal text-zinc-500">
           {list.length} matchup{list.length === 1 ? "" : "s"}
         </span>
+        <FairCount games={list} team={team} edge={piEdge} />
       </h4>
       <ul className="space-y-1">
         {list.map((g) => {
@@ -514,7 +555,12 @@ export function MatchupBoard({
                   const who = g[side];
                   return (
                     <div key={side} className="contents">
-                      {j === 1 && <span className="self-center text-xs font-semibold text-zinc-400">vs</span>}
+                      {j === 1 && (
+                        <span className="flex flex-col items-center self-center">
+                          <span className="text-xs font-semibold text-zinc-400">vs</span>
+                          <Odds a={g.a ? team.get(g.a) : undefined} b={g.b ? team.get(g.b) : undefined} edge={piEdge} />
+                        </span>
+                      )}
                       <div {...dropProps(id)} className={`relative flex min-h-10 min-w-0 flex-col rounded-md p-0.5 ${ring(id)}`}>
                         {who ? (
                           chip(who, id)

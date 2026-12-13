@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computePi, consistency, type PiGame, type PiTeam } from "./power-index";
+import { computePi, consistency, fairness, winOdds, type PiGame, type PiTeam } from "./power-index";
 
 const team = (id: string, grade: number, level = "REC"): PiTeam => ({ id, grade, level });
 const win = (a: PiTeam, b: PiTeam, scoreA = 30, scoreB = 20, bracket = false): PiGame => ({ a, b, scoreA, scoreB, forfeit: null, bracket });
@@ -28,17 +28,22 @@ describe("the Power Index", () => {
     expect(recBeatsComp.get("y")!.pi).toBeLessThan(lostSame); // COMP losing to REC costs the most
   });
 
-  it("tough close wins count more than blowouts; a close loss costs less; a forfeit is a plain win; few games stay near 500; Brackets weigh more", () => {
+  it("early, margin counts (capped at 25); a forfeit is a plain win; few games stay near 500; Brackets weigh more", () => {
     const [a, b] = [team("a", 5), team("b", 5)];
     const res = (sa: number, sb: number) => pi([a, b], [win(a, b, sa, sb)]);
     const by = (sa: number, sb: number) => res(sa, sb).get("a")!.pi;
-    expect(by(31, 30)).toBeGreaterThan(by(40, 30)); // a 1-point win beats a 10-point win
-    expect(by(40, 30)).toBeGreaterThan(by(60, 30)); // a blowout counts least
+    expect(by(40, 30)).toBeGreaterThan(by(31, 30)); // after 1 game, a 10-point win beats a 1-point win
+    expect(by(60, 30)).toBeGreaterThan(by(40, 30)); // and a 30-point win more still
+    expect(by(80, 30) - by(60, 30)).toBeLessThan(2); // past 25 points it barely adds
     expect(res(31, 30).get("b")!.pi).toBeGreaterThan(res(40, 30).get("b")!.pi); // a close loss costs less
+    // Margin fades as games are played: the same 20-point margin adds less after 6 games than after 1.
+    const six = [1, 2, 3, 4, 5, 6].map((i) => team(`o${i}`, 5));
+    const lateGap = (m: number) => pi([a, ...six], six.map((o) => win(a, o, 30 + m, 30))).get("a")!.pi;
+    expect(lateGap(20) - lateGap(1)).toBeLessThan(by(50, 30) - by(31, 30));
     const ff = pi([a, b], [{ a, b, scoreA: null, scoreB: null, forfeit: "b", bracket: false }]).get("a")!;
     expect(ff).toMatchObject({ wins: 1, games: 1 });
     expect(ff.pi).toBeGreaterThan(500);
-    expect(by(40, 30)).toBeLessThan(560); // one game: pulled toward 500
+    expect(by(40, 30)).toBeLessThan(600); // one game: pulled toward 500
     expect(pi([a, b], [win(a, b, 40, 30, true)]).get("a")!.pi).toBeGreaterThan(by(40, 30));
     // Unscored games don't count.
     expect(pi([a, b], [{ a, b, scoreA: null, scoreB: null, forfeit: null, bracket: false }]).get("a")!.games).toBe(0);
@@ -65,5 +70,15 @@ describe("the Power Index", () => {
     expect(consistency([0.9, -0.9, 0.9, -0.9])).toBeLessThan(-10); // big upsets both ways
     expect(consistency([-0.3, -0.3, -0.3])).toBe(0); // steadily losing: no credit
     expect(consistency([-0.9, 0.9, -0.9])).toBeLessThan(0);
+  });
+
+  it("odds of winning: even teams 50–50, 400 apart about 10 to 1, an older grade or COMP counts stronger; how fair it looks", () => {
+    const e = { gradePoints: 50, levelPoints: 100 };
+    const t = (pi: number, grade = 5, level = "REC") => ({ id: String(pi), grade, level, pi });
+    expect(winOdds(t(500), t(500), e)).toBeCloseTo(0.5);
+    expect(winOdds(t(900), t(500), e)).toBeCloseTo(10 / 11, 2);
+    expect(winOdds(t(500, 4), t(500, 5), e)).toBeLessThan(0.5); // a 4th against a 5th
+    expect(winOdds(t(500), t(500, 5, "COMP"), e)).toBeLessThan(winOdds(t(500, 4), t(500, 5), e)); // COMP's edge is bigger
+    expect([0.5, 0.35, 0.65, 0.7, 0.2, 0.8, 0.85, 0.1].map(fairness)).toEqual(["even", "even", "even", "lopsided", "lopsided", "lopsided", "mismatch", "mismatch"]);
   });
 });

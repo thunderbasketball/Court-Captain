@@ -61,6 +61,10 @@ import GymNotesCard from "./GymNotesCard";
 import OutsideGamesCard from "./games/OutsideGamesCard";
 import { gymNotes } from "@/lib/gym-notes";
 import { groupReview, hostFacilityReview, officialReview, unratedTeams } from "@/lib/official-review";
+import { recToCompReport } from "@/lib/rec-to-comp";
+import { gameQualityReport } from "@/lib/game-quality";
+import GameQualityReport from "./GameQualityReport";
+import RecToCompReport from "./RecToCompReport";
 import { officialPayReport } from "@/lib/official-pay-report";
 import { gameDayReport, gymFlags } from "@/lib/gameday-report";
 import OfficialsDay from "./OfficialsDay";
@@ -1120,6 +1124,18 @@ export async function reportParts(user: SessionUser, org: OrgSlug, now: Date): P
     console.error("Published Games report failed:", e);
     return null;
   }) : null;
+  // 📈 REC teams that may belong in COMP (lib/rec-to-comp.ts): the League's, those who see the Scheduler.
+  const recComp = org === "scenic-city" ? await recToCompReport(db, user, now).catch((e) => {
+    console.error("REC to COMP report failed:", e);
+    return null;
+  }) : null;
+  const recCount = recComp ? recComp.reduce((n, p) => n + p.teams.length, 0) : 0;
+  // 📊 Game quality by week (lib/game-quality.ts): the League's, those who see the Scheduler.
+  const quality = org === "scenic-city" ? await gameQualityReport(db, user, now).catch((e) => {
+    console.error("Game quality report failed:", e);
+    return null;
+  }) : null;
+  const latestQ = quality?.[0]?.days[0];
   const reportFlags = report ? report.gyms.filter((g) => gymFlags(g).length).length : 0;
   const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   // 📊 Reports' parts, in order (the card's count lists each one's summary).
@@ -1182,6 +1198,28 @@ export async function reportParts(user: SessionUser, org: OrgSlug, now: Date): P
             count: `${published.length} date${published.length === 1 ? "" : "s"}`,
             summary: "Published Games",
             body: <PublishedReport days={published} />,
+          },
+        ]
+      : []),
+    ...(quality?.length && latestQ
+      ? [
+          {
+            key: "game-quality",
+            title: "📊 Game quality by week",
+            count: `${shortDay(latestQ.day)}: avg margin ${latestQ.all.avgMargin ?? "—"}${latestQ.fair ? ` · ${latestQ.fair.even} even` : ""}`,
+            summary: `Game quality ${shortDay(latestQ.day)}`,
+            body: <GameQualityReport programs={quality} />,
+          },
+        ]
+      : []),
+    ...(recComp?.length
+      ? [
+          {
+            key: "rec-to-comp",
+            title: "📈 REC teams for COMP?",
+            count: recCount ? `${recCount} team${recCount === 1 ? "" : "s"} to look at` : "none yet",
+            summary: `REC for COMP${recCount ? `: ${recCount}` : ""}`,
+            body: <RecToCompReport programs={recComp} />,
           },
         ]
       : []),

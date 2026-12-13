@@ -965,6 +965,7 @@ function Matchups({ day, coaches, who, published, wrong, readOnly = false, off }
                           )}
                           key={games.map((m) => `${m.id}:${m.b ?? ""}`).join(",") || "none"}
                           programId={p.programId}
+                          piEdge={p.piEdge}
                           day={p.date}
                           divisionId={divisionId}
                           division={division}

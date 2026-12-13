@@ -8,6 +8,9 @@
 // - Tough, close wins count more than blowouts: a win by 5 or less earns 1.25×, a blowout (more than `marginCap`)
 //   0.75×; a close loss costs 0.75×. A forfeit counts 1×. Brackets games weigh `bracketWeight` (1.25×).
 // Shown: pulled toward 500 while a team has few games (games ÷ (games + 1)), plus
+// - Margin, counting most early (Earl, Dec 12: in week 2, PI with it picked 75% of winners against 65% without): its
+//   average margin a game, each capped at ±`MARGIN_CAP`, times `MARGIN_POINTS` × 3 ÷ (games + 2) (4 a point after 1
+//   game, 2 after 4, 1 after 10); forfeits left out;
 // - Strength of schedule: its opponents' strength (⅔) and its opponents' opponents' (⅓), from everyone's PI now (grade
 //   and level differences included), a fifth of how far that is from 500;
 // - Consistency (3+ games): how steady its results are against what was expected, up to +20 when steady and down to
@@ -23,6 +26,8 @@ const K = 80; // points a game between even teams can move (before the weights):
 const CLOSE = 5; // a win by this many points or fewer is a close game
 const STEADY = 0.35; // the swing (standard deviation of result minus expected) that counts as neither steady nor not
 const CONSISTENCY = 20; // most points consistency adds or takes away
+export const MARGIN_CAP = 25; // a game's margin counts up to this many points either way
+export const MARGIN_POINTS = 4; // points a point of average margin adds after 1 game (fading as games are played)
 
 export type PiTeam = { id: string; grade: number; level: string };
 export type PiGame = {
@@ -38,6 +43,17 @@ export type PiResult = { pi: number; wins: number; losses: number; games: number
 // How much stronger `them` counts than `me`: their grades older, and COMP against REC.
 const offset = (me: PiTeam, them: PiTeam, s: PiSettings) =>
   s.gradePoints * (them.grade - me.grade) + s.levelPoints * ((them.level === "COMP" ? 1 : 0) - (me.level === "COMP" ? 1 : 0));
+
+// A's chance of beating B from their Power Indexes now (Elo, the same as the PI itself: 400 points apart ≈ 10 to 1), an
+// older grade and COMP counting stronger. For the odds of winning on matchups (Earl, Dec 12).
+export function winOdds(a: PiTeam & { pi: number }, b: PiTeam & { pi: number }, s: Pick<PiSettings, "gradePoints" | "levelPoints">): number {
+  return 1 / (1 + 10 ** ((b.pi + offset(a, b, s as PiSettings) - a.pi) / 400));
+}
+// How fair a game looks from its favorite's chance: even (up to 65%), lopsided (up to 80%), a mismatch (more).
+export const fairness = (odds: number): "even" | "lopsided" | "mismatch" => {
+  const fav = Math.max(odds, 1 - odds);
+  return fav <= 0.65 ? "even" : fav <= 0.8 ? "lopsided" : "mismatch";
+};
 
 // How much a game counts for each side: close wins most, blowouts least; a close loss costs less.
 export function gameWeights(margin: number | null, s: PiSettings): { win: number; loss: number } {
@@ -63,14 +79,14 @@ export function consistency(surprise: number[]): number {
 // Pure: every team's PI from the games in order (scored or forfeited ones; others are skipped).
 export function computePi(teams: string[], games: PiGame[], s: PiSettings = PI_DEFAULTS): Map<string, PiResult> {
   const r = new Map<string, number>(teams.map((t) => [t, PI_START]));
-  type Rec = { w: number; l: number; opp: { id: string; offset: number }[]; surprise: number[] };
-  const rec = new Map<string, Rec>(teams.map((t) => [t, { w: 0, l: 0, opp: [], surprise: [] }]));
+  type Rec = { w: number; l: number; opp: { id: string; offset: number }[]; surprise: number[]; margins: number[] };
+  const rec = new Map<string, Rec>(teams.map((t) => [t, { w: 0, l: 0, opp: [], surprise: [], margins: [] }]));
   for (const g of games) {
     const decided = g.forfeit !== null || (g.scoreA !== null && g.scoreB !== null);
     if (!decided) continue;
     for (const t of [g.a.id, g.b.id]) {
       if (!r.has(t)) r.set(t, PI_START);
-      if (!rec.has(t)) rec.set(t, { w: 0, l: 0, opp: [], surprise: [] });
+      if (!rec.has(t)) rec.set(t, { w: 0, l: 0, opp: [], surprise: [], margins: [] });
     }
     const ra = r.get(g.a.id)!;
     const rb = r.get(g.b.id)!;
@@ -90,6 +106,11 @@ export function computePi(teams: string[], games: PiGame[], s: PiSettings = PI_D
     B.opp.push({ id: g.a.id, offset: offset(g.b, g.a, s) });
     A.surprise.push(sa - ea);
     B.surprise.push(ea - sa);
+    if (!g.forfeit) {
+      const m = Math.max(-MARGIN_CAP, Math.min(MARGIN_CAP, g.scoreA! - g.scoreB!));
+      A.margins.push(m);
+      B.margins.push(-m);
+    }
     if (sa === 1) {
       A.w++;
       B.l++;
@@ -113,7 +134,8 @@ export function computePi(teams: string[], games: PiGame[], s: PiSettings = PI_D
       sos = (strength - PI_START) / 5;
     }
     const steady = consistency(x.surprise);
-    out.set(t, { pi: Math.round(Math.max(0, Math.min(1000, shrunk + sos + steady))), wins: x.w, losses: x.l, games });
+    const margin = x.margins.length ? mean(x.margins) * MARGIN_POINTS * (3 / (games + 2)) : 0;
+    out.set(t, { pi: Math.round(Math.max(0, Math.min(1000, shrunk + sos + steady + margin))), wins: x.w, losses: x.l, games });
   }
   return out;
 }

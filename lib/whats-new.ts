@@ -24,6 +24,63 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.59.1",
+    kind: "minor",
+    date: "2026-12-12",
+    title: "A truer Power Index early on, odds of winning on matchups, game quality by week, and REC teams that may belong in COMP",
+    items: [
+      {
+        key: "game-quality",
+        title: "📊 Game quality by week, a new report",
+        purpose: "For those who make the League's schedule: see each Game Day how close the games were and how fair the matchups were, so the next schedule can be better.",
+        how: [
+          "Home → 📊 Reports → 📊 Game quality by week. Each Game Day is a card, newest first.",
+          "Each shows the average and middle winning margin, close games (by 10 or fewer) and blowouts (by 20 or more), for all games, COMP and REC.",
+          "Matchups going in: how many were even, lopsided or mismatches by the Power Index before that day, and how often the favorite won.",
+          "Tap By grade for each grade's numbers, and Biggest blowouts for the games to look at, with the winner's odds going in.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+      {
+        key: "matchup-odds",
+        title: "🎯 Odds of winning on every matchup",
+        purpose: "For those who make the League's schedule: see at once which games look fair and which look lopsided, and fix them before you publish.",
+        how: [
+          "Scheduler → Matchups: under the vs on each game, the two teams' chances (the left team's first, e.g. 62–38), from their Power Index.",
+          "Green: even (the favorite 65% or less). Amber: lopsided (up to 80%). Red: a mismatch. Each level's heading counts how many of each.",
+          "Drag teams to swap them: the odds change at once, so you can try a better pairing before saving.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+      {
+        key: "pi-margin-early",
+        title: "📊 The Power Index counts the margin more early in the season",
+        purpose: "For everyone who looks at standings, Game details and Games of the Week: after a Game Day or two, a team that wins big is rated above one that squeaked by.",
+        how: [
+          "Nothing to do: each team's Power Index now adds its average margin a game (each game counted up to 25 points), most in the first weeks and less as more games are played.",
+          "Every game this season, week 1 included, counts. Checked on week 2's results: it picked 75% of the winners, against 65% before.",
+        ],
+        who: everyoneIn,
+      },
+      {
+        key: "rec-to-comp",
+        title: "📈 A report of REC teams that may belong in COMP, and why",
+        purpose: "For those who schedule the League: spot REC teams that are dominating with no real test ahead, so you can talk with their organization about COMP.",
+        how: [
+          "Home → 📊 Reports → 📈 REC teams for COMP?",
+          "Each team: its grade, organization, record, Power Index and average margin, with why: dominant (unbeaten, winning by 15+ a game) and no test ahead (its scheduled opponents are all 50+ Power Index points weaker).",
+          "Notes add when it's strong enough for COMP or its grade has no COMP teams. Nothing moves a team on its own.",
+          "Tap Supporting information under a team: its games and scores, who it plays next (and how much weaker), the strongest other REC teams in its grade, and its grade's COMP teams with the middle one marked.",
+        ],
+        who: managers,
+        needs: ["court-teams"],
+        areas: ["scheduling"],
+      },
+    ],
+  },
+  {
     version: "1.7.58.1",
     kind: "minor",
     date: "2026-12-12",

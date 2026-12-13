@@ -1,6 +1,6 @@
 {
   "name": "thunder-app",
-  "version": "1.7.58",
+  "version": "1.7.59",
   "private": true,
   "scripts": {
     "dev": "next dev",
