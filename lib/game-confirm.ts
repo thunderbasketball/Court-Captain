@@ -72,6 +72,12 @@ export async function confirmStamp(q: Q, viewer: SessionUser, now: Date): Promis
 export async function deviceConfirm(q: Q, coachId: string, now: Date): Promise<{ first: string; login: string } | null> {
   const rows = await myWeek(q, coachId, now);
   if (!needsConfirm(rows, now)) return null;
+  return deviceLogin(q, coachId, rows.map((x) => x.team));
+}
+
+// A device's coach (lib/device-coach): their first name and where they log in (the first of these teams' organization's
+// login page, else the main one). Null: not an active user. Also for the officiating ratings (lib/official-ratings).
+export async function deviceLogin(q: Q, coachId: string, teams: string[]): Promise<{ first: string; login: string } | null> {
   const r = await q.query<{ first: string; org: string | null }>(
     `select u.first_name as first,
             (select coalesce(pa.org_slug, ot.org, case when st.thunder_team_id is not null then 'thunder' end)
@@ -80,7 +86,7 @@ export async function deviceConfirm(q: Q, coachId: string, now: Date): Promise<{
                 and coalesce(pa.org_slug, ot.org, case when st.thunder_team_id is not null then 'thunder' end) is not null
               order by st.id limit 1) as org
        from users u where u.coach_id = $1 and u.active`,
-    [coachId, [...new Set(rows.map((x) => x.team))]],
+    [coachId, [...new Set(teams)]],
   );
   const u = r.rows[0];
   if (!u) return null;

@@ -934,8 +934,8 @@ export default async function AppHeader({
           until they confirm. Then rating the officiating of games played (Head Coaches), their name when it's TBD,
           announcements, then the League's rules. */}
       {/* A page left open on a phone: when the coach comes back to it (and every 5 minutes while it's showing), a quick
-          check whether their week's games should pop up; if that changed, the page refreshes in place and it does (Earl, Dec 11). */}
-      {!user.actingBy && !platform && <LiveRefresh stamp={week ? "confirm" : "none"} check={checkMyWeek} seconds={300} />}
+          check whether their week's games (or games to rate the officiating, Dec 12) should pop up; if that changed, the page refreshes in place and it does (Earl, Dec 11). */}
+      {!user.actingBy && !platform && <LiveRefresh stamp={`${week ? "confirm" : "none"}|${toRate ? toRate.map((g) => g.id).join(",") : "none"}`} check={checkMyWeek} seconds={300} />}
       {week && <WeekGamesPopup games={week.games} change={week.change} />}
       {!week && toAnswer.length > 0 && <IncidentReviewPopup items={toAnswer} />}
       {!week && !toAnswer.length && toAccept.length > 0 && (

@@ -18,6 +18,7 @@ export default function RateOfficialsPopup({ games }: { games: GameToRate[] }) {
   const [ratings, setRatings] = useState<Record<string, number>>({});
   const [busy, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const saved = useRef(false);
   const key = games.map((g) => g.id).join(",");
   useEffect(() => {
     if (key && !dialog.current?.open) dialog.current?.showModal();
@@ -28,11 +29,18 @@ export default function RateOfficialsPopup({ games }: { games: GameToRate[] }) {
       setError(null);
       const r = await rateGames(games.map((g) => ({ id: g.id, rating: ratings[g.id] })));
       if (!r.ok) return setError(r.message);
+      saved.current = true;
       dialog.current?.close();
       router.refresh();
     });
   return (
-    <dialog ref={dialog} className={dialogCls} onCancel={(e) => e.preventDefault()} aria-labelledby="rate-officials-title">
+    <dialog ref={dialog} className={dialogCls} onCancel={(e) => e.preventDefault()}
+      // Closed any other way before saving (a phone's Back pressed twice): it comes right back (Dec 12: never missed).
+      onClose={() => {
+        if (!saved.current) setTimeout(() => dialog.current && !dialog.current.open && dialog.current.showModal(), 0);
+      }}
+      aria-labelledby="rate-officials-title"
+    >
       <div className="flex max-h-[85vh] flex-col p-5">
         <h2 id="rate-officials-title" className="text-lg font-semibold">
           🦓 Rate the officiating

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hostRoom, hostShares, planOrder } from "./host-room";
-import { assignHome, homeCost, planMatchups, requestGap, type HomeTeam, type MatchTeam } from "./scenic-matchups";
+import { assignHome, fairCost, homeCost, planMatchups, requestGap, type HomeTeam, type MatchTeam } from "./scenic-matchups";
 
 const t = (id: string, need = 1, club = id, grade = 4, level = "REC"): MatchTeam => ({ id, need, club, grade, level });
 const k = (a: string, b: string) => (Number(a) < Number(b) ? `${a}-${b}` : `${b}-${a}`);
@@ -292,9 +292,31 @@ describe("Power Index (Earl, Dec 7)", () => {
     const teams = [{ ...t("1"), pi: 700 }, { ...t("2"), pi: 300 }, { ...t("3"), pi: 690 }, { ...t("4"), pi: 310 }];
     expect(pairs(planMatchups(teams, new Map()))).toEqual(["1-3", "2-4"]);
   });
-  it("similar schedule requests outweigh the Power Index", () => {
+  it("similar schedule requests outweigh a lopsided game", () => {
+    const am = [{ start: 9 * 60, end: 15 * 60 }];
+    const teams = [{ ...t("1"), pi: 600, off: am }, { ...t("2"), pi: 450, off: am }, { ...t("3"), pi: 590 }, { ...t("4"), pi: 440 }];
+    expect(pairs(planMatchups(teams, new Map()))).toEqual(["1-2", "3-4"]);
+  });
+});
+
+describe("Fair games (Earl, Dec 12)", () => {
+  it("a mismatch outweighs similar schedule requests", () => {
     const am = [{ start: 9 * 60, end: 13 * 60 }];
     const teams = [{ ...t("1"), pi: 700, off: am }, { ...t("2"), pi: 300, off: am }, { ...t("3"), pi: 690 }, { ...t("4"), pi: 310 }];
-    expect(pairs(planMatchups(teams, new Map()))).toEqual(["1-2", "3-4"]);
+    expect(pairs(planMatchups(teams, new Map()))).toEqual(["1-3", "2-4"]);
+  });
+  it("costs grow with the favorite's chance; an older grade counts stronger", () => {
+    const x = (id: string, pi: number, grade = 4) => ({ ...t(id), pi, grade });
+    expect(fairCost(x("1", 500), x("2", 500))).toBe(0);
+    expect(fairCost(x("1", 500, 5), x("2", 500))).toBe(fairCost(x("1", 550), x("2", 500)));
+    expect(fairCost(x("1", 600), x("2", 450))).toBeGreaterThanOrEqual(600); // lopsided
+    expect(fairCost(x("1", 600), x("2", 450))).toBeLessThan(1500);
+    expect(fairCost(x("1", 700), x("2", 300))).toBeGreaterThan(2500); // a mismatch
+    expect(fairCost(x("1", 700), { ...t("2") })).toBe(0); // no PI yet
+    expect(fairCost(x("1", 500, 5), x("2", 500), { gradePoints: 0, levelPoints: 100 })).toBe(0); // the League's own points
+  });
+  it("never over the same organization", () => {
+    const teams = [{ ...t("1", 1, "A"), pi: 700 }, { ...t("2", 1, "B"), pi: 300 }, { ...t("3", 1, "A"), pi: 690 }, { ...t("4", 1, "C"), pi: 310 }];
+    expect(pairs(planMatchups(teams, new Map()))).not.toContain("1-3");
   });
 });

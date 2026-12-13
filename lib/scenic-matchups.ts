@@ -13,6 +13,7 @@ import { withTx, type Queryable } from "./sql";
 import { coachGroups } from "./coach-groups";
 import { dayGrid, fillClash, gymBlocks } from "./scenic-grid";
 import { hostRoom, hostShares, planOrder } from "./host-room";
+import { PI_DEFAULTS, piSettings, winOdds, type PiSettings } from "./power-index";
 
 type Deps = { pool: Pool; now: () => Date };
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
@@ -55,6 +56,17 @@ export function requestGap(a: MatchTeam, b: MatchTeam): number {
   return n * 15;
 }
 
+// How much an unfair game costs (Earl, Dec 12: give teams the fairest game possible), from the favorite's chance by the
+// Power Index (older grade and COMP counting stronger, as the odds on Matchups): even (up to 65%) 0 to 300, lopsided (up to
+// 80%) 600 to 1,200, a mismatch 2,500 and up, so a mismatch outweighs different schedule requests and hosting, never the same
+// organization or a pair meeting again. Nothing until both teams have a PI.
+export function fairCost(a: MatchTeam, b: MatchTeam, edge: Pick<PiSettings, "gradePoints" | "levelPoints"> = PI_DEFAULTS): number {
+  if (a.pi === undefined || b.pi === undefined) return 0;
+  const o = winOdds({ id: a.id, grade: a.grade, level: a.level, pi: a.pi }, { id: b.id, grade: b.grade, level: b.level, pi: b.pi }, edge);
+  const fav = Math.max(o, 1 - o);
+  return Math.round(fav <= 0.65 ? (fav - 0.5) * 2000 : fav <= 0.8 ? 600 + (fav - 0.65) * 4000 : 2500 + (fav - 0.8) * 10000);
+}
+
 // A small seeded random, so the same teams give the same plan.
 function random(seed: number) {
   return () => {
@@ -73,12 +85,13 @@ export function planMatchups(
   tries = 300,
   coachOpp: Map<string, Set<string>> = new Map(),
   evaluate: (pairs: [string, string][]) => number = () => 0, // a whole plan's extra cost (how uneven the hosts' home games are)
+  edge: Pick<PiSettings, "gradePoints" | "levelPoints"> = PI_DEFAULTS, // the League's PI points for an older grade and COMP
 ): Plan {
   // In order of importance, each outweighing everything after it over a whole day's plan: a pair meeting a third time, then
   // another grade before a team has played every team of its grade twice, then a pair that already met on another Game Day,
   // then two teams from the same organization (club), then two teams neither of which can host (no home
-  // gym for the game), then teams with different schedule requests (up to 1,500 for 10 hours apart), then Power Indexes apart (2 a
-  // point, at most 600; only when both have one), then grade differences and how evenly the hosts share the home games, then a coach's team
+  // gym for the game), then a mismatch by the Power Index (fairCost), then teams with different schedule requests (up to 1,500 for
+  // 10 hours apart), then a lopsided or less even game, then grade differences and how evenly the hosts share the home games, then a coach's team
   // playing a different organization than their other teams. REC never plays COMP (not offered at all).
   let opp = coachOpp;
   const canHost = Math.max(0, ...teams.map((t) => t.host ?? 0));
@@ -105,7 +118,7 @@ export function planMatchups(
         (a.club === b.club ? 10_000 : 0) +
         (Math.max(a.host ?? 0, b.host ?? 0) < canHost ? 500 : 0) +
         Math.min(1500, Math.round((requestGap(a, b) * 150) / 60)) +
-        (a.pi !== undefined && b.pi !== undefined ? Math.min(600, Math.abs(a.pi - b.pi) * 2) : 0) +
+        fairCost(a, b, edge) +
         Math.abs(a.grade - b.grade) * 20;
       fixed.set(k, v);
     }
@@ -631,6 +644,7 @@ export async function createMatchups(
     const pis = new Map(
       (await q.query<{ team: string; pi: number }>("select team_id::text as team, pi from scenic_pi where program_id = $1", [programId])).rows.map((x) => [x.team, x.pi]),
     );
+    const edge = await piSettings(q, programId);
     const h = await history(q, programId, day, divisionId, event.teams, skip, new Set(event.teams.filter((t) => on.has(t.level) || (only && t.level !== only)).map((t) => t.teamId)), host);
     const plan = planMatchups(
       teams.map((t) => ({
@@ -653,6 +667,7 @@ export async function createMatchups(
         const list = pairs.map(([a, b]) => ({ a, b }));
         return homeCost(list, assignHome(list, h.home, h.today, h.coachSide, room, shares), h.home, h.today, h.coachSide, room, shares).plan;
       },
+      edge,
     );
     // One TBD game for a team left short (never twice in a day), unless it already played TBD this season.
     const tbd = plan.short.filter((x) => !h.tbdOn.has(x.id)).map((x) => x.id);

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
-import { gamesToRate, rateOfficiating, ratingsReport } from "./official-ratings";
+import { deviceRate, gamesToRate, rateOfficiating, rateStamp, ratingsReport } from "./official-ratings";
 import { createTestDb, grant } from "./testing/db";
 import { unratedTeams } from "./official-review";
 
@@ -62,6 +62,13 @@ describe("officiating ratings", () => {
     const list = (await gamesToRate(db.pool, sam, new Date("2026-12-05T15:40:00Z")))!;
     expect(list.map((g) => [g.id, g.team, g.opponent])).toEqual([[g1, "5B Aces", "5B Bolts"]]);
     expect(JSON.stringify(list)).not.toContain("Ann"); // no officials' names for coaches
+    // Not missed (Dec 12): the quick check on a page left open, and a device's or public page's ask.
+    expect(await rateStamp(db.pool, sam, new Date("2026-12-05T14:40:00Z"))).toBe("none");
+    expect(await rateStamp(db.pool, sam, new Date("2026-12-05T15:40:00Z"))).toBe(g1);
+    expect(await rateStamp(db.pool, { ...sam, actingBy: { coachId: "9913694", name: "Dee X" } }, new Date("2026-12-05T15:40:00Z"))).toBe("none");
+    expect(await deviceRate(db.pool, "5550402", new Date("2026-12-05T14:40:00Z"))).toBeNull();
+    expect(await deviceRate(db.pool, "5550402", new Date("2026-12-05T15:40:00Z"))).toEqual({ first: "Sam", login: "/login", count: 1 });
+    expect(await deviceRate(db.pool, "5550501", new Date("2026-12-05T15:40:00Z"))).toBeNull(); // not a Head Coach
 
     expect(await rateOfficiating(at("2026-12-05T15:40:00Z"), sam, [{ id: g1, rating: 6 }])).toMatchObject({ ok: false });
     expect(await rateOfficiating(at("2026-12-05T15:40:00Z"), sam, [{ id: g2, rating: 2 }])).toEqual({ ok: true }); // not asked yet: ignored

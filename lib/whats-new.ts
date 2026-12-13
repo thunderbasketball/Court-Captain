@@ -24,6 +24,39 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.60.1",
+    kind: "minor",
+    date: "2026-12-12",
+    title: "Create matchups gives teams the fairest games it can, and officiating ratings that don't get missed",
+    items: [
+      {
+        key: "rate-not-missed",
+        title: "The officiating ratings pop-up doesn't get missed",
+        purpose: "For Head Coaches: rate each game's officiating after it's played, like confirming your games, even if the app was left open or your login ran out.",
+        how: [
+          "From 45 minutes after your game starts, a pop-up asks you to rate its officiating 1 (worst) to 5 (best). It's anonymous. It only goes away once every game is rated.",
+          "A page left open on your phone shows it when you come back to it, and checks every few minutes, with no reload.",
+          "On a public page, or when your login has run out on this phone, a pop-up asks you to rate the officiating: tap Rate now or Log in.",
+          "Games to confirm come first; the ratings pop up right after.",
+        ],
+        who: ["coach"],
+      },
+      {
+        key: "fair-matchups",
+        title: "Create matchups pairs teams for fair games",
+        purpose: "For those who make the League's schedule: fewer lopsided games and blowouts, using the same odds of winning shown on Matchups.",
+        how: [
+          "Scheduler → open a division → Create REC matchups or Create COMP matchups, as before.",
+          "It now pairs teams by their chances of winning (Power Index, an older grade and COMP counting stronger): it avoids a mismatch (favorite over 80%) even before matching schedule requests, then looks for the most even games.",
+          "Never playing a team from its own organization, and not meeting the same team again before the others, still come first.",
+          "Check the green, amber and red odds under each game afterward; drag teams to change any.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+    ],
+  },
+  {
     version: "1.7.59.1",
     kind: "minor",
     date: "2026-12-12",

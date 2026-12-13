@@ -6,6 +6,7 @@
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { scoreOpensAt } from "./scores";
+import { deviceLogin } from "./game-confirm";
 import { withTx, type Queryable } from "./sql";
 import { easternDate } from "./time";
 
@@ -28,9 +29,9 @@ export type GameToRate = { id: string; day: string; starts: string; team: string
 // forfeit, not a day their team was out. Oldest first, at most 10 at once.
 async function toRate(q: Q, coachId: string, now: Date) {
   const today = easternDate(now);
-  const r = await q.query<{ id: string; day: string; starts: string; team: string; opponent: string; gym: string | null; ids: string[] }>(
+  const r = await q.query<{ id: string; day: string; starts: string; team: string; team_id: string; opponent: string; gym: string | null; ids: string[] }>(
     `with mine as (${HEAD_TEAMS})
-     select distinct on (m.id) m.id::text, m.day::text, to_char(m.starts, 'HH24:MI') as starts, me.name as team, coalesce(them.name, 'TBD') as opponent,
+     select distinct on (m.id) m.id::text, m.day::text, to_char(m.starts, 'HH24:MI') as starts, me.name as team, me.id::text as team_id, coalesce(them.name, 'TBD') as opponent,
             (select coalesce(g.name, pg.name) from (select 1) x
                left join gyms g on m.court_key like 'o%' and g.id::text = split_part(substr(m.court_key, 2), '-', 1)
                left join partner_courts pc on pc.id::text = m.court_key
@@ -58,6 +59,22 @@ export async function gamesToRate(q: Q, viewer: SessionUser, now: Date): Promise
   if (viewer.actingBy) return null;
   const list = await toRate(q, viewer.coachId, now);
   return list.length ? list.map((g) => ({ id: g.id, day: g.day, starts: g.starts, team: g.team, opponent: g.opponent, gym: g.gym })) : null;
+}
+
+// The quick check on a page left open (app/game-confirm-actions.ts, Earl, Dec 12: ratings must not be missed, like the
+// game confirmations): which games the pop-up would ask about now, or "none". A change refreshes the page, so it pops up.
+export async function rateStamp(q: Q, viewer: SessionUser, now: Date): Promise<string> {
+  const g = await gamesToRate(q, viewer, now);
+  return g ? g.map((x) => x.id).join(",") : "none";
+}
+
+// A page where no one is logged in, on a device whose Head Coach is remembered (lib/device-coach), or a public page while
+// logged in: whether they have games to rate, with their first name and where they log in. Null: nothing to ask.
+export async function deviceRate(q: Q, coachId: string, now: Date): Promise<{ first: string; login: string; count: number } | null> {
+  const list = await toRate(q, coachId, now);
+  if (!list.length) return null;
+  const who = await deviceLogin(q, coachId, list.map((g) => g.team_id));
+  return who ? { ...who, count: list.length } : null;
 }
 
 // Save their ratings (each 1–5), only for games they're asked about (read again here, never from the browser).

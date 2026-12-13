@@ -372,7 +372,7 @@ export const JOB_AIDS: readonly JobAid[] = [
       {
         title: "Rate a game",
         kind: "steps",
-        lead: "It pops up the next time you open the app, from 45 minutes after your game starts (right after your games to confirm, if any).",
+        lead: "It pops up from 45 minutes after your game starts (right after your games to confirm, if any): the next time you open the app, or on a page you left open when you come back to it. If you're on a public page or your login ran out, a pop-up asks you to log in and rate.",
         items: [
           "Each game you played shows its day, time, gym and the two teams.",
           "Tap 1 to 5 for each game: 1 Worst, 2 Poor, 3 OK, 4 Good, 5 Best.",

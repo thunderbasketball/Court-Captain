@@ -9,7 +9,7 @@ import LoginToConfirmPopup from "./LoginToConfirmPopup";
 // own pop-up's job) and no other pop-up open, ask the server whether their week's games need confirming; if so, a pop-up
 // with See my games (their Home, where the games pop up for the ✓).
 export default function ConfirmOnPublicPage() {
-  const [ask, setAsk] = useState<{ first: string } | null>(null);
+  const [ask, setAsk] = useState<{ first: string; what: "confirm" | "rate" } | null>(null);
   useEffect(() => {
     let gone = false;
     const t = setTimeout(async () => {
@@ -24,5 +24,5 @@ export default function ConfirmOnPublicPage() {
       clearTimeout(t);
     };
   }, []);
-  return ask ? <LoginToConfirmPopup first={ask.first} login="/" loggedIn /> : null;
+  return ask ? <LoginToConfirmPopup first={ask.first} login="/" loggedIn what={ask.what} /> : null;
 }
