@@ -24,6 +24,24 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.62.1",
+    kind: "minor",
+    date: "2026-12-13",
+    title: "The home screen pop-up comes back sooner",
+    items: [
+      {
+        key: "home-screen-sooner",
+        title: "📲 Home screen pop-up: back in 7 days after Got it, 24 hours after Not now",
+        purpose: "For everyone on a phone: a reminder to put CourtCaptain on the home screen until it's used from there.",
+        how: [
+          "On a phone in the browser: tap Got it and it asks again in 7 days (was 30); tap Not now and it asks again in 24 hours (was a week).",
+          "It still never shows when CourtCaptain is opened from the home screen, or on a computer.",
+        ],
+        who: ["everyone"],
+      },
+    ],
+  },
+  {
     version: "1.7.61.1",
     kind: "minor",
     date: "2026-12-13",

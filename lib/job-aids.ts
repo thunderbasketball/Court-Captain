@@ -83,7 +83,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         kind: "bullets",
         items: [
           "The app asks once on each phone, a few seconds after a page opens, and never while you're using it from the home screen.",
-          "Got it: it asks again in 30 days if you're still using the browser. Not now: in a week.",
+          "Got it: it asks again in 7 days if you're still using the browser. Not now: in 24 hours.",
           "From the home screen you log in once; you stay logged in there, apart from the browser.",
           "To translate a page, use the browser (see Reading the app in your language).",
         ],

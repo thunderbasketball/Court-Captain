@@ -6,8 +6,8 @@ import { dialogCls } from "./client-ui";
 // Add the app to your home screen (Earl, Dec 13): once on each phone or tablet, a pop-up shows how to add CourtCaptain to
 // the home screen so it opens like an app (full screen, its own icon). Not on a computer, not once opened from the home
 // screen (it can tell: display-mode standalone), and never over another pop-up (games to confirm, ratings): it waits for
-// those. Still in the browser later, it asks again: 30 days after "Got it", a week after "Not now" (Earl, Dec 13: only on
-// a phone, only when not using it as a web app). Android's own Install button is offered when the browser has one.
+// those. Still in the browser later, it asks again: 7 days after "Got it", 24 hours after "Not now" (Earl, Dec 13: only
+// on a phone, only when not using it as a web app). Android's own Install button is offered when the browser has one.
 const KEY = "cc-home-screen";
 const DAY = 86_400_000;
 type Device = "iphone" | "iphone-other" | "iphone-inapp" | "android";
@@ -40,9 +40,9 @@ export default function AddToHomeScreen() {
     try {
       saved = localStorage.getItem(KEY) ?? "";
     } catch {}
-    // "later:<when>" (Not now) waits a week; "done:<when>" (Got it) 30 days.
+    // "later:<when>" (Not now) waits 24 hours; "done:<when>" (Got it) 7 days.
     const [what, when] = saved.split(":");
-    const wait = what === "done" ? 30 * DAY : what === "later" ? 7 * DAY : 0;
+    const wait = what === "done" ? 7 * DAY : what === "later" ? DAY : 0;
     const later = wait > 0 && Date.now() - Number(when) < wait;
     if (standalone || !d || later) return () => window.removeEventListener("beforeinstallprompt", keep);
     // A few seconds in, once no other pop-up is open: then it shows (below).
@@ -83,7 +83,7 @@ export default function AddToHomeScreen() {
       ref={dialog}
       className={dialogCls}
       aria-labelledby="home-screen-title"
-      onCancel={() => remember(`later:${Date.now()}`)} // Back or Esc: ask again in a week
+      onCancel={() => remember(`later:${Date.now()}`)} // Back or Esc: ask again in 24 hours
     >
       <div className="p-5">
         <p className="text-center text-3xl" aria-hidden>
