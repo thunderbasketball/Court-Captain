@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.58.1",
+    kind: "minor",
+    date: "2026-12-12",
+    title: "Home team on top when entering scores",
+    items: [
+      {
+        key: "scores-home-first",
+        title: "🏀 Score entry lists the Home team on top, like the scoresheet",
+        purpose: "For Scorers and a hosting site's staff: type the scores in the same order as the scoresheet, so they don't get swapped.",
+        how: [
+          "Home → Scores, open the Game Day and your gym: each game shows Home first, then Away, each with its score box.",
+          "Saved scores read the same way: Home's score, then Away's.",
+        ],
+        who: managers,
+        areas: ["scores"],
+      },
+    ],
+  },
+  {
     version: "1.7.57.1",
     kind: "minor",
     date: "2026-12-12",

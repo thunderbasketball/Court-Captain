@@ -17,7 +17,7 @@ const box =
   "w-14 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-center text-base tabular-nums dark:border-white/15 dark:bg-zinc-900";
 
 // The Scores card's games, by Game Day (newest first; today's open), then by gym (Earl, Dec 12: completed games on a
-// closed card in each gym). Each game: away and home with a score box each,
+// closed card in each gym). Each game: home (on top, as on the scoresheet) and away with a score box each,
 // or a forfeit, and Save. Saved ones show the final and who entered it (tap to change). Under each: its technicals and
 // ejections, and + Technical or ejection (app/scores/Incidents).
 // viewOnly: viewing the app as someone else: their games as they see them, nothing saved (the server refuses it too).
@@ -184,9 +184,9 @@ function ScoreRow({ g, viewOnly }: { g: ScoreGame; viewOnly: boolean }) {
               </>
             ) : (
               <>
-                <span className="font-medium">{g.away}</span> <ScoreBox n={g.awayScore} won={(g.awayScore ?? 0) > (g.homeScore ?? 0)} />
-                <span className="text-zinc-500"> at </span>
                 <span className="font-medium">{g.home}</span> <ScoreBox n={g.homeScore} won={(g.homeScore ?? 0) > (g.awayScore ?? 0)} />
+                <span className="text-zinc-500"> vs </span>
+                <span className="font-medium">{g.away}</span> <ScoreBox n={g.awayScore} won={(g.awayScore ?? 0) > (g.homeScore ?? 0)} />
               </>
             )}
             {g.scoredBy && <span className="block text-xs text-zinc-400">Final · entered by {g.scoredBy}</span>}
@@ -201,9 +201,10 @@ function ScoreRow({ g, viewOnly }: { g: ScoreGame; viewOnly: boolean }) {
             </p>
           )}
           <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-1.5">
+            {/* Home on top, as on the scoresheet (Earl, Dec 12). */}
             {([
-              ["away", g.away, away, setAway],
               ["home", g.home, home, setHome],
+              ["away", g.away, away, setAway],
             ] as const).map(([side, name, v, set]) => (
               <div key={side} className="contents">
                 <span className={`min-w-0 truncate ${forfeit === side ? "text-red-700 line-through dark:text-red-300" : ""}`}>

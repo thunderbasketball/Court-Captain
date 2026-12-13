@@ -333,7 +333,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         lead: "Scorers, Owners and Admins of the organization whose gym hosted the game. The Scores card on Home shows the games at your gyms, today first.",
         items: [
           "Home → Scores, open the Game Day. It says how many are left to enter.",
-          "Open your gym: its games still to enter are listed by time; entered ones fold into ✓ Completed below them. Find the game by its time and court. Type the Away score and the Home score from the scoresheet. Scores open 45 minutes after the game starts: until then the game is grayed out.",
+          "Open your gym: its games still to enter are listed by time; entered ones fold into ✓ Completed below them. Find the game by its time and court. Type the Home score (on top, as on the scoresheet) and the Away score. Scores open 45 minutes after the game starts: until then the game is grayed out.",
           "Tap Save. The game shows the final and Final · entered by your name.",
         ],
         shots: { 1: "scores-enter", 2: "scores-saved" },
