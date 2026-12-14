@@ -24,6 +24,26 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.64.1",
+    kind: "minor",
+    date: "2026-12-14",
+    title: "📲 Home screen app report",
+    items: [
+      {
+        key: "home-screen-report",
+        title: "See how many people use CourtCaptain from their home screen",
+        purpose: "For CourtCaptain staff: know whether the 📲 home screen pop-up is working, and who still uses CourtCaptain in the browser.",
+        how: [
+          "Open 📊 Reports on Home and tap 📲 Home screen app.",
+          "The tiles show how many phones saw the pop-up, how many open CourtCaptain from the home screen icon (and in the last 7 days), and how many phones in all.",
+          "Below: each phone's last choice (Got it, Not now, Installed), the counts by iPhone or Android, and People logged in on a phone, with ✓ Home screen or browser for each.",
+          "It counts from the day this went live. Each phone counts once, logged in or not.",
+        ],
+        who: ["owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.63.1",
     kind: "minor",
     date: "2026-12-13",

@@ -8,7 +8,11 @@ import { dialogCls } from "./client-ui";
 // screen (it can tell: display-mode standalone), and never over another pop-up (games to confirm, ratings): it waits for
 // those. Still in the browser later, it asks again: 7 days after "Got it", 24 hours after "Not now" (Earl, Dec 13: only
 // on a phone, only when not using it as a web app). Android's own Install button is offered when the browser has one.
+// Each phone reports what happened (Earl, Dec 14; lib/home-screen.ts, 📊 Reports): shown, Got it, Not now, Installed,
+// and once a day when it's opened from the home screen icon. It keeps a random id for that; nothing else about it.
 const KEY = "cc-home-screen";
+const ID_KEY = "cc-device-id";
+const APP_KEY = "cc-home-app"; // the day it last reported being opened from the icon
 const DAY = 86_400_000;
 type Device = "iphone" | "iphone-other" | "iphone-inapp" | "android";
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
@@ -24,6 +28,20 @@ function deviceOf(ua: string): Device | null {
   return null;
 }
 
+// Sends one event; a problem never bothers the person.
+function report(kind: Device | "other", event: "shown" | "got_it" | "not_now" | "installed" | "app") {
+  try {
+    let id = localStorage.getItem(ID_KEY);
+    if (!id || !/^[A-Za-z0-9-]{16,64}$/.test(id)) {
+      id = crypto.randomUUID();
+      localStorage.setItem(ID_KEY, id);
+    }
+    const body = JSON.stringify({ device: id, kind, event });
+    if (!navigator.sendBeacon?.("/api/home-screen", new Blob([body], { type: "application/json" })))
+      void fetch("/api/home-screen", { method: "POST", body, keepalive: true }).catch(() => {});
+  } catch {}
+}
+
 export default function AddToHomeScreen() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [device, setDevice] = useState<Device | null>(null);
@@ -36,12 +54,24 @@ export default function AddToHomeScreen() {
     window.addEventListener("beforeinstallprompt", keep);
     const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
     const d = deviceOf(navigator.userAgent);
+    // Opened from the home screen icon: reported once a day.
+    if (standalone) {
+      const today = new Date().toDateString();
+      try {
+        if (localStorage.getItem(APP_KEY) !== today) {
+          localStorage.setItem(APP_KEY, today);
+          report(d ?? "other", "app");
+        }
+      } catch {}
+    }
     let saved = "";
     try {
       saved = localStorage.getItem(KEY) ?? "";
     } catch {}
     // "later:<when>" (Not now) waits 24 hours; "done:<when>" (Got it) 7 days.
-    const [what, when] = saved.split(":");
+    const parts = saved.split(":"); // "done:installed:<when>" after Android's Install
+    const what = parts[0];
+    const when = parts[parts.length - 1];
     const wait = what === "done" ? 7 * DAY : what === "later" ? DAY : 0;
     const later = wait > 0 && Date.now() - Number(when) < wait;
     if (standalone || !d || later) return () => window.removeEventListener("beforeinstallprompt", keep);
@@ -60,12 +90,16 @@ export default function AddToHomeScreen() {
     };
   }, []);
   useEffect(() => {
-    if (device && !dialog.current?.open) dialog.current?.showModal();
+    if (device && !dialog.current?.open) {
+      dialog.current?.showModal();
+      report(device, "shown");
+    }
   }, [device]);
   const remember = (v: string) => {
     try {
       localStorage.setItem(KEY, v);
     } catch {}
+    if (device) report(device, v.startsWith("done:installed") ? "installed" : v.startsWith("done") ? "got_it" : "not_now");
   };
   const close = (v: string) => {
     remember(v);
@@ -99,7 +133,7 @@ export default function AddToHomeScreen() {
             onClick={async () => {
               await install.prompt();
               const r = await install.userChoice;
-              if (r.outcome === "accepted") close(`done:${Date.now()}`);
+              if (r.outcome === "accepted") close(`done:installed:${Date.now()}`);
             }}
             className="mt-4 w-full rounded-full bg-emerald-500 px-5 py-3 text-base font-semibold text-white hover:bg-emerald-600"
           >

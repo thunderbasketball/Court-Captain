@@ -55,6 +55,9 @@ import ScoresList from "./scores/ScoresList";
 import OfficialReview, { HostOfficialReview } from "./OfficialReview";
 import GameDayReport from "./GameDayReport";
 import PublishedReport from "./PublishedReport";
+import HomeScreenReport from "./HomeScreenReport";
+import { homeScreenReport } from "@/lib/home-screen";
+import { isPlatformAdmin } from "@/lib/platform";
 import { publishedDays } from "@/lib/published-report";
 import OfficialPayReport, { latestPay, payDate } from "./OfficialPayReport";
 import GymNotesCard from "./GymNotesCard";
@@ -1136,6 +1139,13 @@ export async function reportParts(user: SessionUser, org: OrgSlug, now: Date): P
     return null;
   }) : null;
   const latestQ = quality?.[0]?.days[0];
+  // 📲 Home screen app (lib/home-screen.ts): CourtCaptain staff, every organization's Home (the numbers are everyone's).
+  const homeScreen = (await isPlatformAdmin(db, user.coachId))
+    ? await homeScreenReport(db, now).catch((e) => {
+        console.error("Home screen report failed:", e);
+        return null;
+      })
+    : null;
   const reportFlags = report ? report.gyms.filter((g) => gymFlags(g).length).length : 0;
   const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   // 📊 Reports' parts, in order (the card's count lists each one's summary).
@@ -1209,6 +1219,17 @@ export async function reportParts(user: SessionUser, org: OrgSlug, now: Date): P
             count: `${shortDay(latestQ.day)}: avg margin ${latestQ.all.avgMargin ?? "—"}${latestQ.fair ? ` · ${latestQ.fair.even} even` : ""}`,
             summary: `Game quality ${shortDay(latestQ.day)}`,
             body: <GameQualityReport programs={quality} />,
+          },
+        ]
+      : []),
+    ...(homeScreen
+      ? [
+          {
+            key: "home-screen",
+            title: "📲 Home screen app",
+            count: homeScreen.devices ? `${homeScreen.usingApp} of ${homeScreen.devices} phones use it` : "nothing yet",
+            summary: `Home screen ${homeScreen.usingApp}/${homeScreen.devices}`,
+            body: <HomeScreenReport r={homeScreen} />,
           },
         ]
       : []),
