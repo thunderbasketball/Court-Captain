@@ -3,6 +3,7 @@
 // unregistered ones at once. Each team gets a copy in Scenic City (under the organization's partner record, made on its
 // first registration; read-only there), placed in the smallest pool of its matching grade group, like any Scenic City
 // team. Programs are Scenic City's (the only league so far).
+import { dropEmptyGames } from "./sit-out-games";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { hasFeature } from "./features";
@@ -396,6 +397,7 @@ export async function setOrgTeamDayOff(
         `insert into scenic_team_off (program_id, team_id, off, set_by, set_at, by_team) values ($1, $2, $3, $4, $5, true)`,
         [programId, teamId, what, by(viewer), deps.now()],
       );
+      await dropEmptyGames(q, programId as string, teamId as string, what as string); // its game against TBD comes off
       return { ok: true as const };
     }
     if (now.rows[0] && !now.rows[0].by_team)

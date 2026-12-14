@@ -10,7 +10,7 @@ import * as programs from "@/lib/scenic-programs";
 import * as teams from "@/lib/scenic-teams";
 import * as clubs from "@/lib/scenic-club-teams";
 import * as swap from "@/lib/matchup-swap";
-import { teamRequests } from "@/lib/schedule-requests";
+import { requestsOff, teamRequests, type AskedOff } from "@/lib/schedule-requests";
 import * as matchups from "@/lib/scenic-matchups";
 import { reftownPlaces, saveReftownPlaces, setRefAssignor } from "@/lib/reftown";
 import { leagueCrewMinimums, setProgramCrewMinimum } from "@/lib/official-crew";
@@ -346,6 +346,15 @@ export async function teamDayRequests(teamId: string, day: string) {
   return guarded(async (u) => {
     const days = await teamRequests(deps, u, String(teamId));
     return { ok: true as const, days: days ? days.filter((d) => d.day === String(day)) : null };
+  }, "programs");
+}
+// After a change in 🕒 Requests: the team's times off that day (its requests and the League's blocks), so Matchups' purple
+// line under its name updates at once (Earl, Dec 13). Only for those who may see its requests.
+export async function teamDayOff(teamId: string, day: string) {
+  return guarded(async (u) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day)) || !(await teamRequests(deps, u, String(teamId)))) return { ok: false as const, message: "Not found." };
+    const off: AskedOff[] = (await requestsOff(deps.pool, String(day))).get(String(teamId)) ?? [];
+    return { ok: true as const, off };
   }, "programs");
 }
 // ⇄ Swap on a published game's team (lib/matchup-swap): the candidates, then the swap.

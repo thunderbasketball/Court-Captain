@@ -897,8 +897,19 @@ describe("Scenic City programs", () => {
     ]);
 
     // Sit out a date or the Brackets (its coaches); the League's own take-outs only the League restores.
+    // Its game that day against TBD comes off (Earl, Dec 13: no one left to play it).
+    const divOfB1 = (await db.pool.query<{ d: string }>(
+      `select g.division_id::text as d from scenic_registrations r join scenic_pools o on o.id = r.pool_id join scenic_grade_groups g on g.id = o.group_id
+        where r.program_id = $1 and r.team_id = $2`,
+      [id, b1],
+    )).rows[0].d;
+    await db.pool.query(
+      "insert into scenic_matchups (program_id, division_id, day, team_a, team_b, created_by) values ($1, $2, '2027-01-16', $3, null, 't')",
+      [id, divOfB1, b1],
+    );
     expect(await setSitOut(deps(), sam, b1, id, "2027-01-16", true)).toMatchObject({ ok: false });
     expect(await setSitOut(deps(), cy, b1, id, "2027-01-16", true)).toEqual({ ok: true });
+    expect((await db.pool.query("select 1 from scenic_matchups where program_id = $1 and team_a = $2 and day = '2027-01-16'", [id, b1])).rowCount).toBe(0);
     expect(await setSitOut(deps(), cy, b1, id, "brackets", true)).toEqual({ ok: true });
     expect(await list()).toEqual([
       ["2027-01-09", true, null],

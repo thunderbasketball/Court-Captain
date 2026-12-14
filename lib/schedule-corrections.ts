@@ -1,5 +1,6 @@
 // Games to correct (SPEC.md section 13): games still to be played whose teams don't belong together any more, because a team's grade,
-// level or gender changed after they were made: a team now in another division, or REC against COMP (not a fill-in). Read live, so
+// level or gender changed after they were made: a team now in another division, or REC against COMP (not a fill-in) when a
+// team's level changed after the game was made (a REC vs COMP game made by hand is left alone: Earl, Dec 13). Read live, so
 // it's right however the team was changed, and gone once corrected. The League's Admins and Schedulers put TBD in a
 // team's place or remove the game (once its level is unpublished that day).
 import type { Pool } from "pg";
@@ -31,8 +32,8 @@ export type GameToCorrect = {
 
 // A League organization's (or one program's) games to correct, by date and time. The caller has checked who may see them.
 export async function gamesToCorrect(q: Pick<Queryable, "query">, which: { org: string } | { programId: string }, now: Date): Promise<GameToCorrect[]> {
-  type Reg = { div: string; gender: string; low: number; high: number; level: string; by: string | null };
-  const reg = (t: string) => `left join lateral (select d.id::text as div, d.gender, d.grade_low as low, d.grade_high as high, g.level, r.moved_by as by
+  type Reg = { div: string; gender: string; low: number; high: number; level: string; by: string | null; at: string | null };
+  const reg = (t: string) => `left join lateral (select d.id::text as div, d.gender, d.grade_low as low, d.grade_high as high, g.level, r.moved_by as by, r.moved_at as at
       from scenic_registrations r join scenic_pools o on o.id = r.pool_id join scenic_grade_groups g on g.id = o.group_id join scenic_divisions d on d.id = g.division_id
      where r.program_id = m.program_id and r.team_id = m.${t})`;
   const r = await q.query<{
@@ -46,7 +47,9 @@ export async function gamesToCorrect(q: Pick<Queryable, "query">, which: { org: 
        join scenic_teams ta on ta.id = m.team_a left join scenic_teams tb on tb.id = m.team_b
        ${reg("team_a")} ra on true ${reg("team_b")} rb on true ${PLACE_SQL}
       where ${"org" in which ? "p.org = $1" : "p.id = $1::bigint"} and m.day >= $2::date and m.score_a is null and m.forfeit is null
-        and (ra.div <> m.division_id::text or (m.fill_team is null and (rb.div <> m.division_id::text or rb.level <> ra.level)))
+        and (ra.div <> m.division_id::text or (m.fill_team is null and (rb.div <> m.division_id::text
+             -- REC vs COMP only when a team's level changed after the game was made (Earl, Dec 13: one made by hand is fine)
+             or (rb.level <> ra.level and greatest(ra.at, rb.at) > greatest(m.created_at, coalesce(m.swapped_at, m.created_at))))))
       order by m.day, m.starts nulls last, lower(ta.name)`,
     ["org" in which ? which.org : which.programId, easternDate(now)],
   );

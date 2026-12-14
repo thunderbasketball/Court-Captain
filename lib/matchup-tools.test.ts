@@ -220,13 +220,12 @@ describe("Scheduler: unschedule a gym, clear a division, fill in a TBD", () => {
     expect((await day()).fills).toEqual({ [t.CompA]: [D1] });
     expect((await scheduledGames(db.pool, [t.CompA]))[t.CompA].map((x) => !!x.extra).sort()).toEqual([false, true]);
 
-    // Saved from the board (home first): still there, its slot too; without the fill, REC vs COMP and extra games are refused.
+    // Saved from the board (home first): still there, its slot too. (REC vs COMP by hand is allowed since Dec 13.)
     const list = (await games()).map((x) => (x.home === "b" && x.b ? [x.b, x.a] : [x.a, x.b]));
     expect(await saveMatchups(deps(), dee, prog, D1, div, list)).toEqual({ ok: true, saved: 3 });
     expect((await games()).find((x) => x.fill)).toMatchObject({ a: owner, b: t.CompA, court, starts: "09:00" });
     expect((await games()).find((x) => x.fill)!.id).toBe(g.id); // the same game, with its coaches' ✓ and officials
     expect((await q("select filled_by as id from scenic_matchups where fill_team is not null"))[0].id).toBe("Dee X");
-    expect(await saveMatchups(deps(), dee, prog, D1, div, [[t.Solo, t.CompB]])).toMatchObject({ ok: false });
 
     // The game's level is the team it was made for: publishing COMP leaves it, publishing REC locks it.
     const f = (await games()).find((x) => x.fill)!;
@@ -350,7 +349,8 @@ describe("Scheduler: unschedule a gym, clear a division, fill in a TBD", () => {
     // REC against COMP in one division (a level changed there): both are offered; the game can be removed.
     const comp = (await games()).find((g) => [g.a, g.b].includes(t.CompA))!;
     const g5 = (await q("select r.pool_id::text as id from scenic_registrations r where r.team_id = $1", [t.Host1]))[0].id;
-    await q("update scenic_registrations set pool_id = $1 where team_id = $2", [g5, t.CompB]);
+    // (moved after the game was made: a REC vs COMP game made by hand isn't to correct)
+    await q("update scenic_registrations set pool_id = $1, moved_at = (select max(created_at) from scenic_matchups) + interval '1 minute' where team_id = $2", [g5, t.CompB]);
     expect((await todo())[0]).toMatchObject({ id: comp.id, teams: [t.CompA, t.CompB] });
     expect(await correctGame(deps(), dee, comp.id, null)).toEqual({ ok: true });
     expect(await todo()).toEqual([]);

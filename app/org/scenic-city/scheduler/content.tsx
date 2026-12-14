@@ -485,7 +485,9 @@ type Wrong = Map<string, string>;
 function dayMetrics(d: ScheduleDay, level: string, wrong: Wrong): { chips: { text: string; tone: keyof typeof CHIP }[]; left: string | null } {
   if (d.programs.every((p) => p.bracket)) return { chips: [], left: null };
   const plays = new Set(d.programs.flatMap((p) => p.teams.filter((t) => t.level === level).map((t) => t.teamId)));
-  const list = d.programs.flatMap((p) => p.matchups).filter((m) => plays.has(m.a)); // REC never plays COMP
+  // A game counts for its first team's level, and for the other team's too when it's a REC vs COMP game made by hand
+  // (Earl, Dec 13: COMP showed 18 of 19 with Collins's two games vs REC teams).
+  const list = d.programs.flatMap((p) => p.matchups).filter((m) => plays.has(m.a) || (!!m.b && !m.fill && plays.has(m.b)));
   const games = d.programs
     .filter((p) => !p.bracket)
     .flatMap((p) => p.teams.filter((t) => t.level === level && !t.removedBy && !t.out).map((t) => Number(t.entry?.perDate[p.date] ?? 0)))
@@ -942,7 +944,8 @@ function Matchups({ day, coaches, who, published, wrong, readOnly = false, off }
                   const levels = (["REC", "COMP"] as const)
                     .filter((l) => playing.some((t) => t.level === l))
                     .map((l) => {
-                      const mine = games.filter((m) => gameLevel(m) === l);
+                      // A REC vs COMP game made by hand counts for both levels (Earl, Dec 13: COMP said "No matchups yet").
+                      const mine = games.filter((m) => gameLevel(m) === l || (!m.fill && [m.ta, m.tb].some((t) => t?.level === l)));
                       const left = mine.filter((m) => !m.court).length;
                       return { level: l, todo: !mine.length ? "No matchups yet" : left ? `${plural(left, "game")} to schedule` : null };
                     });

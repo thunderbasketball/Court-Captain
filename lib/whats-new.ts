@@ -24,6 +24,50 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.63.1",
+    kind: "minor",
+    date: "2026-12-13",
+    title: "Sitting out clears the team's empty game; League blocks hold; REC vs COMP by hand",
+    items: [
+      {
+        key: "sit-out-clears-tbd",
+        title: "A team that sits out a Game Day no longer leaves an empty game vs TBD",
+        purpose: "For League staff: a team sitting out shouldn't show in Matchups or the Grid that day.",
+        how: [
+          "When a team (or the League) marks Sit out for a day, its game that day with no opponent yet is taken off at once.",
+          "Games that already have an opponent stay, shown as TBD, so you can fill them.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+      {
+        key: "rec-vs-comp-by-hand",
+        title: "Matchups: put a REC team and a COMP team in a game by hand",
+        purpose: "For League staff: when a team is short of games and only the other level has room (like a COMP team vs two REC teams).",
+        how: [
+          "Drag the team into the other level's game, or pick it from that game's TBD list: the other level's teams are listed after its own, marked REC or COMP.",
+          "No warning: the game just shows a small \"REC vs COMP\" tag under its odds. The odds still count COMP's edge.",
+          "It isn't listed as a game to correct, and the division card doesn't ask for a look because of it. A game still is when a team changes level after the game was made.",
+          "The game counts for both levels on the division card, so COMP no longer says \"No matchups yet\" when its team plays REC teams. The day's COMP and REC totals (matchups, scheduled) count it too.",
+          "Create matchups still never pairs REC with COMP.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+      {
+        key: "league-blocks-hold",
+        title: "🕒 Requests on Matchups: League blocks hold, and the purple line updates at once",
+        purpose: "For League staff blocking a team's hours from Matchups.",
+        how: [
+          "Tap hours quickly and each one stays checked; a slower save no longer unchecks a later tap.",
+          "The purple \"(not …)\" under the team's name on Matchups updates as soon as each change saves.",
+        ],
+        who: managers,
+        areas: ["scheduling"],
+      },
+    ],
+  },
+  {
     version: "1.7.62.1",
     kind: "minor",
     date: "2026-12-13",

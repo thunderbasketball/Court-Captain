@@ -3,6 +3,7 @@
 // the day's 4 time blocks; the team must be free for the others. Requests close (REC: 2 weeks before the League's first
 // Game Day; COMP: the Sunday before the Game Day) and none are taken after. The Scheduler's Grid never places a game in
 // a team's blocked block; a request that can't be met means the team sits out that day (the Scheduler takes it out).
+import { dropEmptyGames } from "./sit-out-games";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { TEAM_COACHES, isProgramsDirector, isScheduler, leagueEntry, seesSchedule } from "./scenic-programs";
@@ -264,6 +265,7 @@ export async function setSitOut(
          on conflict do nothing`,
         [programId, teamId, what, by(viewer), deps.now()],
       );
+      await dropEmptyGames(q, programId, teamId, what as string); // its game against TBD comes off
       return { ok: true as const };
     }
     if (d.off === "league")

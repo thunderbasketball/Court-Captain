@@ -753,11 +753,7 @@ export async function saveMatchups(
     if (!ta || tb === undefined)
       return { ok: false, message: "A team in those matchups isn't playing in this division that day." };
     if (a === b) return { ok: false, message: `${ta.name} can't play itself.` };
-    if (tb && tb.level !== ta.level && !fill)
-      return {
-        ok: false,
-        message: `${ta.name} is ${ta.level} and ${tb.name} is ${tb.level}: REC and COMP teams never play each other.`,
-      };
+    // REC vs COMP is allowed by hand (Earl, Dec 13); Create matchups never pairs them (planMatchups).
     const k = b === null ? `${a}-TBD` : key(a, b);
     if (seen.has(k))
       return { ok: false, message: b === null ? `${ta.name} plays TBD twice.` : `${ta.name} vs ${tb!.name} is in there twice.` };

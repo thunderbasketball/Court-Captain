@@ -171,7 +171,9 @@ export function MatchupBoard({
   const [busy, start] = useTransition();
   const [working, setWorking] = useState<string | null>(null); // the button pressed ("create REC", "clear COMP"): only it says Working…
   const [confirm, dialog] = useConfirm();
-  const team = new Map([...everyone, ...teams].map((t) => [t.id, t]));
+  // Times off changed in 🕒 Requests, shown at once (until the page's refresh brings the same).
+  const [offFix, setOffFix] = useState<Map<string, AskedOff[]>>(new Map());
+  const team = new Map([...everyone, ...teams].map((t) => [t.id, offFix.has(t.id) ? { ...t, off: offFix.get(t.id) } : t]));
   // ⇄ Swap tapped on a published game's team (Earl, Dec 13: no list; the board's team boxes turn green to red, tap one to
   // swap): the team, and each candidate's tint and why, by team.
   const [swapFor, setSwapFor] = useState<{ game: string; team: string } | null>(null);
@@ -281,15 +283,7 @@ export function MatchupBoard({
         back[fromSlot[1]] = was && back[fromSlot[1] === "a" ? "b" : "a"] !== was ? was : null;
       }
     }
-    // REC never plays COMP (a swap can't make one either).
-    const mixed = list.find((g) => g.a && g.b && !g.fill && team.get(g.a)?.level !== team.get(g.b)?.level);
-    if (mixed) {
-      const [x, y] = [team.get(mixed.a!)!, team.get(mixed.b!)!];
-      return setNote({
-        tone: "red",
-        lines: [`${x.name} is ${x.level} and ${y.name} is ${y.level}: REC and COMP teams never play each other.`],
-      });
-    }
+    // REC vs COMP by hand is allowed (Earl, Dec 13): no warning; the game itself says so (under its odds).
     // A fill-in left alone had only the extra game: it goes too.
     list = list.filter((g) => g.a || g.b);
     setGames(list);
@@ -648,7 +642,6 @@ export function MatchupBoard({
           const twice = (g.a || g.b) && dupes.has(gameKey(g));
           const one = !g.a !== !g.b; // one team: plays TBD
           const wrong = g.wrong;
-          const mixed = !wrong && g.a && g.b && !g.fill && team.get(g.a)?.level !== team.get(g.b)?.level;
           const odds = oddsOf(g.a ? team.get(g.a) : undefined, g.b ? team.get(g.b) : undefined, piEdge);
           return (
             <Fragment key={g.key}>
@@ -686,15 +679,6 @@ export function MatchupBoard({
                   {met && ` · also play ${met.map(shortDay).join(", ")}`}
                 </p>
               )}
-              {mixed && (
-                <div className="mb-0.5 flex justify-end gap-2 px-1 text-[11px]">
-                  {mixed && (
-                    <span className="rounded-full bg-red-100 px-1.5 font-semibold text-red-800 dark:bg-red-500/15 dark:text-red-300">
-                      REC vs COMP: not allowed, change it
-                    </span>
-                  )}
-                </div>
-              )}
               <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-1.5">
                 {(["a", "b"] as const).map((side, j) => {
                   const id = `${g.key}:${side}`;
@@ -705,6 +689,11 @@ export function MatchupBoard({
                         <span className="flex flex-col items-center self-center">
                           <span className="text-xs font-semibold text-zinc-400">vs</span>
                           <Odds a={g.a ? team.get(g.a) : undefined} b={g.b ? team.get(g.b) : undefined} edge={piEdge} />
+                          {g.a && g.b && !g.fill && team.get(g.a)?.level !== team.get(g.b)?.level && (
+                            <span className="mt-0.5 whitespace-nowrap rounded bg-zinc-100 px-1 text-[10px] font-semibold text-zinc-600 dark:bg-white/10 dark:text-zinc-300">
+                              REC vs COMP
+                            </span>
+                          )}
                         </span>
                       )}
                       <div {...dropProps(id)} className={`relative flex min-h-10 min-w-0 flex-col rounded-md p-0.5 ${ring(id)}`}>
@@ -778,14 +767,18 @@ export function MatchupBoard({
                               className={pickCls}
                             >
                               <option value="">Pick a team…</option>
-                              {teams
-                                .filter((x) => x.id !== (g.a ?? g.b) && x.level === team.get((g.a ?? g.b)!)?.level)
-                                .map((x) => (
-                                  <option key={x.id} value={x.id}>
-                                    {x.name}
-                                    {placed(x.id) < x.need ? " · in the Sandbox" : ""}
-                                  </option>
-                                ))}
+                              {/* Its own level first, then the other level (REC vs COMP by hand, Earl Dec 13). */}
+                              {[true, false].map((own) =>
+                                teams
+                                  .filter((x) => x.id !== (g.a ?? g.b) && (x.level === team.get((g.a ?? g.b)!)?.level) === own)
+                                  .map((x) => (
+                                    <option key={x.id} value={x.id}>
+                                      {x.name}
+                                      {own ? "" : ` · ${x.level}`}
+                                      {placed(x.id) < x.need ? " · in the Sandbox" : ""}
+                                    </option>
+                                  )),
+                              )}
                             </select>
                           </span>
                         ) : one ? (
@@ -852,7 +845,14 @@ export function MatchupBoard({
                 })}
               </div>
               {reqFor && reqFor.game === g.key && (
-                <RequestPanel key={reqFor.team} teamId={reqFor.team} name={team.get(reqFor.team)?.name ?? "Team"} day={day} onClose={() => setReqFor(null)} />
+                <RequestPanel
+                  key={reqFor.team}
+                  teamId={reqFor.team}
+                  name={team.get(reqFor.team)?.name ?? "Team"}
+                  day={day}
+                  onClose={() => setReqFor(null)}
+                  onOff={(id, off) => setOffFix((m) => new Map(m).set(id, off))}
+                />
               )}
             </li>
             </Fragment>

@@ -6,6 +6,7 @@
 // While registration is open, whoever manages a team (its partner's contacts, its Solo coach, a Director of Programs)
 // registers it; it's in at once, in the smallest pool of the grade group matching its gender, grade and level.
 // Directors of Events mark Paid.
+import { dropEmptyGames } from "./sit-out-games";
 import { PI_DEFAULTS } from "./power-index";
 import { cleanRulesUrl } from "./rules-link";
 import type { Pool, PoolClient } from "pg";
@@ -1933,7 +1934,7 @@ export async function setTeamOff(
           `insert into scenic_team_off (program_id, team_id, off, set_by, set_at) values ($1, $2, $3, $4, $5)
            on conflict do nothing`,
           [programId, teamId, what, by(viewer), deps.now()],
-        );
+        ).then(() => dropEmptyGames(q, programId, teamId, what as string)); // its game against TBD comes off
       else
         await q.query("delete from scenic_team_off where program_id = $1 and team_id = $2 and off = $3", [
           programId,

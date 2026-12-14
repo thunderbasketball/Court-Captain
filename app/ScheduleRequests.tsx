@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { RULES_NOTE, hourLabel } from "@/lib/schedule-request-blocks";
 import type { RequestDay } from "@/lib/schedule-requests";
@@ -19,9 +19,25 @@ const short = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("
 // `full`: League staff see every day's time requests even after they close to the team (🕒 on Matchups). Otherwise
 // (the team page; Earl, Dec 13) a day whose requests closed to the team shows only Sit out, and with none open the card
 // is called "Sit out". The League's hour blocks only with `full` (Earl, Dec 13: set from the Scheduler, not the team page).
-export default function ScheduleRequests({ teamId, days: initial, open: startOpen = false, full = false }: { teamId: string; days: RequestDay[]; open?: boolean; full?: boolean }) {
+export default function ScheduleRequests({
+  teamId,
+  days: initial,
+  open: startOpen = false,
+  full = false,
+  onSaved,
+}: {
+  teamId: string;
+  days: RequestDay[];
+  open?: boolean;
+  full?: boolean;
+  onSaved?: () => void; // after each change is saved (🕒 on Matchups updates the team's purple line)
+}) {
   const router = useRouter();
   const [days, setDays] = useState(initial);
+  const latest = useRef(initial); // the hours as last tapped, ahead of the screen
+  useEffect(() => {
+    latest.current = days;
+  }, [days]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const asks = (d: RequestDay) => d.requests && (full || (d.open && !d.staffOnly)); // its time requests show
@@ -39,22 +55,28 @@ export default function ScheduleRequests({ teamId, days: initial, open: startOpe
       setDays((list) => list.map((x) => (same(d)(x) ? { ...x, blocks: d.blocks } : x)));
       return setError(r.message);
     }
-    setDays((list) => list.map((x) => (same(d)(x) ? { ...x, setBy: blocks.length ? r.setBy : null } : x)));
+    // Only who set it: a later tap's boxes (already shown) aren't undone by this one's answer.
+    setDays((list) => list.map((x) => (same(d)(x) ? { ...x, setBy: x.blocks.length ? r.setBy : null } : x)));
+    onSaved?.();
     router.refresh();
   }
 
   // The League's own blocks (its staff only): tap an hour to block or free it; saved at once.
   async function toggleHour(d: RequestDay, h: number) {
-    if (!d.league) return;
-    const was = d.league;
+    const now = latest.current.find(same(d))?.league ?? d.league; // the hours as last tapped (taps can outrun a render)
+    if (!now) return;
+    const was = now;
     const hours = was.hours.includes(h) ? was.hours.filter((x) => x !== h) : [...was.hours, h].sort((a, b) => a - b);
+    latest.current = latest.current.map((x) => (same(d)(x) ? { ...x, league: { ...was, hours } } : x));
     setDays((list) => list.map((x) => (same(d)(x) ? { ...x, league: { ...was, hours } } : x)));
     const r = await saveLeagueHourBlock(teamId, d.programId, d.day, hours);
     if (!r.ok) {
       setDays((list) => list.map((x) => (same(d)(x) ? { ...x, league: was } : x)));
       return setError(r.message);
     }
-    setDays((list) => list.map((x) => (same(d)(x) ? { ...x, league: { ...was, hours, setBy: hours.length ? r.setBy : null } } : x)));
+    // Only who set them: a later tap's hours (already shown) aren't undone by this one's answer (Earl, Dec 13: blocks not holding).
+    setDays((list) => list.map((x) => (same(d)(x) && x.league ? { ...x, league: { ...x.league, setBy: x.league.hours.length ? r.setBy : null } } : x)));
+    onSaved?.();
     router.refresh();
   }
 
@@ -64,6 +86,7 @@ export default function ScheduleRequests({ teamId, days: initial, open: startOpe
     setBusy(false);
     if (!r.ok) return setError(r.message);
     setDays((list) => list.map((x) => (same(d)(x) ? { ...x, off: out ? "team" : null, offBy: null } : x)));
+    onSaved?.();
     router.refresh();
   }
 
