@@ -6,6 +6,7 @@
 // While registration is open, whoever manages a team (its partner's contacts, its Solo coach, a Director of Programs)
 // registers it; it's in at once, in the smallest pool of the grade group matching its gender, grade and level.
 // Directors of Events mark Paid.
+import { noteWho } from "./league-activity";
 import { dropEmptyGames } from "./sit-out-games";
 import { PI_DEFAULTS } from "./power-index";
 import { cleanRulesUrl } from "./rules-link";
@@ -1885,6 +1886,7 @@ export async function withdrawTeam(deps: Deps, viewer: SessionUser, programId: u
       if (!reg.rowCount) throw new ProgramError("That team isn't registered.");
       // On the schedule: removed through the Scheduler (TBD in its games), never by withdrawing.
       if (await isScheduled(q, programId, teamId)) throw new ProgramError(SCHEDULED_REFUSAL);
+      await noteWho(q, viewer); // who did it, for the League activity log
       await q.query("delete from scenic_registrations where program_id = $1 and team_id = $2", [programId, teamId]);
       return {};
     }),
@@ -1913,6 +1915,7 @@ export async function setTeamOff(
       ]);
       if (!reg.rowCount) throw new ProgramError("That team isn't registered.");
       if (what === "program") {
+        await noteWho(q, viewer); // who did it, for the League activity log
         await q.query("update scenic_registrations set removed_by = $3, removed_at = $4 where program_id = $1 and team_id = $2", [
           programId,
           teamId,
@@ -1935,12 +1938,14 @@ export async function setTeamOff(
            on conflict do nothing`,
           [programId, teamId, what, by(viewer), deps.now()],
         ).then(() => dropEmptyGames(q, programId, teamId, what as string)); // its game against TBD comes off
-      else
+      else {
+        await noteWho(q, viewer); // who did it, for the League activity log
         await q.query("delete from scenic_team_off where program_id = $1 and team_id = $2 and off = $3", [
           programId,
           teamId,
           what,
         ]);
+      }
       return {};
     }),
   );
@@ -1967,6 +1972,7 @@ export async function setTeamsOff(
     withTx(deps.pool, async (q) => {
       if (!(await isScheduler(q, viewer)))
         throw new ProgramError("Only a Scenic City Admin or Scheduler can do that.");
+      await noteWho(q, viewer); // who did it, for the League activity log
       const r = await q.query(
         `update scenic_registrations set removed_by = $3, removed_at = $4
           where program_id = $1 and team_id = any($2::bigint[]) and (removed_by is null) = $5`,
@@ -1991,6 +1997,7 @@ export async function withdrawTeams(
       if (!(await isProgramsDirector(q, viewer))) throw new ProgramError(programsOnly);
       const p = await q.query("select 1 from scenic_programs where id = $1 for share", [programId]);
       if (!p.rowCount) throw new ProgramError("That program no longer exists.");
+      await noteWho(q, viewer); // who did it, for the League activity log
       const r = await q.query("delete from scenic_registrations where program_id = $1 and team_id = any($2::bigint[])", [
         programId,
         ids,

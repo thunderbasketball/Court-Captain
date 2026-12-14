@@ -8,6 +8,7 @@
 // the new day is always today or later.
 // An unpaid registration simply owes the new total. ALL Season days aren't moved (it plays every Game Day): only its
 // Add a 2nd Game days.
+import { noteWho } from "./league-activity";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import type { Mail } from "./email";
@@ -129,6 +130,7 @@ export async function transferDay(
         const no = await gameToTbd(q, g.id, teamId);
         if (no) throw new Stop(`${no} Change that game on the Grid first, then transfer.`);
       }
+      await noteWho(q, viewer); // who did it, for the League activity log
       await q.query("delete from scenic_team_off where program_id = $1 and team_id = $2 and off = $3", [programId, teamId, from]);
       await q.query(
         `delete from scenic_registration_days d using game_days g

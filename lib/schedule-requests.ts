@@ -3,6 +3,7 @@
 // the day's 4 time blocks; the team must be free for the others. Requests close (REC: 2 weeks before the League's first
 // Game Day; COMP: the Sunday before the Game Day) and none are taken after. The Scheduler's Grid never places a game in
 // a team's blocked block; a request that can't be met means the team sits out that day (the Scheduler takes it out).
+import { noteWho } from "./league-activity";
 import { dropEmptyGames } from "./sit-out-games";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
@@ -270,6 +271,7 @@ export async function setSitOut(
     }
     if (d.off === "league")
       return { ok: false as const, message: "The League took the team out of that date. Ask its Scheduler." };
+    await noteWho(q, viewer); // who did it, for the League activity log
     await q.query("delete from scenic_team_off where program_id = $1 and team_id = $2 and off = $3", [programId, teamId, what]);
     return { ok: true as const };
   });

@@ -1,4 +1,5 @@
 // Undo a Register all (SPEC: Registering teams). Each Register all is one batch (registerBatch in lib/scenic-programs).
+import { noteWho } from "./league-activity";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { hasArea } from "./org-admin";
@@ -78,6 +79,7 @@ export async function undoRegisterAll(
        where r.batch_id = $1 and (r.paid or ${onSchedule}) order by lower(st.name)`,
       [batchId],
     );
+    await noteWho(q, viewer); // who did it, for the League activity log
     const del = await q.query(`delete from scenic_registrations r where r.batch_id = $1 and not r.paid and not ${onSchedule}`, [batchId]);
     await q.query("update scenic_register_batches set undone_by = $2, undone_at = $3 where id = $1", [
       batchId,

@@ -2,6 +2,7 @@
 // teams, what was paid, refunds, and whether each team is still registered) and refund any amount up to what's left, more
 // than once. Nothing is refunded on its own (a team withdrawing or deleted keeps its payment for the Owners to decide).
 // A full refund of a team still registered and marked Paid by card turns its Paid off. Checked here, on the server.
+import { noteWho } from "../league-activity";
 import type { Pool } from "pg";
 import type { SessionUser } from "../auth/service";
 import { isOrgOwner } from "../org-admin";
@@ -203,6 +204,7 @@ export async function refundPayment(
       );
     }
     if (withdraw) {
+      await noteWho(q, viewer); // who did it, for the League activity log
       await q.query("delete from scenic_registrations where program_id = $1 and team_id = $2", [p.program_id, withdraw]);
       return { ok: true as const, left: left - cents, withdrawn: true };
     }

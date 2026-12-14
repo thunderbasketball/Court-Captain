@@ -24,6 +24,26 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.65.1",
+    kind: "minor",
+    date: "2026-12-14",
+    title: "League activity emails to Earl",
+    items: [
+      {
+        key: "league-activity-emails",
+        title: "An email for every League registration, sit-out and withdrawal, and a Sunday summary",
+        purpose: "For Earl: know right away when a team registers, adds or drops a date, sits out or withdraws, without checking the app.",
+        how: [
+          "Within about 15 minutes of a change, an email lists what happened, team by team, with who did it and when.",
+          "A new registration shows its club, division, ALL Season or its dates, Brackets, price, and Paid or Pay later with its due date.",
+          "Every Sunday at 12:00 AM Eastern: the week's new registrations by club with totals (paid and still due), and the week's other changes.",
+          "Only Earl gets these emails. They count from the day this went live.",
+        ],
+        who: ["owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.64.1",
     kind: "minor",
     date: "2026-12-14",

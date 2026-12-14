@@ -2,6 +2,7 @@
 // first), and a team already on its schedule (in a matchup) can't withdraw: whoever manages it asks the League's
 // Scheduler to take it off. Approving puts TBD in its place in each of its games (a game it played against TBD goes) and
 // withdraws it; declining leaves it on. Every check runs here, on the server.
+import { noteWho } from "./league-activity";
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
 import { hasArea } from "./org-admin";
@@ -118,6 +119,7 @@ export async function decideRemoval(deps: Deps, viewer: SessionUser, id: unknown
       const tbd = await toTbd(q, x.program_id, x.team_id);
       if (typeof tbd === "string") return { ok: false as const, message: tbd };
       games = tbd;
+      await noteWho(q, viewer); // who did it, for the League activity log
       await q.query("delete from scenic_registrations where program_id = $1 and team_id = $2", [x.program_id, x.team_id]);
     }
     await q.query("update scenic_schedule_removals set decision = $2, decided_by = $3, decided_at = $4 where id = $1", [

@@ -3,6 +3,7 @@
 // unregistered ones at once. Each team gets a copy in Scenic City (under the organization's partner record, made on its
 // first registration; read-only there), placed in the smallest pool of its matching grade group, like any Scenic City
 // team. Programs are Scenic City's (the only league so far).
+import { noteWho } from "./league-activity";
 import { dropEmptyGames } from "./sit-out-games";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
@@ -405,6 +406,7 @@ export async function setOrgTeamDayOff(
         ok: false as const,
         message: `${await orgShort(q, LEAGUE)} took the team out of that date. Ask a ${await orgShort(q, LEAGUE)} Scheduler.`,
       };
+    await noteWho(q, viewer); // who did it, for the League activity log
     await q.query("delete from scenic_team_off where program_id = $1 and team_id = $2 and off = $3", [programId, teamId, what]);
     return { ok: true as const };
   });
@@ -435,6 +437,7 @@ export async function withdrawOrgTeam(
     if (!reg.rowCount) return { ok: false as const, message: "That team isn't registered." };
     // On the schedule: it requests removal instead (the Scheduler puts TBD in its games).
     if (await isScheduled(q, programId, reg.rows[0].team_id)) return { ok: false as const, message: SCHEDULED_REFUSAL };
+    await noteWho(q, viewer); // who did it, for the League activity log
     await q.query("delete from scenic_registrations where program_id = $1 and team_id = $2", [programId, reg.rows[0].team_id]);
     return { ok: true as const };
   });

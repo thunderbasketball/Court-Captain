@@ -46,6 +46,7 @@ import { listCourts, setCourtDivisions } from "./scenic-courts";
 import { scheduledGames } from "./scenic-games";
 import { createScenicTeam } from "./scenic-teams";
 import { createTestDb, grant } from "./testing/db";
+import { runActivityEmails } from "./league-activity";
 import { setGymUnused, unusedGyms } from "./unused-gyms";
 
 const person = (coachId: string, firstName: string): SessionUser => ({
@@ -366,6 +367,53 @@ describe("Scenic City programs", () => {
     expect(await registerTeam(deps(), sam, id, solo, ALL)).toMatchObject({ ok: true });
   });
 
+  it("League activity: every registration, date, sit-out, take-out and withdrawal is logged with who; emailed to Earl once", async () => {
+    const id = await newLeague({ fee: "$100" });
+    await saveProgramDates(deps(), dee, id, { add: ["2027-01-09", "2027-01-16"], remove: [] });
+    await div(id, "Boys", 3, 4, ["COMP"]);
+    const t = await team(pat, baylor, "Baylor 3/4", "Boys", "3-4", "COMP");
+    await registerTeam(deps(), pat, id, t, ALL);
+    await db.pool.query("insert into director_areas (coach_id, org, area, granted_by) values ('9913694', 'scenic-city', 'scheduling', 'test')");
+    await setTeamOff(deps(), dee, id, t, "2027-01-09", true);
+    await setTeamOff(deps(), dee, id, t, "2027-01-09", false);
+    await setTeamOff(deps(), dee, id, t, "program", true);
+    const log = async () =>
+      (await db.pool.query("select kind, day, by_name from league_activity where program_id = $1 order by id", [id])).rows;
+    expect(await log()).toEqual([
+      { kind: "registered", day: null, by_name: "Pat X" },
+      { kind: "sit_out", day: "2027-01-09", by_name: "Dee X" },
+      { kind: "sit_out_undone", day: "2027-01-09", by_name: "Dee X" },
+      { kind: "taken_out", day: null, by_name: "Dee X" },
+    ]);
+
+    // Every 15 minutes: one email to Earl with what's new (a new registration with its details), never twice.
+    await db.pool.query("update users set email = 'earl@x.test' where coach_id = '9913694'");
+    const sent: { to: string; subject: string; text: string }[] = [];
+    const run = () => runActivityEmails({ pool: db.pool, now: () => now, sendMail: async (m) => void sent.push(m as never), appUrl: "https://x.test" });
+    expect(await run()).toEqual({ changes: 4, summary: false }); // Mon Nov 2: no summary
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: "earl@x.test", subject: "League activity: 1 new registration, 1 sit-out, 1 withdrawal" });
+    expect(sent[0].text).toContain("Baylor 3/4\n- Registered · Pat X");
+    expect(sent[0].text).toContain("Club: Baylor School");
+    expect(sent[0].text).toContain("Registered for: ALL Season");
+    expect(sent[0].text).toContain("- Sit out Sat, Jan 9 · Dee X");
+    expect(await run()).toEqual({ changes: 0, summary: false });
+    expect(sent).toHaveLength(1);
+
+    // Withdrawn: one line (its dates and sit-outs going with it aren't listed again).
+    await withdrawTeam(deps(), dee, id, t);
+    expect((await log()).slice(4)).toEqual([{ kind: "withdrew", day: null, by_name: "Dee X" }]);
+
+    // Sunday 12:00 AM Eastern: the week's summary, once.
+    await db.pool.query("update league_activity set at = '2026-11-03T15:00:00Z'"); // the log keeps the real time; the test's week
+    now = new Date("2026-11-08T05:30:00Z"); // Sun Nov 8, 12:30 AM Eastern
+    expect(await run()).toEqual({ changes: 1, summary: true });
+    const summary = sent.find((m) => m.subject.startsWith("League weekly summary"))!;
+    expect(summary.subject).toBe("League weekly summary (Sun, Nov 1 – Sat, Nov 7): 0 new registrations"); // withdrawn since
+    expect(summary.text).toContain("- Baylor 3/4: Withdrew from the League · Dee X");
+    now = new Date("2026-11-08T20:00:00Z");
+    expect((await run()).summary).toBe(false);
+  });
   it("each option's own close: refused after it (ALL Season by date, Single Day N days before each date)", async () => {
     const id = await newLeague({
       regCloses: "2027-01-20",
