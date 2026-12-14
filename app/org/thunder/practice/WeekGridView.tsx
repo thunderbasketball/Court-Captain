@@ -6,6 +6,7 @@ import type { GridSlot, WeekGrid } from "@/lib/practice/schedule";
 import { bookSlot, releaseSlot, setSlotBlocked } from "./actions";
 import { Alert, CloseButton, Toast, dialogCls } from "../../../client-ui";
 import { BellIcon, NotifyPanel } from "../../../NotifyButton";
+import { ChatIcon, TextCoachesPanel } from "./TextCoaches";
 import { fieldLabel, inputCls, primaryBtn } from "../../../ui";
 
 type Ctx = { slot: GridSlot; when: string; where: string };
@@ -37,6 +38,12 @@ export default function WeekGridView({
   const dialog = useRef<HTMLDialogElement>(null);
   const [action, setAction] = useState<Action | null>(null);
   const [alertDay, setAlertDay] = useState<string | null>(null); // the day whose alert form is open on its card
+  const [textAt, setTextAt] = useState<string | null>(null); // "day|gym" whose text panel is open
+  const [textWeek, setTextWeek] = useState<string | null>(null); // the gym whose week text panel is open
+  const booked = (g: { times: { slots: GridSlot[] }[] }) => g.times.some((t) => t.slots.some((x) => x.team));
+  const weekGyms = [...new Set(grid.days.flatMap((d) => d.gyms.filter(booked).map((g) => g.gym)))];
+  const first = grid.days[0]?.iso ?? "";
+  const last = grid.days[grid.days.length - 1]?.iso ?? "";
   const [teamId, setTeamId] = useState(grid.team?.id ?? "");
   const [everyWeek, setEveryWeek] = useState(false);
   const [reason, setReason] = useState("");
@@ -178,6 +185,32 @@ export default function WeekGridView({
             : "No practice slots this week. Use “+ Add slots” to create some."}
         </p>
       )}
+      {/* Directors: text every coach practicing at a gym this week (each day's gym has its own text button). */}
+      {mode === "director" && weekGyms.length > 0 && (
+        <div className="mb-3 rounded-xl bg-white px-3 py-2 shadow-sm ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-sm font-semibold">
+              <ChatIcon /> Text coaches this week:
+            </span>
+            {weekGyms.map((gym) => (
+              <button
+                key={gym}
+                type="button"
+                aria-expanded={textWeek === gym}
+                onClick={() => setTextWeek(textWeek === gym ? null : gym)}
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-sky-500/50 ${
+                  textWeek === gym ? "bg-sky-600 text-white" : "text-sky-700 hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-500/10"
+                }`}
+              >
+                {gym}
+              </button>
+            ))}
+          </div>
+          {textWeek && (
+            <TextCoachesPanel key={textWeek} gym={textWeek} from={first} to={last} when={`the week of ${grid.label}`} />
+          )}
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {grid.days.map((d) => (
           <section
@@ -210,9 +243,24 @@ export default function WeekGridView({
             <div className="space-y-3 px-4 py-3">
               {d.gyms.map((g) => (
                 <div key={g.gym}>
-                  <h3 className="mb-1 border-b border-zinc-200 pb-1 text-xs font-bold tracking-wide text-zinc-700 uppercase dark:border-white/10 dark:text-zinc-300">
+                  <h3 className="mb-1 flex items-center justify-between gap-2 border-b border-zinc-200 pb-1 text-xs font-bold tracking-wide text-zinc-700 uppercase dark:border-white/10 dark:text-zinc-300">
                     {g.gym}
+                    {mode === "director" && booked(g) && (
+                      <button
+                        type="button"
+                        aria-label={`Text coaches practicing at ${g.gym} ${d.label}`}
+                        title={`Text coaches practicing at ${g.gym} ${d.label}`}
+                        aria-expanded={textAt === `${d.iso}|${g.gym}`}
+                        onClick={() => setTextAt(textAt === `${d.iso}|${g.gym}` ? null : `${d.iso}|${g.gym}`)}
+                        className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-sky-600 ring-1 ring-sky-500/40 hover:bg-sky-500/10 dark:text-sky-300 ${
+                          textAt === `${d.iso}|${g.gym}` ? "bg-sky-500/20" : ""
+                        }`}
+                      >
+                        <ChatIcon className="size-3.5" />
+                      </button>
+                    )}
                   </h3>
+                  {textAt === `${d.iso}|${g.gym}` && <TextCoachesPanel gym={g.gym} from={d.iso} to={d.iso} when={`on ${d.label}`} />}
                   {g.times.map((t) => (
                     // The time centered, its goals (courts) under it, so a narrow day card fits.
                     <div key={t.label} className="py-1">

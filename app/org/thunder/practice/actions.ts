@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import * as admin from "@/lib/practice/admin";
 import type { BlackoutInput } from "@/lib/practice/admin";
 import * as booking from "@/lib/practice/booking";
+import * as texting from "@/lib/practice/texting";
 
 const deps = { pool: db, now: () => new Date() };
 
@@ -56,4 +57,13 @@ export async function bookSlot(input: { slotId: unknown; teamId: unknown; everyW
 }
 export async function releaseSlot(input: { slotId: unknown; everyWeek?: unknown }) {
   return guarded((u) => booking.releaseSlot(deps, u, input));
+}
+
+// Coaches practicing at a gym on a day or a week, for a group text (Directors of Events; read only, so view-only is fine).
+export async function practiceCoachList(input: { gym: unknown; from: unknown; to: unknown }) {
+  const user = await currentUser();
+  if (!user) return { ok: false as const, message: "Please log in again." };
+  const refused = await featureRefusal("thunder", "practice");
+  if (refused) return refused;
+  return texting.practiceCoaches(deps, user, input);
 }

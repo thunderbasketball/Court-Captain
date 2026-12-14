@@ -24,6 +24,29 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.67.1",
+    kind: "minor",
+    date: "2026-12-14",
+    title: "💬 Text the coaches practicing at a gym",
+    items: [
+      {
+        key: "text-practice-coaches",
+        title: "Text coaches practicing at a gym, for a day or the week",
+        purpose: "For Directors of Events: reach every coach practicing at a gym (a gym closing early, a locked door, a change) with one group text.",
+        how: [
+          "Open Practice (the week grid).",
+          "One day: tap 💬 next to the gym's name in that day's card.",
+          "The whole week: tap the gym under 💬 Text coaches this week, above the days.",
+          "It lists each Head Coach, Assistant and Manager of the teams booked there, with their teams. Tap Text n coaches: your phone's Messages opens with them all and a first line filled in.",
+          "Team Parents aren't included. Tap 💬 or the gym again to close it.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["practice"],
+        areas: ["practices"],
+      },
+    ],
+  },
+  {
     version: "1.7.66.1",
     kind: "minor",
     date: "2026-12-14",
