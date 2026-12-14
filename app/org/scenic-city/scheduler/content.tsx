@@ -36,6 +36,7 @@ import { schedulerStamp } from "@/lib/scheduler-stamp";
 import LiveRefresh from "../../../LiveRefresh";
 import { checkScheduler } from "./actions";
 import Snapshots from "./Snapshots";
+import ActivityLog, { DayActivity } from "./ActivityLog";
 import { unusedGyms } from "@/lib/unused-gyms";
 import { UnusedGymsList, type UnusedGymRow } from "./UnusedGyms";
 
@@ -172,6 +173,7 @@ export async function SchedulerContent({
             <Suspense fallback={null}>
               <GamesToCorrect programId={program.id} />
               <RemovalRequests programId={program.id} />
+              <ActivityLog programId={program.id} who={who} />
             </Suspense>
           )}
           {!day ? (
@@ -274,6 +276,11 @@ export async function SchedulerContent({
                         </Suspense>
                       </SubCard>
                       {program && <Snapshots programId={program.id} day={d.date} stamp={stamp} />}
+                      {program && (
+                        <Suspense fallback={null}>
+                          <DayActivity programId={program.id} day={d.date} who={who} />
+                        </Suspense>
+                      )}
                       <SubCard title="Bindings" open={here && view === "bindings"}>
                         <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
                           <DayBindings user={user} day={d} coaches={coaches} who={who} />

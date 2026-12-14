@@ -24,6 +24,27 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.66.1",
+    kind: "minor",
+    date: "2026-12-14",
+    title: "📋 Entries & sit-outs on the Scheduler",
+    items: [
+      {
+        key: "entries-sit-outs-log",
+        title: "See every entry and sit-out on the Scheduler",
+        purpose: "For League Schedulers: see who registered, added or dropped a date, sat out (or undid it), was taken out or withdrew, and when.",
+        how: [
+          "Open the Scheduler and tap 📋 Entries & sit-outs (under the League's tabs): Whole League (registrations, take-outs, withdrawals), then a card for each Game Day.",
+          "Each Game Day also has its own 📋 Entries & sit-outs card, next to Teams and Matchups.",
+          "Newest first: the team, what happened (green: in; red: out) and when. Owners and Admins also see who did it.",
+          "Before Dec 14, only what was still in place then is listed (an undone sit-out or a withdrawal from before then left no record).",
+        ],
+        who: ["director", "admin", "owner"],
+        areas: ["scheduling"],
+      },
+    ],
+  },
+  {
     version: "1.7.65.1",
     kind: "minor",
     date: "2026-12-14",

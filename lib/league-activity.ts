@@ -26,7 +26,9 @@ const money = (c: number) => `$${(c / 100).toFixed(2)}`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 // What happened, in words ("Sit out Sat, Dec 19").
-export function activityText(a: Pick<Activity, "kind" | "day">): string {
+// `noDay`: in a list for that day already ("Sit out").
+export function activityText(a: Pick<Activity, "kind" | "day">, noDay = false): string {
+  if (noDay) return { date_added: "Added", date_dropped: "Dropped", sit_out: "Sit out", sit_out_undone: "Sit out undone" }[a.kind as string] ?? activityText(a);
   switch (a.kind) {
     case "registered":
       return "Registered";
@@ -218,4 +220,9 @@ export async function runActivityEmails(deps: SendDeps): Promise<{ changes: numb
     }
   }
   return { changes, summary };
+}
+
+// The Scheduler's 📋 Entries & sit-outs (Schedulers): a League's activity, newest first (up to 1,000).
+export async function activityLog(q: Pick<Queryable, "query">, programId: string): Promise<Activity[]> {
+  return (await q.query<Activity>(`${ROWS} where a.program_id = $1 order by a.at desc, a.id desc limit 1000`, [programId])).rows;
 }
