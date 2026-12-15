@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.68.1",
+    kind: "minor",
+    date: "2026-12-14",
+    title: "Sit out asks first",
+    items: [
+      {
+        key: "sit-out-confirm",
+        title: "Sit out asks before it's saved",
+        purpose: "For coaches: no more sitting out a date by a mistaken tap.",
+        how: [
+          "On your team page (Current League → Schedule requests or Sit out), check Sit out on a date.",
+          "A box asks \"Sit out Sat, Dec 19?\": tap Sit out to confirm, or Cancel to leave it as it was.",
+          "Unchecking it to come back in doesn't ask.",
+        ],
+        who: ["coach", "director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.67.1",
     kind: "minor",
     date: "2026-12-14",

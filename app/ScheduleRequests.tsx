@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { RULES_NOTE, hourLabel } from "@/lib/schedule-request-blocks";
 import type { RequestDay } from "@/lib/schedule-requests";
-import { Toast } from "./client-ui";
+import { Toast, useConfirm } from "./client-ui";
 import SubCard from "./SubCard";
 import { saveLeagueHourBlock, saveScheduleRequest, setScheduleSitOut } from "./schedule-requests/actions";
 
@@ -40,6 +40,7 @@ export default function ScheduleRequests({
   }, [days]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const asks = (d: RequestDay) => d.requests && (full || (d.open && !d.staffOnly)); // its time requests show
   const anyRequests = days.some(asks);
   const limit = days.find(asks)?.max ?? 2; // the League's limit (each row checks its own)
@@ -81,6 +82,17 @@ export default function ScheduleRequests({
   }
 
   async function sitOut(d: RequestDay, out: boolean) {
+    // Sitting out asks first (Earl, Dec 14); coming back in doesn't.
+    if (
+      out &&
+      !(await confirm({
+        title: d.day === "brackets" ? "Sit out the Brackets?" : `Sit out ${day(d.day)}?`,
+        message: `Your team won't play ${d.day === "brackets" ? "in the Brackets" : `on ${day(d.day)}`}. The League is told right away and won't schedule you that day. You can uncheck it to come back in.`,
+        confirmLabel: "Sit out",
+        tone: "warning",
+      }))
+    )
+      return;
     setBusy(true);
     const r = await setScheduleSitOut(teamId, d.programId, d.day, out);
     setBusy(false);
@@ -93,6 +105,7 @@ export default function ScheduleRequests({
   return (
     <SubCard title={anyRequests ? "Schedule requests" : "Sit out"} open={startOpen} count={open ? `${open} open` : `${days.length} date${days.length === 1 ? "" : "s"}`}>
       {error && <Toast key={error} message={error} />}
+      {confirmDialog}
       <div className="space-y-3 px-4 py-3">
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           {anyRequests && (
