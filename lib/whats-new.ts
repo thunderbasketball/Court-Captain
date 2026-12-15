@@ -24,6 +24,38 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.69.1",
+    kind: "minor",
+    date: "2026-12-15",
+    title: "Transfer to an earlier Game Day",
+    items: [
+      {
+        key: "transfer-earlier",
+        title: "Transfers can move a team to an earlier Game Day",
+        purpose: "For Directors of Programs: a team that can play sooner (Jan 9 → this Saturday) moves without a refund and a new registration.",
+        how: [
+          "Home → Financials → Registrations → tap the team → ⇄ Transfer to another Game Day.",
+          "Move to now lists every Game Day still to come that the team isn't already on, earlier or later than the one it's leaving.",
+          "Everything else works as before: the price difference, the coaches' email, TBD in its old game.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-teams"],
+        areas: ["programs"],
+      },
+      {
+        key: "both-sit-out",
+        title: "A game both teams sit out comes off",
+        purpose: "For League Schedulers: no leftover game when both teams in it sit out the same day.",
+        how: [
+          "When a team sits out, its game that day comes off if the other team is TBD or is sitting out that day too, whichever team is listed first.",
+          "A game whose other team still plays stays, with TBD to fill on Matchups.",
+        ],
+        who: ["director", "admin", "owner"],
+        areas: ["scheduling"],
+      },
+    ],
+  },
+  {
     version: "1.7.68.1",
     kind: "minor",
     date: "2026-12-14",

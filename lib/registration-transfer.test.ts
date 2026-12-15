@@ -10,7 +10,7 @@ const person = (coachId: string, firstName: string): SessionUser =>
 const dee = person("9913694", "Dee"); // Scenic City Admin and Owner
 const bo = person("5550003", "Bo"); // a Director of nothing
 
-describe("transfer a registration to a later Game Day", () => {
+describe("transfer a registration to another Game Day", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
   beforeAll(async () => {
     db = await createTestDb();
@@ -108,9 +108,15 @@ describe("transfer a registration to a later Game Day", () => {
     expect((await transfersOf(db.pool, prog, t.Storm))[0]).toMatchObject({ fromCents: 4000, toCents: 7500, owedCents: 0 });
   });
 
-  it("refuses: not a Director of Events, an earlier or same day, a day it already has, a day it isn't on, a scored game, a past day", async () => {
+  it("moves to an earlier Game Day still to come", async () => {
+    expect(await move(t.Lightning, D1, D3, 1)).toMatchObject({ ok: true });
+    expect(await move(t.Lightning, D3, D2, 1)).toMatchObject({ ok: true });
+    expect((await days(t.Lightning)).map((d) => d.date)).toEqual([D2]);
+  });
+
+  it("refuses: not a Director of Events, the same day, a day it already has, a day it isn't on, a scored game, a past day", async () => {
     expect(await move(t.Lightning, D1, D2, 1, bo)).toMatchObject({ ok: false });
-    expect(await move(t.Lightning, D2, D1, 1)).toMatchObject({ ok: false, message: "Pick a later Game Day to move to." });
+    expect(await move(t.Lightning, D1, D1, 1)).toMatchObject({ ok: false, message: "Pick a different Game Day to move to." });
     expect(await move(t.Lightning, D2, D3, 1)).toMatchObject({ ok: false, message: "It isn't registered for Sat, Dec 12." });
     expect(await move(t.Lightning, D1, "2026-12-26", 1)).toMatchObject({ ok: false, message: "Sat, Dec 26 isn't one of this League's Game Days." });
     await q("insert into scenic_registration_days (program_id, team_id, game_day_id, kind, registered_by) select $1, $2, id, 'single_1', 't' from game_days where day = $3", [prog, t.Lightning, D2]);

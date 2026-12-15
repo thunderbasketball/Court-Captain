@@ -57,7 +57,7 @@ export function TransferHistory({ list, canMarkPaid }: { list: TransferRow[]; ca
   );
 }
 
-// Directors of Events: move one of the team's Game Days (a past one too, when it had no game that day) to a later one. Opens in place: the day it can't make, the day
+// Directors of Events: move one of the team's Game Days (a past one too, when it had no game that day) to another still to come, earlier or later. Opens in place: the day it can't make, the day
 // it moves to, 1 or 2 games there, a note; shows what it costs before moving. The server checks everything again.
 export function TransferDay({
   programId,
@@ -90,7 +90,7 @@ export function TransferDay({
   const [msg, setMsg] = useState<string | null>(null);
   if (!days.length || !gameDates.length) return null;
   const taken = new Set(days.map((d) => d.date));
-  const later = gameDates.filter((d) => d > from && !taken.has(d));
+  const later = gameDates.filter((d) => d !== from && !taken.has(d)); // any Game Day still to come, earlier or later
   const fee = (k: string) => fees[k as keyof Fees] ?? 0;
   const fromCents = (fromDay?.kinds ?? []).reduce((s, k) => s + fee(k), 0);
   const toCents = allSeason ? fees.single_2nd : games === 1 ? fees.single_1 : fees.single_2;

@@ -1,5 +1,5 @@
 // Transfers (SPEC.md section 13): a Director of Events moves a team's Single Day registration in a League from one Game
-// Day to a later one (the team asked: "we can't make Dec 5, put us on Dec 12"). The old day's registration is cancelled
+// Day to another still to come, earlier or later (the team asked: "we can't make Dec 5, put us on Dec 12"; Earl, Dec 15: Jan 9 → Dec 19 too). The old day's registration is cancelled
 // and the new one made in one go; its game that day (if any) gets TBD in its place for the Scheduler to fill, as when a
 // team is taken off. Each transfer is kept (registration_transfers) with who, when and what each day cost.
 // Money: the new day's option against the old one's. A paid registration whose new day costs more owes the difference:
@@ -58,7 +58,7 @@ export function newKinds(allSeason: boolean, n: 1 | 2): SingleKind[] | string {
   return n === 1 ? ["single_1"] : ["single_2"];
 }
 
-// Move one team's registration from a Game Day to a later one. `n`: games on the new day (1 or 2). Returns the transfer.
+// Move one team's registration from a Game Day to another still to come. `n`: games on the new day (1 or 2). Returns the transfer.
 export async function transferDay(
   deps: Deps,
   viewer: SessionUser,
@@ -85,7 +85,7 @@ export async function transferDay(
       ).rows[0];
       if (!reg) throw new Stop("That team isn't registered.");
       const today = easternDate(deps.now());
-      if (to <= from) throw new Stop("Pick a later Game Day to move to.");
+      if (to === from) throw new Stop("Pick a different Game Day to move to.");
       if (to < today) throw new Stop(`${dayName(to)} has passed: pick a Game Day still to come.`);
       const opts = await q.query<ProgramOption>(`select kind, fee_cents as "feeCents" from scenic_program_options where program_id = $1`, [programId]);
       const dates = (

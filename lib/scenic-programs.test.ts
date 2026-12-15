@@ -920,7 +920,7 @@ describe("Scenic City programs", () => {
       return t;
     };
     const b1 = await make(pat, baylor, "Baylor 4B", "Cy", "4235550003");
-    await make(sam, "solo", "Sam 4B", "Ann", "4235550005");
+    const b2 = await make(sam, "solo", "Sam 4B", "Ann", "4235550005");
     const cy = person((await db.pool.query<{ id: string }>("select coach_id as id from users where cell = '4235550003'")).rows[0].id, "Cy");
 
     // Every date the team plays, then the Brackets (never time requests); none take requests until the League turns a
@@ -1043,6 +1043,18 @@ describe("Scenic City programs", () => {
     expect(await saveLeagueBlock(deps(), fay, b1, id, "2027-01-09", [])).toMatchObject({ ok: true }); // freed
     expect(await requestsNotMet(db.pool, org, now)).toEqual([]);
     expect(await placeGame(deps(), fay, game, { court, starts: "09:00" })).toEqual({ ok: true });
+    // A game against a team that sits out that day too comes off, whichever side it's on (Earl, Dec 15: 8G Thunder Black
+    // and 7G Loy both sat out and their game stayed). Baylor 4B is already out Jan 16 (the League took it out above); its
+    // game vs Sam 4B stays while Sam 4B plays, and comes off when Sam 4B (the game's second team) sits out too.
+    await db.pool.query(
+      "insert into scenic_matchups (program_id, division_id, day, team_a, team_b, created_by) values ($1, $2, '2027-01-16', $3, $4, 't')",
+      [id, divOfB1, b1, b2],
+    );
+    const jan16 = async () => (await db.pool.query("select 1 from scenic_matchups where program_id = $1 and day = '2027-01-16'", [id])).rowCount;
+    expect(await jan16()).toBe(1);
+    const ann = person((await db.pool.query<{ id: string }>("select coach_id as id from users where cell = '4235550005'")).rows[0].id, "Ann");
+    expect(await setSitOut(deps(), ann, b2, id, "2027-01-16", true)).toEqual({ ok: true });
+    expect(await jan16()).toBe(0);
   });
 
   it("Schedule request settings: a League sets its own blocks and limit; requests follow them", async () => {
