@@ -27,7 +27,7 @@ function Marked({ text, words }: { text: string; words: string[] }): ReactNode {
 // with nothing typed, every section is a card that opens in place (one at a time), and the contents' chips jump to one.
 // Print prints all, formatted for paper: each section as plain headings and text, never split across pages. `inline`: opened inside another card (📖 League rules, app/RulesLinks.tsx): not pinned to the top, its
 // Print opens the rules page in a new tab with the print dialog (?print=1), and its sections' ids start with `rules-<inline>-` so they never clash with the page's.
-// A phone or tablet: Print opens the rules as a PDF (`pdf`), whose viewer prints from Share in any app (Earl, Dec 11: the
+// ⬇ Download saves the rules PDF as a file (Earl, Dec 16). A phone or tablet: Print opens the rules as a PDF (`pdf`), whose viewer prints from Share in any app (Earl, Dec 11: the
 // print window never opened on an iPhone).
 const isPhone = () => window.matchMedia("(pointer: coarse)").matches;
 
@@ -86,6 +86,15 @@ export default function RulesSearch({ sections, inline, pdf }: { sections: Rules
           >
             🖨 Print
           </button>
+          )}
+          {pdfHref && (
+            <a
+              href={`${pdfHref}?download=1`}
+              download
+              className="shrink-0 rounded-xl px-3 py-2.5 text-sm font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400"
+            >
+              ⬇ Download
+            </a>
           )}
         </div>
         {searching && (

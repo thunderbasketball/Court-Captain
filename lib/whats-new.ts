@@ -24,6 +24,24 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.71.1",
+    kind: "minor",
+    date: "2026-12-16",
+    title: "Download the League rules",
+    items: [
+      {
+        key: "rules-download",
+        title: "⬇ Download the League rules",
+        purpose: "For everyone: keep the League rules as a PDF on your phone or computer.",
+        how: [
+          "Open the League rules (📖 League rules, or the rules link), then tap ⬇ Download beside 🖨 Print.",
+          "On a phone, the PDF opens with Share: tap Save to Files, or Print.",
+        ],
+        who: ["coach", "staff", "parent", "official", "director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.70.1",
     kind: "minor",
     date: "2026-12-15",

@@ -52,7 +52,10 @@ export default function AddToHomeScreen() {
       setInstall(e as InstallEvent);
     };
     window.addEventListener("beforeinstallprompt", keep);
-    const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    // In the CourtCaptain phone app (mobile/, its user agent ends CourtCaptainApp): already an app, counted like the icon.
+    const inApp = /CourtCaptainApp\//.test(navigator.userAgent);
+    const standalone =
+      inApp || window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
     const d = deviceOf(navigator.userAgent);
     // Opened from the home screen icon: reported once a day.
     if (standalone) {
