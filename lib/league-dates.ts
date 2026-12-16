@@ -1,5 +1,5 @@
 // Add dates (and a 2nd Game on a date it already plays) to a League team's registration, from its League team page
-// (SPEC.md section 13). Who: a COMP team's coaches (never a REC team's), the Owners, Admins and Directors of Programs of the
+// (SPEC.md section 13). Who: a COMP team's coaches and Manager (never a REC team's), the Owners, Admins and Directors of Programs of the
 // organization it belongs to and of Scenic City, and the Scheduler. Only a registration it already has (the first one is
 // made on its organization's page, or by Scenic City). REC teams register ALL Season only, so they add nothing (saveChoice).
 // When the League takes cards and the addition costs something, it goes to Stripe Checkout and is added only once Stripe
@@ -26,15 +26,29 @@ export type AddDatesResult = Result<
   | { pay?: undefined; payInPage?: undefined; entry: Entry | null; unpaid: boolean }
 >;
 
+// The team's Manager (its own League staff, or its organization's or Thunder's team's), read each time.
+async function managerOf(q: Pick<Queryable, "query">, viewer: SessionUser, teamId: string): Promise<boolean> {
+  const r = await q.query(
+    `select 1 from scenic_teams t
+      where t.id = $1
+        and (exists (select 1 from scenic_team_staff s where s.team_id = t.id and s.role = 'Manager' and s.coach_id = $2)
+             or exists (select 1 from org_team_coaches c where c.team_id = t.org_team_id and c.role = 'Manager' and c.coach_id = $2)
+             or exists (select 1 from team_staff s where s.team_id = t.thunder_team_id and s.role = 'Manager' and s.coach_id = $2))`,
+    [teamId, viewer.coachId],
+  );
+  return !!r.rowCount;
+}
+
 // Why this person can't add dates to this League team (null: they can). A REC team's dates are added by its directors
 // only; a COMP team's coaches add them too; with CourtPlayers, its Directors.
 export async function mayNotAddDates(q: Pick<Queryable, "query">, viewer: SessionUser, teamId: string): Promise<string | null> {
   const who = await whoForTeam(q, viewer, teamId);
   if (who.director) return null;
+  if (!who.coach) who.coach = await managerOf(q, viewer, teamId); // its Team Manager adds dates and a 2nd Game too
   const teamOrg = await teamOrgOf(q, teamId);
   if (who.coach && teamOrg && (await hasFeature(q, teamOrg, "player-registration"))) return "Your Director handles registrations.";
   if (who.coach && who.level !== "REC") return null;
-  return who.coach ? "A REC team's dates are added by its Director, Admin or Owner." : "Only the team's coaches and its directors can add dates.";
+  return who.coach ? "A REC team's dates are added by its Director, Admin or Owner." : "Only the team's coaches, its Manager and its directors can add dates.";
 }
 
 export async function addLeagueDates(

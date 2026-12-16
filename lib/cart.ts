@@ -81,7 +81,7 @@ async function mayNot(q: Pick<Queryable, "query">, viewer: SessionUser, t: Found
   if (!registered)
     return t.orgTeamId ? "Only an Admin or a Director of Programs registers the team first; then its coach can add dates." : "Register the team first; then dates can be added.";
   if (who) return null;
-  return t.teamId ? mayNotAddDates(q, viewer, t.teamId) : "Only the team's coaches and its directors can add dates.";
+  return t.teamId ? mayNotAddDates(q, viewer, t.teamId) : "Only the team's coaches, its Manager and its directors can add dates.";
 }
 
 // Put a team's registration (or more dates for one) in the person's cart; picked again, it replaces what was there.

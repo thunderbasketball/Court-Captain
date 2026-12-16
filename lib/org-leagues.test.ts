@@ -16,7 +16,7 @@ import { addDivision, getProgram, savePriceGroup, saveProgram, saveProgramDates,
 import { undoRegisterAll } from "./register-batches";
 import { deleteOrganization } from "./org-delete";
 import { listScenicTeams, updateScenicTeam } from "./scenic-teams";
-import { addLeagueDates } from "./league-dates";
+import { addLeagueDates, mayNotAddDates } from "./league-dates";
 import { createTestDb, grant } from "./testing/db";
 import { SCHEDULED_REFUSAL } from "./team-guards";
 
@@ -385,6 +385,20 @@ describe("an organization's teams in Scenic City programs", () => {
     });
     expect(await teamPrograms(deps(), kim, org, tid)).toMatchObject({ canRegister: false, canAddDates: true });
     expect(await teamPrograms(deps(), person("5550002", "Sam"), org, tid)).toMatchObject({ canRegister: false, canAddDates: false });
+    // Its Team Manager too (Earl, Dec 15): adds dates and a 2nd Game, never the first registration. A Team Parent can't.
+    await db.pool.query(
+      "insert into users (coach_id, first_name, last_name, cell) values ('5550778', 'Max', 'M', '4235550778'), ('5550779', 'Pat', 'P', '4235550779') on conflict do nothing",
+    );
+    await db.pool.query(
+      "insert into org_team_coaches (team_id, coach_id, role, added_by) values ($1, '5550778', 'Manager', 't'), ($1, '5550779', 'TeamParent', 't')",
+      [tid],
+    );
+    const max = person("5550778", "Max");
+    expect(await teamPrograms(deps(), max, org, tid)).toMatchObject({ canRegister: false, canAddDates: true });
+    expect(await teamPrograms(deps(), person("5550779", "Pat"), org, tid)).toMatchObject({ canAddDates: false });
+    expect(await registerOrgTeam(deps(), max, org, tid, pid, { allSeason: false, days: [{ date: "2026-12-05", kind: "single_1" }] })).toMatchObject({
+      ok: false,
+    });
 
     expect(await registerOrgTeam(deps(), jo, org, tid, pid)).toMatchObject({ ok: false }); // must pick something
     expect(
@@ -429,6 +443,8 @@ describe("an organization's teams in Scenic City programs", () => {
     expect(await addLeagueDates(deps(), kim, pid, copy, { allSeason: false, days: [{ date: "2026-12-05", kind: "single_2nd" }] })).toMatchObject({
       ok: false, // Dec 5 already has 2 games
     });
+    expect(await mayNotAddDates(db.pool, max, copy)).toBeNull(); // its Team Manager, from the League team page too
+    expect(await mayNotAddDates(db.pool, person("5550779", "Pat"), copy)).toBe("Only the team's coaches, its Manager and its directors can add dates.");
     const jan9 = { allSeason: false, days: [{ date: "2027-01-09", kind: "single_1" }] };
     expect(await addLeagueDates(deps(), dee, pid, copy, jan9)).toEqual({
       ok: false,

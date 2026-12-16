@@ -157,7 +157,7 @@ export type TeamProgram = {
 };
 
 // Who may register a team, or add to its registration: the organization's Admins and Directors of Programs (any of its
-// teams, first registration too), or the team's own Head or Assistant Coach (adding dates or a 2nd Game to a
+// teams, first registration too), or the team's own Head or Assistant Coach or Manager (adding dates or a 2nd Game to a
 // registration it already has; a COMP team only: a REC team's dates are its directors'). Read from the roles each time;
 // null for anyone else.
 export async function teamRegistrar(
@@ -172,7 +172,7 @@ export async function teamRegistrar(
   if (await hasFeature(q, org, "player-registration")) return null; // CourtPlayers: registrations are its Directors'
   const r = await q.query<{ org: string }>(
     `select t.org from org_teams t join org_team_coaches c on c.team_id = t.id
-      where t.id = $1 and t.org = $2 and t.archived_at is null and c.coach_id = $3 and c.role in ('HeadCoach', 'AsstCoach')
+      where t.id = $1 and t.org = $2 and t.archived_at is null and c.coach_id = $3 and c.role in ('HeadCoach', 'AsstCoach', 'Manager')
         and t.level <> 'REC'`, // a REC team's dates are added by its directors only
     [orgTeamId, org, viewer.coachId],
   );

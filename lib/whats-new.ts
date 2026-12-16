@@ -24,6 +24,26 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.70.1",
+    kind: "minor",
+    date: "2026-12-15",
+    title: "Team Managers add a 2nd Game",
+    items: [
+      {
+        key: "manager-add-dates",
+        title: "Team Managers can add a 2nd Game or dates",
+        purpose: "For Team Managers of COMP teams: buy a 2nd Game (or more Game Days) for your team without waiting on a coach.",
+        how: [
+          "Open your team's page → Current League → + Add a 2nd Game (or + Add dates), pick the dates and pay.",
+          "Only once the team is registered, and only where the League still offers it. A REC team's dates stay with its Directors.",
+        ],
+        who: ["coach", "staff"],
+        needs: ["court-teams"],
+        areas: ["teams"],
+      },
+    ],
+  },
+  {
     version: "1.7.69.1",
     kind: "minor",
     date: "2026-12-15",

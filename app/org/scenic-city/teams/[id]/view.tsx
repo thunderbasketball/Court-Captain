@@ -1,4 +1,5 @@
 import PaidNotice from "../../../../PaidNotice";
+import { mayNotAddDates } from "@/lib/league-dates";
 import { Suspense } from "react";
 import { wrongBirthdate } from "@/lib/roster-match";
 import { teamCart } from "../../../../cart/teamCart";
@@ -46,7 +47,7 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
   // Where the roster differs from its League roster (warned on the Roster card).
   const rosterDiffs = leagueRosterList.length ? await teamRosterDiffs(db, user, id, new Date()) : [];
   const remover = await mayManageLeagueTeam(db, user, id, true); // removing players: not the Team Manager
-  const [who, games, requests, players, manage, kept, staffBy] = await Promise.all([
+  const [who, games, requests, players, manage, kept, staffBy, mayAdd] = await Promise.all([
     seesWho(db, user, "scenic-city"),
     scheduledGames(db, [id]).then((g) => g[id] ?? []),
     teamRequests(deps, user, id), // its coaches (and the Scheduler) only
@@ -54,6 +55,7 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
     mayManageLeagueTeam(db, user, id), // its coaches and Team Manager, Scenic City's Directors of Teams: roster and staff
     db.query("select 1 from scenic_teams where id = $1 and org_team_id is null and thunder_team_id is null", [id]).then((r) => !!r.rowCount),
     leagueStaff(db, [id]), // its whole staff, from where it's kept (Thunder's, its organization's, or here)
+    mayNotAddDates(db, user, id).then((no) => no === null), // its Team Manager too (Add dates, a 2nd Game)
   ]);
   // A team kept elsewhere (an organization's or Thunder's): its roster there, read only (changed on its own team page).
   const elsewhere = kept ? [] : await keptRoster(db, id);
@@ -197,7 +199,7 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
                 title: "Current Registrations",
                 count: page.programs.length,
                 body: (
-                  <LeagueRegistrations user={user} teamId={t.id} programs={page.programs} games={games} requests={schedule} canAdd={!!requests} today={today} />
+                  <LeagueRegistrations user={user} teamId={t.id} programs={page.programs} games={games} requests={schedule} canAdd={!!requests || mayAdd} today={today} />
                 ),
               }
             : null
