@@ -77,6 +77,12 @@ export async function deviceRate(q: Q, coachId: string, now: Date): Promise<{ fi
   return who ? { ...who, count: list.length } : null;
 }
 
+// For phone notifications (lib/push-reminders.ts): how many games they'd be asked to rate now, and the latest Game Day.
+export async function rateDue(q: Q, coachId: string, now: Date): Promise<{ count: number; lastDay: string } | null> {
+  const list = await toRate(q, coachId, now);
+  return list.length ? { count: list.length, lastDay: list.map((g) => g.day).sort().at(-1)! } : null;
+}
+
 // Save their ratings (each 1–5), only for games they're asked about (read again here, never from the browser).
 export async function rateOfficiating(deps: Deps, viewer: SessionUser, input: unknown): Promise<{ ok: true } | { ok: false; message: string }> {
   if (viewer.actingBy) return { ok: false, message: "Viewing as someone else: view only." };

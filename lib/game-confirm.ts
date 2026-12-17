@@ -66,6 +66,21 @@ export async function confirmStamp(q: Q, viewer: SessionUser, now: Date): Promis
   return needsConfirm(await myWeek(q, viewer.coachId, now), now) ? "confirm" : "none";
 }
 
+// For phone notifications (lib/push-reminders.ts): whether this coach's week pops up now, and if so its Game Days, the
+// team names and whether they'd confirmed some of it before (a game changed or was added since). Null: nothing to ask.
+export async function confirmDue(q: Q, coachId: string, now: Date): Promise<{ days: string[]; teams: string[]; change: boolean; unseen: string[] } | null> {
+  const rows = await myWeek(q, coachId, now);
+  if (!needsConfirm(rows, now)) return null;
+  const days = [...new Set(rows.map((r) => easternDate(r.at)))].sort();
+  const names = await q.query<{ name: string }>("select name from scenic_teams where id = any($1::bigint[]) order by name", [[...new Set(rows.map((r) => r.team))]]);
+  return {
+    days,
+    teams: names.rows.map((r) => r.name),
+    change: rows.some((r) => r.seen !== null),
+    unseen: rows.filter((r) => r.seen !== r.info).map((r) => `${r.matchup}:${r.info}`).sort(),
+  };
+}
+
 // A public page on a device whose coach's login has run out (lib/device-coach; the coach id is from the signed cookie, not
 // a login): whether their week's games need confirming, with only their first name and where they log in (their team's
 // organization's login page, else the main one). Null: nothing to ask, or not an active user.

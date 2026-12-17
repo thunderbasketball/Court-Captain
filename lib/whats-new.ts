@@ -24,6 +24,27 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.73.1",
+    kind: "minor",
+    date: "2026-12-17",
+    title: "Reminders on your phone (CourtCaptain app)",
+    items: [
+      {
+        key: "app-reminders",
+        title: "The CourtCaptain app reminds you to confirm games and rate the officiating",
+        purpose: "For coaches and Team Managers with the CourtCaptain phone app (testing now): no more missed confirmations or ratings.",
+        how: [
+          "Allow notifications when the app asks (after you log in).",
+          "Confirm your games: when your week's games are ready to confirm, again 24 hours later if not yet, and when a game changes after you confirmed.",
+          "Rate the officiating (Head Coaches): once after each Game Day you played.",
+          "Never between 9 PM and 8 AM. Tap one to open CourtCaptain, where the pop-up is waiting.",
+        ],
+        who: ["coach", "staff"],
+        needs: ["court-teams"],
+      },
+    ],
+  },
+  {
     version: "1.7.72.1",
     kind: "minor",
     date: "2026-12-17",

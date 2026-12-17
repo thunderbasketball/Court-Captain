@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { isLiveSite, sendMail } from "@/lib/email";
 import { runWeeklyEmails } from "@/lib/weekly-emails";
 import { runActivityEmails } from "@/lib/league-activity";
+import { runPushReminders } from "@/lib/push-reminders";
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
@@ -20,5 +21,12 @@ export async function POST(req: Request) {
         return null;
       })
     : null;
-  return Response.json({ sent: r.sent, activity });
+  // Phone app reminders (lib/push-reminders.ts): confirm your games, rate the officiating. Live site only.
+  const push = isLiveSite()
+    ? await runPushReminders({ pool: db, now: () => new Date() }).catch((e) => {
+        console.error("Phone reminders failed:", e);
+        return null;
+      })
+    : null;
+  return Response.json({ sent: r.sent, activity, push });
 }
