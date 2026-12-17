@@ -2,6 +2,7 @@
 
 import { CoachBadge, LevelTag, TeamName, type CoachTag } from "../../../ui";
 import { UnusedCheckbox } from "./UnusedGyms";
+import { ChatIcon, GymTextPanel } from "./GymText";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { askedLabel } from "./asked-label";
 import { joinDivisions } from "./division-label";
@@ -173,6 +174,9 @@ export function GridBoard({
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState(false); // a slot was tapped with a game picked: say to drag instead
   const [busy2, start] = useTransition();
+  // The gym whose Head Coaches list is open (💬 Text Head Coaches), or none.
+  const [textGym, setTextGym] = useState<string | null>(null);
+  const dayWords = `on ${new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}`;
   const [confirm, dialog] = useConfirm();
   const unschedule = async (g: GridGymView, n: number) => {
     if (
@@ -911,6 +915,17 @@ export function GridBoard({
                     Unschedule all ({free})
                   </button>
                 )}
+                {/* The Head Coaches playing here today, to text from the phone. */}
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setTextGym((k) => (k === g.key ? null : g.key))}
+                    aria-expanded={textGym === g.key}
+                    className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-sky-700 ring-1 ring-sky-600/30 hover:bg-sky-50 dark:text-sky-400 dark:hover:bg-sky-500/10"
+                  >
+                    <ChatIcon className="size-3.5" /> Text Head Coaches
+                  </button>
+                )}
                 {/* A Letter page per game placed here, filled in with the teams and their rosters, to print or save as a PDF. */}
                 <a
                   href={`/print/scoresheets?day=${day}&gym=${encodeURIComponent(g.key)}`}
@@ -922,6 +937,7 @@ export function GridBoard({
                 </a>
               </div>
             )}
+            {placed > 0 && textGym === g.key && <GymTextPanel key={g.key} day={day} gymKey={g.key} when={dayWords} />}
             {g.blocks.length ? (
               <div className="overflow-x-auto">
                 {/* Every court's column the same width (the time column narrow); scrolls sideways when they don't fit. */}

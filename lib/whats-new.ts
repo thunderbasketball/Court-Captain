@@ -24,6 +24,29 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.74.1",
+    kind: "minor",
+    date: "2026-12-17",
+    title: "💬 Text the Head Coaches playing at a gym",
+    items: [
+      {
+        key: "text-gym-head-coaches",
+        title: "Text the Head Coaches playing at a gym on a Game Day",
+        purpose: "For League Schedulers: reach every Head Coach with a game at a gym that day (a gym change, a late start, a locked door) with one group text.",
+        how: [
+          "Scheduler → the Game Day → Grid (or Scheduler View), and open a gym with games placed.",
+          "Tap 💬 Text Head Coaches beside 🖨 Scoresheets.",
+          "It lists each Head Coach with a game there that day, with their teams. Tap Text n Head Coaches: your phone's Messages opens with them all and a first line filled in.",
+          "Group texts hold 19 people at most: a longer list is split into groups about the same size (29 → 15 and 14), a button each. Send each one.",
+          "The same goes for 💬 on the Practice week grid.",
+          "Tap 💬 Text Head Coaches again to close it.",
+        ],
+        who: ["director", "admin", "owner"],
+        areas: ["scheduling"],
+      },
+    ],
+  },
+  {
     version: "1.7.73.1",
     kind: "minor",
     date: "2026-12-17",

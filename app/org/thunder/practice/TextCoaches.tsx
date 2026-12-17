@@ -3,14 +3,41 @@
 import { useEffect, useState, useTransition } from "react";
 import type { PracticeCoach } from "@/lib/practice/texting";
 import { practiceCoachList } from "./actions";
+import { textGroups } from "./text-groups";
 
 // The phone's Messages with these numbers and the words filled in (iPhones and Android phones take different links).
-function openText(cells: string[], body: string) {
+export function openText(cells: string[], body: string) {
   const apple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
   const b = encodeURIComponent(body);
   window.location.href = apple
     ? `sms://open?addresses=${cells.join(",")}&body=${b}`
     : `sms:${cells.join(",")}?body=${b}`;
+}
+
+// One button per group: "Text 7 coaches", or "Group 1 of 3: text 14 coaches" when split.
+export function TextButtons({ cells, body, noun }: { cells: string[]; body: string; noun: [string, string] }) {
+  const groups = textGroups(cells);
+  return (
+    <div className="flex flex-wrap gap-2">
+      {groups.length > 1 && (
+        <p className="w-full text-xs text-zinc-500">
+          Group texts hold 19 at most: {groups.length} groups, about the same size. Send each one.
+        </p>
+      )}
+      {groups.map((g, i) => (
+        <button
+          key={i}
+          type="button"
+          onClick={() => openText(g, body)}
+          className="inline-flex items-center gap-1.5 rounded-md bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
+        >
+          <ChatIcon className="size-3.5" />
+          {groups.length > 1 ? `Group ${i + 1} of ${groups.length}: text ` : "Text "}
+          {g.length} {g.length === 1 ? noun[0] : noun[1]}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function ChatIcon({ className = "size-4" }: { className?: string }) {
@@ -75,19 +102,7 @@ export function TextCoachesPanel({
                   </li>
                 ))}
               </ul>
-              <button
-                type="button"
-                onClick={() =>
-                  openText(
-                    list.map((p) => p.cell),
-                    body,
-                  )
-                }
-                className="inline-flex items-center gap-1.5 rounded-md bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
-              >
-                <ChatIcon className="size-3.5" /> Text {list.length} coach
-                {list.length === 1 ? "" : "es"}
-              </button>
+              <TextButtons cells={list.map((p) => p.cell)} body={body} noun={["coach", "coaches"]} />
             </>
           )}
         </>
