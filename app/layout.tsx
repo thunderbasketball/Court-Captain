@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { BRAND_SCRIPT } from "@/lib/brand-script";
 import LoginToConfirm from "./LoginToConfirm";
 import AddToHomeScreen from "./AddToHomeScreen";
+import AppPush from "./AppPush";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -47,6 +48,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </Suspense>
         {/* Once on each phone: how to put the app on the home screen (app/AddToHomeScreen.tsx). */}
         <AddToHomeScreen />
+        {/* In the CourtCaptain phone app: its phone for notifications (app/AppPush.tsx). */}
+        <AppPush />
       </body>
     </html>
   );

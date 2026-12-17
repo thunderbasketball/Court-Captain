@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import PushTest from "./PushTest";
+import { pushPhones } from "@/lib/push";
 import { redirect } from "next/navigation";
 import { currentUser, devBypass } from "@/lib/auth/server";
 import { db } from "@/lib/db";
@@ -82,6 +84,12 @@ async function Platform({ searchParams }: { searchParams: PageProps<"/platform">
             { key: "backup", title: "Game Day backup", body: <BackupBody /> },
             // Head Coaches' anonymous officiating ratings: CourtCaptain's Owners only, while the data is checked.
             ...(ov.isOwner && RATINGS_VIEWERS.includes(me.coachId) ? [{ key: "ratings", title: "Officiating ratings", body: <RatingsBody /> }] : []),
+            {
+              key: "phone-app",
+              title: "📲 Phone app",
+              count: (await db.query<{ n: number }>("select count(*)::int as n from push_devices")).rows[0].n,
+              body: <PushTest phones={await pushPhones(db, me.coachId)} />,
+            },
             { key: "versions", title: "Versions", count: VERSION, body: <Versions /> },
             { key: "support", title: "Support", body: <SupportBody /> },
           ]}

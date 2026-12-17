@@ -5,7 +5,14 @@ inside the app (`src/app/index.tsx`): every page works and stays in step with th
 and checks (its own cookie, kept between visits). The app sends texts, calls, email and other sites to the phone, steps
 back with Android's back button, and shows "Can't reach CourtCaptain" with Try again when offline. Its user agent ends
 `CourtCaptainApp/1`, so the website skips its Add to Home Screen pop-up there. `EXPO_PUBLIC_SITE_URL` points it at
-another copy (your Mac's `http://192.168.x.x:3000`); without it, the live site. Push notifications come next.
+another copy (your Mac's `http://192.168.x.x:3000`); without it, the live site. Notifications (Dec 16): `src/lib/push.ts` asks once someone is logged in (the website's `app/AppPush.tsx` asks it to)
+and hands the Expo push token to each page; a tapped notification opens its page. Expo Go can't get a token: use a build.
+
+## Build for TestFlight (iPhone)
+
+`cd mobile && npx eas-cli@latest build --platform ios --profile production --auto-submit` (signs in to your Apple
+Developer account the first time; the build runs in Expo's cloud, about 15–25 minutes, then goes to TestFlight).
+Install the **TestFlight** app on the iPhone and open CourtCaptain from it.
 The older native pieces (`src/lib/api.ts`, `src/components/scores.tsx`, `/api/mobile/*`) aren't used by it now.
 
 - `src/app/` — screens (Expo Router: each file is a screen)

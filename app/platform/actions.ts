@@ -8,6 +8,7 @@ import { changeTodo } from "@/lib/platform-health";
 import * as people from "@/lib/platform-people";
 import { runPacket } from "@/lib/backup-packet";
 import { sendMail } from "@/lib/email";
+import { sendPush } from "@/lib/push";
 
 const deps = { pool: db, now: () => new Date() };
 
@@ -72,5 +73,19 @@ export async function sendBackupPacket() {
     if (!own.rowCount) return { ok: false as const, message: "Only a CourtCaptain Owner can send the backup packet." };
     const r = await runPacket({ ...deps, mail: sendMail }, `${u.firstName} ${u.lastName}`);
     return r.problem && !r.sent.length ? { ok: false as const, message: r.problem } : { ok: true as const, days: r.days, sent: r.sent };
+  });
+}
+
+// CourtCaptain staff: a test notification to their own phones with the CourtCaptain app (lib/push.ts).
+export async function sendTestPush() {
+  return guarded(async (u) => {
+    const staff = await db.query("select 1 from platform_admins where coach_id = $1", [u.coachId]);
+    if (!staff.rowCount) return { ok: false as const, message: "CourtCaptain staff only." };
+    const r = await sendPush({ pool: db }, [u.coachId], {
+      title: "CourtCaptain",
+      body: `Test notification for ${u.firstName}. Tap to open CourtCaptain.`,
+      url: "/platform",
+    });
+    return r.sent ? { ok: true as const, sent: r.sent } : { ok: false as const, message: "No phone with the CourtCaptain app and notifications allowed is logged in as you yet." };
   });
 }

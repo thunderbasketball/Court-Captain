@@ -1,4 +1,5 @@
 import * as Linking from 'expo-linking';
+import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -9,6 +10,7 @@ import type { WebViewOpenWindowEvent } from 'react-native-webview/lib/WebViewTyp
 
 import { Button, Card, Heading, usePalette } from '@/components/ui';
 import { Spacing, Thunder } from '@/constants/theme';
+import { handOver, pushToken, tappedPath } from '@/lib/push';
 
 // The CourtCaptain phone app: the website (court-captain.com) inside the app, so every page works and stays in step
 // with the website. The website does all the logging in and checks (its own cookie, kept by the phone between visits);
@@ -64,6 +66,30 @@ export default function App() {
   const back = useRef(false);
   const [failed, setFailed] = useState(false);
   const [key, setKey] = useState(0); // a new key reloads from the start
+  const [start, setStart] = useState(`${SITE}/`);
+  const token = useRef<string | null>(null);
+
+  // Notifications: the token goes to each page once allowed (app/AppPush.tsx); a tap opens its page here, also when it
+  // started the app.
+  const give = useCallback(async (ask: boolean) => {
+    const t = await pushToken(ask);
+    if (t) token.current = t;
+    web.current?.injectJavaScript(handOver(token.current));
+  }, []);
+  useEffect(() => {
+    const open = (path: string | null) => {
+      if (!path) return;
+      web.current?.injectJavaScript(`window.location.href = ${JSON.stringify(SITE + path)}; true;`);
+    };
+    Notifications.getLastNotificationResponseAsync()
+      .then((r) => {
+        const path = tappedPath(r);
+        if (path) setStart(SITE + path);
+      })
+      .catch(() => {});
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => open(tappedPath(r)));
+    return () => sub.remove();
+  }, []);
   const c = usePalette();
 
   // Android's back button: a page back inside the website first; at the first page it leaves the app as usual.
@@ -124,7 +150,7 @@ export default function App() {
       <WebView
         key={key}
         ref={web as never} // the library's ref type doesn't fit React 19's; only goBack and reload are used
-        source={{ uri: `${SITE}/` }}
+        source={{ uri: start }}
         applicationNameForUserAgent={APP_NAME}
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
@@ -144,7 +170,16 @@ export default function App() {
         onNavigationStateChange={(n: WebViewNavigation): void => {
           back.current = n.canGoBack;
         }}
-        onLoadEnd={() => SplashScreen.hideAsync()}
+        onLoadEnd={() => {
+          SplashScreen.hideAsync();
+          give(false);
+        }}
+        onMessage={(e) => {
+          // The website asks for notifications once someone is logged in (app/AppPush.tsx).
+          try {
+            if (JSON.parse(e.nativeEvent.data)?.type === 'push-ask') give(true);
+          } catch {}
+        }}
         onError={() => {
           SplashScreen.hideAsync();
           setFailed(true);
