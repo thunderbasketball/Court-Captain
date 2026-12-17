@@ -24,6 +24,35 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.72.1",
+    kind: "minor",
+    date: "2026-12-17",
+    title: "Who a team already plays, and sit-outs' games",
+    items: [
+      {
+        key: "tbd-already-plays",
+        title: "A TBD's team list says who it already plays",
+        purpose: "For League Schedulers: see at a glance which teams a team has already played or is scheduled against before you fill its TBD.",
+        how: [
+          "Scheduler → a Game Day → Matchups: under a saved game's TBD, Already plays lists those teams with their dates.",
+          "In Pick a team…, they're at the bottom under Already plays (not allowed), greyed out: a rematch isn't allowed.",
+        ],
+        who: ["director", "admin", "owner"],
+        areas: ["scheduling"],
+      },
+      {
+        key: "sit-out-email-game",
+        title: "Sit-out emails say which game it was",
+        purpose: "For the League's activity emails: when a team sits out a day it already had a game, see that game and what happened to it.",
+        how: [
+          "Under each Sit out: Had a game vs the opponent (or TBD), its time and gym once on the Grid, and whether it came off the schedule or still needs a new opponent on Matchups.",
+        ],
+        who: ["owner"],
+        areas: ["scheduling"],
+      },
+    ],
+  },
+  {
     version: "1.7.71.1",
     kind: "minor",
     date: "2026-12-16",

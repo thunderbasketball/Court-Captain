@@ -22,7 +22,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.courtcaptain.app"
+      "package": "com.courtcaptain.app",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "output": "server",
@@ -42,7 +43,8 @@
       [
         "expo-notifications",
         {
-          "color": "#ec8034"
+          "color": "#ec8034",
+          "icon": "./assets/images/notification-icon.png"
         }
       ],
       "expo-image",

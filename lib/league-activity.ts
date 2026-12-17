@@ -3,6 +3,7 @@
 // to Earl in one email, each new registration with its details; Sunday at 12:00 AM Eastern, a summary of the week.
 // Only Earl gets them (Earl, Dec 14: "Send the registration emails only to me").
 import type { Mail } from "./email";
+import { PLACE_SQL } from "./scenic-games";
 import { leagueEntry } from "./scenic-programs";
 import { gradeLabel, gradeRange } from "./scenic-teams";
 import type { Queryable } from "./sql";
@@ -16,7 +17,21 @@ export async function noteWho(q: Pick<Queryable, "query">, viewer: { firstName: 
 }
 
 export type ActivityKind = "registered" | "withdrew" | "taken_out" | "put_back" | "date_added" | "date_dropped" | "sit_out" | "sit_out_undone";
-export type Activity = { id: string; programId: string; program: string; teamId: string; team: string; kind: ActivityKind; day: string | null; by: string | null; at: string };
+// A sit-out's games that day as they were when it sat out (migration 267): opponent (null: TBD), court and start once
+// placed on the Grid, whether it was scored.
+export type SitOutGame = { id: string; opponent: string | null; court: string | null; starts: string | null; scored: boolean };
+export type Activity = {
+  id: string;
+  programId: string;
+  program: string;
+  teamId: string;
+  team: string;
+  kind: ActivityKind;
+  day: string | null;
+  by: string | null;
+  at: string;
+  games?: SitOutGame[] | null;
+};
 
 const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const dayText = (d: string | null) => (d === "brackets" ? "the Brackets" : d ? shortDay(d) : "");
@@ -88,11 +103,45 @@ const detailLines = (d: RegDetails) => [
 ];
 
 const ROWS = `select a.id::text, a.program_id::text as "programId", p.name as program, a.team_id::text as "teamId", a.team, a.kind, a.day,
-                     a.by_name as by, a.at::text
+                     a.by_name as by, a.at::text, a.games
                 from league_activity a join scenic_programs p on p.id = a.program_id`;
 
 async function earlEmail(q: Pick<Queryable, "query">): Promise<string | null> {
   return (await q.query<{ email: string | null }>("select email from users where coach_id = $1 and active", [ACTIVITY_TO])).rows[0]?.email ?? null;
+}
+
+// A sit-out's games that day (Earl, Dec 17): which game it was, where and when, and what became of it since.
+const clock = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
+async function gameLines(q: Pick<Queryable, "query">, a: Activity): Promise<string[]> {
+  const games = a.games ?? [];
+  const still = new Set(
+    (await q.query<{ id: string }>("select id::text from scenic_matchups where id = any($1::bigint[])", [games.map((g) => g.id)])).rows.map((r) => r.id),
+  );
+  const out: string[] = [];
+  for (const g of games) {
+    let where = "not on the Grid yet";
+    if (g.court && g.starts && a.day && /^\d{4}-\d{2}-\d{2}$/.test(a.day)) {
+      const p = (
+        await q.query<{ gym: string | null; court: string | null }>(
+          `select place.gym, place.court from (select $1::text as court_key, $2::bigint as program_id, $3::date as day) m ${PLACE_SQL}`,
+          [g.court, a.programId, a.day],
+        )
+      ).rows[0];
+      where = `${clock(g.starts)}${p?.gym ? ` at ${p.gym}${p.court ? `, ${p.court}` : ""}` : ""}`;
+    } else if (g.starts) where = clock(g.starts);
+    const now = g.scored
+      ? "already scored: it stays"
+      : !still.has(g.id)
+        ? "taken off the schedule"
+        : g.opponent
+          ? `still on the schedule: ${g.opponent} needs a new opponent (Matchups)`
+          : "still on the schedule vs TBD (Matchups)";
+    out.push(`    Had a game: vs ${g.opponent ?? "TBD"} · ${where} → ${now}`);
+  }
+  return out;
 }
 
 // The email for some activity: by League, then team, each change with who and when; new registrations with details.
@@ -109,7 +158,10 @@ export async function activityEmail(q: Pick<Queryable, "query">, rows: Activity[
     for (const teamId of [...new Set(mine.map((a) => a.teamId))]) {
       const t = mine.filter((a) => a.teamId === teamId);
       lines.push(t[0].team);
-      for (const a of t) lines.push(`- ${activityText(a)} · ${a.by ?? "—"} · ${when(a.at)}`);
+      for (const a of t) {
+        lines.push(`- ${activityText(a)} · ${a.by ?? "—"} · ${when(a.at)}`);
+        if (a.kind === "sit_out" && a.games?.length) lines.push(...(await gameLines(q, a)));
+      }
       if (t.some((a) => a.kind === "registered")) {
         const d = await regDetails(q, t[0].programId, teamId);
         if (d) lines.push(...detailLines(d));

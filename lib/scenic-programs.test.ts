@@ -374,6 +374,13 @@ describe("Scenic City programs", () => {
     const t = await team(pat, baylor, "Baylor 3/4", "Boys", "3-4", "COMP");
     await registerTeam(deps(), pat, id, t, ALL);
     await db.pool.query("insert into director_areas (coach_id, org, area, granted_by) values ('9913694', 'scenic-city', 'scheduling', 'test')");
+    // It had a game that Saturday (vs TBD, not on the Grid yet): the sit-out notes it, and the email says it came off (Earl, Dec 17).
+    await db.pool.query(
+      `insert into scenic_matchups (program_id, division_id, day, team_a, team_b, created_by)
+       select $1, g.division_id, '2027-01-09', $2, null, 't' from scenic_registrations r join scenic_pools o on o.id = r.pool_id
+         join scenic_grade_groups g on g.id = o.group_id where r.program_id = $1 and r.team_id = $2`,
+      [id, t],
+    );
     await setTeamOff(deps(), dee, id, t, "2027-01-09", true);
     await setTeamOff(deps(), dee, id, t, "2027-01-09", false);
     await setTeamOff(deps(), dee, id, t, "program", true);
@@ -397,6 +404,7 @@ describe("Scenic City programs", () => {
     expect(sent[0].text).toContain("Club: Baylor School");
     expect(sent[0].text).toContain("Registered for: ALL Season");
     expect(sent[0].text).toContain("- Sit out Sat, Jan 9 · Dee X");
+    expect(sent[0].text).toContain("    Had a game: vs TBD · not on the Grid yet → taken off the schedule");
     expect(await run()).toEqual({ changes: 0, summary: false });
     expect(sent).toHaveLength(1);
 

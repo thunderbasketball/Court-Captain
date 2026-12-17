@@ -1020,6 +1020,7 @@ function TeamOptions({
       ((t.gender === me.gender || t.gender === "Coed" || me.gender === "Coed") && Math.abs((t.grade ?? 0) - (me.grade ?? 0)) <= 1)) &&
       !otherDays[pairKey(me.id, t.id)]);
   const list = teams.filter((t) => t.id !== team && !plays(t.id) && fits(t)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const met = alreadyPlays(team, teams, games, otherDays);
   const used = list.filter((t) => fills[t.id]?.length);
   const fresh = list.filter((t) => !fills[t.id]?.length);
   const own = me?.level ?? "REC";
@@ -1046,8 +1047,32 @@ function TeamOptions({
       {used.length > 0 && (
         <optgroup label="Already filled in for a TBD">{used.map((t) => option(t, ` · ${t.division} · filled in ${fills[t.id].map(shortDay).join(", ")}`))}</optgroup>
       )}
+      {/* Who it already plays (Earl, Dec 17: Pickett's list didn't say): shown, greyed, with the day. Not pickable. */}
+      {met.length > 0 && (
+        <optgroup label="Already plays (not allowed)">
+          {met.map((m) => (
+            <option key={m.t.id} value="" disabled>
+              {m.t.name} · {m.days}
+            </option>
+          ))}
+        </optgroup>
+      )}
     </>
   );
+}
+
+// The teams `team` already plays: other Game Days (with the dates) and this one, by name.
+function alreadyPlays(team: string | null, teams: BoardTeam[], games: Game[], otherDays: Record<string, string[]>) {
+  if (!team) return [];
+  return teams
+    .filter((t) => t.id !== team)
+    .map((t) => {
+      const days = [...(otherDays[pairKey(team, t.id)] ?? []).map(shortDay)];
+      if (games.some((g) => (g.a === team && g.b === t.id) || (g.a === t.id && g.b === team))) days.push("this day");
+      return { t, days: days.join(", ") };
+    })
+    .filter((m) => m.days)
+    .sort((a, b) => a.t.name.localeCompare(b.t.name, undefined, { numeric: true }));
 }
 
 const pickCls = "mt-0.5 block w-full min-w-0 rounded-md bg-white px-1 py-1 text-xs ring-1 ring-zinc-950/15 dark:bg-zinc-900 dark:ring-white/15";
@@ -1062,6 +1087,14 @@ function FillPicker({ onPick, ...p }: Omit<Parameters<typeof TeamOptions>[0], "t
         <option value="">Pick a team…</option>
         <TeamOptions {...p} />
       </select>
+      {(() => {
+        const met = alreadyPlays(p.team, p.teams, p.games, p.otherDays);
+        return met.length > 0 ? (
+          <span className="mt-0.5 block text-left text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
+            Already plays: {met.map((m) => `${m.t.name} (${m.days})`).join("; ")}
+          </span>
+        ) : null;
+      })()}
     </span>
   );
 }

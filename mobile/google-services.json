@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "561478621745",
+    "project_id": "courtcaptain-b1d43",
+    "storage_bucket": "courtcaptain-b1d43.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:561478621745:android:a6af0004b6b1e7b9e55310",
+        "android_client_info": {
+          "package_name": "com.courtcaptain.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCs-lhssl0VLmpUahEsNLlCLUliI_Mn4W8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
