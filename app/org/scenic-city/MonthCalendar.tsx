@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 // The caller says how each day looks and whether it can be tapped.
 export type DayLook = {
   tappable: boolean;
-  tone: "plain" | "game" | "bracket" | "open" | "selected" | "remove" | "practice" | "inhouse" | "mixed";
+  tone: "plain" | "game" | "bracket" | "open" | "selected" | "remove" | "practice" | "inhouse" | "tryouts" | "mixed";
   note?: ReactNode;
   dot?: boolean; // a small mark in the corner (e.g. a league's game day under another color)
 };
@@ -22,6 +22,7 @@ const TONES: Record<DayLook["tone"], string> = {
   remove: "bg-red-50 text-red-700 line-through ring-2 ring-red-500/60 dark:bg-red-500/15 dark:text-red-300",
   practice: "bg-sky-50 text-sky-900 ring-2 ring-sky-600/50 dark:bg-sky-500/15 dark:text-sky-200",
   inhouse: "bg-amber-50 text-amber-900 ring-2 ring-amber-600/50 dark:bg-amber-500/15 dark:text-amber-200",
+  tryouts: "bg-violet-50 text-violet-900 ring-2 ring-violet-600/50 dark:bg-violet-500/15 dark:text-violet-200",
   mixed: "bg-zinc-100 text-zinc-800 ring-2 ring-zinc-400/60 dark:bg-zinc-800 dark:text-zinc-200",
 };
 

@@ -177,7 +177,7 @@ describe("coaches confirm their week's games", () => {
     await copy("2026-12-03T12:00:00Z", "13:00");
     await db.pool.query("insert into coach_game_seen (coach_id, matchup_id, info, seen_at) values ('5560001', $1, 'before', '2026-12-02T00:00:00Z')", [late]);
     expect((await reach(friday))["Hal X"]).toMatchObject({
-      posted: "Sat, Nov 28, 7:00 AM",
+      posted: "Thu, Dec 3, 7:00 AM", // a real change: posted moves to when it was published (Earl, Dec 19)
       confirmedAt: "Tue, Dec 1, 7:00 PM",
       changed: { at: "Thu, Dec 3, 7:00 AM", what: ["time 12:00 PM → 1:00 PM"] },
       opened: false, // in the app Dec 1, not since the change

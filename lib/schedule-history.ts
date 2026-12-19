@@ -1,12 +1,14 @@
-// When a team's games on a Game Day were first posted, and what has really changed since (SPEC.md section 14; Earl, Dec
-// 10): from the copy of the schedule kept at each publish (lib/schedule-snapshots). Unpublishing and publishing the same
-// games again changes nothing: the posted time stays the first one.
+// When a team's games on a Game Day were posted, and what has really changed (SPEC.md section 14; Earl, Dec 10 and 19):
+// from the copy of the schedule kept at each publish (lib/schedule-snapshots). Posted is when its games as they're
+// published now were first published: unpublishing and publishing the same games again doesn't move it; a real change
+// (time, place, opponent, home or away, a game added or taken off) moves it to when that change was published.
 import { snapshotGames, type SnapGame } from "./schedule-snapshots";
 import type { Queryable } from "./sql";
 
 type Q = Pick<Queryable, "query">;
 export type Copy = { at: Date; games: SnapGame[] };
-// changed: the latest real change: when it was posted (null: while published, since the last copy) and what.
+// posted: when its games as last published were first published. changed: the latest real change: when it was posted
+// (null: while published, since the last copy) and what.
 export type TeamHistory = { posted: Date; changed: { at: Date | null; what: string[] } | null };
 
 const clock = (t: string | null) => {
@@ -73,8 +75,10 @@ export function teamHistory(copies: Copy[], current: SnapGame[], team: string, n
   // Only the versions that differ from the one before.
   const versions = all.filter((v, i) => !i || !same(all[i - 1].mine, v.mine));
   const last = versions[versions.length - 1];
+  // The latest version that was published (a change made since the last publish isn't posted yet).
+  const shown = [...versions].reverse().find((v) => v.at) ?? versions[0];
   return {
-    posted: all[0].at!,
+    posted: shown.at!,
     changed: versions.length > 1 ? { at: last.at, what: whatChanged(versions[versions.length - 2].mine, last.mine) } : null,
   };
 }

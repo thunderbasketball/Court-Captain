@@ -50,9 +50,19 @@ async function Event({ params }: { params: PageProps<"/events/[id]">["params"] }
           {event.staff.length ? event.staff.join(", ") : "Director only"}
         </p>
         {event.notes && <p className="mt-2 text-sm whitespace-pre-wrap">{event.notes}</p>}
-        {hasArea(user, "practices") && <EventTools id={event.id} name={event.name} />}
+        {hasArea(user, "practices") && <EventTools id={event.id} name={event.name} back={await backTo(event.id)} />}
         <CheckIn target={{ kind: "event", id: event.id }} players={event.players} />
       </main>
     </>
   );
+}
+
+// Where Delete goes: the Session's program on its organization's Home, open (else the Events list).
+async function backTo(eventId: string): Promise<string> {
+  const r = await db.query<{ org: string; id: string }>(
+    "select p.org, p.id::text from events e join player_programs p on p.id = e.program_id where e.id = $1",
+    [eventId],
+  );
+  const p = r.rows[0];
+  return p ? `/org/${encodeURIComponent(p.org)}?open=programs&program=${p.id}#program-${p.id}` : "/events";
 }

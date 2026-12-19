@@ -3,17 +3,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PlayerProgramFields } from "@/lib/player-programs";
-import { PROGRAM_GENDERS, PROGRAM_GRADES, kindLabel, whoLine, type ProgramKind } from "@/lib/program-kinds";
+import { kindLabel, whoLine, type ProgramKind } from "@/lib/program-kinds";
 import Section from "./ProgramSection";
 import { Alert } from "../client-ui";
-import { inputCls, primaryBtn } from "../ui";
-import { addFacilityAt, changePlayerProgram, removePlayerProgram } from "./actions";
-import PlaceSearch from "../PlaceSearch";
+import { primaryBtn } from "../ui";
+import { changePlayerProgram, removePlayerProgram, type TryoutInput } from "./actions";
+import TryoutsCard, { type TryoutSession } from "./TryoutsCard";
+import type { TryoutSlot } from "@/lib/facilities";
 
 const EMPTY = { name: "", regOpens: "", regCloses: "", payOpens: "", payCloses: "", seasonFrom: "", startsOn: "", endsOn: "", tryoutRegOpens: "", tryoutRegCloses: "" };
-// Tryouts, by date: each date has its place and one or more groups (a gender, its grades, a start time).
-type TryoutGroup = { genders: string[]; grades: string[]; time: string }; // Boys and/or Girls (no Coed tryouts)
-type TryoutDay = { date: string; location: string; groups: TryoutGroup[] };
 
 // The General card's choices (app/programs/ProgramForm.tsx): its name, type and that type's options.
 export type PlayerGeneral = {
@@ -40,12 +38,16 @@ export default function PlayerProgramForm({
   onDone,
   canDelete = false,
   facilities = [],
+  tryoutSessions = [],
+  slots = [],
   general,
   onSaved,
 }: {
   general: PlayerGeneral;
   onSaved?: () => void; // a new program was added: the General card starts over
   facilities?: string[]; // the organization's gyms, for a tryout's Place
+  tryoutSessions?: TryoutSession[]; // its tryouts already added (each under its gender and grades)
+  slots?: TryoutSlot[]; // its gyms' tryout slots, to drag grades into
   canDelete?: boolean; // empty (no players, no Sessions): Delete shows
   org: string;
   program?: PlayerProgramFields;
@@ -56,25 +58,9 @@ export default function PlayerProgramForm({
   // Its type and options come from the General card (they decide its Sessions, their grades, and its scrimmages).
   const { kind, tryouts, openGyms } = general;
   const { genders, boysGrades, girlsGrades } = general; // who it's for: the General card
-  // Tryouts to add (each becomes one of the program's Tryouts sessions when it's saved).
-  const [tryoutDays, setTryoutDays] = useState<TryoutDay[]>([]);
+  // Tryouts to add (each becomes one of the program's Tryouts sessions when it's saved), from the Tryouts card.
+  const [tryoutList, setTryoutList] = useState<TryoutInput[]>([]);
   const [places, setPlaces] = useState(facilities); // grows when a facility is added here
-  const [adding, setAdding] = useState<number | null>(null); // the tryout date whose "+ Add a facility…" is open
-  const [placeMsg, setPlaceMsg] = useState<string | null>(null);
-  const newGroup = (): TryoutGroup => ({ genders: [...genders], grades: [], time: "" });
-  // A tryout group's grades: those its genders have.
-  const groupGrades = (gs: string[]) =>
-    PROGRAM_GRADES.filter((x) => (gs.includes("Boys") && boysGrades.includes(x)) || (gs.includes("Girls") && girlsGrades.includes(x)));
-  const setDay = (i: number, d: Partial<TryoutDay>) => setTryoutDays((l) => l.map((x, j) => (j === i ? { ...x, ...d } : x)));
-  const setGroup = (i: number, k: number, g: Partial<TryoutGroup>) =>
-    setTryoutDays((l) => l.map((x, j) => (j === i ? { ...x, groups: x.groups.map((y, n) => (n === k ? { ...y, ...g } : y)) } : x)));
-  // Each gender of each group of each date is one tryout (one Tryouts session): Boys and Girls try out separately.
-  const tryoutList = tryoutDays.flatMap((d) =>
-    d.groups.flatMap((g) => g.genders.map((gender) => ({ gender, grades: g.grades, time: g.time, date: d.date, location: d.location }))),
-  );
-  const flip = (list: string[], v: string, all: readonly string[]) => all.filter((x) => (x === v ? !list.includes(x) : list.includes(x)));
-  const chip = (on: boolean) =>
-    `rounded-full px-3 py-1 text-sm font-medium ring-1 ${on ? "bg-thunder-blue text-white ring-thunder-blue" : "text-zinc-600 ring-zinc-950/15 dark:text-zinc-300 dark:ring-white/20"}`;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [sure, setSure] = useState(false); // Delete asks right here first
@@ -114,7 +100,7 @@ export default function PlayerProgramForm({
         const extra = "tryoutsAdded" in r && r.tryoutsAdded ? ` ${r.tryoutsAdded} tryout${r.tryoutsAdded === 1 ? "" : "s"} added.` : "";
         const problems = "problems" in r && r.problems?.length ? ` Not added: ${r.problems.join("; ")}` : "";
         setMsg({ ok: !problems, text: `Saved ✓${extra}${problems}` });
-        setTryoutDays([]);
+        setTryoutList([]);
         if (!program) {
           setF(EMPTY);
           onSaved?.();
@@ -127,135 +113,18 @@ export default function PlayerProgramForm({
       {/* The type's own card: everything it needs. */}
       <Section n={3} tone={tone} title={kindLabel(kind)} summary={summary} open>
           {kind === "Season" && tryouts && (
-            <div className="space-y-3">
-              <p className="text-xs text-zinc-500">
-                Tryout registration is open from the day the program is added until each tryout&apos;s own day, so walk-ins can register there.
-              </p>
-              {tryoutDays.map((d, i) => (
-                <div key={i} className="space-y-2 border-t border-zinc-100 pt-3 dark:border-white/5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-medium">Tryout date {i + 1}</p>
-                    <button
-                      type="button"
-                      onClick={() => setTryoutDays((l) => l.filter((_, j) => j !== i))}
-                      className="text-xs font-medium text-red-600 hover:underline dark:text-red-400"
-                    >
-                      Remove date
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input type="date" aria-label="Tryout date" className={inputCls} value={d.date} onChange={(e) => setDay(i, { date: e.target.value })} />
-                    <select
-                      aria-label="Tryout place"
-                      className={inputCls}
-                      value={adding === i ? "+add" : d.location}
-                      onChange={(e) => {
-                        setPlaceMsg(null);
-                        if (e.target.value === "+add") return setAdding(i);
-                        setAdding(null);
-                        setDay(i, { location: e.target.value });
-                      }}
-                    >
-                      <option value="">Pick a place…</option>
-                      {places.map((g) => (
-                        <option key={g} value={g}>
-                          {g}
-                        </option>
-                      ))}
-                      <option value="+add">+ Add a facility…</option>
-                    </select>
-                  </div>
-                  {/* A new facility, found by its location; it's added to the organization's gyms and picked. */}
-                  {adding === i && (
-                    <div className="space-y-1.5 rounded-lg bg-zinc-50 p-2 dark:bg-white/5">
-                      <p className="text-xs text-zinc-500">Find the facility by its name or address:</p>
-                      <PlaceSearch
-                        org={org}
-                        placeholder="Search for the facility…"
-                        onPick={async (hit, session) => {
-                          setPlaceMsg(null);
-                          const r = await addFacilityAt(org, hit.placeId, session);
-                          if (!r.ok) return setPlaceMsg(r.message);
-                          setPlaces((l) => (l.includes(r.name) ? l : [...l, r.name].sort((a, b) => a.localeCompare(b))));
-                          setDay(i, { location: r.name });
-                          setAdding(null);
-                          router.refresh();
-                        }}
-                      />
-                      {placeMsg && <p className="text-xs text-red-600">{placeMsg}</p>}
-                      <button type="button" onClick={() => setAdding(null)} className="text-xs text-zinc-500 hover:underline">
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-                  {/* The groups trying out that day: each its gender, grades and start time. */}
-                  {d.groups.map((g, k) => (
-                    <div key={k} className="space-y-1.5 rounded-lg bg-zinc-50 p-2 dark:bg-white/5">
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
-                        {genders.map((x) => (
-                          <label key={x} className="flex items-center gap-1.5">
-                            <input
-                              type="checkbox"
-                              className="size-4"
-                              checked={g.genders.includes(x)}
-                              onChange={() => setGroup(i, k, { genders: flip(g.genders, x, PROGRAM_GENDERS) })}
-                            />
-                            {x}
-                          </label>
-                        ))}
-                        <input
-                          type="time"
-                          aria-label="Start time"
-                          step={300}
-                          className={`${inputCls} ml-auto w-36`}
-                          value={g.time}
-                          onChange={(e) => setGroup(i, k, { time: e.target.value })}
-                        />
-                        {d.groups.length > 1 && (
-                          <button
-                            type="button"
-                            aria-label="Remove this group"
-                            onClick={() => setDay(i, { groups: d.groups.filter((_, n) => n !== k) })}
-                            className="px-1 text-sm text-zinc-400 hover:text-red-600"
-                          >
-                            ✕
-                          </button>
-                        )}
-                      </div>
-                      <p className="text-xs text-zinc-500">Grades (tap all that apply)</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {groupGrades(g.genders).map((x) => (
-                          <button
-                            key={x}
-                            type="button"
-                            aria-pressed={g.grades.includes(x)}
-                            onClick={() => setGroup(i, k, { grades: flip(g.grades, x, PROGRAM_GRADES) })}
-                            className={chip(g.grades.includes(x))}
-                          >
-                            {x}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setDay(i, { groups: [...d.groups, newGroup()] })}
-                    className="text-xs font-semibold text-thunder-blue hover:underline dark:text-blue-400"
-                  >
-                    + Add a group this day
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => setTryoutDays((l) => [...l, { date: "", location: l.at(-1)?.location ?? (places.length === 1 ? places[0] : ""), groups: [newGroup()] }])}
-                className="text-sm font-semibold text-thunder-blue hover:underline dark:text-blue-400"
-              >
-                + Add a tryout date
-              </button>
-              {program && <p className="text-xs text-zinc-500">Tryouts already added are under the program&apos;s Sessions.</p>}
-            </div>
+            <TryoutsCard
+              org={org}
+              genders={genders}
+              boysGrades={boysGrades}
+              girlsGrades={girlsGrades}
+              existing={tryoutSessions}
+              slots={slots}
+              pending={tryoutList}
+              setPending={setTryoutList}
+              places={places}
+              setPlaces={setPlaces}
+            />
           )}
       </Section>
       {msg && <Alert tone={msg.ok ? "green" : "red"}>{msg.text}</Alert>}

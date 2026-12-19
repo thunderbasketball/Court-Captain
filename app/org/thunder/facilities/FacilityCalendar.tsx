@@ -10,7 +10,8 @@ import { inputCls, pillCls } from "../../../ui";
 import MonthCalendar, { addMonths, monthOf, type DayLook } from "../../scenic-city/MonthCalendar";
 
 type Gym = { id: string; name: string; courts: string[] }; // courts: the practice goals (Goal #1, Goal #2)
-const TONE: Record<Use, DayLook["tone"]> = { practice: "practice", partner: "open", "in-house": "inhouse" };
+const TONE: Record<Use, DayLook["tone"]> = { practice: "practice", partner: "open", "in-house": "inhouse", tryouts: "tryouts" };
+const SLOT_LENGTHS = [30, 45, 60, 75, 90, 120]; // lib/facilities.ts
 const short = (t: string) => timeLabel(t).replace(":00", "").replace(" AM", "a").replace(" PM", "p");
 
 // Half-hour times from 6:00 AM to 11:00 PM.
@@ -45,11 +46,12 @@ export default function FacilityCalendar({
   const [defaults, setDefaults] = useState(true);
   const [starts, setStarts] = useState("18:00");
   const [ends, setEnds] = useState("21:00");
+  const [slotMinutes, setSlotMinutes] = useState(60); // Tryouts: each slot's length
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const league = uses.find((u) => u.key === "partner")?.name ?? "League";
-  const SHORT: Record<Use, string> = { practice: "Practice", partner: league, "in-house": "In-House" };
+  const SHORT: Record<Use, string> = { practice: "Practice", partner: league, "in-house": "In-House", tryouts: "Tryouts" };
   // The key shows only the uses this organization has (or that are already marked on a date).
   const shown = (u: Use) => uses.some((x) => x.key === u) || Object.values(days).some((d) => d.use === u);
   if (!gym) return <p className="text-sm text-zinc-500">No gyms yet. Add one first.</p>;
@@ -61,7 +63,8 @@ export default function FacilityCalendar({
     const plays = gameDays[date];
     // A league's game day not marked yet: outlined with the league's name, so hosts see when they can offer the gym.
     if (!d) return plays ? { tappable, tone: "game", note: `${plays} games` } : { tappable, tone: "plain" };
-    return { tappable, tone: TONE[d.use], note: `${SHORT[d.use]} ${short(d.starts)}–${short(d.ends)}`, dot: !!plays };
+    const slots = d.use === "tryouts" && d.slotMinutes ? ` · ${d.slotMinutes}m` : "";
+    return { tappable, tone: TONE[d.use], note: `${SHORT[d.use]} ${short(d.starts)}–${short(d.ends)}${slots}`, dot: !!plays };
   };
   const tap = (date: string) =>
     date >= today && setPicked((p) => (p.includes(date) ? p.filter((d) => d !== date) : [...p, date]));
@@ -77,6 +80,7 @@ export default function FacilityCalendar({
         defaults,
         starts,
         ends,
+        slotMinutes,
       });
       if (!r.ok) return setError(r.message);
       const n = (k: number, w: string) => `${k} ${w}${k === 1 ? "" : "s"}`;
@@ -141,6 +145,12 @@ export default function FacilityCalendar({
             {league === "League" ? "League Games" : league}
           </span>
         )}
+        {shown("tryouts") && (
+          <span>
+            <span className="mr-1 inline-block size-2.5 rounded-sm bg-violet-100 ring-2 ring-violet-600/50" />
+            Tryouts (slot length)
+          </span>
+        )}
         {shown("in-house") && (
           <span>
             <span className="mr-1 inline-block size-2.5 rounded-sm bg-amber-100 ring-2 ring-amber-600/50" />
@@ -188,6 +198,19 @@ export default function FacilityCalendar({
                 </select>
               </label>
             </div>
+          )}
+          {/* Tryouts: the hours split into slots this long (a Season's Tryouts card fills them with grades). */}
+          {use === "tryouts" && (
+            <label className="block text-sm font-medium">
+              Each tryout slot
+              <select className={`${inputCls} mt-1`} value={slotMinutes} onChange={(e) => setSlotMinutes(Number(e.target.value))}>
+                {SLOT_LENGTHS.map((m) => (
+                  <option key={m} value={m}>
+                    {m < 60 ? `${m} minutes` : `${Math.floor(m / 60)} hour${m >= 120 ? "s" : ""}${m % 60 ? ` ${m % 60} min` : ""}`}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
           {error && <Alert tone="red">{error}</Alert>}
           <div className="flex flex-wrap items-center gap-3">

@@ -22,7 +22,9 @@ export const USES = [
   { key: "practice", name: "Practice Slots" },
   { key: "partner", name: "League Games" }, // shown as the league's name (e.g. "Scenic City") where known
   { key: "in-house", name: "In-House Games" },
+  { key: "tryouts", name: "Tryouts" }, // split into slots (slot_minutes) for a Season's Tryouts card (CourtPlayers)
 ] as const;
+export const SLOT_LENGTHS = [30, 45, 60, 75, 90, 120] as const; // a Tryouts date's slot choices, in minutes
 export type Use = (typeof USES)[number]["key"];
 
 // Default hours by weekday (0 = Sunday): Mon–Fri 6–9 PM, Sat–Sun 9 AM–9 PM.
@@ -49,7 +51,7 @@ export async function availableUses(
   q: Queryable,
   org: OrgSlug = "thunder",
 ): Promise<{ uses: Use[]; partnerNote: string | null; leagues: string }> {
-  const [practice, hosting, programs, events, approved, short] = await Promise.all([
+  const [practice, hosting, programs, events, approved, short, players] = await Promise.all([
     org === "thunder" ? hasFeature(q, org, "practice") : false,
     canHost(q, org),
     hasFeature(q, org, "programs"),
@@ -60,11 +62,13 @@ export async function availableUses(
       [org],
     ),
     orgShort(q, org),
+    hasFeature(q, org, "player-registration"),
   ]);
   const uses: Use[] = [];
   if (practice) uses.push("practice");
   if (hosting && approved.rowCount) uses.push("partner");
   if (programs || (events && org !== "thunder")) uses.push("in-house"); // Thunder's events use practice slots
+  if (players) uses.push("tryouts"); // CourtPlayers: a Season's tryouts
   const partnerNote =
     hosting && !approved.rowCount ? `League game dates appear once a league approves ${short} as a hosting site.` : null;
   return { uses, partnerNote, leagues: approved.rows.map((r) => r.name).join(" & ") };
@@ -74,7 +78,7 @@ export async function availableUses(
 const mayManage = async (q: Pick<Queryable, "query">, viewer: SessionUser, org: OrgSlug) =>
   org === "thunder" ? hasArea(viewer, "facilities") : orgHasArea(q, viewer.coachId, org, "facilities");
 
-export type CourtDay = { use: Use; starts: string; ends: string; setBy: string };
+export type CourtDay = { use: Use; starts: string; ends: string; setBy: string; slotMinutes: number | null };
 export type FacilitiesView = {
   today: string;
   uses: { key: Use; name: string }[];
@@ -112,7 +116,7 @@ export async function facilitiesView(deps: Deps, viewer: SessionUser, org: OrgSl
     ),
     deps.pool.query<CourtDay & { key: string }>(
       `select a.gym_id || ':' || to_char(a.day, 'YYYY-MM-DD') as key, a.use, to_char(a.starts, 'HH24:MI') as starts,
-              to_char(a.ends, 'HH24:MI') as ends, a.set_by as "setBy"
+              to_char(a.ends, 'HH24:MI') as ends, a.set_by as "setBy", a.slot_minutes as "slotMinutes"
        from gym_availability a join gyms g on g.id = a.gym_id where a.day >= $1::date and g.org = $2`,
       [today, org],
     ),
@@ -144,6 +148,7 @@ export type AvailabilityInput = {
   defaults?: unknown; // true: each day's default hours
   starts?: unknown; // "HH:MM" when not using defaults
   ends?: unknown;
+  slotMinutes?: unknown; // Tryouts: each slot's length (SLOT_LENGTHS)
 };
 
 // Set (or clear, with use null) a gym's use and hours on the selected dates. Today on only.
@@ -168,6 +173,8 @@ export async function setAvailability(
   if (days.some((d) => d < today)) return { ok: false, message: "Past dates can't change." };
   const use = input.use === null ? null : USES.find((u) => u.key === input.use)?.key;
   if (use === undefined) return { ok: false, message: "Pick what the courts are for." };
+  const slotMinutes = use === "tryouts" ? SLOT_LENGTHS.find((m) => m === Number(input.slotMinutes)) : null;
+  if (slotMinutes === undefined) return { ok: false, message: "Pick how long each tryout slot is." };
   let hours: (day: string) => { starts: string; ends: string };
   if (use === null || input.defaults === true) hours = (d) => DEFAULT_HOURS[weekday(d)];
   else {
@@ -190,11 +197,11 @@ export async function setAvailability(
       return { ok: true as const, saved: r.rowCount ?? 0, slotsAdded: slots.added, slotsRemoved: slots.removed };
     }
     const r = await q.query(
-      `insert into gym_availability (gym_id, day, use, starts, ends, set_by, set_at)
-       select $1, d, $3, s, e, $4, $5 from unnest($2::date[], $6::time[], $7::time[]) as x(d, s, e)
+      `insert into gym_availability (gym_id, day, use, starts, ends, set_by, set_at, slot_minutes)
+       select $1, d, $3, s, e, $4, $5, $8 from unnest($2::date[], $6::time[], $7::time[]) as x(d, s, e)
        on conflict (gym_id, day) do update set use = excluded.use, starts = excluded.starts, ends = excluded.ends,
-         set_by = excluded.set_by, set_at = excluded.set_at`,
-      [gymId, days, use, by(viewer), deps.now(), days.map((d) => hours(d).starts), days.map((d) => hours(d).ends)],
+         set_by = excluded.set_by, set_at = excluded.set_at, slot_minutes = excluded.slot_minutes`,
+      [gymId, days, use, by(viewer), deps.now(), days.map((d) => hours(d).starts), days.map((d) => hours(d).ends), slotMinutes],
     );
     return { ok: true as const, saved: r.rowCount ?? 0, slotsAdded: slots.added, slotsRemoved: slots.removed };
   }).catch((e) => {
@@ -287,4 +294,25 @@ export async function removeOrgGym(deps: Deps, viewer: SessionUser, org: unknown
   if (!isId(gymId)) return { ok: false, message: "That gym no longer exists." };
   const r = await deps.pool.query("delete from gyms where id = $1 and org = $2", [gymId, org]);
   return r.rowCount ? { ok: true } : { ok: false, message: "That gym no longer exists." };
+}
+
+// A Tryouts date's slots (a Season's Tryouts card): each upcoming Tryouts date at the organization's gyms, its hours
+// split into slots of its length (a last slot that wouldn't fit is left off).
+export type TryoutSlot = { gym: string; day: string; starts: string; ends: string }; // day YYYY-MM-DD, times HH:MM
+export async function tryoutSlots(q: Pick<Queryable, "query">, org: OrgSlug, now: Date): Promise<TryoutSlot[]> {
+  const r = await q.query<{ gym: string; day: string; starts: string; ends: string; mins: number }>(
+    `select g.name as gym, to_char(a.day, 'YYYY-MM-DD') as day, to_char(a.starts, 'HH24:MI') as starts,
+            to_char(a.ends, 'HH24:MI') as ends, a.slot_minutes as mins
+       from gym_availability a join gyms g on g.id = a.gym_id
+      where g.org = $1 and g.active and a.use = 'tryouts' and a.day >= $2::date
+      order by a.day, a.starts, lower(g.name)`,
+    [org, easternDate(now)],
+  );
+  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  return r.rows.flatMap((d) => {
+    const out: TryoutSlot[] = [];
+    for (let m = toMin(d.starts); m + d.mins <= toMin(d.ends); m += d.mins) out.push({ gym: d.gym, day: d.day, starts: hhmm(m), ends: hhmm(m + d.mins) });
+    return out;
+  });
 }

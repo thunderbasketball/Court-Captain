@@ -15,6 +15,9 @@ export type ProgramSession = {
   here: number;
   signupOpens: string | null; // Tryouts: when players can join its list
   signupCloses: string | null;
+  genders: string[]; // Boys and/or Girls
+  grades: string[]; // 'K', '1' … '12'
+  location: string | null;
 };
 export type Program = {
   id: string;
@@ -82,7 +85,8 @@ export async function orgPrograms(q: Pick<Queryable, "query">, org: string, now:
       `select e.id::text, e.program_id::text as "programId", coalesce(e.kind, 'Session') as kind, e.name, e.starts_at as "startsAt",
               (select count(*)::int from event_attendees a where a.event_id = e.id) as expected,
               (select count(*)::int from event_attendees a where a.event_id = e.id and a.status = 'here') as here,
-              to_char(e.signup_opens, 'YYYY-MM-DD') as "signupOpens", to_char(e.signup_closes, 'YYYY-MM-DD') as "signupCloses"
+              to_char(e.signup_opens, 'YYYY-MM-DD') as "signupOpens", to_char(e.signup_closes, 'YYYY-MM-DD') as "signupCloses",
+              e.genders, e.grades, e.location
        from events e join player_programs p on p.id = e.program_id
        where p.org = $1
        order by e.starts_at, e.id`,

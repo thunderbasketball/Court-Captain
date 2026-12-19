@@ -5,6 +5,8 @@ import type { PlayerProgramFields } from "@/lib/player-programs";
 import { ELIMINATION, PROGRAM_GENDERS, PROGRAM_GRADES, PROGRAM_KINDS, TEAM_KINDS, hasBracket, hasPoolGames, kindLabel, whoLine } from "@/lib/program-kinds";
 import { ProgramEditor } from "../org/scenic-city/programs/ProgramTools";
 import { fieldLabel, inputCls } from "../ui";
+import type { TryoutSession } from "./TryoutsCard";
+import type { TryoutSlot } from "@/lib/facilities";
 import PlayerProgramForm, { type PlayerGeneral } from "./PlayerProgramForm";
 import Section from "./ProgramSection";
 
@@ -23,8 +25,11 @@ export default function ProgramForm({
   facilities = [],
   program,
   canDelete = false,
+  tryoutSessions = [],
+  slots = [],
   onDone,
 }: {
+  slots?: TryoutSlot[]; // its gyms' tryout slots (Facilities → a Tryouts date)
   org: string;
   players: boolean; // CourtPlayers: the player types
   teams: boolean; // CourtEvents (its Directors of Events): the team types
@@ -32,6 +37,7 @@ export default function ProgramForm({
   facilities?: string[];
   program?: PlayerProgramFields;
   canDelete?: boolean;
+  tryoutSessions?: TryoutSession[]; // its tryouts already added
   onDone?: () => void;
 }) {
   const first: Kind = program?.kind ?? (players ? "Season" : "League");
@@ -361,6 +367,8 @@ export default function ProgramForm({
           org={org}
           program={program}
           facilities={facilities}
+          tryoutSessions={tryoutSessions}
+          slots={slots}
           canDelete={canDelete}
           onDone={onDone}
           onSaved={restart}

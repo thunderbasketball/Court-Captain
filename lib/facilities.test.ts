@@ -33,14 +33,14 @@ describe("Thunder Facilities: what each gym is for, by date", () => {
 
   it("choices follow Thunder's features: League Games only once a league approves", async () => {
     expect(await availableUses(db.pool)).toEqual({
-      uses: ["practice"],
+      uses: ["practice", "tryouts"], // Tryouts: CourtPlayers (Thunder has it)
       partnerNote: "League game dates appear once a league approves Thunder as a hosting site.",
       leagues: "",
     });
     await db.pool.query(
       "insert into org_partnerships (host_org, for_org, status, requested_by) values ('thunder', 'scenic-city', 'approved', 'x')",
     );
-    expect(await availableUses(db.pool)).toEqual({ uses: ["practice", "partner"], partnerNote: null, leagues: "Scenic City" });
+    expect(await availableUses(db.pool)).toEqual({ uses: ["practice", "partner", "tryouts"], partnerNote: null, leagues: "Scenic City" });
     expect(
       await setAvailability(deps(), director, { gymId: gym, days: ["2026-11-07"], use: "in-house", defaults: true }),
     ).toEqual({ ok: false, message: "Thunder can't use In-House Games yet." });
@@ -57,10 +57,10 @@ describe("Thunder Facilities: what each gym is for, by date", () => {
     ).toEqual({ ok: true, saved: 2, slotsAdded: 6 + 24, slotsRemoved: 0 }); // Fri 6, 7, 8 PM and Sat 9 AM–8 PM on both goals
     let v = (await facilitiesView(deps(), director))!;
     expect(v.gyms).toEqual([
-      { id: gym, name: "Action Church", short: null, courts: ["Goal #1", "Goal #2"], address: null, lat: null, lng: null, placeId: null, pinLat: null, pinLng: null, pinAddress: null },
+      { id: gym, name: "Action Church", short: null, courts: ["Goal #1", "Goal #2"], address: null, lat: null, lng: null, placeId: null, pinLat: null, pinLng: null, pinAddress: null, balls: null, ballsBy: null },
     ]);
-    expect(v.days[key("2026-11-06")]).toEqual({ use: "practice", starts: "18:00", ends: "21:00", setBy: "Earl Epps" });
-    expect(v.days[key("2026-11-07")]).toEqual({ use: "practice", starts: "09:00", ends: "21:00", setBy: "Earl Epps" });
+    expect(v.days[key("2026-11-06")]).toEqual({ use: "practice", starts: "18:00", ends: "21:00", setBy: "Earl Epps", slotMinutes: null });
+    expect(v.days[key("2026-11-07")]).toEqual({ use: "practice", starts: "09:00", ends: "21:00", setBy: "Earl Epps", slotMinutes: null });
 
     expect(
       await setAvailability(deps(), director, {
@@ -187,6 +187,18 @@ describe("Thunder Facilities: what each gym is for, by date", () => {
       { blackout: true, note: "Thanksgiving" },
       { blackout: true, note: "Thanksgiving" },
     ]);
+  });
+
+  it("Tryouts dates (CourtPlayers): set hours and a slot length; no practice slots; the length is checked", async () => {
+    const ask = { gymId: gym, days: ["2027-01-17"], use: "tryouts", defaults: false, starts: "13:00", ends: "17:00", slotMinutes: 90 };
+    expect((await availableUses(db.pool)).uses).toContain("tryouts");
+    expect(await setAvailability(deps(), director, { ...ask, slotMinutes: 50 })).toEqual({ ok: false, message: "Pick how long each tryout slot is." });
+    expect(await setAvailability(deps(), director, ask)).toEqual({ ok: true, saved: 1, slotsAdded: 0, slotsRemoved: 0 });
+    const v = (await facilitiesView(deps(), director))!;
+    expect(v.days[key("2027-01-17")]).toEqual({ use: "tryouts", starts: "13:00", ends: "17:00", setBy: "Earl Epps", slotMinutes: 90 });
+    // Changed to another use: its slot length goes.
+    await setAvailability(deps(), director, { ...ask, use: "practice", defaults: true });
+    expect((await facilitiesView(deps(), director))!.days[key("2027-01-17")]).toMatchObject({ use: "practice", slotMinutes: null });
   });
 
   it("renames a gym (Facilities only; unique names; its slots and courts stay with it)", async () => {

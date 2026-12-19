@@ -6,7 +6,7 @@ import { Toast, useConfirm } from "../../client-ui";
 import { deleteEvent, refreshPlayers } from "../actions";
 
 // Director: add newly registered players, or delete the event.
-export default function EventTools({ id, name }: { id: string; name: string }) {
+export default function EventTools({ id, name, back = "/events" }: { id: string; name: string; back?: string }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [done, setDone] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export default function EventTools({ id, name }: { id: string; name: string }) {
           if (!ok) return;
           start(async () => {
             const r = await deleteEvent(id);
-            if (r.ok) router.push("/events");
+            if (r.ok) router.push(back); // back to its program on Home, open
             else setDone(r.message);
           });
         }}

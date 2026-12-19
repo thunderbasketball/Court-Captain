@@ -24,6 +24,77 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.75.1",
+    kind: "minor",
+    date: "2026-12-18",
+    title: "Tryouts by grade",
+    items: [
+      {
+        key: "tryouts-card",
+        title: "Schedule a season's tryouts grade by grade",
+        purpose: "For Directors setting up a Season with Tryouts: see each grade's tryouts at a glance and add one right where it belongs.",
+        how: [
+          "Home → Programs, open the season's gear (or a new Season with Tryouts checked), then the Season step.",
+          "Open Tryouts, then Boys or Girls (blue and pink): each grade is its own card, showing how many tryouts it has (or none yet). Tap it to see them.",
+          "Tap the round + on a grade's card: pick the date, time and place, then Add. ✕ takes one back off before saving.",
+          "Tap Save: each becomes one of the program's Tryouts sessions.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-players"],
+        areas: ["practices"],
+      },
+      {
+        key: "tryout-slots",
+        title: "Tryout slots at your gyms: drag grades into them",
+        purpose: "For Directors planning tryouts: block out the gym's tryout times once, then place each grade in a slot.",
+        how: [
+          "Facilities → Gyms: open a gym, tap the dates, pick Tryouts, set the hours and how long each slot is (30 minutes to 2 hours), then Save. They show in purple.",
+          "Programs → the season's gear → Season → Tryouts: each date's slots are listed by time.",
+          "Drag a grade (Boys 3rd, Girls 4th…) into a slot, or tap it, then the slot. Several groups can share a slot; ✕ takes one out.",
+          "Tap Save: each group becomes a Tryouts session.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-players"],
+        areas: ["practices", "facilities"],
+      },
+      {
+        key: "tryout-registration",
+        title: "A tryout registration form to share on social media",
+        purpose: "For Directors: one free sign-up link per Season that parents can register from, straight onto the tryout's check-in list.",
+        how: [
+          "Home → Programs, open the season: 📣 Tryout registration has Share (your phone's share sheet: Facebook, Instagram, Messages…), Copy link and Open form.",
+          "Parents pick Boys or Girls and the grade, see that grade's tryout time and place, then give the player's name, birthdate and school, their own name, cell and email, any medical notes, and whether they'd like to coach (Head or Assistant).",
+          "They get a confirmation email. The player is on that tryout's check-in list right away.",
+          "The same card lists who signed up, newest first: tap a name for the parent's contact, school, birthdate, medical notes and coaching interest (Coach tag).",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-players"],
+        areas: ["practices", "players"],
+      },
+      {
+        key: "posted-only-real-changes",
+        title: "A game's Posted time moves only when the game really changes",
+        purpose: "For League Schedulers: unpublish, fix something else and publish again without every team looking newly posted.",
+        how: [
+          "Game confirmations: 📱 Posted is when a team's games, as they are now, were first published.",
+          "Unpublishing and publishing again with the same games keeps it.",
+          "A real change to that team's games (time, gym or court, opponent, home or away, a game added or taken off) moves it to when the change was published, with 🔁 saying what changed.",
+        ],
+        who: ["director", "admin", "owner"],
+        areas: ["scheduling"],
+      },
+      {
+        key: "delete-session-back",
+        title: "Deleting a session goes back to its program",
+        purpose: "For Directors cleaning up tryouts and open gyms: stay where you were working.",
+        how: ["Open a session (under a program's Sessions), tap Delete event and confirm: Home opens with that program's card open."],
+        who: ["director", "admin", "owner"],
+        needs: ["court-players"],
+        areas: ["practices"],
+      },
+    ],
+  },
+  {
     version: "1.7.74.1",
     kind: "minor",
     date: "2026-12-17",

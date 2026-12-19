@@ -19,8 +19,11 @@ import { SchedulerContent } from "./org/scenic-city/scheduler/content";
 import SubCard from "./SubCard";
 import NewProgramPanel from "./programs/NewProgramPanel";
 import NewSession from "./programs/NewSession";
+import TryoutSignups from "./programs/TryoutSignups";
 import { listEventTypes, staffChoices } from "@/lib/events";
 import { listGyms } from "@/lib/practice/schedule";
+import { tryoutSlots } from "@/lib/facilities";
+import type { OrgSlug } from "@/lib/orgs";
 import { hasArea } from "@/lib/org-admin";
 import ProgramForm from "./programs/ProgramForm";
 import { addsScrimmages, scrimmageChoices, scrimmagesOn, upcomingScrimmages, type Scrimmage, type ScrimmageChoices } from "@/lib/scrimmages";
@@ -61,6 +64,7 @@ export async function programCount(org: string) {
 function PlayerProgram({
   p,
   add,
+  tryouts,
   scrimmages,
   addScrimmage,
   scrimChoices,
@@ -68,6 +72,7 @@ function PlayerProgram({
 }: {
   p: Program;
   add: React.ReactNode;
+  tryouts?: React.ReactNode; // a Season with Tryouts: its registration link and sign-ups (its Directors)
   scrimmages: Scrimmage[] | null; // null: the organization has no scrimmages (CourtPlayers)
   addScrimmage: React.ReactNode; // + Scrimmage's form (Directors of Programs or Events)
   scrimChoices: ScrimmageChoices | null; // the same people: Edit and Remove on each
@@ -88,6 +93,7 @@ function PlayerProgram({
           {p.seasonFrom && <span className="text-zinc-500"> · from {p.seasonFrom}</span>}
         </dd>
       </dl>
+      {tryouts}
       <div>
         <div className="relative mb-1 flex items-center justify-between gap-2">
           <p className="font-semibold">Sessions ({p.sessions.length})</p>
@@ -241,10 +247,12 @@ export default async function ProgramsCard({
   org,
   user,
   scheduler = false,
+  openProgram = null,
 }: {
   org: string;
   user: SessionUser;
   scheduler?: boolean;
+  openProgram?: string | null; // a player program to start open (?program=: back from deleting one of its Sessions)
 }) {
   const now = new Date();
   const [programs, players, teamsOn, teamsDirector] = await Promise.all([
@@ -286,6 +294,8 @@ export default async function ProgramsCard({
   const facilities = players
     ? (await db.query<{ name: string }>("select name from gyms where org = $1 and active order by lower(name)", [org])).rows.map((g) => g.name)
     : [];
+  // Its gyms' Tryouts dates, split into slots: the Tryouts card's slots to drag grades into.
+  const slots = players ? await tryoutSlots(db, org as OrgSlug, now) : [];
   // Scrimmages (CourtPlayers): each player program's coming ones; + Scrimmage for Directors of Programs or Events.
   const [scrimOn, scrimAdds] = await Promise.all([scrimmagesOn(db, org), addsScrimmages(db, user, org)]);
   const choices = scrimAdds ? await scrimmageChoices(deps, org) : null;
@@ -305,7 +315,7 @@ export default async function ProgramsCard({
             <AddIcon id={addId} label="New program" className={PLUS_BTN} />
           </CardSlot>
           <CardPanel id={addId} className="rounded-xl bg-zinc-50 p-3 dark:bg-white/5">
-            <NewProgramPanel org={org} players={players} teams={teams} sources={sources} facilities={facilities} />
+            <NewProgramPanel org={org} players={players} teams={teams} sources={sources} facilities={facilities} slots={slots} />
           </CardPanel>
         </>
       )}
@@ -318,8 +328,10 @@ export default async function ProgramsCard({
         // A Scenic City League's gear (Directors of Events): on its title line by the arrow while it's open.
         const leagueGear = p.takes === "teams" && org === "scenic-city" && teamsDirector;
         return (
-          <div key={`${p.takes}-${p.id}`} className="relative">
-            <details className="overflow-hidden rounded-xl bg-white ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+          <div key={`${p.takes}-${p.id}`} id={p.takes === "players" ? `program-${p.id}` : undefined} className="relative scroll-mt-4">
+            <details
+              open={p.takes === "players" && p.id === openProgram}
+              className="overflow-hidden rounded-xl bg-white ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
               <summary className="flex cursor-pointer list-none items-start gap-2 p-4 select-none [&::-webkit-details-marker]:hidden">
                 <div className={`min-w-0 flex-1 ${f || leagueGear ? "pr-10" : ""}`}>
                   <div className="flex min-w-0 items-center gap-3">
@@ -363,11 +375,22 @@ export default async function ProgramsCard({
                           sources={sources}
                           canDelete={p.registered === 0 && p.sessions.length === 0}
                           facilities={facilities}
+                          slots={slots}
+                          tryoutSessions={p.sessions
+                            .filter((s) => s.kind === "Tryouts")
+                            .map((s) => ({ id: s.id, genders: s.genders, grades: s.grades, startsAt: new Date(s.startsAt).toISOString(), location: s.location }))}
                         />
                       </CardPanel>
                     )}
                     <PlayerProgram
                       p={p}
+                      tryouts={
+                        players && p.settings?.kind === "Season" && p.settings.tryouts ? (
+                          <Suspense fallback={null}>
+                            <TryoutSignups programId={p.id} name={p.name} />
+                          </Suspense>
+                        ) : null
+                      }
                       add={
                         sessions && (
                           <NewSession

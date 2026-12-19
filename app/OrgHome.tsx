@@ -676,7 +676,7 @@ export async function homeCardList(
               !!scheduler &&
               (!!(await db.query("select 1 from scenic_schedule_removals where decision is null limit 1")).rowCount ||
                 (metrics ? metrics.corrections : await gamesToCorrect(db, { org }, now)).length > 0),
-            body: <ProgramsCard org={org} user={user} scheduler={scheduler} />,
+            body: <ProgramsCard org={org} user={user} scheduler={scheduler} openProgram={typeof sp.program === "string" ? sp.program : null} />,
           },
         ]
       : []),
