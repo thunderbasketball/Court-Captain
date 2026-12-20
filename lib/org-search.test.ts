@@ -145,6 +145,49 @@ describe("Home search", () => {
     expect((await names("action")).things).toEqual(["scrimmage 4G Smith vs Signal Mountain", "gym Action Church"]);
   });
 
+  it("Scenic City finds every League team's staff and roster", async () => {
+    await db.pool.query("insert into users (coach_id, first_name, last_name, cell) values ('5550030', 'Lee', 'Lin', '4235550030'), ('5550031', 'Max', 'Mann', '4235550031')");
+    await grant(db.pool, "5550030 scenic-city Director");
+    const lee = person("5550030", "Lee", "Lin");
+    const prog = (
+      await db.pool.query<{ id: string }>(
+        `insert into scenic_programs (kind, name, starts_on, ends_on, reg_opens, reg_closes, created_by, updated_by)
+         values ('League', 'Winter', '2026-12-05', '2099-02-28', '2026-10-01', '2027-02-14', 't', 't') returning id::text`,
+      )
+    ).rows[0].id;
+    await db.pool.query(
+      `insert into scenic_divisions (program_id, gender, grade_low, grade_high) values (${prog}, 'Girls', 4, 5);
+       insert into scenic_grade_groups (division_id, grade, level) select id, 4, 'COMP' from scenic_divisions;
+       insert into scenic_pools (group_id, name) select id, 'A' from scenic_grade_groups;
+       insert into scenic_teams (name, gender, grade_low, grade, level, owner_coach_id, coach_id, created_by, updated_by)
+         values ('Lady Magic', 'Girls', 4, 4, 'COMP', '5550031', '5550031', 't', 't'), ('Gone', 'Girls', 4, 4, 'COMP', '5550031', null, 't', 't');
+       insert into scenic_teams (name, gender, grade_low, grade, level, thunder_team_id, owner_coach_id, created_by, updated_by)
+         select 'Thunder 4G Smith', 'Girls', 4, 4, 'COMP', id, '9913694', 't', 't' from teams where name = '4G Smith';
+       insert into scenic_registrations (program_id, team_id, pool_id, registered_by)
+         select ${prog}, t.id, (select id from scenic_pools), 't' from scenic_teams t;
+       update scenic_registrations set removed_by = 't' where team_id = (select id from scenic_teams where name = 'Gone');
+       insert into scenic_team_players (team_id, first_name, last_name, grade, jersey, added_by)
+         select id, 'Mia', 'Mann', 4, '12', 't' from scenic_teams where name = 'Lady Magic';
+       insert into scenic_team_players (team_id, first_name, last_name, grade, added_by)
+         select id, 'Zoe', 'Mann', 4, 't' from scenic_teams where name = 'Gone';
+       insert into scenic_team_staff (team_id, coach_id, role, first_name, last_name, cell, added_by)
+         select id, '5550002', 'AsstCoach', 'Sam', 'Smithers', '4235550002', 't' from scenic_teams where name = 'Lady Magic';`,
+    );
+    expect(await searchOrg(deps(), coach, "scenic-city", "mann")).toBeNull(); // only its Directors
+    const r = (await searchOrg(deps(), lee, "scenic-city", "mann"))!;
+    expect(r.coaches.map((c) => [c.name, c.teams.map((t) => `${t.name} ${t.role}`)])).toEqual([["Max Mann", ["Lady Magic Head Coach"]]]);
+    // A League team's own roster; a team taken out of the League isn't searched.
+    expect(r.players).toEqual([expect.objectContaining({ name: "Mia Mann", detail: "4th Grade · #12", team: expect.objectContaining({ name: "Lady Magic" }) })]);
+    // Staff: an Assistant of a League team, and a Thunder team's Head Coach (Cal), with links to the League team pages.
+    expect((await searchOrg(deps(), lee, "scenic-city", "smithers"))!.coaches[0].teams).toEqual([
+      { name: "Lady Magic", role: "Asst Coach", href: expect.stringMatching(/^\/org\/scenic-city\/teams\/\d+$/) },
+    ]);
+    expect((await searchOrg(deps(), lee, "scenic-city", "cal"))!.coaches[0].teams.map((t) => t.name)).toEqual(["Thunder 4G Smith"]);
+    // A Thunder team's roster, found by the player's name or the team's.
+    expect((await searchOrg(deps(), lee, "scenic-city", "ava"))!.players.map((p) => `${p.name} ${p.team?.name}`)).toEqual(["Ava Smith Thunder 4G Smith"]);
+    expect((await searchOrg(deps(), lee, "scenic-city", "magic"))!.players.map((p) => p.name)).toEqual(["Mia Mann"]);
+  });
+
   it("another organization finds only its own coaches and players", async () => {
     const r = await searchOrg(deps(), jo, org, "smith");
     expect(r?.coaches.map((c) => c.name)).toEqual(["Sue Smith"]);

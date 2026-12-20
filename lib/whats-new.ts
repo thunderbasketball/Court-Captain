@@ -24,6 +24,38 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.76.1",
+    kind: "minor",
+    date: "2026-12-20",
+    title: "Scenic City search finds League staff and players",
+    items: [
+      {
+        key: "league-search-staff-rosters",
+        title: "🔍 Search finds every League team's staff and players",
+        purpose: "For Scenic City's Owners, Admins and Directors: find anyone on a League team (coaches, Managers, Team Parents and players) from one search, whichever organization keeps the team.",
+        how: [
+          "On Scenic City's Home, tap 🔍 at the top.",
+          "Type part of a name, a cell or a team's name. Coaches & staff shows Head Coaches, Assistants, Managers and Team Parents, with their teams and roles.",
+          "Players shows every League team's roster: name, grade, jersey number and team. Tap a team to open its page.",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "public-standings-standouts",
+        title: "🏆 Live standings and ⭐ League leaders on the public page",
+        purpose: "For everyone following the League: standings and the League's best teams up front, starting with the teams on your phone, so there's always something to check.",
+        how: [
+          "Open your organization's page (or Scenic City's). 🏆 Live standings is one board across the page.",
+          "★ Your teams (at its top), or 🏆 on a team in My teams: tap it to open that team's standings. Your teams are the ones you coach when logged in, plus any team you star ☆ on this phone.",
+          "Pick COMP or REC, then Boys or Girls (★ marks where your teams play), then a grade: 3rd, 4th… The grade's standings show 🥇🥈🥉, W, L, Win %, PI and Opp PI (the average PI of the teams it has played: orange a tough schedule, blue an easier one); on a computer also points scored and allowed a game. Tap any column's title to sort by it (again to flip it). Tap a team to see its results: each game's date, W or L, the score and the opponent.",
+          "Until you tap something, the board moves through the grades by itself. ‹ › at the bottom (or a swipe across the table) steps to the next or previous grade.",
+          "⭐ League leaders shows the best offense and best defense in big numbers for what you picked, your divisions first. Share the News pictures are now at the bottom of the page.",
+        ],
+        who: ["public", "parent", "coach", "staff", "director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.75.1",
     kind: "minor",
     date: "2026-12-18",

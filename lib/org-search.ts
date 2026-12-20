@@ -2,9 +2,11 @@
 // typed may be any part of: a coach's name, cell (partial numbers, typed any way) or email; a player's name, parents'
 // names, cells and emails, address and other registration details; or a team, gym, program, session or scrimmage.
 // Coaches: anyone with a role in the organization or coaching one of its teams. Players: Thunder's registrations (with
-// their parents), another organization's team rosters. Scenic City has no players of its own.
+// their parents), another organization's team rosters. Scenic City (the League): every League team's staff (Head Coach,
+// Assistants, Manager, Team Parent, wherever the team is kept) and roster (Earl, Dec 20).
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
+import { CONFIRMERS_SQL } from "./coach-checkin";
 import { gradeLabel } from "./grades";
 import { isOrgAdmin } from "./org-admin";
 import { isOrgSlug } from "./orgs";
@@ -35,6 +37,13 @@ const ROLE_LABEL: Record<string, string> = {
   TeamParent: "Team Parent",
 };
 const ORG_ROLES = ["Owner", "Admin", "Director", "Coach"];
+
+// A League team's staff, wherever the team is kept (coaches and Managers, plus a League team's own Team Parents).
+const LEAGUE_STAFF = `${CONFIRMERS_SQL}
+  union select s.team_id, s.coach_id, s.role from scenic_team_staff s where s.coach_id is not null and s.role = 'TeamParent'`;
+
+// A grade as stored (-1 Pre-K, 0 or K Kindergarten, else 1–12) in words.
+const gradeWords = (g: string | null) => (g == null ? "" : g === "-1" ? "Pre-K" : g === "0" || g === "K" ? "Kindergarten" : gradeLabel(g));
 
 // The words typed, each matched anywhere in what's searched ("jo sm" finds John Smith; "423 55" or "(423) 55" a cell).
 // A word of only digits and phone punctuation is matched as its digits. Null when too short.
@@ -72,11 +81,13 @@ export async function searchOrg(deps: Deps, viewer: SessionUser, org: unknown, q
       ? `select t.name, s.role, '/org/thunder/teams/' || t.id as href from team_staff s join teams t on t.id = s.team_id
          where s.coach_id = u.coach_id`
       : org === "scenic-city"
-        ? `select t.name, 'HeadCoach' as role, '/org/scenic-city/teams' as href from scenic_teams t where t.coach_id = u.coach_id`
+        ? `select st.name, k.role, '/org/scenic-city/teams/' || st.id as href from k join scenic_teams st on st.id = k.team
+         where k.coach = u.coach_id`
         : `select t.name, c.role, '/org/' || t.org || '/teams/' || t.id as href from org_team_coaches c
            join org_teams t on t.id = c.team_id where c.coach_id = u.coach_id and t.org = $2`;
   const c = await deps.pool.query<Omit<CoachHit, "dashboard">>(
-    `select u.coach_id as "coachId", u.first_name || ' ' || u.last_name as name, u.cell, u.email,
+    `${org === "scenic-city" ? `with k as (${LEAGUE_STAFF})` : ""}
+     select u.coach_id as "coachId", u.first_name || ' ' || u.last_name as name, u.cell, u.email,
             array(select r.role from org_roles r where r.coach_id = u.coach_id and r.org = $2 and r.role = any($3::text[])
                   order by array_position($3::text[], r.role)) as roles,
             coalesce((select json_agg(x order by x.name) from (${teamsSql}) x), '[]') as teams
@@ -125,7 +136,38 @@ export async function searchOrg(deps: Deps, viewer: SessionUser, org: unknown, q
       team: r.teamId ? { name: r.team!, role: "", href: `/org/thunder/teams/${r.teamId}` } : null,
       parents: [parent(r.p1f, r.p1l, r.p1c, r.p1e), parent(r.p2f, r.p2l, r.p2c, r.p2e)].filter((v): v is Parent => !!v),
     }));
-  } else if (org !== "scenic-city") {
+  } else if (org === "scenic-city") {
+    // Every League team's roster now (a Thunder team's, an organization's team's, or a League team's own), for teams
+    // entered in a League (not taken out).
+    const p = await deps.pool.query<{ key: string; name: string; grade: string | null; jersey: string | null; team: string; teamId: string }>(
+      `with t as (
+         select st.id, st.name, st.thunder_team_id, st.org_team_id from scenic_teams st
+          where exists (select 1 from scenic_registrations r where r.team_id = st.id and r.removed_by is null)
+       ), p as (
+         select 't' || t.id || '-' || p.registrant_id as key, p.first_name, p.last_name, p.grade, un.number as jersey,
+                t.name as team, t.id as team_id
+           from t join team_players p on p.team_id = t.thunder_team_id
+           left join team_uniforms un on un.team_id = p.team_id and un.registrant_id = p.registrant_id
+         union all
+         select 'o' || t.id || '-' || p.id, p.first_name, p.last_name, p.grade::text, p.jersey, t.name, t.id
+           from t join org_team_players p on p.team_id = t.org_team_id
+         union all
+         select 'l' || p.id, p.first_name, p.last_name, p.grade::text, p.jersey, t.name, t.id
+           from t join scenic_team_players p on p.team_id = t.id where t.org_team_id is null and t.thunder_team_id is null
+       )
+       select key, first_name || ' ' || last_name as name, grade, jersey, team, team_id::text as "teamId" from p
+        where ${matches(["first_name", "last_name", "team", "jersey"])}
+        order by lower(last_name), lower(first_name), team limit ${LIMIT}`,
+      [words],
+    );
+    players = p.rows.map((r) => ({
+      key: r.key,
+      name: r.name,
+      detail: [gradeWords(r.grade), r.jersey ? `#${r.jersey}` : ""].filter(Boolean).join(" · ") || "Player",
+      team: { name: r.team, role: "", href: `/org/scenic-city/teams/${r.teamId}` },
+      parents: [],
+    }));
+  } else {
     const p = await deps.pool.query<{ key: string; name: string; gender: string; grade: number; team: string; teamId: string }>(
       `select p.id::text as key, p.first_name || ' ' || p.last_name as name, t.gender, p.grade, t.name as team, t.id::text as "teamId"
        from org_team_players p join org_teams t on t.id = p.team_id
@@ -152,7 +194,7 @@ async function searchThings(deps: Deps, org: string, words: string[]): Promise<T
       ? `select 'team' as kind, t.id::text as id, t.name, 'Team' as detail, '${base}/teams/' || t.id as href from teams t
           where ${matches(["t.name", "t.alt_name", "t.coach_first", "t.coach_last"])}`
       : org === "scenic-city"
-        ? `select 'team' as kind, t.id::text as id, t.name, 'Team' as detail, '${base}/teams' as href from scenic_teams t
+        ? `select 'team' as kind, t.id::text as id, t.name, 'Team' as detail, '${base}/teams/' || t.id as href from scenic_teams t
             where ${matches(["t.name", "t.alt_name", "t.coach_first", "t.coach_last"])}`
         : `select 'team' as kind, t.id::text as id, t.name, 'Team' as detail, '${base}/teams/' || t.id as href from org_teams t
             where t.org = $2 and ${matches(["t.name", "t.alt_name", "t.coach_first", "t.coach_last"])}`;

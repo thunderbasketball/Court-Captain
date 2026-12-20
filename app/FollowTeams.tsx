@@ -63,7 +63,7 @@ function readAll(): string {
     return "";
   }
 }
-function useAllFollowed(on: boolean): string[] {
+export function useAllFollowed(on: boolean): string[] {
   const raw = useSyncExternalStore(subscribe, () => (on ? readAll() : ""), () => "");
   return useMemo(() => (raw ? raw.split(",") : []), [raw]);
 }
@@ -110,7 +110,7 @@ const SOON_DAYS = 21;
 
 // My Teams: the person's own teams (`mine`, logged in), then the teams this device follows here (`everyOrg`: followed on
 // any organization's page). Shows only when there are some. One team's schedule open at a time.
-export function MyTeams({ org, mine = [], everyOrg = false }: { org: string; mine?: string[]; everyOrg?: boolean }) {
+export function MyTeams({ org, mine = [], everyOrg = false, standings = false }: { org: string; mine?: string[]; everyOrg?: boolean; standings?: boolean }) {
   const here = useFollowed(org);
   const all = useAllFollowed(everyOrg);
   const followed = useMemo(() => [...new Set([...mine, ...here, ...all])].slice(0, MAX), [mine, here, all]);
@@ -148,6 +148,7 @@ export function MyTeams({ org, mine = [], everyOrg = false }: { org: string; min
             team={t}
             today={data!.today}
             mine={mine.includes(t.id)}
+            standings={standings}
             panel={open?.id === t.id ? open.panel : null}
             onPanel={(p) => setOpen((x) => (x?.id === t.id && x.panel === p ? null : p ? { id: t.id, panel: p } : null))}
           />
@@ -272,11 +273,13 @@ function TeamCard({
   mine = false,
   panel: shared,
   onPanel,
+  standings = false,
 }: {
   org: string;
   team: FollowedTeam;
   today: string;
   mine?: boolean;
+  standings?: boolean; // the page has a Live standings board for its 🏆
   panel?: "roster" | "schedule" | null;
   onPanel?: (p: "roster" | "schedule" | null) => void;
 }) {
@@ -311,6 +314,18 @@ function TeamCard({
             {team.programs.length ? team.programs.map((p) => `${p.name} · ${p.group}`).join(" / ") : "Not in a current program"}
           </span>
         </button>
+        {/* 🏆 Its grade's standings: the page's Live standings board opens it (app/login/[org]/LeagueSpotlight.tsx). */}
+        {standings && team.programs.some((p) => p.games !== null) && (
+          <button
+            type="button"
+            aria-label="Standings"
+            title="Standings"
+            onClick={() => window.dispatchEvent(new CustomEvent("show-standings", { detail: team.id }))}
+            className={iconBtn(false)}
+          >
+            🏆
+          </button>
+        )}
         <button type="button" aria-expanded={panel === "roster"} aria-label="Roster" title="Roster" onClick={() => show("roster")} className={iconBtn(panel === "roster")}>
           👥
         </button>

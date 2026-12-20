@@ -9,6 +9,7 @@ import { MAX_FOLLOWED, followedTeams, publicLeague } from "@/lib/public-league";
 import { easternDate } from "@/lib/time";
 import { publicly } from "@/lib/public-cache";
 import { findableTeams, searchTeams } from "@/lib/team-finder";
+import { followedGroups, leagueStandouts, teamResults, teamTotals } from "@/lib/league-standouts";
 
 // One program's public Teams and Schedule, loaded when it's opened on the login page. No login on purpose: only what the
 // public League page already shows (team names, groups, game times and places; no contact information), and only a
@@ -46,4 +47,22 @@ export async function findTeams(org: string, text: string) {
   const now = new Date();
   const teams = await publicly(`find:${easternDate(now)}:${org}`, () => findableTeams(db, now, org));
   return { ok: true as const, teams: searchTeams(teams, text) };
+}
+
+// The public page's spotlight (lib/league-standouts.ts): for each League given (at most 3, each checked as public), the
+// standings of every grade (the device's teams' grades named), and its Standouts. Public details only, as on the League page.
+export async function loadSpotlight(leagues: { id: string; org: string }[], ids: string[]) {
+  const list = Array.isArray(leagues) ? leagues.filter((l) => l && isOrgSlug(l.org) && /^\d{1,18}$/.test(String(l.id))).slice(0, 3) : [];
+  const teams = Array.isArray(ids) ? [...new Set(ids.filter((x) => typeof x === "string" && /^\d{1,18}$/.test(x)))].slice(0, MAX_FOLLOWED) : [];
+  const now = new Date();
+  const today = easternDate(now);
+  const out = [];
+  for (const l of list) {
+    if (!(await hasFeature(db, l.org, "programs"))) continue;
+    const p = await publicly(`program:${today}:${l.org}:${l.id}`, () => publicLeague(db, now, String(l.id), l.org));
+    if (!p || p.kind !== "League") continue;
+    // Every grade's standings (the carousel goes from the device's teams' grades to the whole League's).
+    out.push({ id: p.id, name: p.name, groups: p.groups, mine: followedGroups(p.groups, teams).map((g) => g.label), standouts: leagueStandouts(p.groups, p.schedule), totals: teamTotals(p.groups, p.schedule), results: teamResults(p.schedule) });
+  }
+  return { ok: true as const, leagues: out };
 }

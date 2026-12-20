@@ -13,6 +13,7 @@ import OrgTeams from "./OrgTeams";
 import PublicPrograms from "./PublicPrograms";
 import { programCards } from "./program-cards";
 import GamesOfTheWeek from "./GamesOfTheWeek";
+import LeagueSpotlight from "./LeagueSpotlight";
 import { MyTeams } from "../../FollowTeams";
 import { ApplyToOfficiate } from "../../officials/ApplyToOfficiate";
 import SubCard from "../../SubCard";
@@ -133,6 +134,10 @@ async function OrgLogin({ params }: { params: PageProps<"/login/[org]">["params"
       : {}),
     ...(gyms.length ? { gyms: <OurGyms gyms={gyms} day={f.gymDay} /> } : {}),
   };
+  // The Leagues under way with scores to show (its own, or the ones its teams play in): the spotlight's.
+  const spotlight = [...f.own, ...f.leagues]
+    .filter((p) => p.kind === "League" && p.published && p.startsOn <= today && (p.org === org || p.org === "scenic-city"))
+    .map((p) => ({ id: p.id, org: p.org, name: p.name }));
   const right = programs.length > 0 || leagues.length > 0 || teams.length > 0 || gyms.length > 0 || players || recruiting.length > 0 || gallery.length > 0 || help.length > 0;
   return (
     <>
@@ -166,7 +171,10 @@ async function OrgLogin({ params }: { params: PageProps<"/login/[org]">["params"
             <>
               {/* The person's own teams (logged in) and the teams this device follows (☆ on a program's Standings); on a page
                   that runs Leagues, the teams followed from every organization too. */}
-              <MyTeams org={org} mine={mine} everyOrg={f.own.length > 0} />
+              <MyTeams org={org} mine={mine} everyOrg={f.own.length > 0} standings={spotlight.length > 0} />
+              {/* Standings first (Dec 20): the grades of the teams above, and League Standouts (their divisions first). */}
+              {/* The phone's view; a PC's is across the top of the right side. */}
+              {spotlight.length > 0 && <LeagueSpotlight org={org} leagues={spotlight} mine={mine} everyOrg={f.own.length > 0} />}
               {/* The coming Game Day's best REC and COMP matchups (its Leagues, once a schedule is published). */}
               {week && <GamesOfTheWeek week={week} />}
             </>
@@ -181,8 +189,10 @@ async function OrgLogin({ params }: { params: PageProps<"/login/[org]">["params"
         {/* Right on a wide screen: Programs (Divisions, Standings, schedules), its teams, gyms, Parents, Officials. */}
         {right && (
           <div className="mt-6 space-y-6 lg:mt-0">
-            {/* Pictures to share: registration, the countdown, Games of the Week, officials wanted… from what's true today. */}
-            <ShareGallery org={org} items={gallery} />
+            {/* A PC: standings side by side and standouts in columns, first on the wide side (Dec 20). */}
+            {programs.length > 0 && spotlight.length > 0 && (
+              <LeagueSpotlight org={org} leagues={spotlight} mine={mine} everyOrg={f.own.length > 0} wide />
+            )}
             {(programs.length > 0 || leagues.length > 0) && (
               <div id="programs" className="scroll-mt-4 space-y-6">
                 <PublicPrograms org={org} programs={programs} opened={opened} />
@@ -211,6 +221,9 @@ async function OrgLogin({ params }: { params: PageProps<"/login/[org]">["params"
               </section>
             )}
             {help.length > 0 && <PublicHelp articles={help} />}
+            {/* Pictures to share (registration, the countdown, Game Recaps, officials wanted… from what's true today): at the
+                bottom since Dec 20, so standings come first. */}
+            <ShareGallery org={org} items={gallery} />
           </div>
         )}
       </div>

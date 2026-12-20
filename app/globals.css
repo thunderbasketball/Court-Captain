@@ -107,3 +107,50 @@ summary {
     box-shadow: none !important;
   }
 }
+
+/* The public page's standings carousel (app/login/[org]/LeagueSpotlight.tsx): the bar that fills while a grade shows, and
+   the soft glow on a followed team's row. Still for anyone who asks for less motion. */
+@keyframes spotlight-fill {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+@keyframes spotlight-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgb(251 191 36 / 0.9), 0 0 12px 2px rgb(251 191 36 / 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgb(251 191 36 / 0.9), 0 0 22px 6px rgb(251 191 36 / 0.55);
+  }
+}
+.spotlight-fill {
+  animation: spotlight-fill var(--spotlight-ms, 6000ms) linear forwards;
+}
+.spotlight-glow {
+  animation: spotlight-glow 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spotlight-fill,
+  .spotlight-glow {
+    animation: none;
+  }
+}
+@keyframes spotlight-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[spotlight-in_0\.35s_ease-out\] {
+    animation: none;
+  }
+}
