@@ -6,7 +6,7 @@ import ShareButton from "../../ShareButton";
 import HeroActions from "./HeroActions";
 
 // The banner on every organization's main page: its logo, name and the most inviting thing true today, over a dark court
-// lit in its color (dark so white text reads on any color), with its buttons, Share and its season numbers.
+// lit in its color (dark so white text reads on any color), with its ☰ menu (what were its buttons) and Share. (Its season numbers row, teams · divisions · organizations, was taken off Dec 20.)
 export default function PublicHero({
   org,
   name,
@@ -14,7 +14,7 @@ export default function PublicHero({
   logo,
   hero,
   panels = {},
-  children,
+  open,
 }: {
   org: string;
   name: string;
@@ -22,7 +22,7 @@ export default function PublicHero({
   logo: string | null;
   hero: Hero;
   panels?: Record<string, ReactNode>; // what each button opens in place (by its key)
-  children?: ReactNode; // logged in: Open <name> →
+  open?: { href: string; label: string }; // logged in: Open <name> →, first in the menu
 }) {
   return (
     <header
@@ -47,24 +47,10 @@ export default function PublicHero({
             <Image src="/brand/courtcaptain-192.png" alt="" width={192} height={128} className="h-4 w-auto" />
             <span className="font-semibold text-white">CourtCaptain</span>
           </p>
-          {(hero.actions.length > 0 || children) && (
-            <div className="mt-5 flex flex-wrap justify-center gap-2 sm:justify-start">
-              {children}
-              <HeroActions actions={hero.actions} panels={panels} first={!children} />
-            </div>
-          )}
         </div>
       </div>
-      {hero.stats.length > 0 && (
-        <dl className="flex border-t border-white/15 bg-black/30">
-          {hero.stats.map((x) => (
-            <div key={x.label} className="flex min-w-0 flex-1 flex-col-reverse items-center border-l border-white/10 px-1 py-3 text-center first:border-l-0">
-              <dt className="text-[11px] font-medium text-white/80 sm:text-sm">{x.label}</dt>
-              <dd className="text-2xl font-bold tabular-nums lg:text-3xl">{x.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      {/* ☰ at the top right (beside Share); what it opens shows here, across the whole banner. */}
+      <HeroActions actions={hero.actions} panels={panels} open={open} />
     </header>
   );
 }

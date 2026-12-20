@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { currentUser, devBypass } from "@/lib/auth/server";
 import { db } from "@/lib/db";
@@ -141,13 +140,15 @@ async function OrgLogin({ params }: { params: PageProps<"/login/[org]">["params"
   const right = programs.length > 0 || leagues.length > 0 || teams.length > 0 || gyms.length > 0 || players || recruiting.length > 0 || gallery.length > 0 || help.length > 0;
   return (
     <>
-      <PublicHero org={org} name={o.name} color={o.color} logo={o.bigLogo} hero={hero} panels={panels}>
-        {user && (
-          <Link href={into} className="rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-zinc-900 shadow hover:bg-white/90">
-            Open {o.short || o.name} →
-          </Link>
-        )}
-      </PublicHero>
+      <PublicHero
+        org={org}
+        name={o.name}
+        color={o.color}
+        logo={o.bigLogo}
+        hero={hero}
+        panels={panels}
+        open={user ? { href: into, label: `Open ${o.short || o.name}` } : undefined}
+      />
       <div className={`mt-4 lg:mt-6 ${right ? "lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-8" : "mx-auto max-w-sm"}`}>
         {/* Left on a wide screen: the login, My teams and Games of the Week. */}
         <div>

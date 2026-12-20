@@ -24,6 +24,32 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.77.1",
+    kind: "minor",
+    date: "2026-12-20",
+    title: "A cleaner public page banner",
+    items: [
+      {
+        key: "banner-no-numbers",
+        title: "The public page's banner drops its numbers row",
+        purpose: "For everyone opening an organization's page: less to read at the top, so Live standings come up sooner.",
+        how: ["Open any organization's page: the banner shows the logo, name, buttons and Share, without the teams · divisions · organizations numbers under them."],
+        who: ["public", "parent", "coach", "director", "admin", "owner"],
+      },
+      {
+        key: "banner-menu",
+        title: "The banner's buttons move into a ☰ menu",
+        purpose: "For everyone opening an organization's page: a short banner, with everything still one tap away.",
+        how: [
+          "Tap ☰ at the top right of the banner (next to Share) to see the menu: Register a new team, Teams & standings, Become an official and the rest.",
+          "Tap one: it opens right there in the banner. ‹ Menu goes back to the list; × closes it.",
+          "Logged in, the menu starts with Open <your organization> to go to your Home.",
+        ],
+        who: ["public", "parent", "coach", "director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "1.7.76.1",
     kind: "minor",
     date: "2026-12-20",
