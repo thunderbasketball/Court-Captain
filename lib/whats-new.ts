@@ -24,7 +24,87 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "1.7.79.1",
+    version: "2.1.3.1",
+    kind: "minor",
+    date: "2026-12-21",
+    title: "Officials' games by week, My season, tryout waivers",
+    items: [
+      {
+        key: "tryouts-public-page",
+        title: "🏀 Tryouts on the public page, in the new look",
+        purpose: "For families: find and open tryout registration right from the organization's page.",
+        how: [
+          "While tryouts take sign-ups, the organization's public page says so, and ☰ (top right of the banner) starts with 🏀 <Season> Tryouts: Register.",
+          "In the new view's public page it's a yellow Register button under the organization's news.",
+          "The tryout form now has the new view's look: the organization's banner on a dark page, with Share and a link back to the organization.",
+          "Boys or Girls is the first, big choice on the form (blue and pink), so it can't be missed.",
+        ],
+        who: ["public", "parent"],
+      },
+      {
+        key: "teams-by-season",
+        title: "🗂️ Teams grouped by Season",
+        purpose: "For Thunder's Directors: keep Winter's teams under Winter, ready to build Spring's teams separately.",
+        how: [
+          "Home → Teams shows a card for each Season: Winter 26/27 (the current one, open) and Spring 2027.",
+          "Today's teams are all under Winter 26/27; nothing about them changed.",
+          "A new team goes in the current Season. Team names only need to differ within a Season.",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "my-family",
+        title: "👪 My family",
+        purpose: "For families: see and keep your players' details, add another parent, and register them when tryouts open.",
+        how: [
+          "Log in: in the new view's Parent view, 👪 My family lists your players (Winter ones too). Tap + on its title row to add a child.",
+          "Tap a player to see their details; Edit details to change them (grade, school, address, medical notes).",
+          "Parents: tap + to add another parent or guardian by cell. They log in with that cell to see the player, check their email and sign their parent waivers.",
+          "When tryouts are open, each player has 🏀 Register for tryouts (or ✓ with their dates once registered).",
+        ],
+        who: ["parent"],
+      },
+      {
+        key: "tryout-waivers",
+        title: "👪 Family accounts: add your players and register them for tryouts, with the waivers",
+        purpose: "For families signing up for Spring tryouts: one family account for all your children, and every player and parent has their waivers done before tryouts.",
+        how: [
+          "Open the tryout link your club shared (or the club's public page → ☰ → 🏀 Tryouts: Register) and log in with your cell, or create your family account (your email gets a code to check it).",
+          "Your players show: children from Winter are already there (tap Check details to add their school and your relationship). Tap + to add a child: name, Boys or Girls, birthdate, grade, school, address, your relationship (Father, Mother, Step-Father, Step-Mother or Guardian) and any medical notes.",
+          "Tap 🏀 Register for tryouts on a player: say if a parent would like to coach, see their tryout dates (they attend every one for their grade), add a 2nd parent's cell if you like.",
+          "Waivers: the player's (Medical Waiver and Release of Liability, Photo and media release, Player Expectations, CDC HEADS UP Concussion Acknowledgment) and your own (Parent Expectations, Fees and refund policy, Communication consent). Tap each to read it; check the box at the bottom of its text. Your player types their own name for the Player Expectations; you type your full name to sign.",
+          "A 2nd parent verifies their email and signs their own parent waivers when they first log in with their cell: a ✍️ Waivers to sign pop-up asks them first. If a waiver's words change, it asks again.",
+        ],
+        who: ["public", "parent"],
+      },
+      {
+        key: "officials-group-games",
+        title: "📅 Games on an officials group: the season's schedule by week",
+        purpose: "For an officials group's Owners, Admins, Directors of Officials and Schedulers: every game your officials cover, week by week, in one place.",
+        how: [
+          "Open your officials group: under 👋 At a Glance (below 🦓 Officials) is 📅 Games.",
+          "Each week of the season is a card; this week is open. Past weeks are greyed but still open with a tap.",
+          "Open a week for its days, a day for its gyms, and a gym for its games: time, court, teams (with the final score once entered) and each referee, with ✓ or ✗ once they've answered.",
+          "Open spots show in red (and the week in amber) until they're filled.",
+        ],
+        who: ["owner", "admin", "director"],
+      },
+      {
+        key: "official-my-season",
+        title: "📊 My season: your games and ratings by weekend",
+        purpose: "For officials: see the games you've worked this season and how the Head Coaches rated your officiating.",
+        how: [
+          "Open the app: in 🦓 My officiating, tap 📊 My season (below My Games).",
+          "At the top: your games this season, your Fair Whistle Score (each rating weighed against how that coach usually rates) beside the League's, your average, and the losing bench's average.",
+          "Each weekend, newest first, shows its average. Tap it for how the ratings spread from 1 to 5, the games where both benches were happy or unhappy, and the games you worked.",
+          "Coaches stay anonymous: you never see who rated, or what a single game got.",
+        ],
+        who: ["official"],
+      },
+    ],
+  },
+  {
+    version: "2.1.2.1",
     kind: "minor",
     date: "2026-12-21",
     title: "Official view",
@@ -58,10 +138,10 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
-    version: "1.7.78.1",
-    kind: "minor",
+    version: "2.1.1.1",
+    kind: "major",
     date: "2026-12-20",
-    title: "Everyone switches to the new view",
+    title: "Version 2: everyone switches to the new view",
     items: [
       {
         key: "new-view-everyone",

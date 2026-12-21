@@ -1,15 +1,34 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
+import { currentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import { sendMail } from "@/lib/email";
-import { signUpForTryout, type TryoutSignupInput } from "@/lib/tryout-signup";
+import { registerPlayer, type RegisterInput } from "@/lib/family-players";
 
-// The public tryout form (no login): every check is in lib/tryout-signup.
-export async function tryoutSignup(input: TryoutSignupInput) {
+// The family's tryout page (Earl, Dec 21): the parent is logged in; every check (whose player, the waivers) is in
+// lib/family-players, by their own login.
+const LOGIN = {
+  ok: false as const,
+  message: "Log in to your family account first.",
+};
+
+export async function registerFamilyPlayer(input: RegisterInput) {
+  const viewer = await currentUser();
+  if (!viewer) return LOGIN;
   try {
-    return await signUpForTryout({ pool: db, now: () => new Date(), send: sendMail }, input ?? ({} as TryoutSignupInput));
+    const r = await registerPlayer(
+      { pool: db, now: () => new Date(), send: sendMail },
+      viewer,
+      input ?? ({} as RegisterInput),
+    );
+    if (r.ok) revalidatePath(`/tryouts/${String(input.programId)}`);
+    return r;
   } catch (e) {
     console.error("Tryout sign-up failed:", e);
-    return { ok: false as const, message: "Something went wrong. Please try again." };
+    return {
+      ok: false as const,
+      message: "Something went wrong. Please try again.",
+    };
   }
 }

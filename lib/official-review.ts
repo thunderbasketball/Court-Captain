@@ -391,6 +391,27 @@ export async function hostFacilityReview(q: Q, viewer: SessionUser, org: string)
   return facilities.length ? { average: r.average, votes: facilities.reduce((n, f) => n + f.votes, 0), facilities, all: r.facilities } : null;
 }
 
+// 📊 My season (Earl, Dec 21): one official's own line this season (Fair Whistle Score, average, the losing bench's,
+// both benches) against the League's average, and their votes (game, day, rating) for the weekends. Their own only;
+// never who rated. Null when no game of theirs was rated this season.
+export async function mySeasonRatings(
+  q: Q,
+  coachId: string,
+  since: string,
+): Promise<{ line: OfficialLine; league: number; votes: { game: string; day: string; rating: number }[] } | null> {
+  const { votes, info } = await loadVotes(q);
+  const season = votes.filter((v) => v.day >= since);
+  const review = analyze(season, info, new Set([coachId]));
+  const line = review.officials.find((o) => o.id === coachId);
+  if (!line) return null;
+  const all = season.length ? round(avg(season.map((v) => v.rating))) : 0;
+  return {
+    line,
+    league: all,
+    votes: season.filter((v) => v.officials.includes(coachId)).map((v) => ({ game: v.game, day: v.day, rating: v.rating })),
+  };
+}
+
 async function loadReview(q: Q, scope?: Set<string>): Promise<Review> {
   const { votes, info } = await loadVotes(q);
   return analyze(votes, info, scope);

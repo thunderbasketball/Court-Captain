@@ -2,6 +2,7 @@
 // or from a CSV. Each team is named by Thunder's rule from its grade, gender and Head Coach ("4G Epps"). A preview
 // first, then the new ones are added in one go (as a batch that can be undone). Directors of Programs only.
 import type { Pool } from "pg";
+import { CURRENT_SEASON_SQL } from "./team-seasons";
 import type { SessionUser } from "./auth/service";
 import { hasArea } from "./org-admin";
 import { parseTeamRows, type ImportRow } from "./team-import-parse";
@@ -113,8 +114,8 @@ export async function importThunderTeams(
       const last = m?.lastName ?? waiting?.last;
       const name = await thunderTeamName(q, last ? teamName(r.gender!, grades, last) : tbdBase(r.gender!, grades), null);
       const t = await q.query<{ id: string }>(
-        `insert into teams (name, gender, grades, grade_sort, level, created_at, created_by, import_id, alt_name, coach_first, coach_last)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) on conflict (name) do nothing returning id::text`,
+        `insert into teams (name, gender, grades, grade_sort, level, created_at, created_by, import_id, alt_name, coach_first, coach_last, program_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, ${CURRENT_SEASON_SQL}) on conflict (program_id, name) do nothing returning id::text`,
         [
           name,
           r.gender,

@@ -1,6 +1,7 @@
 // Imports the Google Sheet's Evaluations tab (Player, Grade, Gender, Team, Coach, Position, Height, Speed,
 // EvaluationScore, EvaluationText, Pickup). Safe to run again: cards already in the app are left alone.
 import type { Pool } from "pg";
+import { CURRENT_SEASON_SQL } from "./team-seasons";
 import { HEIGHTS, NOTES_MAX, POSITIONS, SPEEDS } from "./evaluation-fields";
 import { withTx } from "./sql";
 
@@ -86,7 +87,7 @@ export async function importEvaluations(
       const out: EvalImportResult[] = [];
       for (const e of items) {
         const base = { row: e.row, player: e.player, team: e.team };
-        const t = await q.query<{ id: string }>("select id::text from teams where lower(name) = lower($1)", [e.team]);
+        const t = await q.query<{ id: string }>(`select id::text from teams where lower(name) = lower($1) order by program_id = ${CURRENT_SEASON_SQL} desc nulls last, id desc limit 1`, [e.team]);
         if (!t.rows[0]) {
           out.push({ ...base, status: "noTeam" });
           continue;

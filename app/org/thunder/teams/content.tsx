@@ -40,9 +40,13 @@ import { currentRegistrations } from "@/lib/current-registrations";
 export async function TeamsContent({
   searchParams = Promise.resolve({}),
   embedded = false,
+  season,
+  primary = true,
 }: {
   searchParams?: PageProps<"/org/thunder/teams">["searchParams"];
   embedded?: boolean; // inside a Home card: no header or page frame, and never sends you away
+  season?: string; // only this Season's teams (Earl, Dec 21: the Teams card has a card per Season)
+  primary?: boolean; // the current Season: its + and 📣 sit on the Teams card's title line; another Season shows its own
 } = {}) {
   const user = await currentUser();
   if (!user) redirect(devBypass ? "/dev-login" : "/login");
@@ -55,7 +59,7 @@ export async function TeamsContent({
   }
   const who = await seesWho(db, user, "thunder"); // Owners and Admins see who did it
 
-  const teams = await listTeams({ pool: db, now: () => new Date() }, user);
+  const teams = await listTeams({ pool: db, now: () => new Date() }, user, season);
   const resets = await resetIds(db, user, "thunder", teams.flatMap((t) => t.staff.map((p) => p.coachId))); // Reset (a login)
   // Who can be a Head Coach: app users, and registration volunteers (their login is made when added).
   const people = await personOptions({ pool: db, now: () => new Date() }, user);
@@ -91,7 +95,7 @@ export async function TeamsContent({
       {!embedded && <AppHeader user={user} tab="teams" context="director" />}
       <PageFrame embedded={embedded} className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 lg:max-w-6xl">
         <TeamsList
-          slot={embedded ? "card-slot-teams" : undefined}
+          slot={embedded && primary ? "card-slot-teams" : undefined}
           count={teams.length}
           subtitle={teamMix(teams) || "Thunder Basketball's teams and coaches"}
           coaches={{
@@ -108,7 +112,7 @@ export async function TeamsContent({
             chatKey: "coaches",
             alert: { roles: ["coach"] },
           }}
-          add={{
+          add={primary ? {
             add: <AddTeamPanel me={{ value: `user:${user.coachId}`, firstName: user.firstName, lastName: user.lastName }} people={[...people.users, ...people.volunteers]} create={createTeam} href="/org/thunder/teams/" />,
             import: (
               <ImportTeamsPanel
@@ -118,9 +122,9 @@ export async function TeamsContent({
                 help={IMPORT_HELP}
               />
             ),
-          }}
+          } : null}
           warnings={{ org: "thunder", base: "/org/thunder" }}
-          empty="No teams yet. Tap “+” to add or import some."
+          empty={primary ? "No teams yet. Tap “+” to add or import some." : "No teams for this season yet."}
           teams={teams}
           view={view}
           grade={(t) => (t.grades.length ? gradeLabel(t.grades[t.grades.length - 1]) : "No grade")}
@@ -195,12 +199,12 @@ export async function TeamsContent({
               notify={t.staff.length > 0 ? { teams: [t.id] } : undefined}
             />
             )}
-          imports={{
+          imports={primary ? {
             list: imports,
             who,
             undo: (id) => undoThunderImport.bind(null, id),
             note: "Teams with players or booked practices are kept (remove those first).",
-          }}
+          } : null}
         />
       </PageFrame>
     </>

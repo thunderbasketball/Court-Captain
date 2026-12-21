@@ -1,4 +1,5 @@
 import GameDaysCard from "./GameDaysCard";
+import TeamSeasons from "./org/thunder/teams/TeamSeasons";
 import { confirmNow } from "@/lib/confirm-clock";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -89,7 +90,6 @@ import { TeamsByLevel, teamMix } from "./TeamRow";
 import { PageTitle } from "./ui";
 import { OrgFacilitiesContent } from "./org/[slug]/facilities/content";
 import { OrgMembersContent } from "./org/[slug]/members/content";
-import { TeamsContent } from "./org/thunder/teams/content";
 import { PracticeContent } from "./org/thunder/practice/content";
 import HowPracticesWork from "./HowPracticesWork";
 import { SeasonContent } from "./org/thunder/practice/season/content";
@@ -442,7 +442,7 @@ export async function homeCardList(
       {!teamsInCenters && registerAll}
       {clubTeams &&
         !teamsInCenters &&
-        (org === "thunder" ? <TeamsContent searchParams={inner} embedded /> : <OrgTeamsContent params={here} searchParams={inner} embedded />)}
+        (org === "thunder" ? <TeamSeasons searchParams={inner} /> : <OrgTeamsContent params={here} searchParams={inner} embedded />)}
       {leagueTeams && <ScenicTeamsContent searchParams={inner} embedded />}
     </div>
   );

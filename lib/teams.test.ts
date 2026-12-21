@@ -5,6 +5,7 @@ import { HEADER, row } from "./teamsnap/fixtures";
 import { importRegistrations } from "./teamsnap/import";
 import { parseRegistrations } from "./teamsnap/parse";
 import { createTeam, deleteTeam, personOptions, listTeams, teamName } from "./teams";
+import { currentSeason, teamSeasons } from "./team-seasons";
 
 const director: SessionUser = {
   coachId: "9913694",
@@ -64,6 +65,36 @@ describe("teams", () => {
       { schoolYear: 2026 },
     );
     await importRegistrations(db.pool, csv, "Earl Epps", now);
+  });
+
+  it("teams belong to a season: + makes them in the current one, and names are unique within a season", async () => {
+    const season = async (name: string, starts: string | null, opens: string) =>
+      (
+        await db.pool.query<{ id: string }>(
+          "insert into player_programs (org, kind, name, reg_opens, starts_on, created_by) values ('thunder', 'Season', $1, $2, $3, 'x') returning id::text",
+          [name, opens, starts],
+        )
+      ).rows[0].id;
+    const winter = await season("Winter 26/27", null, "2026-10-06");
+    const spring = await season("Spring 2099", "2099-03-01", "2098-12-31"); // not started: not current
+    expect(await currentSeason(db.pool)).toBe(winter);
+    const a = await createTeam(deps(), director, { gender: "Girls", grades: ["4"], level: "REC", headCoach: "user:9913694" });
+    expect(a).toMatchObject({ ok: true, name: "4G Epps" });
+    // Spring's own 4G Epps: allowed beside Winter's (275), and Winter's next 4G Epps is numbered without touching it.
+    await db.pool.query("insert into teams (name, gender, grades, grade_sort, level, created_by, program_id) values ('4G Epps', 'Girls', '{4}', 4, 'REC', 'x', $1)", [spring]);
+    const b = await createTeam(deps(), director, { gender: "Girls", grades: ["4"], level: "COMP", headCoach: "user:9913694" });
+    expect(b.ok).toBe(true);
+    const names = await db.pool.query<{ name: string; s: string }>("select name, program_id::text as s from teams order by program_id, name");
+    expect(names.rows.filter((r) => r.s === spring).map((r) => r.name)).toEqual(["4G Epps"]);
+    const w = names.rows.filter((r) => r.s === winter).map((r) => r.name);
+    expect(w).toHaveLength(2);
+    expect(new Set(w).size).toBe(2);
+    expect((await listTeams(deps(), director, spring)).map((t) => t.name)).toEqual(["4G Epps"]);
+    expect(await listTeams(deps(), director, winter)).toHaveLength(2);
+    expect((await teamSeasons(db.pool, "2026-12-21")).map((x) => [x.name, x.teams])).toEqual([
+      ["Spring 2099", 1],
+      ["Winter 26/27", 2],
+    ]);
   });
 
   it("creates a team with an existing user as head coach, and records who made it", async () => {

@@ -1,6 +1,7 @@
 // Login rules (SPEC.md section 1). Every function re-checks everything on the server;
 // the browser only tells us which step the person is on.
 import type { Pool, PoolClient } from "pg";
+import { CURRENT_SEASON_SQL } from "../team-seasons";
 import { withTx, type Queryable } from "../sql";
 import { coachIdFromCell, normalizeCell } from "../phone";
 import { STARTER_PIN, hashCode, hashPin, isStarterPin, newCode, newSessionToken, sha256, verifyPin } from "./crypto";
@@ -292,12 +293,14 @@ export async function startSession(deps: Deps, q: PoolClient | Pool, coachId: st
     now,
     expiresAt,
   ]);
-  // A parent (their cell on a player's registration) whose email is verified is connected: Thunder's Family role, so they're
+  // A parent (their cell on a player's registration, or on a Thunder tryout sign-up since Dec 21) whose email is verified is connected: Thunder's Family role, so they're
   // under Families and see their players' teams. Not someone with a role or a place on a team there already.
   await q.query(
     `select set_role(u.coach_id, 'thunder', 'Family', true, 'registration') from users u
       where u.coach_id = $1 and u.email is not null and lower(trim(u.email)) = lower(trim(coalesce(u.verified_email, '')))
-        and exists (select 1 from registrations g where u.cell in (g.parent1_cell, g.parent2_cell))
+        and (exists (select 1 from registrations g where u.cell in (g.parent1_cell, g.parent2_cell))
+             or exists (select 1 from tryout_signups t join player_programs pp on pp.id = t.program_id
+                         where pp.org = 'thunder' and u.cell in (t.parent_cell, t.parent2_cell)))
         and not exists (select 1 from org_roles r where r.coach_id = u.coach_id and r.org = 'thunder')
         and not exists (select 1 from team_staff s where s.coach_id = u.coach_id)`,
     [coachId],
@@ -657,7 +660,7 @@ async function cleanJoinReason(q: Queryable, input: JoinInput): Promise<JoinReas
   const teamText = cleanText(input.teamText, 60);
   if (!teamText) return "Choose your team, or type it in.";
   // A typed name that is a Thunder team (any capitals) counts as picking it.
-  const named = await q.query<{ id: string }>("select id::text from teams where lower(name) = lower($1)", [teamText]);
+  const named = await q.query<{ id: string }>(`select id::text from teams where lower(name) = lower($1) order by program_id = ${CURRENT_SEASON_SQL} desc nulls last, id desc limit 1`, [teamText]);
   return named.rows[0]
     ? { purpose: "staff", staffRole, teamId: named.rows[0].id, teamText: null }
     : { purpose: "staff", staffRole, teamId: null, teamText };

@@ -30,6 +30,7 @@ export default async function OrgPublic({ org }: { org: string }) {
       regCloses: p.reg_closes,
       startsOn: p.starts_on,
     })),
+    tryouts: f.tryouts,
     leagues: f.leagues,
     teams: teams.length,
     counts: f.counts,
@@ -48,6 +49,17 @@ export default async function OrgPublic({ org }: { org: string }) {
             {hero.line}
           </p>
         )}
+        {/* 🏀 Tryouts: Register, while a Season takes tryout sign-ups (Earl, Dec 21). */}
+        {f.tryouts.map((t) => (
+          <a
+            key={t.id}
+            href={`/tryouts/${t.id}`}
+            className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-amber-400 px-4 py-3 text-sm font-black text-zinc-950 shadow-sm hover:bg-amber-300"
+          >
+            <span>🏀 {t.name} Tryouts: Register</span>
+            <span aria-hidden>→</span>
+          </a>
+        ))}
         {hero.stats.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {hero.stats.map((x) => (

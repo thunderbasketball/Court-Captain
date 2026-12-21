@@ -12,6 +12,9 @@ import { nameToFinish } from "@/lib/name-needed";
 import { rulesToRead } from "@/lib/rules-read";
 import { weekToConfirm } from "@/lib/game-confirm";
 import { confirmNow } from "@/lib/confirm-clock";
+import { waiversDue } from "@/lib/waivers-due";
+import { orgInfo } from "@/lib/org-registry";
+import WaiversPopup from "./WaiversPopup";
 import AnnouncementPopup from "./AnnouncementPopup";
 import WeekGamesPopup from "./WeekGamesPopup";
 import LiveRefresh from "./LiveRefresh";
@@ -51,7 +54,7 @@ async function Popups({ user }: { user: SessionUser }) {
       console.error(`${what} pop-up failed:`, e);
       return none;
     });
-  const [popups, week, rules, toRate, toAnswer, toAccept, impact] =
+  const [popups, week, rules, toRate, toAnswer, toAccept, impact, waivers] =
     await Promise.all([
       // Announcements: only read when something is unread.
       safe(
@@ -101,6 +104,12 @@ async function Popups({ user }: { user: SessionUser }) {
       (await cookies()).has("email_impact_seen")
         ? []
         : safe("Email impact", emailImpact(deps, user), []),
+      // Parents: waivers still to sign for their players' tryout sign-ups (a 2nd parent, or new words).
+      safe(
+        "Waivers",
+        waiversDue(db, user.coachId).then(async (d) => (d ? { due: d, org: (await orgInfo(db, d.players[0].org))?.name ?? "" } : null)),
+        null,
+      ),
     ]);
   const needName = nameToFinish(user);
   // One at a time. The week's games come first (Earl, Dec 5): a coach within 96 hours of a game sees nothing else until
@@ -108,6 +117,8 @@ async function Popups({ user }: { user: SessionUser }) {
   // the League's rules, and the weekly emails' impact.
   const pick = week ? (
     <WeekGamesPopup games={week.games} change={week.change} />
+  ) : waivers ? (
+    <WaiversPopup due={waivers.due} orgName={waivers.org} />
   ) : toAnswer.length > 0 ? (
     <IncidentReviewPopup items={toAnswer} />
   ) : toAccept.length > 0 ? (

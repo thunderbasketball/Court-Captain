@@ -43,9 +43,24 @@ export default async function TryoutSignups({ programId, name }: { programId: st
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 px-3 pb-2 text-xs">
                     <dt className="text-zinc-500">Parent</dt>
                     <dd>
-                      {s.parent} · <a className="text-thunder-blue" href={`tel:${s.cell}`}>{cell(s.cell)}</a> ·{" "}
+                      {s.parent}
+                      {s.role && ` (${s.role})`} · <a className="text-thunder-blue" href={`tel:${s.cell}`}>{cell(s.cell)}</a> ·{" "}
                       <a className="text-thunder-blue" href={`mailto:${s.email}`}>{s.email}</a>
                     </dd>
+                    {s.parent2 && (
+                      <>
+                        <dt className="text-zinc-500">2nd parent</dt>
+                        <dd>
+                          <a className="text-thunder-blue" href={`tel:${s.parent2}`}>{cell(s.parent2)}</a>
+                        </dd>
+                      </>
+                    )}
+                    {s.address && (
+                      <>
+                        <dt className="text-zinc-500">Address</dt>
+                        <dd>{s.address}</dd>
+                      </>
+                    )}
                     <dt className="text-zinc-500">School</dt>
                     <dd>{s.school}</dd>
                     <dt className="text-zinc-500">Birthdate</dt>

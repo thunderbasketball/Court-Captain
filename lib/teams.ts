@@ -1,6 +1,7 @@
 // Teams: list, view, create and edit, and team staff.
 // The Director edits everything; a team's head coach can add and remove its other staff.
 import { staffLimit } from "./staff-limits";
+import { currentSeason, seasonOf } from "./team-seasons";
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
 import { cleanEmail, cleanName } from "./auth/validate";
@@ -80,7 +81,8 @@ export type Contact = { coachId: string; role: Role; first: string; last: string
 const roleOrder = `array_position(array['HeadCoach','AsstCoach','Manager','TeamParent'], s.role)`;
 
 // Director only. Grouped by level (Comp first), then Gender; youngest grade first, then name.
-export async function listTeams(deps: Deps, viewer: SessionUser): Promise<TeamListItem[]> {
+// `season`: only that Season's teams (Earl, Dec 21; undefined: all).
+export async function listTeams(deps: Deps, viewer: SessionUser, season?: string): Promise<TeamListItem[]> {
   if (!hasArea(viewer, "teams")) throw new Error("Director only");
   const r = await deps.pool.query<Omit<TeamListItem, "headCoach">>(
     `select t.id::text, t.name, t.gender, t.grades, t.level, t.alt_name as "altName", t.created_by as "createdBy", t.practice_locations as "practiceLocations",
@@ -99,7 +101,9 @@ export async function listTeams(deps: Deps, viewer: SessionUser): Promise<TeamLi
                       left join team_uniforms u on u.team_id = p.team_id and u.registrant_id = p.registrant_id
                       where p.team_id = t.id), '[]') as players
      from teams t
+     where ($1::bigint is null or t.program_id = $1::bigint)
      order by t.level = 'COMP' desc, t.gender, t.grade_sort, lower(t.name)`,
+    [season ?? null],
   );
   return r.rows.map((t) => {
     const h = t.staff.find((s) => s.role === "HeadCoach");
@@ -372,10 +376,16 @@ function cleanLocations(v: unknown): string[] {
 
 // A Thunder team's name from `base` (the rule's name): numbered, with any team already named it, when taken (SPEC.md
 // section 14). Inside the caller's transaction; `exceptId`: the team being renamed.
-export async function thunderTeamName(q: Pick<PoolClient, "query">, base: string, exceptId: string | null): Promise<string> {
+// Names are unique within a season (275): `season` (undefined: the team's own, else the current Season).
+export async function thunderTeamName(q: Pick<PoolClient, "query">, base: string, exceptId: string | null, season?: string | null): Promise<string> {
   await q.query("select pg_advisory_xact_lock(hashtext('org-teams:thunder'))");
-  const teams = (await q.query<NamedTeam>("select id::text, name from teams where ($1::bigint is null or id <> $1)", [exceptId]))
-    .rows;
+  const p = season !== undefined ? season : exceptId ? await seasonOf(q, exceptId) : await currentSeason(q);
+  const teams = (
+    await q.query<NamedTeam>("select id::text, name from teams where ($1::bigint is null or id <> $1) and program_id is not distinct from $2::bigint", [
+      exceptId,
+      p,
+    ])
+  ).rows;
   const { name, renames } = placeName(teams, base);
   for (const r of renames) {
     await q.query("update teams set name = $2 where id = $1", [r.id, r.name]);
@@ -385,9 +395,10 @@ export async function thunderTeamName(q: Pick<PoolClient, "query">, base: string
 }
 
 // After a team leaves a name: the one left with it drops its number.
-export async function settleThunderName(q: Pick<PoolClient, "query">, base: string) {
+export async function settleThunderName(q: Pick<PoolClient, "query">, base: string, season?: string | null) {
   await q.query("select pg_advisory_xact_lock(hashtext('org-teams:thunder'))");
-  const teams = (await q.query<NamedTeam>("select id::text, name from teams")).rows;
+  const p = season !== undefined ? season : await currentSeason(q);
+  const teams = (await q.query<NamedTeam>("select id::text, name from teams where program_id is not distinct from $1::bigint", [p])).rows;
   const s = settleName(teams, base);
   if (!s) return;
   await q.query("update teams set name = $2 where id = $1", [s.id, s.name]);
@@ -419,10 +430,11 @@ export async function rename(q: PoolClient, teamId: string, tbd = false): Promis
   await syncThunderCopy(q, teamId); // its copy in a league follows (Head Coach now; the name below)
   // Same name by the rule (numbered or not): kept.
   if (r.name.toLowerCase() === base.toLowerCase() || baseName(r.name).toLowerCase() === base.toLowerCase()) return r.name;
-  const name = await thunderTeamName(q, base, teamId);
+  const season = await seasonOf(q, teamId);
+  const name = await thunderTeamName(q, base, teamId, season);
   await q.query("update teams set name = $2 where id = $1", [teamId, name]);
   await syncThunderCopy(q, teamId);
-  await settleThunderName(q, baseName(r.name));
+  await settleThunderName(q, baseName(r.name), season);
   return name;
 }
 
@@ -444,15 +456,17 @@ export async function createTeam(deps: Deps, viewer: SessionUser, input: CreateT
     return withTx(deps.pool, async (q) => {
       await q.query("select pg_advisory_xact_lock(hashtext('org-teams:thunder'))");
       const head = none ? null : await resolvePerson(q, input.headCoach, true, now);
+      const season = await currentSeason(q);
       const name = await thunderTeamName(
         q,
         head ? teamName(f.gender, f.grades, head.lastName) : tbdBase(f.gender, f.grades),
         null,
+        season,
       );
       const t = await q.query<{ id: string }>(
-        `insert into teams (name, gender, grades, grade_sort, level, created_at, created_by, alt_name)
-         values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (name) do nothing returning id::text`,
-        [name, f.gender, f.grades, f.gradeSort, f.level, now, by, alt],
+        `insert into teams (name, gender, grades, grade_sort, level, created_at, created_by, alt_name, program_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (program_id, name) do nothing returning id::text`,
+        [name, f.gender, f.grades, f.gradeSort, f.level, now, by, alt, season],
       );
       if (!t.rows[0]) throw new UserError(`There's already a team named "${name}".`);
       if (head)
@@ -506,7 +520,7 @@ export async function deleteTeam(deps: Deps, viewer: SessionUser, id: string): P
   if (!/^\d{1,18}$/.test(id)) return { ok: false, message: "That team no longer exists." };
   return run(() =>
     withTx(deps.pool, async (q) => {
-      const t = await q.query<{ name: string }>("select name from teams where id = $1 for update", [id]);
+      const t = await q.query<{ name: string; season: string | null }>("select name, program_id::text as season from teams where id = $1 for update", [id]);
       if (!t.rows[0]) throw new UserError("That team no longer exists.");
       // On an event's schedule: removed through the Scheduler first (only registered: deleting withdraws it).
       const copies = await q.query<{ id: string }>("select id::text from scenic_teams where thunder_team_id = $1", [id]);
@@ -514,7 +528,7 @@ export async function deleteTeam(deps: Deps, viewer: SessionUser, id: string): P
       if (refused) throw new UserError(refused);
       await q.query("update slots set team_id = null, booked_by = null, booked_at = null where team_id = $1", [id]);
       await q.query("delete from teams where id = $1", [id]);
-      await settleThunderName(q, baseName(t.rows[0].name));
+      await settleThunderName(q, baseName(t.rows[0].name), t.rows[0].season);
       return {};
     }),
   );
@@ -624,10 +638,11 @@ async function renameTbd(q: PoolClient, teamId: string): Promise<string> {
   const r = t.rows[0];
   const base = tbdBase(r.gender, r.grades);
   if (baseName(r.name).toLowerCase() === base.toLowerCase()) return r.name;
-  const name = await thunderTeamName(q, base, teamId);
+  const season = await seasonOf(q, teamId);
+  const name = await thunderTeamName(q, base, teamId, season);
   await q.query("update teams set name = $2 where id = $1", [teamId, name]);
   await syncThunderCopy(q, teamId);
-  await settleThunderName(q, baseName(r.name));
+  await settleThunderName(q, baseName(r.name), season);
   return name;
 }
 

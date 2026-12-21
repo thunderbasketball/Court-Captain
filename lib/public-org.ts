@@ -131,6 +131,7 @@ export type HeroInput = {
   today: string;
   own: { id: string; name: string; regCloses: string; startsOn: string; endsOn: string; register: boolean }[]; // its team programs
   seasons: { name: string; regCloses: string | null; startsOn: string | null }[]; // its player programs
+  tryouts?: { id: string; name: string }[]; // its Seasons taking tryout sign-ups today
   leagues: { name: string; orgName: string; startsOn: string }[]; // others' programs its teams are in, or its gyms host
   teams: number; // its teams in a current event
   counts: ProgramCounts; // its own programs'
@@ -154,9 +155,12 @@ export function heroFor(h: HeroInput): Hero {
   const season = h.seasons.find((p) => p.regCloses && p.regCloses >= h.today);
   const current = h.own.find((p) => p.endsOn >= h.today);
   const league = h.leagues[0];
+  const tryout = h.tryouts?.[0];
   const line = open
     ? `${open.name} team registration is open through ${shortDate(open.regCloses)}.`
-    : season
+    : tryout
+      ? `${tryout.name} tryout registration is open. Sign up from the ☰ menu.`
+      : season
       ? `${season.name} registration is open through ${shortDate(season.regCloses!)}.`
       : current
         ? current.startsOn > h.today
@@ -183,6 +187,8 @@ export function heroFor(h: HeroInput): Hero {
     .filter((x) => x.value > 0)
     .slice(0, 4);
   const actions: HeroAction[] = [
+    // 🏀 Tryouts first while they take sign-ups (Earl, Dec 21): the Season's public tryout form.
+    ...(h.tryouts ?? []).map((t) => ({ key: `tryouts-${t.id}`, label: `🏀 ${t.name} Tryouts: Register`, href: `/tryouts/${t.id}` })),
     ...(open ? [{ key: "register", label: "Register a new team", href: `/register-team/${h.org}?program=${open.id}`, program: open.id }] : []),
     ...(h.players ? [{ key: "parents", label: "Find my player's team", href: "#parents" }] : []),
     ...(h.openable ? [{ key: "programs", label: "Teams & standings", href: "#programs" }] : []),

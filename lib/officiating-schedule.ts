@@ -461,7 +461,7 @@ export async function myPastOfficiating(deps: Pick<Deps, "pool" | "now">, coachI
       where x.coach_id = $1 and g.starts_at + make_interval(mins => g.minutes) <= $2
         and g.starts_at >= $2::timestamptz - make_interval(days => $3)
       order by g.starts_at desc, g.key
-      limit 80`,
+      limit 200`,
     [coachId, deps.now(), weeks * 7],
   );
   return r.rows.map((g) => ({

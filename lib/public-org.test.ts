@@ -44,6 +44,12 @@ describe("the public page's banner", () => {
     expect(h.actions.map((a) => a.label)).toEqual(["Teams & standings"]);
   });
 
+  it("open tryouts: the line says so and 🏀 Tryouts: Register comes first in the menu", () => {
+    const h = heroFor({ ...base, tryouts: [{ id: "2", name: "Spring 2027" }], teams: 23, players: true });
+    expect(h.line).toBe("Spring 2027 tryout registration is open. Sign up from the ☰ menu.");
+    expect(h.actions[0]).toEqual({ key: "tryouts-2", label: "🏀 Spring 2027 Tryouts: Register", href: "/tryouts/2" });
+  });
+
   it("player registration, teams in a League, a host with no teams, officials, and nothing yet", () => {
     expect(heroFor({ ...base, seasons: [{ name: "Spring", regCloses: "2027-03-31", startsOn: null }], leagues: [league], teams: 23, players: true }).line).toBe(
       "Spring registration is open through Mar 31.",

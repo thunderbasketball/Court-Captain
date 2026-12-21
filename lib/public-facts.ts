@@ -22,7 +22,7 @@ export async function publicFacts(org: string, now: Date) {
     hasFeature(db, org, "player-registration"), // CourtPlayers
     hasFeature(db, org, "hosting-available"),
   ]);
-  const [own, playsIn, hosted, teams, gyms, gymDay, seasons, recruiting] = await Promise.all([
+  const [own, playsIn, hosted, teams, gyms, gymDay, seasons, recruiting, tryouts] = await Promise.all([
     showPrograms ? publicly(`programs:${today}:${org}`, () => publicPrograms(db, now, org)) : [],
     publicly(`leagues:${today}:${org}`, () => orgLeagues(db, now, org)),
     canHost ? publicly(`hosted:${today}:${org}`, () => hostedPrograms(db, now, org)) : [],
@@ -31,6 +31,7 @@ export async function publicFacts(org: string, now: Date) {
     canHost ? publicly(`gymday:${today}:${org}`, () => hostGames(db, now, org)) : null,
     players ? publicly(`seasons:${today}:${org}`, () => publicSeasons(org, today)) : [],
     publicly(`recruiting:${org}`, () => recruitingOn(db, org)),
+    players ? publicly(`tryouts:${today}:${org}`, () => publicTryouts(org, now)) : [],
   ]);
   // The Leagues (another organization's programs) its teams are in, or its gyms host.
   const leagues = await Promise.all(
@@ -41,7 +42,22 @@ export async function publicFacts(org: string, now: Date) {
     publicly(`counts:${today}:${org}`, () => programCounts(db, currentIds)),
     own.length ? publicly(`week:${today}:${org}`, () => gamesOfTheWeek(db, now, org)) : null,
   ]);
-  return { today, teamSignup: showPrograms && signup, players, own, leagues, hosting: hosted.length > 0, teams, gyms, gymDay, seasons, recruiting, counts, week };
+  return { today, teamSignup: showPrograms && signup, players, own, leagues, hosting: hosted.length > 0, teams, gyms, gymDay, seasons, recruiting, counts, week, tryouts };
+}
+
+// Its Seasons whose tryout registration is open today (a tryout still to come, open for sign-up; lib/tryout-signup):
+// the public page's 🏀 Tryouts: Register (Earl, Dec 21). Not tied to the Season's own registration dates.
+export async function publicTryouts(org: string, now: Date) {
+  const r = await db.query<{ id: string; name: string }>(
+    `select p.id::text, p.name from player_programs p
+      where p.org = $1 and p.kind = 'Season' and p.tryouts
+        and exists (select 1 from events e where e.program_id = p.id and e.kind = 'Tryouts' and e.starts_at > $2
+                      and (e.signup_opens is null or e.signup_opens <= ($2 at time zone 'America/New_York')::date)
+                      and (e.signup_closes is null or e.signup_closes >= ($2 at time zone 'America/New_York')::date))
+      order by p.starts_on nulls last, lower(p.name)`,
+    [org, now],
+  );
+  return r.rows;
 }
 // The public page's Help: what's for parents and visitors, by this organization's features (no person).
 export async function publicHelp(org: string) {

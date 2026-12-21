@@ -85,6 +85,7 @@ async function OrgLogin({ params }: { params: PageProps<"/login/[org]">["params"
     today,
     own: f.own.map((p) => ({ ...p, register: f.teamSignup && p.registering })),
     seasons: f.seasons.map((p) => ({ name: p.name, regCloses: p.reg_closes, startsOn: p.starts_on })),
+    tryouts: f.tryouts,
     leagues: f.leagues,
     teams: teams.length,
     counts: f.counts,

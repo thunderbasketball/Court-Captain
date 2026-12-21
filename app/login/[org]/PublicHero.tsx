@@ -56,7 +56,7 @@ export default function PublicHero({
 }
 
 // A half court drawn faintly behind the banner.
-const CourtLines = () => (
+export const CourtLines = () => (
   <svg
     aria-hidden
     viewBox="0 0 500 470"

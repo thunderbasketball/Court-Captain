@@ -17,6 +17,10 @@ import { currentUser } from "@/lib/auth/server";
 import { isOrgAdmin, isOrgOwner, orgHasArea } from "@/lib/org-admin";
 import { mayPreview } from "./access";
 import OfficialsCard from "@/app/officials/OfficialsCard";
+import GroupWeeksCard from "@/app/officiating/GroupWeeksCard";
+import MySeasonCard from "@/app/officiating/MySeasonCard";
+import MyFamilyCard from "@/app/family/MyFamilyCard";
+import { hasFamilyPlayers } from "@/lib/family-players";
 import OfficialConflicts from "@/app/officiating/OfficialConflicts";
 import { CollapseCard } from "@/app/ui";
 import MyOfficiatingCard from "@/app/officiating/MyOfficiatingCard";
@@ -46,7 +50,7 @@ import { ScenicTeamsContent } from "../../../org/scenic-city/teams/content";
 import WhatsNew from "../../../support/WhatsNew";
 import { supportFor } from "@/lib/support-audience";
 import { newsFor } from "@/lib/whats-new-seen";
-import { managesOfficials } from "@/lib/officials";
+import { managesOfficials, schedulesOfficials } from "@/lib/officials";
 import { SchedulerContent } from "../../../org/scenic-city/scheduler/content";
 import FinancialsCard from "../../../FinancialsCard";
 import CourtSyncCard, { anyCourtSync } from "../../../hosting/CourtSyncCard";
@@ -430,6 +434,11 @@ async function Preview({
               user && view.roles.includes("parent") ? (
                 <Suspense fallback={null}>
                   <FamilyCards coachId={user.coachId} />
+                  {isOrgSlug(view.viewing.slug) && (await hasFeature(db, view.viewing.slug, "player-registration")) && (
+                    <div className="mb-4">
+                      <MyFamilyCard user={user} org={view.viewing.slug} />
+                    </div>
+                  )}
                 </Suspense>
               ) : null
             }
@@ -438,7 +447,7 @@ async function Preview({
               user &&
               !atLeague &&
               isOrgSlug(view.viewing.slug) &&
-              (await managesOfficials(db, user, view.viewing.slug)) ? (
+              ((await managesOfficials(db, user, view.viewing.slug)) || (await schedulesOfficials(db, user, view.viewing.slug))) ? (
                 <Suspense fallback={null}>
                   <OfficialsPanel user={user} org={view.viewing.slug} />
                 </Suspense>
@@ -643,7 +652,11 @@ async function viewRoles(
   // the player registrations, so a Thunder family is Parent there even when no child's team plays in a League.
   if (
     byRole.parent.length ||
-    (slug === "thunder" && ((await familyOf(coachId))?.children.length ?? 0) > 0)
+    (slug === "thunder" && ((await familyOf(coachId))?.children.length ?? 0) > 0) ||
+    // A family account (Earl, Dec 21: 👪 My family): players on their account here, or a Thunder Family login.
+    (isOrgSlug(slug) && (await hasFamilyPlayers(db, coachId, slug))) ||
+    (slug === "thunder" &&
+      !!(await db.query<{ f: boolean }>("select thunder_family as f from users where coach_id = $1", [coachId])).rows[0]?.f)
   )
     roles.push("parent");
   roles.push("public");
@@ -1229,6 +1242,14 @@ function OfficialCards({
           </Suspense>
         </div>
       </CollapseCard>
+      {/* 📊 Their games this season and how the Head Coaches rated them, by weekend (Earl, Dec 21). */}
+      <CollapseCard title="📊 My season">
+        <div className="p-4 pt-0">
+          <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+            <MySeasonCard user={user} />
+          </Suspense>
+        </div>
+      </CollapseCard>
       {/* 🚫 Its own card (Earl, Dec 21): the teams they shouldn't officiate, marked by the official. */}
       <CollapseCard title="🚫 My team conflicts">
         <div className="p-4 pt-0">
@@ -1257,14 +1278,28 @@ async function OfficialsPanel({
   user: NonNullable<Awaited<ReturnType<typeof currentUser>>>;
   org: string;
 }) {
-  if (!isOrgSlug(org) || !(await managesOfficials(db, user, org))) return null;
+  if (!isOrgSlug(org)) return null;
+  const [manages, schedules] = await Promise.all([managesOfficials(db, user, org), schedulesOfficials(db, user, org)]);
+  if (!manages && !schedules) return null;
   return (
-    <CollapseCard title="🦓 Officials">
-      <div className="p-4 pt-0">
-        <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
-          <OfficialsCard org={org} user={user} inCard />
-        </Suspense>
-      </div>
-    </CollapseCard>
+    <div className="space-y-3">
+      {manages && (
+        <CollapseCard title="🦓 Officials">
+          <div className="p-4 pt-0">
+            <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+              <OfficialsCard org={org} user={user} inCard />
+            </Suspense>
+          </div>
+        </CollapseCard>
+      )}
+      {/* 📅 Games (Earl, Dec 21): the group's season by week → day → gym → games, past weeks greyed. */}
+      <CollapseCard title="📅 Games">
+        <div className="p-4 pt-0">
+          <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+            <GroupWeeksCard user={user} org={org} />
+          </Suspense>
+        </div>
+      </CollapseCard>
+    </div>
   );
 }

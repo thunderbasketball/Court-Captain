@@ -1,4 +1,5 @@
 // One-time import of the sheet's Teams tab. Safe to run again: existing teams (by name) are kept,
+import { CURRENT_SEASON_SQL } from "./team-seasons";
 // and only staff they're missing are added (e.g. once more users exist).
 import type { Pool, PoolClient } from "pg";
 import { GRADES, gradeSort } from "./team-names";
@@ -115,12 +116,12 @@ export async function importTeams(
 
 async function importOne(q: PoolClient, t: SheetTeam, { by, now }: { by: string; now: Date }): Promise<TeamOutcome> {
   const ins = await q.query<{ id: string }>(
-    `insert into teams (name, gender, grades, grade_sort, level, practice_locations, created_at, created_by)
-     values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (name) do nothing returning id::text`,
+    `insert into teams (name, gender, grades, grade_sort, level, practice_locations, created_at, created_by, program_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, ${CURRENT_SEASON_SQL}) on conflict (program_id, name) do nothing returning id::text`,
     [t.name, t.gender, t.grades, Math.max(...t.grades.map(gradeSort)), t.level, t.practiceLocations, now, by],
   );
   const created = !!ins.rows[0];
-  const teamId = ins.rows[0]?.id ?? (await q.query<{ id: string }>("select id::text from teams where name = $1", [t.name])).rows[0].id;
+  const teamId = ins.rows[0]?.id ?? (await q.query<{ id: string }>(`select id::text from teams where name = $1 and program_id is not distinct from ${CURRENT_SEASON_SQL}`, [t.name])).rows[0].id;
 
   const staff: StaffOutcome[] = [];
   for (const s of t.staff) {

@@ -45,6 +45,22 @@ describe("parents' teams", () => {
     expect(await roles("5550002")).toEqual([]);
     expect(await roles("5550003")).toEqual([]);
     expect(await roles("5550004")).toEqual([]);
+    // A verified parent of a Thunder tryout sign-up (Dec 21: Spring registration) is connected too; not an unverified one.
+    await user("5550005", "t@x.com", "t@x.com");
+    await user("5550006", "u@x.com", null);
+    const prog = (await q("insert into player_programs (org, name, reg_opens, created_by, tryouts) values ('thunder', 'Spring 2027', '2026-12-01', 'x', true) returning id")).rows[0].id;
+    for (const cell of ["4235550005", "4235550006"])
+      await q(
+        `insert into tryout_signups (program_id, first_name, last_name, gender, grade, birthdate, school, parent_name, parent_cell, parent_email, coach_interest)
+         values ($1, 'Cy' || right($2, 1), 'Day', 'Boys', '4', '2017-01-01', 'School', 'P Day', $2, 'p@x.com', 'none')`,
+        [prog, cell],
+      );
+    expect(await roles("5550005")).toEqual(["thunder:Family"]);
+    expect(await roles("5550006")).toEqual([]);
+    // A verified 2nd parent on a tryout sign-up too.
+    await user("5550007", "s@x.com", "s@x.com");
+    await q("update tryout_signups set parent2_name = 'S Day', parent2_cell = '4235550007' where parent_cell = '4235550005'");
+    expect(await roles("5550007")).toEqual(["thunder:Family"]);
 
     expect(await familyTeams(deps, "5550004")).toBeNull();
     expect(await familyTeams(deps, "5550002")).toEqual({ verified: false, teams: [] });
