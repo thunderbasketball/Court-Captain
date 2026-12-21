@@ -1,3 +1,4 @@
+import type { TeamOnly } from "@/lib/team-parts";
 import PaidNotice from "../../../../PaidNotice";
 import { mayNotAddDates } from "@/lib/league-dates";
 import { Suspense } from "react";
@@ -14,6 +15,7 @@ import { scheduledGames } from "@/lib/scenic-games";
 import { leagueTeamPage } from "@/lib/scenic-team-page";
 import { leagueRosters } from "@/lib/roster-snapshot";
 import { teamRosterDiffs } from "@/lib/roster-variance";
+import { TeamRosterWarning } from "../../../../RosterDiffs";
 import { ImportPlayersButton, PlayerBirthdate, PlayerInfo } from "../../../[slug]/teams/RosterTools";
 import { MissingNumbers, PlayerNumber } from "../../../../roster-numbers/RosterNumbers";
 import MarkedLeagueRosters from "../../../../league-roster/MarkedLeagueRosters";
@@ -23,6 +25,8 @@ import { ScheduleList } from "../../../../LeagueGames";
 import NextSevenDays from "../../../../NextSevenDays";
 import LeagueRegistrations from "../../../../LeagueRegistrations";
 import TeamPage, { type TeamStaffRow } from "../../../../TeamPage";
+import { MustBeEntered } from "../../../../TeamRow";
+import SubCard from "../../../../SubCard";
 import { leagueTeamRef, teamLogo } from "@/lib/team-logos";
 import { keptRoster, leagueRoster, mayManageLeagueTeam } from "@/lib/league-roster";
 import { leagueStaff } from "@/lib/scenic-team-page";
@@ -34,7 +38,7 @@ import { isOrgAdmin as isAdminOf, orgHasArea as hasAreaIn } from "@/lib/org-admi
 // `edit`: Edit and Delete, from the Teams list), Current Registrations (dates, Brackets, Paid, its games) with Schedule
 // requests, Next 10 days, Staff, Games. On its own page, or opened inside its row on the Teams list (`embedded`). Who may
 // see it is checked in lib/scenic-team-page.
-export async function LeagueTeamView({ id, opened = "", embedded = false, edit }: { id: string; opened?: string; embedded?: boolean; edit?: ReactNode }) {
+export async function LeagueTeamView({ id, opened = "", embedded = false, edit, only }: { id: string; opened?: string; embedded?: boolean; edit?: ReactNode; only?: TeamOnly }) {
   const user = await currentUser();
   if (!user) redirect(devBypass ? "/dev-login" : "/login");
   const page = await leagueTeamPage(db, user, id);
@@ -79,6 +83,7 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
         </Suspense>
       )}
       <TeamPage
+        only={only}
         org="scenic-city"
         logo={logo ? { url: logo.logo, kind: logo.kind, id: logo.id, canSet: logo.canSet } : undefined}
         embedded={embedded}
@@ -207,4 +212,82 @@ export async function LeagueTeamView({ id, opened = "", embedded = false, edit }
       />
     </>
   );
+}
+
+// The new site's Coach view (Earl, Dec 21: its team cards already show the schedule, roster and staff): only what the
+// League team page adds, for whoever may open that page (leagueTeamPage: its coaches, staff, club contacts, the League's
+// team managers); null for anyone else. Each part is null when it has nothing.
+export type LeagueTeamParts = {
+  musts: ReactNode | null; // MUST BE ENTERED: coach info, roster, birthdates, numbers
+  registrations: { title: string; count: number; node: ReactNode } | null; // dates, a 2nd game, invoices, requests, sit-outs
+  leagueRosters: { count: number; node: ReactNode } | null; // the rosters locked at its 1st game in each League
+  rosterChanges: ReactNode | null; // its roster's changes since then, waiting for the League's approval (Earl, Dec 21)
+};
+export async function leagueTeamParts(id: string): Promise<LeagueTeamParts | null> {
+  const user = await currentUser();
+  if (!user) return null;
+  const page = await leagueTeamPage(db, user, id);
+  if (!page) return null;
+  const deps = { pool: db, now: () => new Date() };
+  const [who, games, requests, players, kept, mayAdd, leagueRosterList] = await Promise.all([
+    seesWho(db, user, "scenic-city"),
+    scheduledGames(db, [id]).then((g) => g[id] ?? []),
+    teamRequests(deps, user, id),
+    leagueRoster(db, id),
+    db.query("select 1 from scenic_teams where id = $1 and org_team_id is null and thunder_team_id is null", [id]).then((r) => !!r.rowCount),
+    mayNotAddDates(db, user, id).then((no) => no === null),
+    leagueRosters(deps, user, id),
+  ]);
+  const rosterDiffs = leagueRosterList.length ? await teamRosterDiffs(db, user, id, new Date()) : [];
+  const today = easternDate(new Date());
+  const wrong = (p: { birthdate: string | null; grade: number | null }) => wrongBirthdate(p, today);
+  const musts = [
+    ...(page.head ? [] : ["COACH INFO" as const]),
+    ...(kept && !players.length ? ["ROSTER" as const] : []),
+    ...(kept && players.some((p) => !p.birthdate) ? ["PLAYER BIRTHDATES" as const] : []),
+    ...(kept && players.some(wrong) ? ["WRONG BIRTHDATES" as const] : []),
+    ...(kept && players.some((p) => !p.jersey) ? ["PLAYER NUMBERS" as const] : []),
+  ];
+  const schedule = requests && requests.length ? requests : null;
+  return {
+    musts: musts.length ? (
+      <div className="space-y-1">
+        {musts.map((m) => (
+          <MustBeEntered key={m} what={m} />
+        ))}
+      </div>
+    ) : null,
+    registrations: page.programs.length
+      ? {
+          title: "Current Registrations",
+          count: page.programs.length,
+          node: (
+            <LeagueRegistrations
+              user={user}
+              teamId={page.team.id}
+              programs={page.programs}
+              games={games}
+              requests={schedule}
+              canAdd={!!requests || mayAdd}
+              today={today}
+              after={
+                // 🔒 League roster beside Schedule requests (Earl, Dec 21).
+                leagueRosterList.length ? (
+                  <SubCard title="🔒 League roster" count={leagueRosterList.reduce((n, r) => n + r.players.filter((x) => !x.removedBy).length, 0)}>
+                    <MarkedLeagueRosters rosters={leagueRosterList} teamId={id} who={who} org="scenic-city" id={id} />
+                  </SubCard>
+                ) : null
+              }
+            />
+          ),
+        }
+      : null,
+    leagueRosters: leagueRosterList.length
+      ? {
+          count: leagueRosterList.reduce((n, r) => n + r.players.filter((x) => !x.removedBy).length, 0),
+          node: <MarkedLeagueRosters rosters={leagueRosterList} teamId={id} who={who} org="scenic-city" id={id} />,
+        }
+      : null,
+    rosterChanges: rosterDiffs.length ? <TeamRosterWarning diffs={rosterDiffs} /> : null,
+  };
 }

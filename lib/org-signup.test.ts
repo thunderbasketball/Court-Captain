@@ -201,7 +201,7 @@ describe("registering an organization", () => {
     expect(view.partnerNote).toMatch(/approves East Ridge as a hosting site/);
     // CourtPlayers (Event Management) gives In-House Games.
     await db.pool.query("insert into org_features (org, feature, source) values ($1, 'court-players', 'setup')", [org]);
-    expect((await availableUses(db.pool, org)).uses).toEqual(["in-house"]);
+    expect((await availableUses(db.pool, org)).uses).toEqual(["in-house", "tryouts"]); // CourtPlayers also gives Tryouts dates (Dec 18)
     await db.pool.query("delete from org_features where org = $1 and feature = 'court-players'", [org]);
     const gym = view.gyms[0].id;
 

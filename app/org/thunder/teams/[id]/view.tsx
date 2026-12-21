@@ -1,3 +1,4 @@
+import type { TeamOnly } from "@/lib/team-parts";
 import PaidNotice from "../../../../PaidNotice";
 import { teamCart } from "../../../../cart/teamCart";
 import { Suspense } from "react";
@@ -66,10 +67,12 @@ export async function ThunderTeamView({
   id,
   searchParams = Promise.resolve({}),
   embedded = false,
+  only,
 }: {
   id: string;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
   embedded?: boolean;
+  only?: TeamOnly; // just that card (the new site's ⚙️; Earl, Dec 21)
 }) {
   const user = await currentUser();
   if (!user) redirect(devBypass ? "/dev-login" : "/login");
@@ -86,7 +89,7 @@ export async function ThunderTeamView({
   // even for the Director; otherwise the Director sees everything.
   const { active } = await currentContexts(user);
   const asDirector = hasArea(user, "teams") && !(active?.key === `team:${team.id}` && team.myRoles.length > 0);
-  const body = <TeamBody user={user} team={team} asDirector={asDirector} searchParams={searchParams} embedded={embedded} />;
+  const body = <TeamBody user={user} team={team} asDirector={asDirector} searchParams={searchParams} embedded={embedded} only={only} />;
   if (embedded) return body;
   // Who may see it is settled above; the header and the team then each show as soon as they're ready.
   return (
@@ -105,12 +108,14 @@ async function TeamBody({
   asDirector,
   searchParams,
   embedded,
+  only,
 }: {
   user: SessionUser;
   team: NonNullable<Awaited<ReturnType<typeof getTeam>>>;
   asDirector: boolean;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
   embedded: boolean;
+  only?: TeamOnly;
 }) {
   const deps = { pool: db, now: () => new Date() };
   const canEditTeam = asDirector && team.canEditTeam;
@@ -235,6 +240,7 @@ async function TeamBody({
         </Suspense>
       )}
       <SharedTeamPage
+        only={only}
         org="thunder"
         logo={{ url: logo.logo, kind: "thunder", id: String(team.id), canSet: logo.canSet }}
         embedded={embedded}

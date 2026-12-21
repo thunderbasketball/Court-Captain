@@ -5,7 +5,28 @@ import type { PublicDay, PublicGroup } from "./public-league";
 
 export const MIN_GAMES = 2; // a standout has played at least this many scored games
 export type Standout = { id: string; name: string; games: number; avg: number }; // avg: points a game, 1 decimal
-export type DivisionStandouts = { key: string; division: string; level: string; offense: Standout | null; defense: Standout | null; teamIds: string[] };
+// A game worth naming (Earl, Dec 20: other interesting statistics for the division): the winner and loser with their points.
+export type GameFact = { date: string; winner: string; loser: string; won: number; lost: number };
+export type DivisionFacts = {
+  streak: { id: string; name: string; n: number } | null; // the longest current winning streak (3 or more)
+  bigWin: GameFact | null; // the biggest margin
+  closest: GameFact | null; // the smallest margin
+  highScore: GameFact | null; // the most points by both teams together
+  tough: { id: string; name: string; opp: number } | null; // the toughest schedule so far: the highest opponents' PI (2+ games)
+  unbeaten: { id: string; name: string; w: number }[]; // teams with wins and no losses
+};
+// Each measure's top 5 (Earl, Dec 21: a leader card tapped open), the leader first.
+export const TOP = 5;
+export type DivisionTop = {
+  offense: Standout[];
+  defense: Standout[];
+  streak: { id: string; name: string; n: number }[]; // current winning streaks, 1 or more
+  bigWin: GameFact[];
+  closest: GameFact[];
+  highScore: GameFact[];
+  tough: { id: string; name: string; opp: number }[];
+};
+export type DivisionStandouts = { key: string; division: string; level: string; offense: Standout | null; defense: Standout | null; teamIds: string[]; facts: DivisionFacts; top: DivisionTop };
 
 // Every team's scored games (forfeits and games without both scores left out): points for and against.
 export type TeamTotals = { games: number; scored: number; allowed: number; oppPi: number | null };
@@ -57,7 +78,7 @@ const round = (n: number) => Math.round(n * 10) / 10;
 // Ties go to more games played, then the name.
 export function leagueStandouts(groups: PublicGroup[], schedule: PublicDay[] | null): DivisionStandouts[] {
   const t = totals(schedule);
-  const out = new Map<string, DivisionStandouts & { teams: { id: string; name: string }[] }>();
+  const out = new Map<string, Omit<DivisionStandouts, "facts" | "top"> & { teams: { id: string; name: string }[] }>();
   for (const g of groups) {
     const key = `${g.division}|${g.level}`;
     const d = out.get(key) ?? { key, division: g.division, level: g.level, offense: null, defense: null, teamIds: [], teams: [] };
@@ -67,22 +88,81 @@ export function leagueStandouts(groups: PublicGroup[], schedule: PublicDay[] | n
     }
     out.set(key, d);
   }
+  // Each division's scored games (by the game's grade), and every team's results in order, for its facts.
+  const keyOf = new Map(groups.map((g) => [g.label, `${g.division}|${g.level}`]));
+  const games = new Map<string, GameFact[]>();
+  for (const day of schedule ?? [])
+    for (const g of day.games) {
+      const f = g.final;
+      const k = keyOf.get(g.group);
+      if (!k || !f || f.forfeit || f.home == null || f.away == null || f.home === f.away) continue;
+      const homeWon = f.home > f.away;
+      (games.get(k) ?? games.set(k, []).get(k)!).push({
+        date: day.date,
+        winner: homeWon ? g.home : g.away,
+        loser: homeWon ? g.away : g.home,
+        won: Math.max(f.home, f.away),
+        lost: Math.min(f.home, f.away),
+      });
+    }
+  const results = teamResults(schedule);
+  const opp = teamTotals(groups, schedule);
+  const record = new Map(groups.flatMap((g) => g.teams.map((x) => [x.id, x] as const)));
+  const best = <T,>(list: T[], score: (x: T) => number) => list.reduce<T | null>((a, x) => (a === null || score(x) > score(a) ? x : a), null);
+  // The top 5 by a score, highest first (a tie keeps the earlier one first, as best() does).
+  const top = <T,>(list: T[], score: (x: T) => number) => [...list].sort((a, b) => score(b) - score(a)).slice(0, TOP);
   const list: DivisionStandouts[] = [];
   for (const { teams, ...d } of out.values()) {
+    const gs = games.get(d.key) ?? [];
+    const streaks = teams.map((x) => {
+      const r = results[x.id] ?? [];
+      let n = 0;
+      for (let i = r.length - 1; i >= 0 && r[i].won; i--) n++;
+      return { id: x.id, name: x.name, n };
+    });
+    const streak = best(streaks.filter((x) => x.n >= 3), (x) => x.n);
+    const toughList = teams.flatMap((x) => {
+      const o = opp[x.id];
+      return o?.oppPi != null && (results[x.id]?.length ?? 0) >= MIN_GAMES ? [{ id: x.id, name: x.name, opp: o.oppPi }] : [];
+    });
+    const tough = best(toughList, (x) => x.opp);
+    const facts: DivisionFacts = {
+      streak,
+      bigWin: best(gs, (x) => x.won - x.lost),
+      closest: best(gs, (x) => -(x.won - x.lost)),
+      highScore: best(gs, (x) => x.won + x.lost),
+      tough,
+      unbeaten: teams.flatMap((x) => {
+        const t = record.get(x.id);
+        return t && t.w > 0 && t.l === 0 ? [{ id: x.id, name: x.name, w: t.w }] : [];
+      }),
+    };
     const played = teams
       .map((x) => ({ ...x, s: t.get(x.id) }))
       .filter((x): x is { id: string; name: string; s: { games: number; scored: number; allowed: number } } => !!x.s && x.s.games >= MIN_GAMES)
       .map((x) => ({ id: x.id, name: x.name, games: x.s.games, off: x.s.scored / x.s.games, def: x.s.allowed / x.s.games }));
-    const pick = (better: (a: (typeof played)[number], b: (typeof played)[number]) => number) => [...played].sort((a, b) => better(a, b) || b.games - a.games || a.name.localeCompare(b.name))[0];
-    const o = pick((a, b) => b.off - a.off);
-    const df = pick((a, b) => a.def - b.def);
+    const ranked = (better: (a: (typeof played)[number], b: (typeof played)[number]) => number) => [...played].sort((a, b) => better(a, b) || b.games - a.games || a.name.localeCompare(b.name));
+    const offList = ranked((a, b) => b.off - a.off);
+    const defList = ranked((a, b) => a.def - b.def);
+    const o = offList[0];
+    const df = defList[0];
     list.push({
       ...d,
       offense: o ? { id: o.id, name: o.name, games: o.games, avg: round(o.off) } : null,
       defense: df ? { id: df.id, name: df.name, games: df.games, avg: round(df.def) } : null,
+      facts,
+      top: {
+        offense: offList.slice(0, TOP).map((x) => ({ id: x.id, name: x.name, games: x.games, avg: round(x.off) })),
+        defense: defList.slice(0, TOP).map((x) => ({ id: x.id, name: x.name, games: x.games, avg: round(x.def) })),
+        streak: top(streaks.filter((x) => x.n >= 1), (x) => x.n),
+        bigWin: top(gs, (x) => x.won - x.lost),
+        closest: top(gs, (x) => -(x.won - x.lost)),
+        highScore: top(gs, (x) => x.won + x.lost),
+        tough: top(toughList, (x) => x.opp),
+      },
     });
   }
-  return list.filter((d) => d.offense || d.defense);
+  return list.filter((d) => d.offense || d.defense || d.facts.bigWin);
 }
 
 // The grades the followed teams play in (each once, in the League's order).

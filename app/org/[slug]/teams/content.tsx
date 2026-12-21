@@ -44,8 +44,8 @@ export async function loadOrgTeams(user: SessionUser, slug: string, sp: Record<s
   const coaches = list.canManage ? await listOrgCoaches({ pool: db, now: () => new Date() }, user, slug) : null;
   const imports = list.canManage ? ((await listTeamImports({ pool: db, now: () => new Date() }, user, slug)) ?? []) : [];
   const view = sp.view;
-  // Teams whose page is open right in their row (↗; `?team=<id>,…`): only those are built.
-  const openTeams = new Set(typeof sp.team === "string" ? sp.team.split(",") : []);
+  // Teams whose page is open right in their row (↗; `?teampage=<id>,…`): only those are built.
+  const openTeams = new Set(typeof sp.teampage === "string" ? sp.teampage.split(",") : []);
   const solo = o.kind === "Team";
   // Its Directors alert its coaches (📣 → Alert coaches) and each team's coaches (the bell on its card).
   const alerter = await sendsAlerts({ pool: db, now: () => new Date() }, user, slug);

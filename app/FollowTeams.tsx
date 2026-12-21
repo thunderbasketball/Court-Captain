@@ -114,7 +114,7 @@ export function MyTeams({ org, mine = [], everyOrg = false, standings = false }:
   const here = useFollowed(org);
   const all = useAllFollowed(everyOrg);
   const followed = useMemo(() => [...new Set([...mine, ...here, ...all])].slice(0, MAX), [mine, here, all]);
-  const [data, setData] = useState<{ teams: FollowedTeam[]; today: string } | null>(null);
+  const [data, setData] = useState<{ teams: FollowedTeam[]; today: string; followers: Record<string, number> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<{ id: string; panel: "roster" | "schedule" } | null>(null);
   const [, start] = useTransition();
@@ -125,7 +125,7 @@ export function MyTeams({ org, mine = [], everyOrg = false, standings = false }:
     start(async () => {
       const r = await loadFollowedTeams(org, key.split(","));
       if (r.ok) {
-        setData({ teams: r.teams, today: r.today });
+        setData({ teams: r.teams, today: r.today, followers: r.followers });
         setError(null);
       } else setError(r.message);
     });
@@ -148,6 +148,7 @@ export function MyTeams({ org, mine = [], everyOrg = false, standings = false }:
             team={t}
             today={data!.today}
             mine={mine.includes(t.id)}
+            followers={data!.followers[t.id]}
             standings={standings}
             panel={open?.id === t.id ? open.panel : null}
             onPanel={(p) => setOpen((x) => (x?.id === t.id && x.panel === p ? null : p ? { id: t.id, panel: p } : null))}
@@ -270,6 +271,7 @@ function TeamCard({
   org,
   team,
   today,
+  followers,
   mine = false,
   panel: shared,
   onPanel,
@@ -279,6 +281,7 @@ function TeamCard({
   team: FollowedTeam;
   today: string;
   mine?: boolean;
+  followers?: number; // its follower number (lib/team-followers.ts)
   standings?: boolean; // the page has a Live standings board for its 🏆
   panel?: "roster" | "schedule" | null;
   onPanel?: (p: "roster" | "schedule" | null) => void;
@@ -313,6 +316,12 @@ function TeamCard({
           <span className="block truncate text-xs text-zinc-500">
             {team.programs.length ? team.programs.map((p) => `${p.name} · ${p.group}`).join(" / ") : "Not in a current program"}
           </span>
+          {/* Its followers: devices of its staff, families and followers (lib/team-followers.ts). */}
+          {followers !== undefined && followers > 0 && (
+            <span className="block text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+              ⭐ {followers} {followers === 1 ? "follower" : "followers"}
+            </span>
+          )}
         </button>
         {/* 🏆 Its grade's standings: the page's Live standings board opens it (app/login/[org]/LeagueSpotlight.tsx). */}
         {standings && team.programs.some((p) => p.games !== null) && (

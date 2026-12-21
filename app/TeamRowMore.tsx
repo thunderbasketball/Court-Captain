@@ -30,7 +30,7 @@ export default function TeamRowMore({
   toggles?: CardToggle[];
   actions?: ReactNode;
   more: ReactNode;
-  // ↗ the team's whole page, opened right under its row (built on the server only while open: `?team=<id>,…`).
+  // ↗ the team's whole page, opened right under its row (built on the server only while open: `?teampage=<id>,…`).
   page?: { id: string; label: string; icon: ReactNode; className: string; content: ReactNode | null };
 }) {
   const [open, setOpen] = useState(false);
@@ -44,7 +44,7 @@ export default function TeamRowMore({
     setSeen(built);
     if (built) setPageOpen(true);
   }
-  const listed = () => (new URLSearchParams(window.location.search).get("team") ?? "").split(",").filter(Boolean);
+  const listed = () => (new URLSearchParams(window.location.search).get("teampage") ?? "").split(",").filter(Boolean);
   const reload = () => start(() => router.replace(`${window.location.pathname}${window.location.search}${window.location.hash}`, { scroll: false }));
   const flipPage = () => {
     if (!page) return;
@@ -53,8 +53,8 @@ export default function TeamRowMore({
     const keys = listed().filter((k) => k !== page.id);
     if (next) keys.push(page.id);
     const q = new URLSearchParams(window.location.search);
-    if (keys.length) q.set("team", keys.join(","));
-    else q.delete("team");
+    if (keys.length) q.set("teampage", keys.join(","));
+    else q.delete("teampage");
     const s = q.toString().replace(/%2C/g, ",");
     window.history.replaceState(null, "", `${window.location.pathname}${s ? `?${s}` : ""}${window.location.hash}`);
     if (next && !built) {

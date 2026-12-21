@@ -1,4 +1,6 @@
 "use client";
+import { ManageGear, ManagePanel, PartCard, TeamToolsRow, useTeamParts } from "./team-tools";
+import LeagueSpotlight from "../../../login/[org]/LeagueSpotlight";
 
 // A team's page on the sheet (tap any team name): its record and place, Power Index and ☆, its next game (Directions),
 // results (each opponent tappable too), its roster by public names, and its grade's standings with it lit.
@@ -105,6 +107,8 @@ function Body({
   onHero?: () => void;
 }) {
   const { team: t, level, roster, standings } = info;
+  // The League parts for its staff (not seen as the Public; Earl, Dec 21): built on the server only for those who may.
+  const parts = useTeamParts(t.id, staffView !== null);
   const tt = tint(t.group);
   const coming = t.games.filter((g) => g.day >= today && !g.result);
   const [next, ...later] = coming;
@@ -115,7 +119,6 @@ function Body({
   const streak = played.length
     ? `${kind(played[0].result)}${played.findIndex((g) => kind(g.result) !== kind(played[0].result)) === -1 ? played.length : played.findIndex((g) => kind(g.result) !== kind(played[0].result))}`
     : null;
-  const topPi = Math.max(...standings.map((x) => x.pi), 1);
   const pct = t.w + t.l ? Math.round((t.w / (t.w + t.l)) * 100) : null;
   const badge = (r: string) =>
     r.startsWith("W")
@@ -156,6 +159,27 @@ function Body({
             >
               {t.name}
             </h3>
+            {/* ⭐ Its followers (Earl, Dec 20): devices of its staff, families and followers, each once; its staff and the
+                organization's also see how many are which. */}
+            <p className="mt-2 text-xs font-semibold text-white/70">
+              ⭐ {info.followers.total}{" "}
+              {info.followers.total === 1 ? "follower" : "followers"}
+              {staffView && info.followers.total > 0 && (
+                <span className="font-normal text-white/50">
+                  {" "}
+                  ·{" "}
+                  {[
+                    info.followers.staff && `${info.followers.staff} staff`,
+                    info.followers.family &&
+                      `${info.followers.family} ${info.followers.family === 1 ? "family" : "families"}`,
+                    info.followers.follow &&
+                      `${info.followers.follow} following`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              )}
+            </p>
           </div>
           <span className="shrink-0 rounded-full bg-white/10 p-1.5 ring-1 ring-white/15">
             <FollowStar org={org} id={t.id} name={t.name} />
@@ -199,11 +223,17 @@ function Body({
         )}
       </div>
 
-      {/* A Coach's Next 10 days (games, scrimmages, practices) in place of Next game. */}
+      {/* MUST BE ENTERED (its staff): what the League still needs from the team. */}
+      {parts?.musts && <section>{parts.musts}</section>}
+
+      {/* A Coach's Next 10 days (games, scrimmages, practices) in place of Next game. Its staff opening it anywhere else
+          (Earl, Dec 21): its own Next 10 days with RSVPs and attendance, then its tools, from the server. */}
       {upcoming ? (
         <section>
           <div className="text-sm">{upcoming}</div>
         </section>
+      ) : parts?.tools ? (
+        <TeamToolsRow id={t.id} on withNext />
       ) : (
         <section>
           <H>Next game</H>
@@ -288,6 +318,30 @@ function Body({
         </section>
       )}
 
+      {/* 🧰 The team's tools (its staff; Earl, Dec 21): RSVPs and attendance, practices, uniforms, playbook, logo. */}
+      {upcoming && <TeamToolsRow id={t.id} on={!!parts} />}
+      {/* Current Registrations (its staff): its Game Days, Add dates and a 2nd game, invoices, schedule requests and
+          sit-outs, as on its team page in the app. */}
+      {parts?.registrations && (
+        <section>
+          <PartCard
+            title={`📝 ${parts.registrations.title}`}
+            count={parts.registrations.count}
+            open
+          >
+            {parts.registrations.node}
+          </PartCard>
+        </section>
+      )}
+      {/* No registrations now: League roster on its own in their place. */}
+      {!parts?.registrations && parts?.leagueRosters && (
+        <section>
+          <PartCard title="🔒 League roster" count={parts.leagueRosters.count}>
+            {parts.leagueRosters.node}
+          </PartCard>
+        </section>
+      )}
+
       {/* Practices (Earl, Dec 9): its organization has CourtPractice; the server sends them only to the team's coaches and
           parents and its organization's Owners, Admins and Directors (a Coach's Next 10 days already has them). */}
       {!upcoming && info.practices && (
@@ -299,14 +353,29 @@ function Body({
                 const d = new Date(p.at);
                 const et = { timeZone: "America/New_York" } as const;
                 return (
-                  <li key={i} className="flex items-center gap-3 px-3 py-2 text-sm">
+                  <li
+                    key={i}
+                    className="flex items-center gap-3 px-3 py-2 text-sm"
+                  >
                     <span className="w-24 shrink-0 text-xs text-zinc-500">
                       <span className="block font-semibold text-zinc-800 dark:text-zinc-200">
-                        {d.toLocaleDateString("en-US", { ...et, weekday: "short", month: "short", day: "numeric" })}
+                        {d.toLocaleDateString("en-US", {
+                          ...et,
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                        })}
                       </span>
-                      {d.toLocaleTimeString("en-US", { ...et, hour: "numeric", minute: "2-digit" })} · {p.minutes} min
+                      {d.toLocaleTimeString("en-US", {
+                        ...et,
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}{" "}
+                      · {p.minutes} min
                     </span>
-                    <span className="min-w-0 flex-1 truncate">🏀 {p.where}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      🏀 {p.where}
+                    </span>
                   </li>
                 );
               })}
@@ -362,7 +431,12 @@ function Body({
           coaches and its parents (not seen as Public): a tap opens Call, Text, Email and (Owners and Admins) 👁 View as. */}
       {
         <section>
-          <H>Staff · {info.staff.list.length}</H>
+          {/* ⚙️ top right (its staff): manage the staff here, the card from the team's own page (Earl, Dec 21). */}
+          <div className="flex items-start justify-between gap-2">
+            <H>Staff · {info.staff.list.length}</H>
+            <ManageGear id={t.id} part="staff" on={!!parts} />
+          </div>
+          <ManagePanel id={t.id} part="staff" />
           {info.staff.list.length ? (
             <ul className={tiles}>
               {info.staff.list.map((s) => {
@@ -423,7 +497,13 @@ function Body({
       {/* Roster: public names, jersey numbers in the team's color. Owners, Admins and the team's coaches (not seen as
           Public): a tap opens the player's info (full name, grade, birthdate). */}
       <section>
-        <H>Roster{roster ? ` · ${roster.length}` : ""}</H>
+        <div className="flex items-start justify-between gap-2">
+          <H>Roster{roster ? ` · ${roster.length}` : ""}</H>
+          <ManageGear id={t.id} part="roster" on={!!parts} />
+        </div>
+        <ManagePanel id={t.id} part="roster" />
+        {/* Its roster's changes waiting for the League's approval (Earl, Dec 21); League staff approve them here. */}
+        {parts?.rosterChanges && <div className="-mx-4 mb-3">{parts.rosterChanges}</div>}
         {roster ? (
           <ul className={slim ? "grid grid-cols-1 gap-2" : tiles}>
             {roster.map((p, i) => (
@@ -501,42 +581,24 @@ function Body({
         )}
       </section>
 
-      {/* Its grade's standings: the team lit, Power Index as a bar. */}
+      {/* Standings (Earl, Dec 21): every grade's, as on the public page's Live standings (COMP/REC, Boys/Girls, grade
+          tabs), opened on this team's division and grade and staying there; its division's leaders under it. */}
       {!slim && (
         <section>
-          <H>{t.group} standings</H>
-          <ol className="overflow-hidden rounded-2xl bg-white ring-1 ring-zinc-950/5 dark:bg-zinc-950 dark:ring-white/10">
-            {standings.map((x, i) => (
-              <li
-                key={x.id}
-                className={`flex items-center gap-3 border-b border-zinc-100 px-3 py-2 text-sm last:border-0 dark:border-white/5 ${x.id === t.id ? `${tt.soft} font-bold` : ""}`}
-              >
-                <span className="w-6 text-center text-zinc-500 tabular-nums">
-                  {i < 3 && (x.w || x.l) ? ["🥇", "🥈", "🥉"][i] : i + 1}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">
-                    {x.id === t.id ? (
-                      x.name
-                    ) : (
-                      <TeamLink id={x.id} name={x.name} />
-                    )}
-                  </span>
-                  <span className="mt-1 block h-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-white/10">
-                    <span
-                      className={`block h-full rounded-full ${tt.bar}`}
-                      style={{ width: `${Math.round((x.pi / topPi) * 100)}%` }}
-                    />
-                  </span>
-                </span>
-                <span className="w-10 text-right font-semibold tabular-nums">
-                  {x.w}–{x.l}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <LeagueSpotlight
+            org={org}
+            leagues={[{ id: programId, org, name: "" }]}
+            team={t.id}
+          />
+          <LeagueSpotlight
+            org={org}
+            leagues={[{ id: programId, org, name: "" }]}
+            team={t.id}
+            wide
+          />
         </section>
       )}
+      {/* 🛠 Team tools: not when seen as the Public; the server sends them only to its staff (else the card is empty). */}
       {info.seenBy.length > 0 && (
         <VisibleTo
           lines={TEAM_VISIBLE}

@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 import { loadEnv } from "vite";
 
-// Tests use their own database (TEST_DATABASE_URL in .env.local: a separate Supabase project), never the live one:
+// Tests use their own database (TEST_DATABASE_URL in .env.local: since Dec 20 a free Postgres on this Mac, see CLAUDE.md), never the live one:
 // each test file builds a full copy of the tables, which on 2026-11-23 slowed the live site to a crawl.
 const env = loadEnv("test", process.cwd(), "");
 if (env.TEST_DATABASE_URL) env.DATABASE_URL = env.TEST_DATABASE_URL;
@@ -19,11 +19,12 @@ export default defineConfig({
     include: ["**/*.test.ts"],
     exclude: ["node_modules/**", ".next/**", ".next-check/**", "mobile/**"],
     env,
-    // Database tests talk to Supabase over the internet.
+    // A database on this Mac is quick; these limits are for a slower one over the internet.
     testTimeout: 60_000,
     hookTimeout: 180_000, // building a copy of the tables takes about 30 s
-    // Each test file opens its own database connections; Supabase caps the total, so only a few files run at once.
-    maxWorkers: 2,
+    // Each test file opens its own database connections. On this Mac's Postgres (100 connections) 4 files run at once;
+    // Supabase capped it at 2.
+    maxWorkers: /localhost|127\.0\.0\.1/.test(env.TEST_DATABASE_URL ?? "") ? 4 : 2,
     minWorkers: 1,
   },
 });

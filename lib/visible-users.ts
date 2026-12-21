@@ -232,13 +232,13 @@ export async function previewVisibility(
 export async function rolesHeld(
   q: Pick<Queryable, "query">,
   coachId: string,
-): Promise<{ label: string; items: string[] }[]> {
+): Promise<{ label: string; slug: string | null; items: { name: string; role: string }[] }[]> {
   const staff = await q.query<{ role: string }>(
     "select role from platform_admins where coach_id = $1",
     [coachId],
   );
-  const r = await q.query<{ org: string; roles: string[]; areas: string[] }>(
-    `select coalesce(o.name, x.org) as org, x.roles,
+  const r = await q.query<{ slug: string; org: string; roles: string[]; areas: string[] }>(
+    `select x.org as slug, coalesce(o.name, x.org) as org, x.roles,
             array(select a.area from active_director_areas a where a.coach_id = $1 and a.org = x.org order by 1) as areas
        from (select org, array_agg(role order by array_position(array['Owner','Admin','Director','Coach','Family','Partner','Solo','Request'], role)) as roles
                from org_roles where coach_id = $1 group by org) x
@@ -263,13 +263,17 @@ export async function rolesHeld(
         ? "Asked to join"
         : role;
   return [
+    // CourtCaptain staff (Earl, Dec 20): just their role there (Owner), opened from CourtCaptain's own page; the Owner
+    // roles they hold in the background elsewhere never show.
     ...staff.rows.map((s) => ({
       label: "CourtCaptain",
-      items: [`Staff ${s.role}`],
+      slug: null,
+      items: [{ name: s.role, role: s.role }],
     })),
     ...r.rows.map((x) => ({
       label: x.org,
-      items: shown(x.roles).map((role) => name(role, x.areas)),
+      slug: x.slug,
+      items: shown(x.roles).map((role) => ({ name: name(role, x.areas), role })),
     })),
   ];
 }

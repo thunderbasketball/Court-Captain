@@ -10,9 +10,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Loader as JobAidsPanel } from "../../../JobAidsDrop";
 import { SupportLoader } from "../../../support/SupportDrop";
 import LoginFlow from "../../../login/LoginFlow";
+import { OrgSearchButton } from "../../../OrgSearch";
 import VisibleTo, { VISIBLE, glanceVisible } from "./VisibleTo";
 import type { Who } from "@/lib/visible-users";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -25,6 +27,7 @@ import Link from "next/link";
 import type { PublicDay, PublicGame, PublicLeague } from "@/lib/public-league";
 import Countdown from "./Countdown";
 import LeagueSearch from "./LeagueSearch";
+import { TeamToolsContext, type TeamParts } from "./team-tools";
 import type { StripTeam } from "./MyTeamsStrip";
 import TeamLink, { onTeamPage } from "./TeamLink";
 import TeamPage from "./TeamPage";
@@ -43,6 +46,7 @@ import {
 import type { Standing } from "@/lib/preview-standing";
 import { byGrade, score, tint } from "./parts";
 import OrgLogo from "../../../OrgLogo";
+import LeagueSpotlight from "../../../login/[org]/LeagueSpotlight";
 import { logout } from "../../../login/actions";
 
 // The organization picked's Home cards (not the League; Earl, Dec 9), as the menus' buttons: its title, count and alert.
@@ -59,6 +63,15 @@ export type AllTeams = {
   parent: string[];
   home: Record<string, string>;
 };
+// An organization's role (org_roles) as See it as's choice.
+const VIEW_OF: Record<string, ViewRole> = {
+  Owner: "owner",
+  Admin: "admin",
+  Director: "director",
+  Coach: "coach",
+  Family: "parent",
+};
+
 export type SwitchOrg = {
   slug: string;
   name: string;
@@ -118,9 +131,16 @@ export default function ArenaLayout({
   manageTeams = null,
   news = null,
   who = null,
-  standing = [],
   viewing = null,
-  orgCards = [],
+  orgCards: orgCardsNow = [],
+  orgCardsLater = null,
+  teamTools = null,
+  teamToolsLater = null,
+  prebuilt = [],
+  teamEdit = null,
+  family = null,
+  headerTools = null,
+  search = null,
   orgCard = null,
   orgPublic = null,
   cameFrom = null,
@@ -156,10 +176,22 @@ export default function ArenaLayout({
   panels: Omit<Record<Key, ReactNode>, "atGlance">;
   visible?: Record<string, Who[]>; // 👁 Visible to (for development): who sees each card, by name (from the server)
   ownerGlance: ReactNode; // At a Glance for an Owner or Admin (built on the server)
-  whoRoles?: { label: string; items: string[] }[]; // the name tapped open: every role they hold (built on the server)
+  whoRoles?: {
+    label: string;
+    slug: string | null;
+    items: { name: string; role: string }[];
+  }[]; // the name tapped open: their organizations and roles in each (built on the server)
   standing?: Standing[]; // each organization they run, with their highest role there (Owner covers it all); See it as switches between them
   viewing?: string | null; // the organization being viewed (?as=): their role there is See it as's first button
   orgCards?: OrgCardItem[]; // the organization picked (not the League): its Home's cards as the menus' buttons (?manage=org-<key>)
+  search?: { org: string; name: string } | null; // 🔍 the organization viewed (its Owners, Admins and Directors; checked on the server)
+  family?: ReactNode; // 👪 a parent's players (CourtPlayers registrations; FamilyPlayers), built on the server
+  headerTools?: ReactNode; // ✓ Check-in, 💬, 🔔, ?, Share, ⚙️, Officials Scheduler (AppHeader's OrgHeaderTools)
+  teamEdit?: { key: string; node: ReactNode } | null; // ⚙️ the Staff or Roster card being managed (?edit=), built on the server
+  teamTools?: { key: string; parts: Record<string, TeamParts | null> } | null; // the League parts of the teams on screen (?tools=)
+  teamToolsLater?: Promise<{ key: string; parts: Record<string, TeamParts | null> } | null> | null; // their coached teams', sent after the page
+  prebuilt?: string[]; // those teams' ids (never asked for in the address)
+  orgCardsLater?: Promise<OrgCardItem[]> | null; // the League's own Home cards, sent after the page (Earl, Dec 21: they took seconds)
   orgCard?: ReactNode; // the open one's body, built on the server
   cameFrom?: { slug: string; name: string } | null; // came by 🏆 League view from this organization: ← Back to it
   orgPublic?: ReactNode; // the organization picked (not the League), seen as Public: its own public information on top
@@ -208,6 +240,15 @@ export default function ArenaLayout({
   const asHref = (slug: string) =>
     `/league/${org}/preview?l=${league.id}&as=${encodeURIComponent(slug)}`;
   const glanceOn = loggedIn && roles.length > 0 && role !== "public";
+  // ⭐ Follower view (Earl, Dec 21): a device that follows teams (☆) and isn't logged in (or sees it as the Public) gets an
+  // At a Glance of those teams, each as the public sees it.
+  const followed = strip.filter((t) => ids.has(t.id) && !own.has(t.id)).map((t) => t.id);
+  const followerOn = !glanceOn && followed.length > 0;
+  // A follower lands on their teams once the device's follows are read (not after they picked a view themselves).
+  const pickedByHand = useRef(false);
+  useEffect(() => {
+    if (followerOn && !loggedIn && !pickedByHand.current) setView("me");
+  }, [followerOn, loggedIn]);
   // At a Glance: an Owner's or Admin's the League's summary (from the server), a Coach's or Parent's their teams.
   const panels: Record<Key, ReactNode> = {
     ...given,
@@ -215,18 +256,28 @@ export default function ArenaLayout({
     // in the menus in its place (Earl, Dec 8).
     teams: glanceOn && staff && !manageTeams ? given.teams : null,
     gameDays: glanceOn && staff ? given.gameDays : null, // 🏟️ Game Days: an Owner's or Admin's of a hosting site, below Teams
-    atGlance: !glanceOn ? null : staff ? (
+    atGlance: !glanceOn ? (
+      followerOn ? (
+        <TeamGlance org={org} programId={league.id} teams={strip} today={today} role="follower" all={followed} />
+      ) : null
+    ) : staff ? (
       ownerGlance
     ) : (
-      <TeamGlance
-        org={org}
-        programId={league.id}
-        teams={strip}
-        today={today}
-        role={role === "parent" ? "parent" : "coach"}
-        next10={role === "parent" ? parentNext : coachNext}
-        all={[...byRole.coach, ...byRole.parent]}
-      />
+      <>
+        {/* 👪 Family view (Earl, Dec 21): a parent's own players first, each with their team (as My dashboard). */}
+        {role === "parent" && family}
+        <TeamGlance
+          org={org}
+          programId={league.id}
+          teams={strip}
+          today={today}
+          role={role === "parent" ? "parent" : "coach"}
+          // Every one of their teams gets its Next 10 days (Earl, Dec 21: a coach's team in the Parent view had only Next
+          // game): this role's own first, their other role's for the rest.
+          next10={role === "parent" ? { ...coachNext, ...parentNext } : { ...parentNext, ...coachNext }}
+          all={[...byRole.coach, ...byRole.parent]}
+        />
+      </>
     ),
   };
   const [team, setTeam] = useState<string | null>(null);
@@ -386,7 +437,7 @@ export default function ArenaLayout({
   // The views: Live only on a Game Day (and the default then), else Season; Boys and Girls always.
   // Logged in (and not seeing it as Public): At a Glance first, for their role.
   const views: View[] = [
-    ...(glanceOn ? (["me"] as View[]) : []),
+    ...(glanceOn || followerOn ? (["me"] as View[]) : []),
     ...(gameDay
       ? (["day", "season", "boys", "girls"] as View[])
       : (["season", "boys", "girls"] as View[])),
@@ -430,6 +481,22 @@ export default function ArenaLayout({
   }, [keys.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [menu, setMenu] = useState(false);
+  // The League's Home cards come after the page (orgCardsLater): their buttons appear once they're read.
+  const [laterCards, setLaterCards] = useState<OrgCardItem[] | null>(null);
+  useEffect(() => {
+    if (!orgCardsLater) return; // nothing sent after the page
+    let live = true;
+    // What arrives from the server only has a bare then(): wrapped first, so .catch works.
+    Promise.resolve(orgCardsLater)
+      .then((l) => {
+        if (live) setLaterCards(l);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [orgCardsLater]);
+  const orgCards = orgCardsNow.length ? orgCardsNow : (laterCards ?? []);
   const [rulesOpen, setRulesOpen] = useState(false);
   // 📋 Manage Programs / 🏟️ Manage Facilities: that app card in the content, in place of the view.
   const asked = useSearchParams().get("manage");
@@ -458,7 +525,14 @@ export default function ArenaLayout({
   const [seenRole, setSeenRole] = useState(role);
   if (seenRole !== role) {
     setSeenRole(role);
-    if (!staff && manage && manage !== "login" && manage !== "news" && manage !== "support" && manage !== "jobAids")
+    if (
+      !staff &&
+      manage &&
+      manage !== "login" &&
+      manage !== "news" &&
+      manage !== "support" &&
+      manage !== "jobAids"
+    )
       setManage(null);
   }
   const programsOpen = manage !== null;
@@ -506,10 +580,72 @@ export default function ArenaLayout({
       className={`block w-full rounded-xl bg-amber-400 px-3 text-left font-bold text-black shadow hover:bg-amber-300 ${big ? "py-2.5 text-base" : "py-2 text-sm"}`}
     >
       🏆 League view
-      <span className="block text-xs font-semibold text-black/60">{league.name}: schedule, scores and standings</span>
+      <span className="block text-xs font-semibold text-black/60">
+        {league.name}: schedule, scores and standings
+      </span>
     </button>
   );
   const [fetching, fetchCard] = useTransition();
+  // 🛠 The open team's own tools (staff, not the public): its id in the address (?tools=), so the server builds them.
+  // The teams on screen asking for their League parts (each team page in the Coach view; team-tools.tsx), counted (a
+  // team can show twice); their ids, sorted, go in the address (?tools=) so the server builds them.
+  const [wanted, setWanted] = useState<Record<string, number>>({});
+  const want = useCallback((id: string) => {
+    setWanted((w) => ({ ...w, [id]: (w[id] ?? 0) + 1 }));
+    return () =>
+      setWanted((w) => {
+        const n = (w[id] ?? 0) - 1;
+        const next = { ...w };
+        if (n > 0) next[id] = n;
+        else delete next[id];
+        return next;
+      });
+  }, []);
+  // ⚙️ A team's Staff or Roster being managed ("<id>:staff"), in the address (?edit=) so the server builds that card.
+  const [edit, setEdit] = useState<string | null>(null);
+  const [fetchingEdit, fetchEdit] = useTransition();
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    if ((p.get("edit") ?? null) === edit) return;
+    if (edit) p.set("edit", edit);
+    else p.delete("edit");
+    fetchEdit(() => router.replace(`?${p.toString()}`, { scroll: false }));
+  }, [edit, router]);
+  // Speed (Earl, Dec 21): every team's parts are kept once they came (a team scrolling out and back in, or a team
+  // opened again, asks nothing); their coached teams' come with the page (teamToolsLater). Only a team not had yet goes in
+  // the address (?tools=), which rebuilds the page; nothing is taken out of it (that rebuilt it too).
+  const [had, setHad] = useState<Record<string, TeamParts | null>>({});
+  const [hadKey, setHadKey] = useState<string | null>(null);
+  if (teamTools && teamTools.key !== hadKey) {
+    setHadKey(teamTools.key);
+    setHad((h) => ({ ...h, ...teamTools.parts }));
+  }
+  useEffect(() => {
+    if (!teamToolsLater) return;
+    let live = true;
+    Promise.resolve(teamToolsLater)
+      .then((r) => {
+        if (live && r) setHad((h) => ({ ...r.parts, ...h }));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [teamToolsLater]);
+  const toolsFor =
+    Object.keys(wanted)
+      .filter((id) => !(id in had) && !prebuilt.includes(id))
+      .sort((a, b) => Number(a) - Number(b))
+      .slice(0, 8)
+      .join(",") || null;
+  const [, fetchTools] = useTransition();
+  useEffect(() => {
+    if (!toolsFor) return;
+    const p = new URLSearchParams(window.location.search);
+    if ((p.get("tools") ?? null) === toolsFor) return;
+    p.set("tools", toolsFor);
+    fetchTools(() => router.replace(`?${p.toString()}`, { scroll: false }));
+  }, [toolsFor, router]);
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     const want = manage && serverCard(manage) ? manage : null;
@@ -593,8 +729,7 @@ export default function ArenaLayout({
             const as =
               byRole.coach.includes(t.id) || allTeams.coach.includes(t.id)
                 ? "Coach"
-                : byRole.parent.includes(t.id) ||
-                    allTeams.parent.includes(t.id)
+                : byRole.parent.includes(t.id) || allTeams.parent.includes(t.id)
                   ? "Parent"
                   : null;
             return (
@@ -630,106 +765,6 @@ export default function ArenaLayout({
       )}
     </div>
   );
-  // 🏢 My orgs (more than one organization), under My teams, closed until tapped: grouped by their features. A pick stays
-  // on this page with that organization's data (?as=, checked on the server; Earl, Dec 9: one view for every
-  // organization), and See it as then lists the roles they hold there. Each marked with their highest role there; the one
-  // viewed too.
-  const here2 = viewing ?? org;
-  const staffRole = (slug: string) => {
-    const x = standing.find((y) => y.slug === slug);
-    return x ? ROLE_NAME[x.role] : "";
-  };
-  const orgGroups = orgs.reduce<{ label: string; orgs: SwitchOrg[] }[]>(
-    (gs, o) => {
-      const g = gs.find((x) => x.label === o.group);
-      if (g) g.orgs.push(o);
-      else gs.push({ label: o.group, orgs: [o] });
-      return gs;
-    },
-    [],
-  );
-  const orgsMenu = orgs.length > 1 && (
-    // Closed by default: a tap on its title opens the list.
-    <details className="group/o">
-      <summary className="mb-1 flex cursor-pointer list-none items-center justify-between rounded-xl px-3 py-1 text-[11px] font-bold tracking-[0.2em] text-amber-400 uppercase hover:bg-white/10 [&::-webkit-details-marker]:hidden">
-        <span>
-          🏢 My orgs{" "}
-          <span className="font-semibold tracking-normal text-white/40">
-            · {orgs.length}
-          </span>
-        </span>
-        <span
-          className="text-xs text-white/40 transition group-open/o:rotate-90"
-          aria-hidden
-        >
-          ▶
-        </span>
-      </summary>
-      <div className="space-y-2">
-        {orgGroups.map((g) => {
-          const links = (
-            <div className="flex flex-col gap-0.5">
-              {g.orgs.map((o) => (
-                <a
-                  key={o.slug}
-                  href={asHref(o.slug)}
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-                    e.preventDefault();
-                    switchOrg(o.slug);
-                  }}
-                  aria-current={o.slug === here2 ? "true" : undefined}
-                  className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-semibold transition ${o.slug === here2 ? "bg-white/15 text-white" : "text-white/85 hover:bg-white/10"}`}
-                >
-                  <OrgLogo
-                    src={o.logo}
-                    name={o.name}
-                    color={o.color ?? undefined}
-                    className="size-5 rounded-full bg-white text-[9px]"
-                  />
-                  <span className="min-w-0 flex-1 truncate">{o.name}</span>
-                  {/* Their highest role there (Owner, Admin, Director), and the one viewed. */}
-                  <span className="shrink-0 text-[9px] font-bold text-white/50 uppercase">
-                    {[o.slug === here2 && "Viewing", staffRole(o.slug)]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </a>
-              ))}
-            </div>
-          );
-          if (orgGroups.length === 1) return <div key={g.label}>{links}</div>;
-          // A group with more than one organization starts closed (Earl, Dec 8): its features and count; a tap opens it.
-          if (g.orgs.length > 1)
-            return (
-              <details key={g.label} className="group/g">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-0.5 text-[10px] font-semibold text-white/40 hover:bg-white/10 [&::-webkit-details-marker]:hidden">
-                  <span className="min-w-0">
-                    {g.label}{" "}
-                    <span className="text-white/30">· {g.orgs.length}</span>
-                  </span>
-                  <span
-                    className="shrink-0 transition group-open/g:rotate-90"
-                    aria-hidden
-                  >
-                    ▶
-                  </span>
-                </summary>
-                {links}
-              </details>
-            );
-          return (
-            <div key={g.label}>
-              <p className="px-3 pb-0.5 text-[10px] font-semibold text-white/40">
-                {g.label}
-              </p>
-              {links}
-            </div>
-          );
-        })}
-      </div>
-    </details>
-  );
   const shows = (k: Key) => panels[k] !== null && panels[k] !== undefined;
   const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   // A standings item's grades, for the ☰ menu: COMP or REC (Boys and Girls), or a gender's (COMP and REC).
@@ -751,6 +786,7 @@ export default function ArenaLayout({
       }));
   };
   const pickView = (v: View) => {
+    pickedByHand.current = true;
     setRulesOpen(false);
     setManage(null);
     setView(v);
@@ -759,6 +795,14 @@ export default function ArenaLayout({
     toTop();
   };
 
+  // 🔍 The organization's search, always open (Earl, Dec 21: a box, not a button), above ⭐ My teams: its Owners, Admins
+  // and Directors find people, players (also by parents) and teams; each search checked on the server. It takes the
+  // place of the League's own team and player search for them.
+  const staffSearch = loggedIn && search && (
+    <div className="rounded-2xl bg-white p-3 text-zinc-900 shadow-lg dark:bg-zinc-900 dark:text-white">
+      <OrgSearchButton org={search.org} orgName={search.name} bare />
+    </div>
+  );
   const nextAndSearch = (
     <>
       <YourNext
@@ -767,9 +811,11 @@ export default function ArenaLayout({
         live={live}
         fallback={!live && firstAt ? <Countdown at={firstAt} /> : null}
       />
-      <div className="mt-4">
-        <LeagueSearch org={org} programId={league.id} today={today} />
-      </div>
+      {!staffSearch && (
+        <div className="mt-4">
+          <LeagueSearch org={org} programId={league.id} today={today} />
+        </div>
+      )}
     </>
   );
   // Coach / Admin login at the bottom of both menus (as the public League page's Log in); logged in: back to the app.
@@ -823,6 +869,13 @@ export default function ArenaLayout({
             </button>
           ),
       )}
+      {/* The old view for this visit (Earl, Dec 21): /classic opens it and records the switch (lib/classic-view.ts). */}
+      <a
+        href={`/classic?org=${encodeURIComponent(viewing ?? org)}`}
+        className="flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold text-white/70 ring-1 ring-white/10 hover:bg-white/10"
+      >
+        ↩ Classic view
+      </a>
     </div>
   );
   // Owner or Admin (as seen in See it as): straight to the League's tools.
@@ -1089,553 +1142,662 @@ export default function ArenaLayout({
   );
 
   return (
-    <div
-      className={`text-white transition-opacity ${switching ? "opacity-70" : ""}`}
-      aria-busy={switching || undefined}
+    <TeamToolsContext.Provider
+      value={{
+        want,
+        parts: had,
+        edit,
+        setEdit,
+        editNode:
+          edit && teamEdit?.key === edit && !fetchingEdit
+            ? teamEdit.node
+            : null,
+      }}
     >
-      {/* The whole page dark. */}
-      <div className="fixed inset-0 -z-10 bg-zinc-950" aria-hidden />
-      <style>
-        {
-          "@keyframes arena-crawl{from{transform:translateX(0)}to{transform:translateX(-50%)}}@keyframes arena-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}"
-        }
-      </style>
+      <div
+        className={`text-white transition-opacity ${switching ? "opacity-70" : ""}`}
+        aria-busy={switching || undefined}
+      >
+        {/* The whole page dark. */}
+        <div className="fixed inset-0 -z-10 bg-zinc-950" aria-hidden />
+        <style>
+          {
+            "@keyframes arena-crawl{from{transform:translateX(0)}to{transform:translateX(-50%)}}@keyframes arena-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}"
+          }
+        </style>
 
-      {/* Score ticker: stops while a finger or the mouse is on it, so a team can be tapped. */}
-      {results.length > 0 && (
-        <div className="group/tick -mx-4 mb-4 overflow-hidden border-y border-white/10 bg-black py-2">
-          <div
-            className="flex w-max gap-8 pl-4 group-hover/tick:[animation-play-state:paused] group-active/tick:[animation-play-state:paused]"
-            style={{
-              animation: `arena-crawl ${Math.max(30, results.length * 4)}s linear infinite`,
-            }}
-          >
-            {[...results, ...results].map((g, i) => {
-              const s = score(g)!;
-              return (
-                <span
-                  key={i}
-                  className="flex shrink-0 items-center gap-2 text-sm whitespace-nowrap"
-                >
-                  <span className="rounded bg-amber-400 px-1.5 text-[10px] font-black text-black">
-                    FINAL
-                  </span>
-                  <TeamLink
-                    id={g.homeId}
-                    name={g.home}
-                    className={s.homeWon ? "font-bold" : "text-white/60"}
-                  />
-                  <span className="font-mono font-bold text-amber-300 tabular-nums">
-                    {s.text}
-                  </span>
-                  <TeamLink
-                    id={g.awayId}
-                    name={g.away}
-                    className={s.awayWon ? "font-bold" : "text-white/60"}
-                  />
-                  <span className="text-[10px] text-white/40 uppercase">
-                    {g.group}
-                  </span>
-                  <span className="text-white/30">·</span>
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Scoreboard header: the League and its next Game Day; on a phone also Your next game and the search. */}
-      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-zinc-900 to-black p-4 ring-1 ring-white/10 sm:p-5">
-        <div
-          className="pointer-events-none absolute -top-24 -right-24 size-72 rounded-full bg-amber-500/20 blur-3xl"
-          aria-hidden
-        />
-        <div className="relative">
-          <div className="flex flex-wrap items-center gap-3">
-            {/* The organization's logo (the event's is in the menus, above Event; switching is under My orgs). */}
-            <OrgLogo
-              src={orgLogo}
-              name={orgName}
-              color={orgColor ?? undefined}
-              className="size-16 shrink-0 rounded-2xl bg-white p-1 text-2xl sm:size-20"
-            />
-            <div className="min-w-0 flex-1">
-              {/* The organization (the League's name is its view in the menus). */}
-              <h2 className="line-clamp-2 text-xl leading-tight font-black tracking-tight break-words uppercase italic sm:truncate sm:text-4xl sm:leading-none">
-                {orgName}
-              </h2>
-              {/* Who's logged in, and See it as right beside the name (Earl, Dec 8). */}
-              {(who || (loggedIn && roles.length > 1)) && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                  {/* 👤 The name: tapped, it opens to every role they hold (Earl, Dec 8). */}
-                  {who && (
-                    <button
-                      type="button"
-                      aria-expanded={rolesOpen}
-                      onClick={() => setRolesOpen(!rolesOpen)}
-                      className="truncate text-left text-xs font-semibold text-white/60 hover:text-white sm:text-sm"
-                    >
-                      👤{" "}
-                      <span className="text-white underline decoration-white/30 underline-offset-4">
-                        {who}
-                      </span>{" "}
-                      <span
-                        className={`inline-block transition ${rolesOpen ? "rotate-90" : ""}`}
-                      >
-                        ›
-                      </span>
-                    </button>
-                  )}
-                  {/* 🧰 Job Aids between the name and See it as (Earl, Dec 8): their how-tos, on a card on the right. */}
-                  {loggedIn && (
-                    <button
-                      type="button"
-                      aria-pressed={manage === "jobAids"}
-                      onClick={() => openManage("jobAids")}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ring-white/15 sm:text-xs ${manage === "jobAids" ? "bg-white text-black" : "bg-white/10 text-white hover:bg-white/20"}`}
-                    >
-                      🧰 Job Aids
-                    </button>
-                  )}
-                  {/* See it as (logged in only): the page as each of their roles, or as the public, sees it. */}
-                  {loggedIn && roles.length > 1 && (
-                    <span
-                      role="radiogroup"
-                      aria-label="See it as"
-                      className="flex flex-wrap gap-0.5 rounded-full bg-white/10 p-0.5 ring-1 ring-white/15"
-                    >
-                      {roles.map((r) => (
-                        <button
-                          key={r}
-                          type="button"
-                          role="radio"
-                          aria-checked={role === r}
-                          onClick={() => {
-                            pickRole(r);
-                            // A role (not Public) picked: straight to its At a Glance.
-                            if (r !== "public" && r !== role) {
-                              setRulesOpen(false);
-                              setManage(null);
-                              setTeam(null);
-                              setSpot(null);
-                              setView("me");
-                              toTop();
-                            }
-                          }}
-                          className={`rounded-full px-2 py-1 text-[11px] font-bold transition sm:px-2.5 sm:text-xs ${role === r ? "bg-white text-black" : "text-white/70 hover:text-white"}`}
-                        >
-                          {ROLE_NAME[r]}
-                        </button>
-                      ))}
+        {/* Score ticker: stops while a finger or the mouse is on it, so a team can be tapped. */}
+        {results.length > 0 && (
+          <div className="group/tick -mx-4 mb-4 overflow-hidden border-y border-white/10 bg-black py-2">
+            <div
+              className="flex w-max gap-8 pl-4 group-hover/tick:[animation-play-state:paused] group-active/tick:[animation-play-state:paused]"
+              style={{
+                animation: `arena-crawl ${Math.max(30, results.length * 4)}s linear infinite`,
+              }}
+            >
+              {[...results, ...results].map((g, i) => {
+                const s = score(g)!;
+                return (
+                  <span
+                    key={i}
+                    className="flex shrink-0 items-center gap-2 text-sm whitespace-nowrap"
+                  >
+                    <span className="rounded bg-amber-400 px-1.5 text-[10px] font-black text-black">
+                      FINAL
                     </span>
-                  )}
-                </div>
-              )}
-              {rolesOpen && who && (
-                <div className="mt-2 space-y-1.5 rounded-2xl bg-white/10 p-2.5 text-xs ring-1 ring-white/15">
-                  {whoRoles.length ? (
-                    whoRoles.map((g) => (
-                      <div
-                        key={g.label}
-                        className="flex flex-wrap items-center gap-1"
+                    <TeamLink
+                      id={g.homeId}
+                      name={g.home}
+                      className={s.homeWon ? "font-bold" : "text-white/60"}
+                    />
+                    <span className="font-mono font-bold text-amber-300 tabular-nums">
+                      {s.text}
+                    </span>
+                    <TeamLink
+                      id={g.awayId}
+                      name={g.away}
+                      className={s.awayWon ? "font-bold" : "text-white/60"}
+                    />
+                    <span className="text-[10px] text-white/40 uppercase">
+                      {g.group}
+                    </span>
+                    <span className="text-white/30">·</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* The old header's tools, top right above the banner (Earl, Dec 21); their panels open under this row. */}
+        {headerTools && <div className="relative z-30 mb-2">{headerTools}</div>}
+        {/* Scoreboard header: the League and its next Game Day; on a phone also Your next game and the search. */}
+        <header className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-zinc-900 to-black p-4 ring-1 ring-white/10 sm:p-5">
+          <div
+            className="pointer-events-none absolute -top-24 -right-24 size-72 rounded-full bg-amber-500/20 blur-3xl"
+            aria-hidden
+          />
+          <div className="relative">
+            <div className="flex flex-wrap items-center gap-3">
+              {/* The organization's logo (the event's is in the menus, above Event; switching is under My orgs). */}
+              <OrgLogo
+                src={orgLogo}
+                name={orgName}
+                color={orgColor ?? undefined}
+                className="size-16 shrink-0 rounded-2xl bg-white p-1 text-2xl sm:size-20"
+              />
+              <div className="min-w-0 flex-1">
+                {/* The organization (the League's name is its view in the menus). */}
+                <h2 className="line-clamp-2 text-xl leading-tight font-black tracking-tight break-words uppercase italic sm:truncate sm:text-4xl sm:leading-none">
+                  {orgName}
+                </h2>
+                {/* Who's logged in, and See it as right beside the name (Earl, Dec 8). */}
+                {(who || (loggedIn && roles.length > 1)) && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    {/* 👤 The name: tapped, it opens to every role they hold (Earl, Dec 8). */}
+                    {who && (
+                      <button
+                        type="button"
+                        aria-expanded={rolesOpen}
+                        onClick={() => setRolesOpen(!rolesOpen)}
+                        className="truncate text-left text-xs font-semibold text-white/60 hover:text-white sm:text-sm"
                       >
-                        <span className="mr-1 font-bold text-white/70">
-                          {g.label}
+                        👤{" "}
+                        <span className="text-white underline decoration-white/30 underline-offset-4">
+                          {who}
+                        </span>{" "}
+                        <span
+                          className={`inline-block transition ${rolesOpen ? "rotate-90" : ""}`}
+                        >
+                          ›
                         </span>
-                        {g.items.map((x) => (
-                          <span
-                            key={x}
-                            className="rounded-full bg-white/15 px-2 py-0.5 font-semibold text-white"
+                      </button>
+                    )}
+                    {/* 🧰 Job Aids between the name and See it as (Earl, Dec 8): their how-tos, on a card on the right. */}
+                    {loggedIn && (
+                      <button
+                        type="button"
+                        aria-pressed={manage === "jobAids"}
+                        onClick={() => openManage("jobAids")}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ring-white/15 sm:text-xs ${manage === "jobAids" ? "bg-white text-black" : "bg-white/10 text-white hover:bg-white/20"}`}
+                      >
+                        🧰 Job Aids
+                      </button>
+                    )}
+                    {/* See it as (logged in only): the page as each of their roles, or as the public, sees it. */}
+                    {loggedIn && roles.length > 1 && (
+                      <span
+                        role="radiogroup"
+                        aria-label="See it as"
+                        className="flex flex-wrap gap-0.5 rounded-full bg-white/10 p-0.5 ring-1 ring-white/15"
+                      >
+                        {roles.map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            role="radio"
+                            aria-checked={role === r}
+                            onClick={() => {
+                              pickRole(r);
+                              // A role (not Public) picked: straight to its At a Glance.
+                              if (r !== "public" && r !== role) {
+                                setRulesOpen(false);
+                                setManage(null);
+                                setTeam(null);
+                                setSpot(null);
+                                setView("me");
+                                toTop();
+                              }
+                            }}
+                            className={`rounded-full px-2 py-1 text-[11px] font-bold transition sm:px-2.5 sm:text-xs ${role === r ? "bg-white text-black" : "text-white/70 hover:text-white"}`}
                           >
-                            {x}
-                          </span>
+                            {ROLE_NAME[r]}
+                          </button>
                         ))}
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-white/60 italic">No roles yet.</p>
+                      </span>
+                    )}
+                  </div>
+                )}
+                {/* Their organizations (Earl, Dec 20: here, not under a My orgs menu) and their roles in each: tap an
+                  organization to see it, or a role to see it as that role; CourtCaptain opens its own page. */}
+                {rolesOpen && who && (
+                  <div className="mt-2 space-y-1 rounded-2xl bg-white/10 p-2 text-xs ring-1 ring-white/15">
+                    {whoRoles.length ? (
+                      whoRoles.map((g) => {
+                        const o = g.slug
+                          ? orgs.find((x) => x.slug === g.slug)
+                          : null;
+                        const on = !!g.slug && g.slug === (viewing ?? org);
+                        const open =
+                          (role?: string) => (e: React.MouseEvent) => {
+                            if (!g.slug || e.metaKey || e.ctrlKey || e.shiftKey)
+                              return;
+                            e.preventDefault();
+                            setRolesOpen(false);
+                            const as = role ? VIEW_OF[role] : undefined;
+                            if (as) pickRole(as);
+                            switchOrg(g.slug, !!as);
+                          };
+                        return (
+                          <div
+                            key={g.label}
+                            className={`flex flex-wrap items-center gap-1.5 rounded-xl px-2 py-1.5 ${on ? "bg-white/15" : ""}`}
+                          >
+                            <a
+                              href={g.slug ? asHref(g.slug) : "/platform"}
+                              onClick={open()}
+                              aria-current={on ? "true" : undefined}
+                              className="mr-1 flex min-w-0 items-center gap-2 font-bold text-white hover:underline"
+                            >
+                              {o ? (
+                                <OrgLogo
+                                  src={o.logo}
+                                  name={o.name}
+                                  color={o.color ?? undefined}
+                                  className="size-5 shrink-0 rounded-full bg-white text-[9px]"
+                                />
+                              ) : (
+                                !g.slug && (
+                                  // CourtCaptain's own logo (Earl, Dec 20).
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src="/brand/courtcaptain-192.png"
+                                    alt=""
+                                    className="size-5 shrink-0 rounded-full bg-white object-contain p-0.5"
+                                  />
+                                )
+                              )}
+                              <span className="truncate">{g.label}</span>
+                            </a>
+                            {g.items.map((x) => (
+                              <a
+                                key={x.name}
+                                href={g.slug ? asHref(g.slug) : "/platform"}
+                                onClick={open(x.role)}
+                                className="rounded-full bg-white/15 px-2 py-0.5 font-semibold text-white hover:bg-white/30"
+                              >
+                                {x.name}
+                              </a>
+                            ))}
+                            {on && (
+                              <span className="text-[9px] font-bold text-white/50 uppercase">
+                                Viewing
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <p className="text-white/60 italic">No roles yet.</p>
+                    )}
+                  </div>
+                )}
+              </div>
+              {((register && !staff) ||
+                (officials && !staff) ||
+                (staff && scheduler)) && (
+                /* A phone: a full-width row under the name (Earl, Dec 9: no big circle squeezing the name); wider: a column on the right. */
+                <span className="flex w-full gap-2 sm:w-auto sm:shrink-0 sm:flex-col sm:items-stretch sm:gap-1 sm:self-start">
+                  {/* Owner or Admin: 🛠 Game Scheduler where Register a team sits, opening Scheduler View (full screen) on this League. */}
+                  {staff && scheduler && (
+                    <Link
+                      href={`/org/${org}/scheduler-view?program=${league.id}`}
+                      className="grid flex-1 place-items-center rounded-full sm:flex-none bg-amber-400 px-3 py-2 text-center text-[11px] font-bold whitespace-nowrap text-black shadow hover:bg-amber-300 sm:text-xs"
+                    >
+                      🛠 Game Scheduler
+                    </Link>
                   )}
-                </div>
+                  {register && !staff && (
+                    <Link
+                      href={`/register-team/${org}`}
+                      className="grid flex-1 place-items-center rounded-full sm:flex-none bg-amber-400 px-3 py-2 text-center text-[11px] font-bold whitespace-nowrap text-black shadow hover:bg-amber-300 sm:text-xs"
+                    >
+                      Register a team
+                    </Link>
+                  )}
+                  {officials && !staff && (
+                    <Link
+                      href={`/login/${org}#officials`}
+                      className="grid flex-1 place-items-center rounded-full sm:flex-none bg-white/10 px-3 py-2 text-center text-[11px] font-bold whitespace-nowrap text-white ring-1 ring-white/20 hover:bg-white/20 sm:text-xs"
+                    >
+                      Become an official
+                    </Link>
+                  )}
+                </span>
               )}
             </div>
-            {((register && !staff) ||
-              (officials && !staff) ||
-              (staff && scheduler)) && (
-              /* A phone: a full-width row under the name (Earl, Dec 9: no big circle squeezing the name); wider: a column on the right. */
-              <span className="flex w-full gap-2 sm:w-auto sm:shrink-0 sm:flex-col sm:items-stretch sm:gap-1 sm:self-start">
-                {/* Owner or Admin: 🛠 Game Scheduler where Register a team sits, opening Scheduler View (full screen) on this League. */}
-                {staff && scheduler && (
-                  <Link
-                    href={`/org/${org}/scheduler-view?program=${league.id}`}
-                    className="grid flex-1 place-items-center rounded-full sm:flex-none bg-amber-400 px-3 py-2 text-center text-[11px] font-bold whitespace-nowrap text-black shadow hover:bg-amber-300 sm:text-xs"
-                  >
-                    🛠 Game Scheduler
-                  </Link>
+            {/* Next Game Day (See it as moved up beside the name, Dec 8). */}
+            {d && !orgOnly && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                {d && (
+                  <p className="min-w-0 font-mono text-xs tracking-widest text-white/70 uppercase sm:text-sm">
+                    {live
+                      ? "● Live now"
+                      : next?.date === today
+                        ? "Game Day today"
+                        : "Next Game Day"}{" "}
+                    ·{" "}
+                    <span className="text-white">
+                      {d.toLocaleDateString("en-US", {
+                        timeZone: "UTC",
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                      })}
+                    </span>
+                  </p>
                 )}
-                {register && !staff && (
-                  <Link
-                    href={`/register-team/${org}`}
-                    className="grid flex-1 place-items-center rounded-full sm:flex-none bg-amber-400 px-3 py-2 text-center text-[11px] font-bold whitespace-nowrap text-black shadow hover:bg-amber-300 sm:text-xs"
-                  >
-                    Register a team
-                  </Link>
-                )}
-                {officials && !staff && (
-                  <Link
-                    href={`/login/${org}#officials`}
-                    className="grid flex-1 place-items-center rounded-full sm:flex-none bg-white/10 px-3 py-2 text-center text-[11px] font-bold whitespace-nowrap text-white ring-1 ring-white/20 hover:bg-white/20 sm:text-xs"
-                  >
-                    Become an official
-                  </Link>
-                )}
-              </span>
+              </div>
             )}
           </div>
-          {/* Next Game Day (See it as moved up beside the name, Dec 8). */}
-          {d && !orgOnly && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              {d && (
-                <p className="min-w-0 font-mono text-xs tracking-widest text-white/70 uppercase sm:text-sm">
-                  {live
-                    ? "● Live now"
-                    : next?.date === today
-                      ? "Game Day today"
-                      : "Next Game Day"}{" "}
-                  ·{" "}
-                  <span className="text-white">
-                    {d.toLocaleDateString("en-US", {
-                      timeZone: "UTC",
-                      weekday: "short",
-                      month: "short",
-                      day: "numeric",
-                    })}
-                  </span>
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-        {!wide && !orgOnly && <div className="relative">{nextAndSearch}</div>}
-      </header>
+          {!wide && staffSearch && <div className="mt-4">{staffSearch}</div>}
+          {!wide && !orgOnly && <div className="relative">{nextAndSearch}</div>}
+        </header>
 
-      <div className="mt-4 lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-5">
-        {/* Phone: a slim bar that stays on top: ☰ (every section of both views, each grade, the search), the view
+        <div className="mt-4 lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-5">
+          {/* Phone: a slim bar that stays on top: ☰ (every section of both views, each grade, the search), the view
             switch, and the section in view. */}
-        <div
-          ref={bar}
-          className="sticky top-[var(--asbar,0px)] z-30 -mx-4 border-b border-white/10 bg-zinc-950/95 px-4 py-2 backdrop-blur lg:hidden"
-        >
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label={menu ? "Close the menu" : "Menu"}
-              aria-expanded={menu}
-              onClick={() => {
-                if (!menu) setOpenV(new Set([view]));
-                setMenu(!menu);
-              }}
-              className={`grid size-10 shrink-0 place-items-center rounded-full text-xl ring-1 transition ${menu ? "bg-amber-400 text-black ring-amber-400" : "bg-white/10 ring-white/15"}`}
-            >
-              {menu ? "✕" : "☰"}
-            </button>
-            <div className="min-w-0 flex-1">{orgOnly ? leagueButton(false) : switcher}</div>
-          </div>
-          {!menu && here && !orgOnly && (
-            <p className="mt-1 truncate pl-12 text-[11px] font-semibold tracking-wide text-white/50 uppercase">
-              {label[here]}
-            </p>
-          )}
-          {menu && (
-            <nav
-              aria-label="Menu"
-              className="mt-2 max-h-[70vh] animate-[arena-in_200ms_ease-out] overflow-y-auto pb-2"
-            >
-              <div className="mt-2">{myMenu}</div>
-              {orgsMenu && <div className="mt-3">{orgsMenu}</div>}
-              {toLeague && <div className="mt-3">{leagueButton(true)}</div>}
-              {!orgOnly && views
-                .filter((v) => v === "me" || v === "day")
-                .map((v) => phoneView(v))}
-              {!orgOnly && <div className="mt-3">
-                {eventLogo}
-                <p className="px-3 text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase">
-                  Event
-                </p>
-                {phoneView("season")}
-                {rulesItem(true)}
-                <div className="ml-3 border-l border-white/10 pl-2">
-                  {phoneView("boys")}
-                  {phoneView("girls")}
-                </div>
-              </div>}
-              {!orgOnly && otherEvents(true)}
-              {!orgOnly && <button
+          <div
+            ref={bar}
+            className="sticky top-[var(--asbar,0px)] z-30 -mx-4 border-b border-white/10 bg-zinc-950/95 px-4 py-2 backdrop-blur lg:hidden"
+          >
+            <div className="flex items-center gap-2">
+              <button
                 type="button"
+                aria-label={menu ? "Close the menu" : "Menu"}
+                aria-expanded={menu}
                 onClick={() => {
-                  setMenu(false);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                  setTimeout(
-                    () =>
-                      (
-                        document.getElementById(
-                          "league-search",
-                        ) as HTMLInputElement | null
-                      )?.focus(),
-                    350,
-                  );
+                  if (!menu) setOpenV(new Set([view]));
+                  setMenu(!menu);
                 }}
-                className="mt-2 block w-full rounded-xl px-3 py-2.5 text-left text-base font-semibold text-white hover:bg-white/10"
+                className={`grid size-10 shrink-0 place-items-center rounded-full text-xl ring-1 transition ${menu ? "bg-amber-400 text-black ring-amber-400" : "bg-white/10 ring-white/15"}`}
               >
-                🔍 Search teams and players
-              </button>}
-              <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
+                {menu ? "✕" : "☰"}
+              </button>
+              <div className="min-w-0 flex-1">
+                {orgOnly ? leagueButton(false) : switcher}
+              </div>
+            </div>
+            {!menu && here && !orgOnly && (
+              <p className="mt-1 truncate pl-12 text-[11px] font-semibold tracking-wide text-white/50 uppercase">
+                {label[here]}
+              </p>
+            )}
+            {menu && (
+              <nav
+                aria-label="Menu"
+                className="mt-2 max-h-[70vh] animate-[arena-in_200ms_ease-out] overflow-y-auto pb-2"
+              >
+                <div className="mt-2">{myMenu}</div>
+                {toLeague && <div className="mt-3">{leagueButton(true)}</div>}
+                {!orgOnly &&
+                  views
+                    .filter((v) => v === "me" || v === "day")
+                    .map((v) => phoneView(v))}
+                {!orgOnly && (
+                  <div className="mt-3">
+                    {eventLogo}
+                    <p className="px-3 text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase">
+                      Event
+                    </p>
+                    {phoneView("season")}
+                    {rulesItem(true)}
+                    <div className="ml-3 border-l border-white/10 pl-2">
+                      {phoneView("boys")}
+                      {phoneView("girls")}
+                    </div>
+                  </div>
+                )}
+                {!orgOnly && otherEvents(true)}
+                {!orgOnly && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenu(false);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                      setTimeout(
+                        () =>
+                          (
+                            document.getElementById(
+                              "league-search",
+                            ) as HTMLInputElement | null
+                          )?.focus(),
+                        350,
+                      );
+                    }}
+                    className="mt-2 block w-full rounded-xl px-3 py-2.5 text-left text-base font-semibold text-white hover:bg-white/10"
+                  >
+                    🔍 Search teams and players
+                  </button>
+                )}
+                <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
+                  {adminLinks}
+                  {login}
+                  {helpLinks}
+                </div>
+              </nav>
+            )}
+          </div>
+
+          {/* PC: a menu down the left side. */}
+          <aside className="hidden lg:block">
+            <nav
+              aria-label="Sections"
+              className="sticky top-[calc(var(--asbar,0px)+1rem)] max-h-[calc(100vh-2rem-var(--asbar,0px))] space-y-4 overflow-y-auto"
+            >
+              {wide && staffSearch}
+              {myMenu}
+              {toLeague && leagueButton(true)}
+              {wide && !orgOnly && (
+                <div className="rounded-3xl [&>*:first-child]:mt-0 bg-gradient-to-b from-zinc-900 to-black p-3 ring-1 ring-white/10">
+                  {nextAndSearch}
+                </div>
+              )}
+              {!orgOnly &&
+                views
+                  .filter((v) => v === "me" || v === "day")
+                  .map((v) => pcView(v))}
+              {/* The event on screen: its overview, 📖 Rules, then Boys and Girls under it. */}
+              {!orgOnly && (
+                <div>
+                  {eventLogo}
+                  <p className="mb-1 px-3 text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase">
+                    Event
+                  </p>
+                  {pcView("season")}
+                  <div className="flex flex-col">{rulesItem(false)}</div>
+                  <div className="mt-2 ml-3 space-y-3 border-l border-white/10 pl-2">
+                    {pcView("boys")}
+                    {pcView("girls")}
+                  </div>
+                </div>
+              )}
+              {!orgOnly && otherEvents(false)}
+              <div className="space-y-2 border-t border-white/10 pt-4">
                 {adminLinks}
                 {login}
                 {helpLinks}
               </div>
             </nav>
-          )}
-        </div>
+          </aside>
 
-        {/* PC: a menu down the left side. */}
-        <aside className="hidden lg:block">
-          <nav
-            aria-label="Sections"
-            className="sticky top-[calc(var(--asbar,0px)+1rem)] max-h-[calc(100vh-2rem-var(--asbar,0px))] space-y-4 overflow-y-auto"
+          {/* The content: the team page (when a name was tapped), then the view's sections, each on a light card. */}
+          <div
+            ref={top}
+            className="mt-3 min-w-0 scroll-mt-28 space-y-4 lg:mt-0 lg:scroll-mt-4"
           >
-            {myMenu}
-            {orgsMenu}
-            {toLeague && leagueButton(true)}
-            {wide && !orgOnly && (
-              <div className="rounded-3xl [&>*:first-child]:mt-0 bg-gradient-to-b from-zinc-900 to-black p-3 ring-1 ring-white/10">
-                {nextAndSearch}
+            {/* The organization whose page it is, seen as Public (Earl, Dec 9): its own information on top, open; a tap on
+              its title folds it away. */}
+            {cameFrom && !orgOnly && (
+              <button
+                type="button"
+                onClick={() => switchOrg(cameFrom.slug, true)}
+                className="flex w-full items-center gap-3 rounded-2xl bg-amber-400 px-4 py-3 text-left text-black shadow-lg ring-2 ring-amber-300 transition hover:bg-amber-300"
+              >
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-black text-lg font-black text-amber-400">
+                  ←
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-base font-black">
+                    Back to {cameFrom.name}
+                  </span>
+                  <span className="block text-xs font-semibold text-black/60">
+                    Its own page: teams, gyms and programs
+                  </span>
+                </span>
+              </button>
+            )}
+            {/* 🏆 Live standings and ⭐ League leaders on top (Earl, Dec 20: like the public page), the person's teams
+              first; one view for a phone, one for a PC (app/login/[org]/LeagueSpotlight.tsx). */}
+            {/* Not in the Team View (At a Glance; Earl, Dec 21): there each team's standings and its division's leaders
+                are at the bottom of its page. */}
+            {!orgOnly && !team && !manage && view !== "me" && (
+              <div className="rounded-3xl bg-zinc-50 p-3 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-white">
+                <LeagueSpotlight
+                  org={org}
+                  leagues={[{ id: league.id, org, name: league.name }]}
+                  mine={[...ids]}
+                />
+                <LeagueSpotlight
+                  org={org}
+                  leagues={[{ id: league.id, org, name: league.name }]}
+                  mine={[...ids]}
+                  wide
+                />
               </div>
             )}
-            {!orgOnly && views
-              .filter((v) => v === "me" || v === "day")
-              .map((v) => pcView(v))}
-            {/* The event on screen: its overview, 📖 Rules, then Boys and Girls under it. */}
-            {!orgOnly && <div>
-              {eventLogo}
-              <p className="mb-1 px-3 text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase">
-                Event
-              </p>
-              {pcView("season")}
-              <div className="flex flex-col">{rulesItem(false)}</div>
-              <div className="mt-2 ml-3 space-y-3 border-l border-white/10 pl-2">
-                {pcView("boys")}
-                {pcView("girls")}
+            {orgOnly && !team && !manage && (
+              <div className="rounded-3xl bg-zinc-50 p-4 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-white">
+                <h2 className="mb-3 px-1 text-xl font-black tracking-tight">
+                  👋 {orgName}
+                </h2>
+                {orgPublic}
+                <div className="mt-4">{leagueButton(true)}</div>
               </div>
-            </div>}
-            {!orgOnly && otherEvents(false)}
-            <div className="space-y-2 border-t border-white/10 pt-4">
-              {adminLinks}
-              {login}
-              {helpLinks}
-            </div>
-          </nav>
-        </aside>
-
-        {/* The content: the team page (when a name was tapped), then the view's sections, each on a light card. */}
-        <div
-          ref={top}
-          className="mt-3 min-w-0 scroll-mt-28 space-y-4 lg:mt-0 lg:scroll-mt-4"
-        >
-          {/* The organization whose page it is, seen as Public (Earl, Dec 9): its own information on top, open; a tap on
-              its title folds it away. */}
-          {cameFrom && !orgOnly && (
-            <button
-              type="button"
-              onClick={() => switchOrg(cameFrom.slug, true)}
-              className="flex w-full items-center gap-3 rounded-2xl bg-amber-400 px-4 py-3 text-left text-black shadow-lg ring-2 ring-amber-300 transition hover:bg-amber-300"
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-black text-lg font-black text-amber-400">
-                ←
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-base font-black">
-                  Back to {cameFrom.name}
-                </span>
-                <span className="block text-xs font-semibold text-black/60">
-                  Its own page: teams, gyms and programs
-                </span>
-              </span>
-            </button>
-          )}
-          {orgOnly && !team && !manage && (
-            <div className="rounded-3xl bg-zinc-50 p-4 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-white">
-              <h2 className="mb-3 px-1 text-xl font-black tracking-tight">👋 {orgName}</h2>
-              {orgPublic}
-              <div className="mt-4">{leagueButton(true)}</div>
-            </div>
-          )}
-          {team && (
-            <div className="rounded-3xl bg-white p-4 text-zinc-900 shadow-2xl ring-4 ring-amber-300 dark:bg-zinc-900 dark:text-white">
-              {closeTeam(() => setTeam(null))}
-              <TeamPage
-                key={team}
-                org={org}
-                programId={league.id}
-                id={team}
-                today={today}
-                staffView={role === "public" ? null : staff}
-              />
-            </div>
-          )}
-          {manage && (
-            <div className="animate-[arena-in_250ms_ease-out] rounded-3xl bg-zinc-50 p-4 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-white">
-              <h3 className="mb-3 px-1 text-xl font-black tracking-tight">
-                {manage.startsWith("org-")
-                  ? (orgCards.find((c) => `org-${c.key}` === manage)?.title ??
-                    "")
-                  : (
-                      {
-                        login: "🔐 Log in",
-                        reports: "📊 Reports",
-                        programs: "📋 Programs",
-                        facilities: "🏟️ Facilities",
-                        financials: "💰 Financials",
-                        manageTeams: "🏀 Teams",
-                        members: "👥 Members",
-                        scheduler: `🛠 Scheduler · ${league.name}`,
-                        jobAids: "🧰 Job Aids",
-                        news: "✨ What's New",
-                        support: "❓ Support",
-                      } as Record<string, string>
-                    )[manage]}
-              </h3>
-              {manage === "login" ? (
-                <div className="mx-auto max-w-sm">
-                  {/* The organization whose link it is: its login, back to its page (Earl, Dec 9). */}
-                  <LoginFlow
-                    join={viewing ?? org}
-                    next={viewing && viewing !== org ? asHref(viewing) : `/league/${org}/preview?l=${league.id}`}
-                    staffOnly={orgName}
-                  />
-                </div>
-              ) : manage === "jobAids" ? (
-                <JobAidsPanel org={org} heading={false} />
-              ) : manage === "support" ? (
-                <SupportLoader org={org} />
-              ) : manage === "news" ? (
-                news
-              ) : manage.startsWith("org-") ? (
-                // The organization picked's Home card: built on the server once it's in the address (on its way: Loading).
-                orgCard && !fetching ? (
-                  <div className="text-zinc-900 dark:text-white">{orgCard}</div>
-                ) : (
-                  <p className="text-sm text-zinc-500">Loading…</p>
-                )
-              ) : (
-                (() => {
-                  const card = {
-                    reports,
-                    programs,
-                    facilities,
-                    financials,
-                    manageTeams,
-                    members,
-                    scheduler,
-                  }[manage as (typeof SERVER_CARDS)[number]];
-                  // true: the server hasn't built it yet (on its way).
-                  return card === true || fetching ? (
-                    <p className="text-sm text-zinc-500">Loading…</p>
-                  ) : (
-                    card
-                  );
-                })()
-              )}
-              {loggedIn && (
-                <VisibleTo
-                  next={`/league/${org}/preview?l=${league.id}`}
-                  lines={
-                    VISIBLE[manage] ?? [
-                      "This organization's Home card: the same people see it as on its Home (each part checked on the server).",
-                    ]
-                  }
-                  who={visible[manage] ?? []}
-                />
-              )}
-            </div>
-          )}
-          {!orgOnly && rulesOpen && view === "season" && (
-            <div className="animate-[arena-in_250ms_ease-out] rounded-3xl bg-zinc-50 p-4 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-white">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h3 className="text-xl font-black tracking-tight">
-                  📖 {league.name} rules
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setRulesOpen(false)}
-                  className="rounded-full bg-zinc-100 px-3 py-1.5 text-sm font-semibold text-zinc-700 hover:bg-zinc-200 dark:bg-white/10 dark:text-zinc-200"
-                >
-                  Close
-                </button>
-              </div>
-              <RulesLinks rules={rules} startOpen />
-            </div>
-          )}
-          {!orgOnly && !programsOpen && keys.length > 0 && filters[view]}
-          {spot &&
-            createPortal(
-              <div
-                data-team-expand
-                className="my-2 rounded-3xl bg-white p-3 text-left text-zinc-900 shadow-2xl ring-4 ring-amber-300 sm:p-4 dark:bg-zinc-900 dark:text-white"
-              >
-                {closeTeam(() => {
-                  const at = spot.anchor;
-                  setSpot(null);
-                  at.scrollIntoView({ behavior: "smooth", block: "nearest" });
-                })}
+            )}
+            {team && (
+              <div className="rounded-3xl bg-white p-4 text-zinc-900 shadow-2xl ring-4 ring-amber-300 dark:bg-zinc-900 dark:text-white">
+                {closeTeam(() => setTeam(null))}
                 <TeamPage
-                  key={spot.id}
+                  key={team}
                   org={org}
                   programId={league.id}
-                  id={spot.id}
+                  id={team}
                   today={today}
                   staffView={role === "public" ? null : staff}
                 />
-              </div>,
-              spot.host,
+              </div>
             )}
-          {!orgOnly && !programsOpen &&
-            keys.map((k) => (
-              <div
-                key={`${view}-${k}`}
-                id={`arena-${k}`}
-                data-team-expand
-                className="scroll-mt-28 animate-[arena-in_250ms_ease-out] rounded-3xl bg-zinc-50 p-4 text-zinc-900 shadow-xl lg:scroll-mt-4 dark:bg-zinc-900 dark:text-white"
-              >
-                {panels[k]}
+            {manage && (
+              <div className="animate-[arena-in_250ms_ease-out] rounded-3xl bg-zinc-50 p-4 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-white">
+                <h3 className="mb-3 px-1 text-xl font-black tracking-tight">
+                  {manage.startsWith("org-")
+                    ? (orgCards.find((c) => `org-${c.key}` === manage)?.title ??
+                      "Not showing now")
+                    : (
+                        {
+                          login: "🔐 Log in",
+                          reports: "📊 Reports",
+                          programs: "📋 Programs",
+                          facilities: "🏟️ Facilities",
+                          financials: "💰 Financials",
+                          manageTeams: "🏀 Teams",
+                          members: "👥 Members",
+                          scheduler: `🛠 Scheduler · ${league.name}`,
+                          jobAids: "🧰 Job Aids",
+                          news: "✨ What's New",
+                          support: "❓ Support",
+                        } as Record<string, string>
+                      )[manage]}
+                </h3>
+                {manage === "login" ? (
+                  <div className="mx-auto max-w-sm">
+                    {/* The organization whose link it is: its login, back to its page (Earl, Dec 9). */}
+                    <LoginFlow
+                      join={viewing ?? org}
+                      next={
+                        viewing && viewing !== org
+                          ? asHref(viewing)
+                          : `/league/${org}/preview?l=${league.id}`
+                      }
+                      staffOnly={orgName}
+                    />
+                  </div>
+                ) : manage === "jobAids" ? (
+                  <JobAidsPanel org={org} heading={false} />
+                ) : manage === "support" ? (
+                  <SupportLoader org={org} />
+                ) : manage === "news" ? (
+                  news
+                ) : manage.startsWith("org-") ? (
+                  // The organization picked's Home card: built on the server once it's in the address (on its way: Loading).
+                  orgCard && !fetching ? (
+                    <div className="text-zinc-900 dark:text-white">
+                      {orgCard}
+                    </div>
+                  ) : !fetching &&
+                    !orgCards.some((c) => `org-${c.key}` === manage) ? (
+                    // A card that isn't there now (e.g. Game confirmations outside its 96 hours; Earl, Dec 21): never
+                    // a Loading that doesn't end.
+                    <p className="text-sm text-zinc-500">
+                      Nothing here right now. It shows when there is something
+                      to do, as on Home.
+                    </p>
+                  ) : (
+                    <p className="text-sm text-zinc-500">Loading…</p>
+                  )
+                ) : (
+                  (() => {
+                    const card = {
+                      reports,
+                      programs,
+                      facilities,
+                      financials,
+                      manageTeams,
+                      members,
+                      scheduler,
+                    }[manage as (typeof SERVER_CARDS)[number]];
+                    // true: the server hasn't built it yet (on its way).
+                    return card === true || fetching ? (
+                      <p className="text-sm text-zinc-500">Loading…</p>
+                    ) : (
+                      card
+                    );
+                  })()
+                )}
                 {loggedIn && (
                   <VisibleTo
                     next={`/league/${org}/preview?l=${league.id}`}
                     lines={
-                      k === "atGlance"
-                        ? glanceVisible(role)
-                        : (VISIBLE[k] ?? [])
+                      VISIBLE[manage] ?? [
+                        "This organization's Home card: the same people see it as on its Home (each part checked on the server).",
+                      ]
                     }
-                    who={
-                      k === "atGlance"
-                        ? staff
-                          ? visible[role]
-                          : who
-                            ? [
-                                {
-                                  label: "Only this person (their own teams)",
-                                  names: [{ id: null, name: who }],
-                                },
-                              ]
-                            : []
-                        : visible[k]
-                    }
+                    who={visible[manage] ?? []}
                   />
                 )}
               </div>
-            ))}
+            )}
+            {!orgOnly && rulesOpen && view === "season" && (
+              <div className="animate-[arena-in_250ms_ease-out] rounded-3xl bg-zinc-50 p-4 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-white">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h3 className="text-xl font-black tracking-tight">
+                    📖 {league.name} rules
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setRulesOpen(false)}
+                    className="rounded-full bg-zinc-100 px-3 py-1.5 text-sm font-semibold text-zinc-700 hover:bg-zinc-200 dark:bg-white/10 dark:text-zinc-200"
+                  >
+                    Close
+                  </button>
+                </div>
+                <RulesLinks rules={rules} startOpen />
+              </div>
+            )}
+            {!orgOnly && !programsOpen && keys.length > 0 && filters[view]}
+            {spot &&
+              createPortal(
+                <div
+                  data-team-expand
+                  className="my-2 rounded-3xl bg-white p-3 text-left text-zinc-900 shadow-2xl ring-4 ring-amber-300 sm:p-4 dark:bg-zinc-900 dark:text-white"
+                >
+                  {closeTeam(() => {
+                    const at = spot.anchor;
+                    setSpot(null);
+                    at.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                  })}
+                  <TeamPage
+                    key={spot.id}
+                    org={org}
+                    programId={league.id}
+                    id={spot.id}
+                    today={today}
+                    staffView={role === "public" ? null : staff}
+                  />
+                </div>,
+                spot.host,
+              )}
+            {!orgOnly &&
+              !programsOpen &&
+              keys.map((k) => (
+                <div
+                  key={`${view}-${k}`}
+                  id={`arena-${k}`}
+                  data-team-expand
+                  className="scroll-mt-28 animate-[arena-in_250ms_ease-out] rounded-3xl bg-zinc-50 p-4 text-zinc-900 shadow-xl lg:scroll-mt-4 dark:bg-zinc-900 dark:text-white"
+                >
+                  {panels[k]}
+                  {loggedIn && (
+                    <VisibleTo
+                      next={`/league/${org}/preview?l=${league.id}`}
+                      lines={
+                        k === "atGlance"
+                          ? glanceVisible(role)
+                          : (VISIBLE[k] ?? [])
+                      }
+                      who={
+                        k === "atGlance"
+                          ? staff
+                            ? visible[role]
+                            : who
+                              ? [
+                                  {
+                                    label: "Only this person (their own teams)",
+                                    names: [{ id: null, name: who }],
+                                  },
+                                ]
+                              : []
+                          : visible[k]
+                      }
+                    />
+                  )}
+                </div>
+              ))}
+          </div>
         </div>
       </div>
-    </div>
+    </TeamToolsContext.Provider>
   );
 }
 
@@ -1661,7 +1823,12 @@ function rowOf(from: HTMLElement, panel: HTMLElement, id: string): Element {
   const full = (row: HTMLElement) => {
     if (row.offsetWidth >= panel.clientWidth * 0.6) return row;
     let el: HTMLElement = row;
-    while (el.parentElement && el.parentElement !== panel && el.offsetWidth < wide) el = el.parentElement;
+    while (
+      el.parentElement &&
+      el.parentElement !== panel &&
+      el.offsetWidth < wide
+    )
+      el = el.parentElement;
     return el;
   };
   const tr = from.closest<HTMLElement>("tr");

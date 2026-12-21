@@ -183,9 +183,12 @@ describe("Home search", () => {
       { name: "Lady Magic", role: "Asst Coach", href: expect.stringMatching(/^\/org\/scenic-city\/teams\/\d+$/) },
     ]);
     expect((await searchOrg(deps(), lee, "scenic-city", "cal"))!.coaches[0].teams.map((t) => t.name)).toEqual(["Thunder 4G Smith"]);
-    // A Thunder team's roster, found by the player's name or the team's.
+    // A Thunder team's roster, found by the player's name.
     expect((await searchOrg(deps(), lee, "scenic-city", "ava"))!.players.map((p) => `${p.name} ${p.team?.name}`)).toEqual(["Ava Smith Thunder 4G Smith"]);
-    expect((await searchOrg(deps(), lee, "scenic-city", "magic"))!.players.map((p) => p.name)).toEqual(["Mia Mann"]);
+    // A team's name finds the team, not its players (Earl, Dec 21).
+    const magic = (await searchOrg(deps(), lee, "scenic-city", "magic"))!;
+    expect(magic.players).toEqual([]);
+    expect(magic.things.map((t) => t.name)).toContain("Lady Magic");
   });
 
   it("another organization finds only its own coaches and players", async () => {

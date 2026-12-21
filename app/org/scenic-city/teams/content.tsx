@@ -94,7 +94,7 @@ export async function ScenicTeamsContent({
       : (first.programs.find((p) => !p.ended)?.id ?? "none");
   const data = program === asked ? first : (await listScenicTeams(deps, user, scenic.role, program))!;
   const view = sp.view === "org" ? "org" : "division";
-  const openTeams = new Set(typeof sp.team === "string" ? sp.team.split(",") : []); // ↗ teams opened in their rows
+  const openTeams = new Set(typeof sp.teampage === "string" ? sp.teampage.split(",") : []); // ↗ teams opened in their rows
   const qs = (v: string, p: string) => {
     const x = new URLSearchParams();
     if (v === "org") x.set("view", "org");

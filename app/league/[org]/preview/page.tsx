@@ -1,4 +1,15 @@
+import { isTeamPart, type TeamOnly, type TeamPart } from "@/lib/team-parts";
 import { Suspense } from "react";
+import { OrgHeaderTools } from "../../../AppHeader";
+import AppPopups from "../../../AppPopups";
+import FamilyPlayers from "../../../family/FamilyPlayers";
+import { familyOf } from "@/lib/families";
+import {
+  LeagueTeamView,
+  leagueTeamParts,
+} from "../../../org/scenic-city/teams/[id]/view";
+import { ThunderTeamView } from "../../../org/thunder/teams/[id]/view";
+import { OrgTeamView } from "../../../org/[slug]/teams/[id]/view";
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
@@ -44,7 +55,11 @@ import { programRules, type LeagueRules } from "@/lib/league-rules";
 import { pickDays, teamCards } from "./parts";
 import type { StripTeam } from "./MyTeamsStrip";
 import { RoleMineProvider, type ViewRole } from "./mine";
-import { myLeagueTeamsByRole, orgLeagueTeams, teamOrgs } from "@/lib/my-league-teams";
+import {
+  myLeagueTeamsByRole,
+  orgLeagueTeams,
+  teamOrgs,
+} from "@/lib/my-league-teams";
 import { hasFeature } from "@/lib/features";
 import { openPrograms } from "@/lib/team-signup";
 
@@ -189,8 +204,17 @@ async function Preview({
   // D: ?as= is the organization picked under ☰ My orgs (one they hold a role in; checked here); See it as lists the
   // roles they hold in it (Owner, Admin or Director: only the highest; Coach, Parent), plus Public.
   // Their League teams (as a coach or parent) and those teams' organizations: in My orgs, and where they land.
-  const leagueRoles = await myLeagueTeamsByRole(db, user.coachId, org, now, true);
-  const homeOf = await teamOrgs(db, [...leagueRoles.coach, ...leagueRoles.parent]);
+  const leagueRoles = await myLeagueTeamsByRole(
+    db,
+    user.coachId,
+    org,
+    now,
+    true,
+  );
+  const homeOf = await teamOrgs(db, [
+    ...leagueRoles.coach,
+    ...leagueRoles.parent,
+  ]);
   const ofTeams = [...new Set(Object.values(homeOf))].sort();
   const orgs = await myOrgs(user, ofTeams);
   const view = await viewRoles(
@@ -231,6 +255,31 @@ async function Preview({
   // The Manage cards (Earl, Dec 9: slow after log in): each button's check runs every time, all at once, but a card is
   // built only when it's open (?manage=<card>; true: its button shows, the card isn't built).
   const open = typeof sp.manage === "string" ? sp.manage : null;
+  const teampage = typeof sp.teampage === "string" && /^\d{1,12}(,\d{1,12}){0,19}$/.test(sp.teampage) ? sp.teampage : undefined;
+  // The organization's Home cards start now too (they waited for the Manage cards before; Earl, Dec 21: speed).
+  const leagueOpen = atLeague && !!open?.startsWith("org-");
+  const orgHomeP = !atLeague
+    ? orgHomeCards(user, view.viewing.slug, open, undefined, teampage)
+    : leagueOpen
+      ? orgHomeCards(user, "scenic-city", open, LEAGUE_HOME_CARDS, teampage)
+      : Promise.resolve(null);
+  // Speed (Earl, Dec 21): the page's other reads start now, all at once, alongside the Manage cards below (they ran one
+  // after another inside the page before).
+  const extrasP = league
+    ? Promise.all([
+        !atLeague ? orgLeagueTeams(db, view.viewing.slug, league.id) : Promise.resolve(undefined),
+        clubNames(league.id),
+        atLeague ? registerOpen(org) : Promise.resolve(false),
+        atLeague ? recruitingOn(db, org).then((r) => r.length > 0) : Promise.resolve(false),
+        teamPartsFor(sp.tools),
+        db
+          .query<{ ok: boolean }>("select acts_as($1, $2, 'Director') as ok", [user.coachId, view.viewing.slug])
+          .then((r) => !!r.rows[0]?.ok),
+        previewVisibility(db, org, league.id),
+        whoRoles(user.coachId),
+        coachNext(user, view.byRole.coach, view.byRole.parent),
+      ])
+    : null;
   // A hosting site picked (?as=): only its 🏟️ Game Days; the League's Manage cards are the League's own.
   const [
     hostDays,
@@ -257,9 +306,28 @@ async function Preview({
     : [];
   // Another organization picked (Earl, Dec 9): its own Home's cards in the menus (each built only while open,
   // ?manage=org-<card>) and its At a Glance as this page's.
-  const orgHome = !atLeague
-    ? await orgHomeCards(user, view.viewing.slug, open)
-    : null;
+  // The League itself (Earl, Dec 21): its Home's game-week cards the preview has no tool of its own for (Game
+  // confirmations, gym notes, check-in, games to officiate, scoresheets, scores, officials), as the same buttons.
+  // Sent after the page unless one of them is open (Dec 21: reading them took seconds).
+  // Another organization viewed (Earl, Dec 21: speed): its Home (At a Glance, the menu's cards, the open one) streams in
+  // just after the page instead of holding it up.
+  const streamOrg = !atLeague;
+  const orgHomeSafe = orgHomeP.catch((e) => {
+    console.error("Organization Home cards failed:", e);
+    return null;
+  });
+  const orgHome = streamOrg ? null : await orgHomeP;
+  const orgCardsLater = streamOrg
+    ? orgHomeSafe.then((h) => h?.list ?? [])
+    : atLeague && !leagueOpen
+      ? orgHomeCards(user, "scenic-city", null, LEAGUE_HOME_CARDS)
+          .then((h) => h?.list ?? [])
+          .catch((e) => {
+            console.error("League Home cards failed:", e);
+            return [];
+          })
+      : null;
+  const extras = extrasP ? await extrasP : null;
   const side = {
     hostDays: atLeague ? hostDays : null,
     reports,
@@ -281,6 +349,9 @@ async function Preview({
           : undefined
       }
     >
+      {/* Logged in: the same pop-ups as the old pages (app/AppPopups.tsx; Earl, Dec 21): confirm this week's games, rate
+          the officiating, technicals, games to accept, announcements, rules, and a coach's Game Day check-in. */}
+      {user && <AppPopups user={user} />}
       {/* Viewing as someone (👁 on a team's Staff card): who, and Stop, back to this page as yourself. */}
       {user.actingBy && (
         <form
@@ -311,11 +382,7 @@ async function Preview({
           roles={view.roles}
           byRole={view.byRole}
           // Another organization picked: its teams first and lit (Earl, Dec 9: the standard view).
-          club={
-            !atLeague
-              ? await orgLeagueTeams(db, view.viewing.slug, league.id)
-              : undefined
-          }
+          club={extras?.[0]}
           noFollows={!!user.actingBy}
         >
           <GameDayView
@@ -326,21 +393,78 @@ async function Preview({
             firstAt={firstAt}
             logo={league.logo}
             strip={stripTeams(league, today)}
-            clubs={await clubNames(league.id)}
+            clubs={extras?.[1] ?? {}}
+            clubTeams={extras?.[0]}
             loggedIn
             // Register a team and Become an official are the League's own (Earl, Dec 9): only while it's the one viewed.
-            register={atLeague && (await registerOpen(org))}
-            officials={atLeague && (await recruitingOn(db, org)).length > 0}
+            register={!!extras?.[2]}
+            officials={!!extras?.[3]}
             orgs={orgs}
             roles={view.roles}
             standing={view.standing}
             viewing={view.viewing.slug}
             orgCards={orgHome?.list ?? []}
+            orgCardsLater={orgCardsLater}
+            teamTools={extras?.[4] ?? null}
+            // Their own coached teams' parts, built with the page and sent after it (Earl, Dec 21: speed; no reload of the
+            // whole page to ask for them).
+            teamToolsLater={
+              user && view.leagueRoles.coach.length
+                ? teamPartsFor([...new Set(view.leagueRoles.coach)].slice(0, 8).sort((a, b) => Number(a) - Number(b)).join(","))
+                : null
+            }
+            prebuilt={user ? [...new Set(view.leagueRoles.coach)].slice(0, 8) : []}
+            family={
+              // 👪 A parent's players (Earl, Dec 21: the Family view), from their CourtPlayers registrations.
+              user && view.roles.includes("parent") ? (
+                <Suspense fallback={null}>
+                  <FamilyCards coachId={user.coachId} />
+                </Suspense>
+              ) : null
+            }
+            headerTools={
+              // The old header's tools (Earl, Dec 21): check-in, chat, bell, Support, Share, the gear, Officials Scheduler.
+              user ? (
+                <Suspense fallback={null}>
+                  <OrgHeaderTools user={user} org={view.viewing.slug} dark />
+                </Suspense>
+              ) : null
+            }
+            teamEdit={
+              // ⚙️ A team's Staff or Roster card from its own page (?edit=<id>:staff|roster); its page checks who may.
+              typeof sp.edit === "string" &&
+              /^\d{1,12}:[a-z]{1,12}$/.test(sp.edit) && isTeamPart(sp.edit.split(":")[1])
+                ? {
+                    key: sp.edit,
+                    node: (
+                      <Suspense
+                        fallback={
+                          <p className="p-2 text-sm text-zinc-500">Loading…</p>
+                        }
+                      >
+                        <TeamManage
+                          id={sp.edit.split(":")[0]}
+                          part={sp.edit.split(":")[1] as TeamPart}
+                        />
+                      </Suspense>
+                    ),
+                  }
+                : null
+            }
+            search={extras?.[5] ? { org: view.viewing.slug, name: view.viewing.name } : null}
             orgPublic={
               !atLeague ? <OrgPublicCard org={view.viewing.slug} /> : null
             }
             cameFrom={atLeague ? cameFrom : null}
-            orgCard={orgHome?.body ?? null}
+            orgCard={
+              streamOrg
+                ? open?.startsWith("org-") && (
+                    <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+                      <FromOrgHome home={orgHomeSafe} pick="body" />
+                    </Suspense>
+                  )
+                : (orgHome?.body ?? null)
+            }
             ownerGlance={
               !atLeague ? (
                 <section className="space-y-3">
@@ -350,11 +474,9 @@ async function Preview({
                       · {view.viewing.name}
                     </span>
                   </h3>
-                  {orgHome?.glance ?? (
-                    <p className="px-1 text-sm text-zinc-500">
-                      Its cards are in the menu: tap ☰.
-                    </p>
-                  )}
+                  <Suspense fallback={<p className="px-1 text-sm text-zinc-500">Loading…</p>}>
+                    <FromOrgHome home={orgHomeSafe} pick="glance" />
+                  </Suspense>
                 </section>
               ) : (
                 staffAt && (
@@ -376,16 +498,14 @@ async function Preview({
             members={side.members}
             news={side.news}
             visible={Object.fromEntries(
-              Object.entries(await previewVisibility(db, org, league.id)).map(
+              Object.entries(extras?.[6] ?? {}).map(
                 ([k, w]) => [k, forViewer(w, user.coachId, !!user.actingBy)],
               ),
             )}
             who={`${user.firstName} ${user.lastName}`}
-            whoRoles={await whoRoles(user.coachId, view.leagueRoles, league)}
-            {...await coachNext(user, view.byRole.coach, view.byRole.parent).then((x) => ({
-              coachNext: x.coach,
-              parentNext: x.parent,
-            }))}
+            whoRoles={extras?.[7] ?? []}
+            coachNext={extras?.[8].coach ?? {}}
+            parentNext={extras?.[8].parent ?? {}}
             byRole={view.byRole}
             allTeams={{ ...view.leagueRoles, home: homeOf }}
             events={leagues.map((l) => ({
@@ -481,7 +601,13 @@ async function viewRoles(
   const byRole = await myLeagueTeamsByRole(db, coachId, slug, now, false);
   const roles: ViewRole[] = viewing.role ? [viewing.role] : [];
   if (byRole.coach.length) roles.push("coach");
-  if (byRole.parent.length) roles.push("parent");
+  // A parent with registered players (Earl, Dec 21: every CourtPlayers parent, not only a League team's): Thunder keeps
+  // the player registrations, so a Thunder family is Parent there even when no child's team plays in a League.
+  if (
+    byRole.parent.length ||
+    (slug === "thunder" && ((await familyOf(coachId))?.children.length ?? 0) > 0)
+  )
+    roles.push("parent");
   roles.push("public");
   return { roles, byRole, leagueRoles, standing, viewing };
 }
@@ -500,15 +626,102 @@ function OrgPublicCard({ org }: { org: string }) {
 // the same ones and the same rules as its Home (`homeCardList`), as the menus' buttons (title, count, alert); only the
 // open one's body (?manage=org-<card>) is sent. Its At a Glance (Home's first card) heads this page's. What's New and
 // Support stay under Log out. Null when they have no Home there.
+// ⚙️ Manage a League team's Staff or Roster in the new site (Earl, Dec 21): that card from the team's own page where
+// it's kept (Thunder's, its organization's, or the League's own), each with its own checks of who may see and change it.
+async function TeamManage({
+  id,
+  part,
+}: {
+  id: string;
+  part: TeamOnly;
+}) {
+  const r = await db.query<{
+    thunder: string | null;
+    orgTeam: string | null;
+    org: string | null;
+  }>(
+    `select st.thunder_team_id::text as thunder, st.org_team_id::text as "orgTeam", ot.org
+       from scenic_teams st left join org_teams ot on ot.id = st.org_team_id where st.id = $1`,
+    [id],
+  );
+  const t = r.rows[0];
+  if (!t) return <p className="p-2 text-sm text-zinc-500">Not found.</p>;
+  if (t.thunder) return <ThunderTeamView id={t.thunder} embedded only={part} />;
+  if (t.orgTeam && t.org)
+    return <OrgTeamView slug={t.org} id={t.orgTeam} embedded only={part} />;
+  return <LeagueTeamView id={id} embedded only={part} />;
+}
+
+// The League parts of the teams on screen in the Coach view (Earl, Dec 21; app/league/[org]/preview/team-tools.tsx):
+// ?tools=<id>,<id> (at most 8); each built only for whoever may open that team's page (else null).
+async function teamPartsFor(tools: string | string[] | undefined) {
+  if (typeof tools !== "string" || !/^\d{1,12}(,\d{1,12}){0,7}$/.test(tools))
+    return null;
+  const ids = tools.split(",");
+  const parts = await Promise.all(
+    ids.map((id) =>
+      leagueTeamParts(id).catch((e) => {
+        console.error("Team parts failed:", e);
+        return null;
+      }),
+    ),
+  );
+  return {
+    key: tools,
+    // With each, its tools row: only the buttons its own team page has (Earl, Dec 21), streamed in.
+    parts: Object.fromEntries(
+      ids.map((id, i) => [
+        id,
+        parts[i] && {
+          ...parts[i],
+          tools: (
+            <Suspense fallback={null}>
+              <TeamManage id={id} part="tools" />
+            </Suspense>
+          ),
+        },
+      ]),
+    ),
+  };
+}
+
+// The League's own Home cards shown in its preview (the rest have the preview's own tools: Reports, Programs, …):
+// with these, nothing on Scenic City's Home is missing from its preview.
+const LEAGUE_HOME_CARDS = new Set([
+  "confirmations",
+  "gym-notes",
+  "checkin",
+  "games",
+  "scoresheets",
+  "scores",
+  "officials-today",
+  "roster-changes",
+  // Dec 21: the rest of Home's cards (each only when Home shows it); Game Days, Support and What's New have the
+  // preview's own.
+  "my-officiating",
+  "availability",
+  "owner-removal",
+  "other-league-games",
+  "invoices",
+  "registrations",
+  "schedule",
+  "uniforms",
+  "centers",
+  "playbook",
+]);
+
 async function orgHomeCards(
   user: NonNullable<Awaited<ReturnType<typeof currentUser>>>,
   slug: string,
   open: string | null,
+  only?: Set<string>, // just these cards (the League's preview)
+  teampage?: string, // Teams card rows opened with ↗ (`?teampage=`; Earl, Dec 21: it shared `team` with the preview's own)
 ) {
   if (!isOrgSlug(slug)) return null;
   const roles = await homeRoles(user.coachId, slug);
   if (!roles.length) return null;
-  const { cards } = await homeCardList(user, slug, roles, {});
+  const { cards: all } = await homeCardList(user, slug, roles, teampage ? { teampage } : {}, !!only, true, !only && !open?.startsWith("org-"));
+  const cards = only ? all.filter((c) => only.has(c.key)) : all;
   const skip = new Set(["home", "news", "support"]);
   return {
     list: cards
@@ -703,28 +916,10 @@ async function teamsNode(
   return <ScenicTeamsContent embedded />;
 }
 
-// 👤 The name tapped open (D's header): the roles this person holds in every organization, then in this League: the
-// teams they coach and their children's teams (for troubleshooting; the person viewed with View as).
-async function whoRoles(
-  coachId: string,
-  byRole: { coach: string[]; parent: string[] },
-  league: NonNullable<Awaited<ReturnType<typeof publicLeague>>>,
-) {
-  const names = new Map(teamCards(league).map((t) => [t.id, t.name]));
-  const teams = (ids: string[]) =>
-    ids.map((id) => names.get(id)).filter((n): n is string => !!n);
-  // Each role in this League on its own line (Earl, Dec 8): Scenic City : Winter (26/27) : Coach, then its teams.
-  const here = (
-    [
-      ["Coach", teams(byRole.coach)],
-      ["Parent", teams(byRole.parent)],
-    ] as const
-  ).flatMap(([role, list]) =>
-    list.length
-      ? [{ label: `Scenic City : ${league.name} : ${role}`, items: [...list] }]
-      : [],
-  );
-  return [...(await rolesHeld(db, coachId)), ...here];
+// 👤 The name tapped open (D's header; Earl, Dec 20): their organizations (in place of 🏢 My orgs) and the roles they hold
+// in each; each role opens that organization's view as that role (CourtCaptain: its own page).
+async function whoRoles(coachId: string) {
+  return rolesHeld(db, coachId);
 }
 
 // 📊 Reports (D's menus, above 📋 Manage Programs): the app's Reports card for the League (🦓 Officiating Report, 📋 Game
@@ -924,4 +1119,39 @@ function stripTeams(
         : null,
     };
   });
+}
+
+// 👪 The Family view's players (Earl, Dec 21): each of a parent's registered players as on My dashboard (their team,
+// number and size, Next 10 days with ✓ / ✗, schedule, staff, roster, Parents chat); FamilyPlayers checks the email.
+async function FamilyCards({ coachId }: { coachId: string }) {
+  const fam = await familyOf(coachId);
+  if (!fam?.children.length) return null;
+  return (
+    <section className="mb-4 space-y-2">
+      <h3 className="text-lg font-black tracking-tight">👪 Your players · {fam.name}</h3>
+      <FamilyPlayers
+        coachId={coachId}
+        players={fam.children.map(({ name, gender, grade, team }) => ({ name, gender, grade, team }))}
+      />
+    </section>
+  );
+}
+
+// A part of the organization's Home, once it's read (streamed in after the page; Earl, Dec 21: speed): its At a Glance,
+// or the open card's body.
+async function FromOrgHome({
+  home,
+  pick,
+}: {
+  home: Promise<Awaited<ReturnType<typeof orgHomeCards>>>;
+  pick: "glance" | "body";
+}) {
+  const h = await home;
+  const node = h?.[pick];
+  if (node) return <>{node}</>;
+  return pick === "glance" ? (
+    <p className="px-1 text-sm text-zinc-500">Its cards are in the menu: tap ☰.</p>
+  ) : (
+    <p className="text-sm text-zinc-500">Nothing here right now. It shows when there is something to do, as on Home.</p>
+  );
 }

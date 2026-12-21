@@ -40,8 +40,16 @@ export default function NextSevenDays({
   const today = easternDate(now);
   const lastDay = easternDate(new Date(now.getTime() + (DAYS - 1) * 86_400_000));
   const until = new Date(now.getTime() + DAYS * 86_400_000);
+  // The next game always shows (Earl, Dec 21): none in the 10 days, the next one after them, at the bottom.
+  const soon = games.filter((g) => g.date >= today && g.date <= lastDay);
+  const later = soon.length
+    ? []
+    : games
+        .filter((g) => g.date > lastDay)
+        .sort((a, b) => `${a.date}${a.starts ?? "99:99"}`.localeCompare(`${b.date}${b.starts ?? "99:99"}`))
+        .slice(0, 1);
   const items = scheduleItems(
-    games.filter((g) => g.date >= today && g.date <= lastDay),
+    [...soon, ...later],
     practices.filter((p) => p.startsAt < until),
     own.filter((p) => p.startsAt < until),
     scrims.filter((x) => x.startsAt < until),

@@ -122,7 +122,7 @@ export async function searchOrg(deps: Deps, viewer: SessionUser, org: unknown, q
          [
            "g.first_name", "g.last_name", "g.parent1_first", "g.parent1_last", "g.parent1_email", "g.parent2_first",
            "g.parent2_last", "g.parent2_email", "g.address", "g.city", "g.zip", "g.uniform_number", "g.uniform_size",
-           "g.coach_request", "g.notes", "t.name",
+           "g.coach_request", "g.notes",
          ],
          ["g.parent1_cell", "g.parent2_cell"],
        )}
@@ -156,7 +156,7 @@ export async function searchOrg(deps: Deps, viewer: SessionUser, org: unknown, q
            from t join scenic_team_players p on p.team_id = t.id where t.org_team_id is null and t.thunder_team_id is null
        )
        select key, first_name || ' ' || last_name as name, grade, jersey, team, team_id::text as "teamId" from p
-        where ${matches(["first_name", "last_name", "team", "jersey"])}
+        where ${matches(["first_name", "last_name", "jersey"])}
         order by lower(last_name), lower(first_name), team limit ${LIMIT}`,
       [words],
     );

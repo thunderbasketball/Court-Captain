@@ -25,6 +25,7 @@ import { listArticles } from "@/lib/support";
 import { recentPackets } from "@/lib/backup-packet";
 import SendBackupPacket from "./BackupPacket";
 import PlatformVisits from "./PlatformVisits";
+import ClassicUse from "./ClassicUse";
 import { platformVisits } from "@/lib/platform-visits";
 import { RATINGS_VIEWERS, ratingsReport } from "@/lib/official-ratings";
 import { timeLabel } from "@/lib/time";
@@ -68,6 +69,10 @@ async function Platform({ searchParams }: { searchParams: PageProps<"/platform">
         {/* Visits to every organization's pages: Last 24 Hrs, Last 7 Days, Last 12 Weeks (built while the cards wait). */}
         <Suspense fallback={<div className="mb-4 h-56 animate-pulse rounded-2xl bg-zinc-100 dark:bg-white/5" />}>
           <VisitsTrend coachId={user.coachId} />
+        </Suspense>
+        {/* Who goes back to the Classic view, and what they open there (Earl, Dec 21). */}
+        <Suspense fallback={null}>
+          <ClassicUse />
         </Suspense>
         <MembersCards
           heading={null}

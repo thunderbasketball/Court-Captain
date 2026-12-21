@@ -10,6 +10,7 @@
 // Two views: a phone's (one grade at a time, under My teams) and a PC's (1024px and wider: two or three grades side by
 // side across the wide right side, leaders in columns). The page places both; only the one for the screen shows and loads.
 import {
+  Fragment,
   type ReactNode,
   useEffect,
   useMemo,
@@ -21,11 +22,13 @@ import {
 import type { PublicGroup } from "@/lib/public-league";
 import type {
   DivisionStandouts,
+  GameFact,
   Standout,
   TeamResult,
   TeamTotals,
 } from "@/lib/league-standouts";
 import { loadSpotlight } from "../../league/actions";
+import StandingsTable, { ASC_FIRST, type Sort } from "../../StandingsTable";
 import { useAllFollowed, useFollowed } from "../../FollowTeams";
 import { LevelTag, genderOf } from "../../ui";
 
@@ -68,7 +71,6 @@ const stripe = (g: string | null) =>
       : g === "Coed"
         ? "from-emerald-500 to-teal-400"
         : "from-zinc-500 to-zinc-400";
-const MEDAL = ["🥇", "🥈", "🥉"];
 const LEVELS = ["COMP", "REC"];
 const GENDERS = ["Boys", "Girls", "Coed"];
 // A My teams card asks the board to open a team's grade (its 🏆): the event's detail is the team's id.
@@ -80,18 +82,22 @@ export default function LeagueSpotlight({
   mine = [],
   everyOrg = false,
   wide = false,
+  team,
 }: {
   org: string;
   leagues: { id: string; org: string; name: string }[];
   mine?: string[];
   everyOrg?: boolean;
   wide?: boolean; // the PC view (shown only on a wide screen); else the phone's (only on a narrow one)
+  // A team's page (Earl, Dec 21): every grade's standings, opened on this team's division and grade (not the device's
+  // followed teams), and it stays there (no turning by itself).
+  team?: string;
 }) {
   const here = useFollowed(org);
   const all = useAllFollowed(everyOrg);
   const followed = useMemo(
-    () => [...new Set([...mine, ...here, ...all])],
-    [mine, here, all],
+    () => (team ? [team] : [...new Set([...mine, ...here, ...all])]),
+    [team, mine, here, all],
   );
   const [data, setData] = useState<League[] | null>(null);
   const [, start] = useTransition();
@@ -106,7 +112,7 @@ export default function LeagueSpotlight({
     gender: string | null;
     slide: string | null;
   }>({ level: null, gender: null, slide: null });
-  const [touched, setTouched] = useState(false);
+  const [touched, setTouched] = useState(!!team);
 
   useEffect(() => {
     if (!show) return;
@@ -196,12 +202,15 @@ export default function LeagueSpotlight({
           0,
           slides.findIndex((x) => x.yours),
         );
-  const leaders = data.map((l) => ({
-    ...l,
-    standouts: l.standouts.filter(
-      (d) => d.level === level && (genderOf(d.division) ?? "Coed") === gender,
-    ),
-  }));
+  // ⭐ The leaders and stats of the division the shown grade is in (Earl, Dec 20), following the board as it turns.
+  const shown = slides[at];
+  const division = shown
+    ? (data
+        .find((l) => l.name === shown.league)
+        ?.standouts.find(
+          (d) => d.key === `${shown.group.division}|${shown.group.level}`,
+        ) ?? null)
+    : null;
   const has = (lv: string, gx?: string) =>
     every.some(
       (x) =>
@@ -293,12 +302,11 @@ export default function LeagueSpotlight({
           wide={wide}
         />
       )}
-      {leaders.some((l) => l.standouts.length) && (
+      {division && shown && (
         <Leaders
-          key={`leaders-${level}-${gender}`}
-          data={leaders}
+          d={division}
+          league={many ? shown.league : null}
           mine={mineSet}
-          many={many}
           wide={wide}
         />
       )}
@@ -513,7 +521,7 @@ function Board({
               </span>
             )}
           </div>
-          <Table
+          <StandingsTable
             group={g}
             mine={mine}
             totals={totals}
@@ -556,406 +564,272 @@ function Board({
   );
 }
 
-// One grade's table across the whole width: medals for the top three, W–L, PI and opponents' PI, their teams glowing.
-// Wide (a PC): also points scored and allowed a game.
-type SortKey =
-  "place" | "name" | "w" | "l" | "pct" | "pts" | "allowed" | "pi" | "opp";
-type Sort = { by: SortKey; up: boolean };
-const ASC_FIRST = new Set<SortKey>(["place", "name", "l", "allowed"]); // the first tap sorts these lowest first
+// ---------------------------------------------------------------------------------------------------------------------
+// ⭐ League leaders: big-number tiles.
 
-// A team's results, opened under its row: each game's date, W or L, the score and the opponent.
-function Results({ list }: { list: TeamResult[] }) {
-  if (!list.length)
-    return <p className="mt-2 ml-8 text-xs text-white/50">No results yet.</p>;
-  const day = (d: string) =>
-    new Date(`${d}T12:00:00`).toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
-  return (
-    <ul className="mt-2 mb-1 ml-6 space-y-1 border-l-2 border-white/10 pl-3 animate-[spotlight-in_0.25s_ease-out]">
-      {list.map((r, i) => (
-        <li key={i} className="flex items-baseline gap-2 text-xs">
-          <span className="w-[5.5rem] shrink-0 text-white/45">
-            {day(r.date)}
-          </span>
-          <span
-            className={`w-4 shrink-0 font-black ${r.won ? "text-emerald-300" : "text-rose-300"}`}
-          >
-            {r.won ? "W" : "L"}
-          </span>
-          <span className="w-12 shrink-0 font-semibold tabular-nums text-white/90">
-            {r.forfeit ? "Forfeit" : `${r.us}–${r.them}`}
-          </span>
-          <span className="min-w-0 truncate text-white/70">
-            vs {r.opponent}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
+type Row = { main: string; sub: string };
 
-// A column title that sorts the table by it (▲ / ▼ on the one in use).
-function Head({
-  by,
-  sort,
-  onSort,
-  children,
-  align = "text-right",
-  title,
-}: {
-  by: SortKey;
-  sort: Sort;
-  onSort: (by: SortKey) => void;
-  children: ReactNode;
-  align?: string;
-  title?: string;
-}) {
+// A leader card's top 5 (Leaders), across its row.
+function Top({ what, list }: { what: string; list: Row[] }) {
   return (
-    <button
-      type="button"
-      onClick={() => onSort(by)}
-      title={title ? `${title} · tap to sort` : "Tap to sort"}
-      className={`${align} font-semibold tracking-wide uppercase transition hover:text-white ${sort.by === by ? "text-amber-300" : ""}`}
-    >
-      {children}
-      {sort.by === by && <span aria-hidden>{sort.up ? " ▲" : " ▼"}</span>}
-    </button>
-  );
-}
-
-function Table({
-  group,
-  mine,
-  totals,
-  results,
-  wide,
-  sort,
-  onSort,
-}: {
-  group: PublicGroup;
-  mine: Set<string>;
-  totals: Record<string, TeamTotals>;
-  results: Record<string, TeamResult[]>;
-  wide: boolean;
-  sort: Sort;
-  onSort: (by: SortKey) => void;
-}) {
-  // Earl, Dec 20: Win % and each team's opponents' PI (how strong a schedule it has had); tap any column to sort by it;
-  // tap a team for its results.
-  const [open, setOpen] = useState<string | null>(null);
-  const cols = wide
-    ? "grid-cols-[2rem_minmax(0,1fr)_2.25rem_2.25rem_3.5rem_3.5rem_3.75rem_3.25rem_3.75rem]"
-    : "grid-cols-[1.5rem_minmax(0,1fr)_2.5rem_2.5rem_2.25rem_2.75rem]";
-  const rows = group.teams.map((t, i) => {
-    const tt = totals[t.id];
-    const games = t.w + t.l;
-    const per = (n: number | undefined) =>
-      tt?.games ? Math.round(((n ?? 0) / tt.games) * 10) / 10 : null;
-    return {
-      t,
-      place: i + 1,
-      games,
-      pct: games ? Math.round((t.w / games) * 100) : null,
-      pts: per(tt?.scored),
-      allowed: per(tt?.allowed),
-      opp: tt?.oppPi ?? null,
-    };
-  });
-  type Row = (typeof rows)[number];
-  const value = (r: Row): number | string | null =>
-    sort.by === "place"
-      ? r.place
-      : sort.by === "name"
-        ? r.t.name.toLowerCase()
-        : sort.by === "w"
-          ? r.t.w
-          : sort.by === "l"
-            ? r.t.l
-            : sort.by === "pi"
-              ? r.t.pi
-              : r[sort.by];
-  const sorted = [...rows].sort((a, b) => {
-    const x = value(a);
-    const y = value(b);
-    if (x === null || y === null)
-      return x === y ? a.place - b.place : x === null ? 1 : -1; // no games yet: last
-    const c =
-      typeof x === "string" ? x.localeCompare(String(y)) : x - (y as number);
-    return (sort.up ? c : -c) || a.place - b.place;
-  });
-  return (
-    <div className="px-2 pt-2 pb-3 sm:px-3">
-      <div
-        className={`grid ${cols} items-center gap-x-2 px-2 pb-1 text-[11px] text-white/45`}
-      >
-        <Head
-          sort={sort}
-          onSort={onSort}
-          by="place"
-          align="text-center"
-          title="Place in the standings"
-        >
-          #
-        </Head>
-        <Head sort={sort} onSort={onSort} by="name" align="text-left">
-          Team
-        </Head>
-        <Head
-          sort={sort}
-          onSort={onSort}
-          by="w"
-          align="text-center"
-          title="Wins"
-        >
-          W
-        </Head>
-        <Head
-          sort={sort}
-          onSort={onSort}
-          by="l"
-          align="text-center"
-          title="Losses"
-        >
-          L
-        </Head>
-        <Head sort={sort} onSort={onSort} by="pct" title="Winning percentage">
-          Win%
-        </Head>
-        {wide && (
-          <>
-            <Head
-              sort={sort}
-              onSort={onSort}
-              by="pts"
-              title="Points scored a game"
-            >
-              Pts
-            </Head>
-            <Head
-              sort={sort}
-              onSort={onSort}
-              by="allowed"
-              title="Points allowed a game"
-            >
-              Allowed
-            </Head>
-          </>
-        )}
-        <Head sort={sort} onSort={onSort} by="pi" title="Power Index (0–1000)">
-          PI
-        </Head>
-        {wide && (
-          <Head
-            sort={sort}
-            onSort={onSort}
-            by="opp"
-            title="The average Power Index of the teams it has played"
-          >
-            Opp PI
-          </Head>
-        )}
-      </div>
-      <ol className="space-y-1">
-        {sorted.map(({ t, place, games, pct, pts, allowed, opp }) => {
-          const me = mine.has(t.id);
-          const top = place <= 3 && games > 0;
-          // Opponents' PI: tougher (higher) in orange, easier in sky.
-          const oppTone =
-            opp === null
-              ? "text-white/40"
-              : opp >= 525
-                ? "text-orange-300"
-                : opp <= 475
-                  ? "text-sky-300"
-                  : "text-white/75";
-          const oppCell = (
-            <span className={`text-right tabular-nums ${oppTone}`}>
-              {opp ?? "–"}
-            </span>
-          );
-          return (
-            <li
-              key={t.id}
-              className={`rounded-xl px-2 py-2 ${me ? "spotlight-glow bg-amber-400/15" : top ? "bg-white/[0.06]" : ""}`}
-            >
-              <button
-                type="button"
-                aria-expanded={open === t.id}
-                onClick={() => setOpen((x) => (x === t.id ? null : t.id))}
-                className={`grid w-full ${cols} items-center gap-x-2 text-left text-sm`}
-              >
-                <span className="text-center">
-                  {top ? (
-                    MEDAL[place - 1]
-                  ) : (
-                    <span className="text-xs text-white/50">{place}</span>
-                  )}
-                </span>
-                <span
-                  className={`min-w-0 truncate ${me ? "font-bold text-amber-200" : top ? "font-semibold" : ""}`}
-                >
-                  <span
-                    aria-hidden
-                    className={`mr-1 inline-block text-xs text-white/40 transition ${open === t.id ? "rotate-90" : ""}`}
-                  >
-                    ›
-                  </span>
-                  {me && "★ "}
-                  {t.name}{" "}
-                  <span className="font-normal text-white/45">{t.tag}</span>
-                </span>
-                <span className="text-center font-bold text-emerald-300 tabular-nums">
-                  {t.w}
-                </span>
-                <span className="text-center font-bold text-rose-300 tabular-nums">
-                  {t.l}
-                </span>
-                <span className="text-right text-white/80 tabular-nums">
-                  {pct === null ? "–" : `${pct}%`}
-                </span>
-                {wide && (
-                  <>
-                    <span className="text-right text-white/80 tabular-nums">
-                      {pts ?? "–"}
-                    </span>
-                    <span className="text-right text-white/80 tabular-nums">
-                      {allowed ?? "–"}
-                    </span>
-                  </>
-                )}
-                <span className="text-right font-semibold tabular-nums">
-                  {t.pi}
-                </span>
-                {wide && oppCell}
-              </button>
-              {/* A phone: Opp PI under the numbers, to keep the row readable. */}
-              {!wide && (
-                <p className="mt-0.5 pl-[2rem] text-[11px] text-white/45">
-                  Opp PI {oppCell}
-                  {pts !== null && (
-                    <>
-                      {" "}
-                      · {pts} pts, {allowed} allowed a game
-                    </>
-                  )}
-                </p>
-              )}
-              {open === t.id && <Results list={results[t.id] ?? []} />}
-            </li>
-          );
-        })}
-      </ol>
-      <p className="px-2 pt-2 text-[11px] text-white/40">
-        Tap a column to sort. PI: Power Index (0–1000). Opp PI: the average PI
-        of the teams it has played;{" "}
-        <span className="text-orange-300">orange</span> a tough schedule,{" "}
-        <span className="text-sky-300">blue</span> an easier one.
+    <div className="col-span-full animate-[spotlight-in_0.25s_ease-out] bg-zinc-50 px-4 py-3 dark:bg-zinc-800/60">
+      <p className="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
+        Top {list.length} · {what}
       </p>
+      <ol className="mt-1.5 space-y-1">
+        {list.map((r, i) => (
+          <li key={i} className="flex items-baseline gap-2 text-sm">
+            <span className="w-5 shrink-0 text-right text-xs font-bold text-zinc-400 tabular-nums">
+              {i + 1}
+            </span>
+            {/* A phone: the detail goes under the name, so names aren't cut off. */}
+            <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:gap-2">
+              <span
+                className={`min-w-0 sm:flex-1 sm:truncate ${i === 0 ? "font-bold" : "font-medium"} ${r.main.startsWith("★") ? "text-amber-600 dark:text-amber-300" : "text-zinc-800 dark:text-zinc-100"}`}
+              >
+                {r.main}
+              </span>
+              <span className="text-xs text-zinc-500 tabular-nums sm:shrink-0">
+                {r.sub}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// ⭐ League leaders: big-number tiles.
-
-function Leaders({
-  data,
+export function Leaders({
+  d,
+  league,
   mine,
-  many,
   wide,
 }: {
-  data: League[];
+  d: DivisionStandouts;
+  league: string | null; // named when the page has more than one League
   mine: Set<string>;
-  many: boolean;
   wide: boolean;
 }) {
-  const [more, setMore] = useState(false);
-  const tiles = data.flatMap((l) =>
-    l.standouts.map((d) => ({
-      league: l.name,
-      d,
-      yours: d.teamIds.some((id) => mine.has(id)),
-    })),
-  );
-  const yours = tiles.filter((t) => t.yours);
-  const rest = tiles.filter((t) => !t.yours);
-  // Following nothing: the first few divisions show, the rest one tap away. Following: theirs, then the rest on a tap.
-  const first = yours.length ? yours : rest.slice(0, wide ? 6 : 3);
-  const hidden = yours.length ? rest : rest.slice(wide ? 6 : 3);
-  const shown = more ? [...first, ...hidden] : first;
+  // A card tapped open (Earl, Dec 21): its measure's top 5 opens under its row; again (or another card) closes it.
+  const [open, setOpen] = useState<string | null>(null);
+  const f = d.facts;
+  const t = d.top;
+  const day = (x: string) =>
+    new Date(`${x}T12:00:00`).toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+  const star = (name: string, id?: string) =>
+    id && mine.has(id) ? `★ ${name}` : name;
+  const game = (g: GameFact) =>
+    `${g.winner} ${g.won}–${g.lost} over ${g.loser}`;
+  type Fact = {
+    key: string;
+    icon: string;
+    what: string;
+    main: string;
+    sub: string;
+    list: Row[];
+  };
+  const games = (list: GameFact[], sub: (g: GameFact) => string): Row[] =>
+    list.map((g) => ({ main: game(g), sub: sub(g) }));
+  const facts = [
+    f.streak && {
+      key: "streak",
+      icon: "📈",
+      what: "Hot streak",
+      main: star(f.streak.name, f.streak.id),
+      sub: `${f.streak.n} straight wins`,
+      list: t.streak.map((x) => ({
+        main: star(x.name, x.id),
+        sub: `${x.n} straight ${x.n === 1 ? "win" : "wins"}`,
+      })),
+    },
+    f.unbeaten.length > 0 && {
+      key: "unbeaten",
+      icon: "🏅",
+      what:
+        f.unbeaten.length === 1
+          ? "Unbeaten"
+          : `Unbeaten · ${f.unbeaten.length}`,
+      main: f.unbeaten.map((x) => star(x.name, x.id)).join(", "),
+      sub: f.unbeaten.length === 1 ? `${f.unbeaten[0].w}–0` : "no losses yet",
+      list: [],
+    },
+    f.bigWin && {
+      key: "bigWin",
+      icon: "💥",
+      what: "Biggest win",
+      main: game(f.bigWin),
+      sub: `by ${f.bigWin.won - f.bigWin.lost} · ${day(f.bigWin.date)}`,
+      list: games(t.bigWin, (g) => `by ${g.won - g.lost} · ${day(g.date)}`),
+    },
+    f.closest && {
+      key: "closest",
+      icon: "🎯",
+      what: "Closest game",
+      main: game(f.closest),
+      sub: `by ${f.closest.won - f.closest.lost} · ${day(f.closest.date)}`,
+      list: games(t.closest, (g) => `by ${g.won - g.lost} · ${day(g.date)}`),
+    },
+    f.highScore && {
+      key: "highScore",
+      icon: "🏀",
+      what: "Highest scoring",
+      main: game(f.highScore),
+      sub: `${f.highScore.won + f.highScore.lost} points · ${day(f.highScore.date)}`,
+      list: games(
+        t.highScore,
+        (g) => `${g.won + g.lost} points · ${day(g.date)}`,
+      ),
+    },
+    f.tough && {
+      key: "tough",
+      icon: "💪",
+      what: "Toughest schedule",
+      main: star(f.tough.name, f.tough.id),
+      sub: `opponents' PI ${f.tough.opp}`,
+      list: t.tough.map((x) => ({
+        main: star(x.name, x.id),
+        sub: `opponents' PI ${x.opp}`,
+      })),
+    },
+  ].filter((x): x is Fact => !!x);
+  const toggle = (k: string) => setOpen((x) => (x === k ? null : k));
+  const pts = (list: Standout[], words: string): Row[] =>
+    list.map((x) => ({
+      main: star(x.name, x.id),
+      sub: `${x.avg} pts ${words} a game · ${x.games} games`,
+    }));
+  // Where the open card's list goes: after the last card of its row (2 a row on a phone, 3 on a PC).
+  const per = wide ? 3 : 2;
+  const openAt = facts.findIndex((x) => x.key === open);
+  const rowEnd =
+    openAt >= 0
+      ? Math.min(facts.length - 1, Math.floor(openAt / per) * per + per - 1)
+      : -1;
+  const shownFact = openAt >= 0 ? facts[openAt] : null;
   return (
     <section className="space-y-2">
       <div className="px-1">
         <h2 className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
-          ⭐ League leaders
+          ⭐ Division leaders
         </h2>
         <p className="mt-0.5 text-xs text-zinc-500">
-          Each division&apos;s best offense and defense, points a game (2+
-          scored games; forfeits left out).
+          The division of the grade above: best offense and defense (points a
+          game, 2+ scored games; forfeits left out), and more. Tap one for its
+          top 5.
         </p>
       </div>
-      <div
-        className={`grid gap-3 ${wide ? "md:grid-cols-2 2xl:grid-cols-3" : ""}`}
-      >
-        {shown.map(({ league, d, yours: y }) => (
-          <article
-            key={`${league}|${d.key}`}
-            className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-white/10"
-          >
-            <div
-              className={`flex items-center justify-between gap-2 bg-gradient-to-r px-4 py-2 text-white ${stripe(genderOf(d.division))}`}
-            >
-              <p className="flex min-w-0 items-center gap-1.5 truncate text-sm font-bold">
-                {d.division}{" "}
-                <LevelTag
-                  level={d.level}
-                  className="!bg-white !text-zinc-900"
-                />
-              </p>
-              {y && (
-                <span className="shrink-0 rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-zinc-900">
-                  ★ Yours
-                </span>
-              )}
-            </div>
-            {many && (
-              <p className="px-4 pt-1 text-[11px] text-zinc-500">{league}</p>
-            )}
-            <div className="grid grid-cols-2 divide-x divide-zinc-100 dark:divide-white/10">
-              <Stat
-                icon="🔥"
-                what="Offense"
-                s={d.offense}
-                words="scored"
-                mine={mine}
-                tone="text-orange-600 dark:text-orange-400"
-              />
-              <Stat
-                icon="🛡️"
-                what="Defense"
-                s={d.defense}
-                words="allowed"
-                mine={mine}
-                tone="text-sky-600 dark:text-sky-400"
-              />
-            </div>
-          </article>
-        ))}
-      </div>
-      {hidden.length > 0 && (
-        <button
-          type="button"
-          onClick={() => setMore((m) => !m)}
-          className="w-full rounded-full bg-zinc-100 px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200"
+      <article className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-white/10">
+        <div
+          className={`flex items-center justify-between gap-2 bg-gradient-to-r px-4 py-2 text-white ${stripe(genderOf(d.division))}`}
         >
-          {more
-            ? "Show fewer"
-            : `See every division's leaders (${hidden.length} more)`}
-        </button>
-      )}
+          <p className="flex min-w-0 items-center gap-1.5 truncate text-sm font-bold">
+            {d.division}{" "}
+            <LevelTag level={d.level} className="!bg-white !text-zinc-900" />
+          </p>
+          {d.teamIds.some((id) => mine.has(id)) && (
+            <span className="shrink-0 rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-zinc-900">
+              ★ Yours
+            </span>
+          )}
+        </div>
+        {league && (
+          <p className="px-4 pt-1 text-[11px] text-zinc-500">{league}</p>
+        )}
+        <div className="grid grid-cols-2 divide-x divide-zinc-100 dark:divide-white/10">
+          {(
+            [
+              [
+                "offense",
+                "🔥",
+                "Offense",
+                d.offense,
+                "scored",
+                "text-orange-600 dark:text-orange-400",
+                t.offense,
+              ],
+              [
+                "defense",
+                "🛡️",
+                "Defense",
+                d.defense,
+                "allowed",
+                "text-sky-600 dark:text-sky-400",
+                t.defense,
+              ],
+            ] as const
+          ).map(([key, icon, what, s, words, tone]) => (
+            <button
+              key={key}
+              type="button"
+              disabled={!s}
+              aria-expanded={open === key}
+              onClick={() => toggle(key)}
+              className={`text-left transition enabled:hover:bg-zinc-50 dark:enabled:hover:bg-white/5 ${open === key ? "bg-zinc-50 dark:bg-white/5" : ""}`}
+            >
+              <Stat
+                icon={icon}
+                what={what}
+                s={s}
+                words={words}
+                mine={mine}
+                tone={tone}
+              />
+            </button>
+          ))}
+          {(open === "offense" || open === "defense") && (
+            <Top
+              what={open === "offense" ? "Offense" : "Defense"}
+              list={pts(
+                open === "offense" ? t.offense : t.defense,
+                open === "offense" ? "scored" : "allowed",
+              )}
+            />
+          )}
+        </div>
+        {facts.length > 0 && (
+          <div
+            className={`grid gap-px border-t border-zinc-100 bg-zinc-100 dark:border-white/10 dark:bg-white/10 ${wide ? "grid-cols-3" : "grid-cols-2"}`}
+          >
+            {facts.map((x, i) => (
+              <Fragment key={x.key}>
+                <button
+                  type="button"
+                  disabled={!x.list.length}
+                  aria-expanded={open === x.key}
+                  onClick={() => toggle(x.key)}
+                  className={`px-4 py-3 text-left transition enabled:hover:bg-zinc-50 dark:enabled:hover:bg-white/5 ${open === x.key ? "bg-zinc-50 dark:bg-zinc-800/60" : "bg-white dark:bg-zinc-900"}`}
+                >
+                  <p className="flex items-center justify-between gap-1 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
+                    <span>
+                      {x.icon} {x.what}
+                    </span>
+                    {x.list.length > 1 && (
+                      <span
+                        aria-hidden
+                        className={`transition ${open === x.key ? "rotate-90" : ""}`}
+                      >
+                        ›
+                      </span>
+                    )}
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
+                    {x.main}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">{x.sub}</p>
+                </button>
+                {i === rowEnd && shownFact && (
+                  <Top what={shownFact.what} list={shownFact.list} />
+                )}
+              </Fragment>
+            ))}
+          </div>
+        )}
+      </article>
     </section>
   );
 }

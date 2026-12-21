@@ -1,8 +1,9 @@
-import { Suspense } from "react";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { after } from "next/server";
+import ClassicTracker from "./ClassicTracker";
+import { CLASSIC_COOKIE } from "@/lib/classic-view";
 import {
-  popupAnnouncements,
   sendsAlerts,
   unreadCount,
 } from "@/lib/announcements";
@@ -29,28 +30,10 @@ import { featureGroup } from "@/lib/org-groups";
 import OrgLogo from "./OrgLogo";
 import RememberBrand from "./RememberBrand";
 import { myPracticesToday } from "@/lib/practice-attendance";
-import { TZ, localParts, zonedTime } from "@/lib/time";
+import { localParts, zonedTime } from "@/lib/time";
 import { recordVisit } from "@/lib/site-visits";
 import { syncIfStale } from "@/lib/teamsnap/scheduler";
 import { stopActing } from "./act-as/actions";
-import AnnouncementPopup from "./AnnouncementPopup";
-import WeekGamesPopup from "./WeekGamesPopup";
-import LiveRefresh from "./LiveRefresh";
-import { checkMyWeek } from "./game-confirm-actions";
-import RulesReadPopup from "./RulesReadPopup";
-import NameNeededPopup from "./NameNeededPopup";
-import RateOfficialsPopup from "./RateOfficialsPopup";
-import IncidentReviewPopup from "./IncidentReviewPopup";
-import AcceptAssignmentsPopup from "./AcceptAssignmentsPopup";
-import EmailImpactPopup from "./EmailImpactPopup";
-import { cookies } from "next/headers";
-import { emailImpact } from "@/lib/weekly-emails";
-import { assignmentsToAccept } from "@/lib/officiating-schedule";
-import { incidentsToAnswer } from "@/lib/game-incidents";
-import { gamesToRate } from "@/lib/official-ratings";
-import { nameToFinish } from "@/lib/name-needed";
-import { rulesToRead } from "@/lib/rules-read";
-import { weekToConfirm } from "@/lib/game-confirm";
 import OrgSwitcher from "./OrgSwitcher";
 import { OrgSearchButton } from "./OrgSearch";
 import OrgGear from "./OrgGear";
@@ -61,7 +44,7 @@ import { LogoutButton } from "./HomeActions";
 import ShareButton from "./ShareButton";
 import RoleChips from "./RoleChips";
 import TeamSwipe from "./TeamSwipe";
-import CoachCheckinSlot from "./checkin/CoachCheckinSlot";
+import AppPopups from "./AppPopups";
 
 type Tab =
   | "teams"
@@ -139,15 +122,8 @@ export default async function AppHeader({
     features,
     unread,
     myEvents,
-    popups,
     chatUnread,
     featureRows,
-    week,
-    rules,
-    toRate,
-    toAnswer,
-    toAccept,
-    impact,
   ] = await Promise.all([
     listOrgs(db),
     platform ? null : orgInfo(db, org),
@@ -155,85 +131,12 @@ export default async function AppHeader({
     orgFeatures(db, org),
     unreading,
     thunder && !user.isDirector ? checkInsFor(user) : 0,
-    // Not while a Director is viewing as this person.
-    user.actingBy || platform
-      ? []
-      : unreading.then((n) => (n ? popupAnnouncements(deps, user) : [])),
     platform ? 0 : chatUnreadCount(deps, user), // chats in every organization
     // Each organization's features, for grouping the logo menu (more than 4 organizations).
     db.query<{ org: string; features: string[] }>(
       "select org, array_agg(feature) as features from org_features group by org",
     ),
-    // A coach within 96 hours of their next game: this week's games, until they confirm (not while viewed as).
-    // A problem reading it never breaks the page: no pop-up then.
-    user.actingBy || platform
-      ? null
-      : weekToConfirm(db, user, new Date()).catch((e) => {
-          console.error("Week's games pop-up failed:", e);
-          return null;
-        }),
-    // Team staff: a League's rules to read once (not while viewed as); a problem never breaks the page.
-    user.actingBy || platform
-      ? null
-      : rulesToRead(db, user, new Date()).catch((e) => {
-          console.error("Rules pop-up failed:", e);
-          return null;
-        }),
-    // Head Coaches: rate the officiating of games played (not while viewed as); a problem never breaks the page.
-    user.actingBy || platform
-      ? null
-      : gamesToRate(db, user, new Date()).catch((e) => {
-          console.error("Officiating ratings pop-up failed:", e);
-          return null;
-        }),
-    // Scorers and officials: technicals and ejections the other side reported, to confirm or reject (not while viewed as).
-    user.actingBy || platform
-      ? []
-      : incidentsToAnswer(db, user, new Date()).catch((e) => {
-          console.error("Technicals and ejections pop-up failed:", e);
-          return [];
-        }),
-    // Officials: games they were put on and haven't accepted yet (not while viewed as); a problem never breaks the page.
-    user.actingBy || platform
-      ? []
-      : assignmentsToAccept({ pool: db, now: () => new Date() }, user)
-          .then((list) =>
-            list.map((g) => ({
-              id: g.id,
-              kind: g.league ?? g.kind,
-              day: g.start.toLocaleDateString("en-US", {
-                timeZone: TZ,
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-              }),
-              time: g.start.toLocaleTimeString("en-US", {
-                timeZone: TZ,
-                hour: "numeric",
-                minute: "2-digit",
-              }),
-              place: g.address ? `${g.place} · ${g.address}` : g.place,
-              home: g.home,
-              away: g.away,
-              position: g.position,
-              partner: g.partner,
-              group: g.group,
-            })),
-          )
-          .catch((e) => {
-            console.error("Assignments pop-up failed:", e);
-            return [];
-          }),
-    // Directors of Events: the weekly emails' impact (teams that acted since); a problem never breaks the page.
-    // Shown once per visit: the pop-up sets a 6-hour cookie, and until it ends this isn't read again.
-    user.actingBy || platform || (await cookies()).has("email_impact_seen")
-      ? []
-      : emailImpact({ pool: db, now: () => new Date() }, user).catch((e) => {
-          console.error("Email impact pop-up failed:", e);
-          return [];
-        }),
   ]);
-  const needName = nameToFinish(user);
   // Someone in no organization yet (a CourtCaptain account): CourtCaptain's own brand, no organization's.
   const neutral =
     !platform &&
@@ -723,9 +626,9 @@ export default async function AppHeader({
     </>
   );
 
-  // Scheduler View: beside the chips on wider screens, on their own row on a phone.
-  // (🆕 New site preview button removed Dec 10 while the new site is paused; the page still works at /league/<org>/preview.)
-  const hasShortcuts = !!schedulerView || !!officialsView;
+  // Scheduler View and 🆕 New site preview: beside the chips on wider screens, on their own row on a phone.
+  // (The preview button was hidden Dec 10–20 while the new site was paused.)
+  const hasShortcuts = !!schedulerView || (!!gear && !user.actingBy) || !!officialsView;
   const shortcuts = (
     <>
       {schedulerView && (
@@ -734,6 +637,16 @@ export default async function AppHeader({
           className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10"
         >
           Scheduler View
+        </Link>
+      )}
+      {/* 🆕 Preview the new site: each organization's Admins and Owners (Earl, Dec 9: one view for every organization,
+          its Owners first; the page checks again), opening on that organization. */}
+      {gear && !user.actingBy && (
+        <Link
+          href={`/league/${org}/preview`}
+          className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-amber-500/40 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/10"
+        >
+          🆕 New site preview
         </Link>
       )}
       {officialsView && (
@@ -747,8 +660,12 @@ export default async function AppHeader({
     </>
   );
 
+  // In the Classic view this visit (Earl, Dec 21): a bar back to the new view, and what's opened here is recorded.
+  const classic = (await cookies()).get(CLASSIC_COOKIE)?.value === "1";
+
   return (
     <>
+      {classic && <ClassicTracker org={org} />}
       <header
         data-app-header // app/ConfirmOnPublicPage.tsx: the week's games pop-up is this header's job here
         style={{ borderTopColor: brand.color }}
@@ -924,54 +841,8 @@ export default async function AppHeader({
           current={context}
         />
       )}
-      {/* A coach's Game Day check-in (on a day they coach): loads on its own, never holds up the page. */}
-      {!platform && (
-        <Suspense fallback={null}>
-          <CoachCheckinSlot user={user} />
-        </Suspense>
-      )}
-      {/* One pop-up at a time. The week's games come first (Earl, Dec 5): a coach within 96 hours of a game sees nothing else
-          until they confirm. Then rating the officiating of games played (Head Coaches), their name when it's TBD,
-          announcements, then the League's rules. */}
-      {/* A page left open on a phone: when the coach comes back to it (and every 5 minutes while it's showing), a quick
-          check whether their week's games (or games to rate the officiating, Dec 12) should pop up; if that changed, the page refreshes in place and it does (Earl, Dec 11). */}
-      {!user.actingBy && !platform && <LiveRefresh stamp={`${week ? "confirm" : "none"}|${toRate ? toRate.map((g) => g.id).join(",") : "none"}`} check={checkMyWeek} seconds={300} />}
-      {week && <WeekGamesPopup games={week.games} change={week.change} />}
-      {!week && toAnswer.length > 0 && <IncidentReviewPopup items={toAnswer} />}
-      {!week && !toAnswer.length && toAccept.length > 0 && (
-        <AcceptAssignmentsPopup items={toAccept} />
-      )}
-      {!week && !toAnswer.length && !toAccept.length && toRate && (
-        <RateOfficialsPopup games={toRate} />
-      )}
-      {!week && !toAnswer.length && !toAccept.length && !toRate && needName && (
-        <NameNeededPopup
-          first={user.firstName}
-          last={user.lastName}
-          need={needName}
-        />
-      )}
-      {!week &&
-        !toAnswer.length &&
-        !toAccept.length &&
-        !toRate &&
-        !needName &&
-        popups.length > 0 && <AnnouncementPopup items={popups} />}
-      {!week &&
-        !toAnswer.length &&
-        !toAccept.length &&
-        !toRate &&
-        !needName &&
-        popups.length === 0 &&
-        rules && <RulesReadPopup {...rules} />}
-      {!week &&
-        !toAnswer.length &&
-        !toAccept.length &&
-        !toRate &&
-        !needName &&
-        popups.length === 0 &&
-        !rules &&
-        impact.length > 0 && <EmailImpactPopup items={impact} />}
+      {/* Check-in and the pop-ups, one at a time (app/AppPopups.tsx; the new site shows the same). */}
+      {!platform && <AppPopups user={user} />}
 
       {/* Phones: a tab bar along the bottom, every tab visible, within thumb reach. Kept outside the header,
         whose blur effect would otherwise pin it to the header instead of the screen. */}
@@ -1098,3 +969,80 @@ const ICONS = {
   coaches:
     "M4.26 10.147a60.438 60.438 0 0 0-.491 6.347A48.62 48.62 0 0 1 12 20.904a48.62 48.62 0 0 1 8.232-4.41 60.46 60.46 0 0 0-.491-6.347m-15.482 0a50.636 50.636 0 0 0-2.658-.813A59.906 59.906 0 0 1 12 3.493a59.903 59.903 0 0 1 10.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.717 50.717 0 0 1 12 13.489a50.702 50.702 0 0 1 7.74-3.342M6.75 15a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm0 0v-3.675A55.378 55.378 0 0 1 12 8.443m-7.007 11.55A5.981 5.981 0 0 0 6.75 15.75v-1.5",
 };
+
+// The header's tools for the new site preview (Earl, Dec 21: "what's missing from the old view"): ✓ Check-in, 💬 chat,
+// 🔔 bell (Directors: Alerts to everyone / Thunder's all team staff; everyone else: their inbox), ? Support, the gear,
+// Share the login link and the Officials Scheduler. The same rules as AppHeader's own (each checked on the server);
+// `dark`: drawn over a dark page.
+export async function OrgHeaderTools({ user, org, dark = false }: { user: SessionUser; org: string; dark?: boolean }) {
+  const deps = { pool: db, now: () => new Date() };
+  const thunder = org === "thunder" && user.hasThunderRole;
+  const [here, { contexts }, features, unread, myEvents, chatUnread] = await Promise.all([
+    orgInfo(db, org),
+    currentContexts(user),
+    orgFeatures(db, org),
+    unreadCount(deps, user),
+    thunder && !user.isDirector ? checkInsFor(user) : 0,
+    chatUnreadCount(deps, user),
+  ]);
+  const chatOn = features.has("chat") || features.has("hosting-available");
+  const member = thunder || contexts.some((c) => c.org === org);
+  const [gear, alertSender, officialsView] = await Promise.all([
+    isOrgAdmin(db, user.coachId, org),
+    member && !thunder && sendsAlerts(deps, user, org),
+    features.has("officials") && orgHasArea(db, user.coachId, org, "officials", "assign"),
+  ]);
+  const btn = dark
+    ? "relative rounded-full p-1.5 text-white/70 hover:bg-white/10 hover:text-white"
+    : headerBtn;
+  const chat = chatOn ? { unread: chatUnread, icon: <HeaderIcon d={ICONS.chat} badge={chatUnread} /> } : undefined;
+  const bell = <HeaderIcon d={ICONS.bell} badge={unread} />;
+  const parentChat = org === "thunder" && user.isFamily && !user.hasThunderRole && chatOn;
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-1">
+      {myEvents > 0 && (
+        <Link
+          href="/events"
+          className="mr-1 rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-white hover:bg-emerald-700"
+        >
+          ✓ Check-in
+        </Link>
+      )}
+      {officialsView && (
+        <Link
+          href={`/org/${org}/officials-scheduler`}
+          className={`mr-1 shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${dark ? "text-white ring-1 ring-white/30 hover:bg-white/10" : "text-thunder-blue ring-1 ring-thunder-blue/30 hover:bg-blue-50"}`}
+        >
+          Officials Scheduler
+        </Link>
+      )}
+      {thunder && user.isDirector ? (
+        <HeaderPanels
+          className={btn}
+          chat={chat}
+          alert={{ audience: { roles: ALL_STAFF }, to: "all team staff", icon: bell }}
+        />
+      ) : alertSender ? (
+        <HeaderPanels
+          className={btn}
+          chat={chat}
+          alert={{ audience: { org, everyone: true }, to: `everyone at ${here?.short ?? here?.name ?? "this organization"}`, icon: bell }}
+        />
+      ) : (
+        <>
+          {chat && (member || parentChat) && <HeaderPanels className={btn} chat={chat} />}
+          {member && (
+            <Link href="/inbox" prefetch={false} aria-label={unread ? `Announcements, ${unread} unread` : "Announcements"} className={btn}>
+              {bell}
+            </Link>
+          )}
+        </>
+      )}
+      <SupportDrop org={org} className={btn} />
+      {here && (
+        <ShareButton path={here.login} title={`${here.name} on CourtCaptain`} label={`Share ${here.name}'s login link`} />
+      )}
+      {gear && !user.actingBy && <OrgGear org={org} coachId={user.coachId} user={user} />}
+    </div>
+  );
+}

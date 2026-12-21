@@ -1,5 +1,6 @@
 "use server";
 
+import { followerCounts } from "@/lib/team-followers";
 import { programRules } from "@/lib/league-rules";
 import { db } from "@/lib/db";
 import { hasFeature } from "@/lib/features";
@@ -37,7 +38,10 @@ export async function loadFollowedTeams(org: string, ids: string[]) {
   const list = Array.isArray(ids) ? [...new Set(ids.filter((x) => typeof x === "string" && /^\d{1,18}$/.test(x)))].slice(0, MAX_FOLLOWED) : [];
   const own = await hasFeature(db, org, "programs");
   const teams = await publicly(`followed:${today}:${own ? org : "*"}:${list.join(",")}`, () => followedTeams(db, now, list, own ? org : undefined));
-  return { ok: true as const, teams, today };
+  // Each team's follower number (lib/team-followers.ts): a count only, read fresh.
+  const counts = await followerCounts(db, teams.map((t) => t.id), now);
+  const followers = Object.fromEntries(teams.map((t) => [t.id, counts[t.id]?.total ?? 0]));
+  return { ok: true as const, teams, today, followers };
 }
 
 // Find your team, as they type a coach's last name (no login): teams only, no coach's name or contact. The list is read at
@@ -66,3 +70,4 @@ export async function loadSpotlight(leagues: { id: string; org: string }[], ids:
   }
   return { ok: true as const, leagues: out };
 }
+

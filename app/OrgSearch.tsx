@@ -16,7 +16,8 @@ import { ViewAsButton } from "./ViewAsButton";
 
 const linkCls = "font-medium text-thunder-blue hover:underline dark:text-blue-400";
 
-export function OrgSearchButton({ org, orgName }: { org: string; orgName: string }) {
+// `bare` (the new site preview, Dec 21): just the search, shown in its own card; no button or drop-down.
+export function OrgSearchButton({ org, orgName, bare = false }: { org: string; orgName: string; bare?: boolean }) {
   const [q, setQ] = useState("");
   const [res, setRes] = useState<{ coaches: CoachHit[]; players: PlayerHit[]; things: ThingHit[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,26 +70,11 @@ export function OrgSearchButton({ org, orgName }: { org: string; orgName: string
     </li>
   );
 
-  return (
-    <HeaderDrop
-      ariaLabel={`Search ${orgName}`}
-      title={`Search ${orgName}`}
-      className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/10"
-      label={
-        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden className="size-5">
-          <path
-            fillRule="evenodd"
-            d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.45 4.39l3.08 3.08a.75.75 0 1 1-1.06 1.06l-3.08-3.08A7 7 0 0 1 2 9Z"
-            clipRule="evenodd"
-          />
-        </svg>
-      }
-    >
-      {(close) => (
+  const panel = (close: () => void) => (
         <div className="flex flex-col">
           <p className="text-sm text-zinc-500">Type any part of a name, cell, email, team, gym or program. Parents find their players.</p>
           <input
-            autoFocus
+            autoFocus={!bare}
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -225,7 +211,24 @@ export function OrgSearchButton({ org, orgName }: { org: string; orgName: string
             )}
           </div>
         </div>
-      )}
+  );
+  if (bare) return panel(() => {});
+  return (
+    <HeaderDrop
+      ariaLabel={`Search ${orgName}`}
+      title={`Search ${orgName}`}
+      className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/10"
+      label={
+        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden className="size-5">
+          <path
+            fillRule="evenodd"
+            d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.45 4.39l3.08 3.08a.75.75 0 1 1-1.06 1.06l-3.08-3.08A7 7 0 0 1 2 9Z"
+            clipRule="evenodd"
+          />
+        </svg>
+      }
+    >
+      {panel}
     </HeaderDrop>
   );
 }

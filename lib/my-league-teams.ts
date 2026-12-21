@@ -23,9 +23,8 @@ export async function myLeagueTeamsByRole(q: Pick<Queryable, "query">, coachId: 
   return { coach: of("coach"), parent: of("parent") };
 }
 
-async function mineRows(q: Pick<Queryable, "query">, coachId: string, org: string, now: Date, league: boolean): Promise<{ id: string; kind: string }[]> {
-  const r = await q.query<{ id: string; kind: string }>(
-    `with mine as (
+// The teams a person is on ($1 = their coach id), with why: coach or parent. Shared by the queries below.
+const MINE = `
        select t.id, 'thunder' as org, 'coach' as kind from scenic_teams t join team_staff s on s.team_id = t.thunder_team_id where s.coach_id = $1
        union
        select t.id, 'thunder', 'parent' from scenic_teams t join team_players p on p.team_id = t.thunder_team_id
@@ -36,7 +35,24 @@ async function mineRows(q: Pick<Queryable, "query">, coachId: string, org: strin
        select t.id, ot.org, 'coach' from scenic_teams t join org_teams ot on ot.id = t.org_team_id join org_team_coaches c on c.team_id = ot.id where c.coach_id = $1
        union
        select t.id, 'scenic-city', 'coach' from scenic_teams t where (t.coach_id = $1 or t.owner_coach_id = $1) and t.org_team_id is null and t.thunder_team_id is null
-     )
+`;
+
+// Every League team the person is on, in any organization (current League programs): for counting followers
+// (lib/team-followers.ts). kind: coach (team staff) or parent.
+export async function myTeamsAnywhere(q: Pick<Queryable, "query">, coachId: string, now: Date): Promise<{ id: string; kind: string }[]> {
+  const r = await q.query<{ id: string; kind: string }>(
+    `with mine as (${MINE})
+     select distinct m.id::text, m.kind from mine m
+       join scenic_registrations r on r.team_id = m.id and r.removed_by is null
+       join scenic_programs p on p.id = r.program_id and p.kind = 'League' and p.ends_on >= $2::date`,
+    [coachId, easternDate(now)],
+  );
+  return r.rows;
+}
+
+async function mineRows(q: Pick<Queryable, "query">, coachId: string, org: string, now: Date, league: boolean): Promise<{ id: string; kind: string }[]> {
+  const r = await q.query<{ id: string; kind: string }>(
+    `with mine as (${MINE})
      select distinct m.id::text, m.kind from mine m
        join scenic_registrations r on r.team_id = m.id and r.removed_by is null
        join scenic_programs p on p.id = r.program_id and p.kind = 'League' and p.ends_on >= $3::date

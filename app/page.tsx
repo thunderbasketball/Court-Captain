@@ -1,7 +1,11 @@
 import { Suspense } from "react";
 import Splash from "./Splash";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { CLASSIC_COOKIE, newViewFor } from "@/lib/classic-view";
+import { PLATFORM } from "@/lib/contexts";
 import { currentUser, devBypass } from "@/lib/auth/server";
+import { db } from "@/lib/db";
 import { currentContexts } from "@/lib/contexts-server";
 import SupportCards from "./support/SupportCards";
 import AppHeader from "./AppHeader";
@@ -21,6 +25,17 @@ async function HomeContent() {
   const user = await currentUser();
   if (!user) redirect(devBypass ? "/dev-login" : "/login");
   const { active } = await currentContexts(user);
+  // Everyone opens the new view (Earl, Dec 21), unless this visit is in the Classic view (/classic). CourtCaptain's own
+  // page stays as it is.
+  // Someone the new view has nothing for yet (only an official) keeps this Home.
+  if (
+    (await cookies()).get(CLASSIC_COOKIE)?.value !== "1" &&
+    active?.org !== PLATFORM &&
+    (user.isFamily || (await newViewFor(db, user.coachId)))
+  ) {
+    const org = active?.org ?? "thunder";
+    redirect(org === "scenic-city" ? "/league/scenic-city/preview" : `/league/scenic-city/preview?as=${encodeURIComponent(org)}`);
+  }
   if (active) redirect(active.href);
   // A family (no team role) lands on their dashboard: their players and teams.
   if (user.isFamily && !user.hasThunderRole) redirect("/me");

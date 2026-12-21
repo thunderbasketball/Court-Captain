@@ -5,7 +5,7 @@ import LeagueRosterCards from "./LeagueRosterCards";
 
 // A team page's League rosters, each player on two rosters against the rules marked INELIGIBLE. `org` and `id`: the team's
 // page (as app/TeamDoubles.tsx); `teamId`: its League team.
-export default function MarkedLeagueRosters({ rosters, teamId, who, org, id }: { rosters: LeagueRoster[]; teamId: string; who: boolean; org: string; id: string }) {
+export default function MarkedLeagueRosters({ rosters, who, org, id }: { rosters: LeagueRoster[]; teamId?: string; who: boolean; org: string; id: string }) {
   const marks = Object.fromEntries(
     rosters.flatMap((r) =>
       r.players
@@ -18,5 +18,5 @@ export default function MarkedLeagueRosters({ rosters, teamId, who, org, id }: {
         ]),
     ),
   );
-  return <LeagueRosterCards rosters={rosters} teamId={teamId} who={who} marks={marks} />;
+  return <LeagueRosterCards rosters={rosters} who={who} marks={marks} />;
 }

@@ -34,7 +34,7 @@ export default function HeaderDrop({
       {open && (
         // Under the header (its nearest positioned box), over the page.
         <div className="absolute inset-x-0 top-full z-20 px-4 pt-2">
-          <div className="mx-auto max-w-3xl rounded-2xl bg-white p-3 shadow-lg ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
+          <div className="mx-auto max-w-3xl rounded-2xl bg-white p-3 text-left text-zinc-900 shadow-lg dark:text-white ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="text-sm font-semibold">{title}</span>
               <button

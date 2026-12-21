@@ -1,4 +1,5 @@
 import "server-only";
+import { CLASSIC_COOKIE } from "../classic-view";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
@@ -35,6 +36,8 @@ export async function setSessionCookie(token: string, expires: Date) {
     path: "/",
     expires,
   });
+  // Each login starts in the new view (Earl, Dec 21): the Classic view is chosen again if wanted.
+  (await cookies()).delete(CLASSIC_COOKIE);
   // Remember this device's coach (lib/device-coach): a public page can then ask them to log in to confirm their games.
   // A problem here never stops the login.
   try {
@@ -64,6 +67,7 @@ export async function clearSessionCookie() {
   const c = await cookies();
   c.delete(SESSION_COOKIE);
   c.delete(DEVICE_COOKIE);
+  c.delete(CLASSIC_COOKIE);
 }
 
 // The logged-in person, with roles fresh from the user record. Call this in every page and action.

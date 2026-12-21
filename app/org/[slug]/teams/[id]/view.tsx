@@ -1,3 +1,4 @@
+import type { TeamOnly } from "@/lib/team-parts";
 import { wrongBirthdate } from "@/lib/roster-match";
 import { teamCart } from "../../../../cart/teamCart";
 import InCartNote from "../../../../cart/InCartNote";
@@ -60,11 +61,13 @@ export async function OrgTeamView({
   id,
   searchParams = Promise.resolve({}),
   embedded = false,
+  only,
 }: {
   slug: string;
   id: string;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
   embedded?: boolean; // inside its row on the Teams list: no header, no ← Teams
+  only?: TeamOnly; // just that card (the new site's ⚙️; Earl, Dec 21)
 }) {
   const user = await currentUser();
   if (!user) redirect(devBypass ? "/dev-login" : "/login");
@@ -76,7 +79,7 @@ export async function OrgTeamView({
   }
   // Its team chip in the header when they're on its staff (like a Thunder team), else the organization's.
   const teamChip = `orgteam:${slug}:${found.team.id}`;
-  const body = <TeamBody user={user} slug={slug} found={found} searchParams={searchParams} embedded={embedded} />;
+  const body = <TeamBody user={user} slug={slug} found={found} searchParams={searchParams} embedded={embedded} only={only} />;
   if (embedded) return body;
   const headerContext = (await currentContexts(user)).contexts.some((c) => c.key === teamChip) ? teamChip : `org:${slug}`;
   // Who may see it is settled above; the header and the team then each show as soon as they're ready.
@@ -96,12 +99,14 @@ async function TeamBody({
   found,
   searchParams,
   embedded,
+  only,
 }: {
   user: SessionUser;
   slug: string;
   found: NonNullable<Awaited<ReturnType<typeof getOrgTeam>>>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
   embedded: boolean;
+  only?: TeamOnly;
 }) {
   const { team: t, canManage } = found;
   const deps = { pool: db, now: () => new Date() };
@@ -305,6 +310,7 @@ async function TeamBody({
         <PaidNotice />
       </Suspense>
       <TeamPage
+        only={only}
         org={slug}
         logo={{ url: logo.logo, kind: "org", id: String(t.id), canSet: logo.canSet }}
         embedded={embedded}

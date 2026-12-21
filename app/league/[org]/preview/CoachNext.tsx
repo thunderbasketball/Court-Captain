@@ -1,13 +1,14 @@
 // Coach At a Glance (D; Earl, Dec 8): each League team the person coaches gets its team page's "Next 10 days" (games,
 // scrimmages, practices), as its own organization keeps them: a Thunder team its booked and own-gym practices too, another
 // organization's team its own-gym practices, a solo team only its League games. Built on the server only for the teams
-// the server found they coach (lib/my-league-teams); attendance stays on the team's page in the app.
+// the server found they coach (lib/my-league-teams), with RSVPs and attendance on each item (Dec 21).
 import type { ReactNode } from "react";
 import { db } from "@/lib/db";
 import type { SessionUser } from "@/lib/auth/service";
 import { isOrgSlug } from "@/lib/orgs";
 import { seesWho } from "@/lib/org-admin";
 import { teamGymChoices, upcomingForTeam } from "@/lib/practice/schedule";
+import { myPlayers, rsvpsFor, takesAttendance } from "@/lib/event-attendance";
 import { easternDate } from "@/lib/time";
 import { scheduledGames } from "@/lib/scenic-games";
 import { teamScrimmages } from "@/lib/scrimmages";
@@ -59,21 +60,40 @@ export async function coachNext(
           : [],
       ]);
       const coach = coachIds.includes(r.id);
+      // RSVPs and attendance on each item (Earl, Dec 21: when logged in, on the Next 10 days items): its staff take
+      // attendance, a parent answers for their players; the same rules as the team's page (checked on the server).
+      const published = (games[r.id] ?? []).filter((g) => g.published);
+      const [staffTakes, mine] = ref
+        ? await Promise.all([takesAttendance(db, user, ref), myPlayers(db, user, ref)])
+        : [false, []];
+      const rsvps = ref
+        ? await rsvpsFor(
+            db,
+            ref,
+            [
+              ...practices.map((p) => ({ kind: "slot" as const, id: p.id })),
+              ...own.map((p) => ({ kind: "own" as const, id: p.id })),
+              ...published.map((g) => ({ kind: "game" as const, id: g.id })),
+              ...scrims.map((x) => ({ kind: "scrimmage" as const, id: x.id })),
+            ],
+            mine.map((p) => p.player),
+          )
+        : {};
       const book =
         coach && ref && isOrgSlug(ref.org)
           ? await practicesCard(user, ref, r.thunder, practices, own, deps)
           : null;
       const next10 = (
         <NextSevenDays
-          games={(games[r.id] ?? []).filter((g) => g.published)}
+          games={published}
           practices={practices}
           own={own}
           scrims={scrims}
           now={now}
           team={ref ?? { org: "scenic-city", teamId: r.id }}
-          staff={false}
-          mine={[]}
-          rsvps={{}}
+          staff={staffTakes}
+          mine={mine}
+          rsvps={rsvps}
         />
       );
       if (coach)

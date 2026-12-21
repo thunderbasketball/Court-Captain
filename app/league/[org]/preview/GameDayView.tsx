@@ -1,4 +1,5 @@
 import type { Standing } from "@/lib/preview-standing";
+import type { TeamParts } from "./team-tools";
 import type { AllTeams, OrgCardItem } from "./ArenaLayout";
 // Preview D's League page (the Arena): builds each section and hands them to ArenaLayout (A–C removed Dec 8).
 import type { Who } from "@/lib/visible-users";
@@ -54,6 +55,15 @@ export default function GameDayView({
   standing = [],
   viewing = null,
   orgCards = [],
+  orgCardsLater = null,
+  teamTools = null,
+  teamToolsLater = null,
+  prebuilt = [],
+  teamEdit = null,
+  headerTools = null,
+  family = null,
+  clubTeams,
+  search = null,
   orgCard = null,
   orgPublic = null,
   cameFrom = null,
@@ -84,9 +94,22 @@ export default function GameDayView({
   roles?: ViewRole[]; // D's header: See it as (logged in)
   visible?: Record<string, Who[]>; // D: 👁 Visible to, who sees each card by name (from the server)
   ownerGlance?: React.ReactNode; // D's At a Glance for an Owner or Admin (from the server)
-  whoRoles?: { label: string; items: string[] }[]; // D: the name tapped open: the roles they hold (from the server)
+  whoRoles?: {
+    label: string;
+    slug: string | null;
+    items: { name: string; role: string }[];
+  }[]; // D: the name tapped open: the roles they hold (from the server)
   standing?: Standing[]; // D: each organization they run, with their highest role there (See it as switches between them)
   viewing?: string | null; // D: the organization being viewed (?as=)
+  search?: { org: string; name: string } | null;
+  teamEdit?: { key: string; node: React.ReactNode } | null;
+  headerTools?: React.ReactNode;
+  family?: React.ReactNode; // a parent's players
+  clubTeams?: string[]; // another organization viewed: its own League teams (🏀 Teams lists only those) // the old header's tools, built on the server
+  teamTools?: { key: string; parts: Record<string, TeamParts | null> } | null; // the League parts of the teams on screen
+  teamToolsLater?: Promise<{ key: string; parts: Record<string, TeamParts | null> } | null> | null; // their coached teams' parts, sent after the page
+  prebuilt?: string[]; // those teams' ids
+  orgCardsLater?: Promise<OrgCardItem[]> | null; // the League's own Home cards, after the page
   orgCards?: OrgCardItem[]; // D: the organization picked (not the League): its Home's cards, as the menus' buttons
   orgCard?: React.ReactNode; // D: the open one's body (built on the server)
   cameFrom?: { slug: string; name: string } | null; // came by 🏆 League view from this organization's public view
@@ -317,6 +340,14 @@ export default function GameDayView({
       standing={standing}
       viewing={viewing}
       orgCards={orgCards}
+      orgCardsLater={orgCardsLater}
+      teamTools={teamTools}
+      teamToolsLater={teamToolsLater}
+      prebuilt={prebuilt}
+      teamEdit={teamEdit}
+      headerTools={headerTools}
+      family={family}
+      search={search}
       orgCard={orgCard}
       orgPublic={orgPublic}
       cameFrom={cameFrom}
@@ -379,7 +410,17 @@ export default function GameDayView({
         ) : null,
         comp: compNode,
         rec: recNode,
-        teams: <LeagueTeams groups={league.groups} clubs={clubs} />,
+        // Another organization viewed (Earl, Dec 21: Thunder's Owner saw the League's 152 teams): only its own.
+        teams: (
+          <LeagueTeams
+            groups={
+              clubTeams
+                ? league.groups.map((g) => ({ ...g, teams: g.teams.filter((t) => clubTeams.includes(t.id)) }))
+                : league.groups
+            }
+            clubs={clubs}
+          />
+        ),
         gameDays: hostDays,
         bSched: sched("Boys"),
         bStand: stand("Boys"),

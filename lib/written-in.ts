@@ -128,7 +128,7 @@ export async function writtenInTodo(q: Q, org: string): Promise<WrittenInTodo[]>
        from game_written_in w join scenic_matchups m on m.id = w.matchup_id join scenic_programs p on p.id = m.program_id
        join scenic_teams t on t.id = w.team_id join scenic_teams ta on ta.id = m.team_a join scenic_teams tb on tb.id = m.team_b
       where w.fixed_at is null and (p.org = $1 or ${TEAM_ORG_SQL("t")} = $1)
-      order by m.day desc, m.starts nulls last, w.reported_at`,
+      order by m.day desc, m.starts nulls last, w.reported_at, w.id`,
     [org],
   );
   return r.rows.map((x) => ({

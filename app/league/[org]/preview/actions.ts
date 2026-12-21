@@ -1,5 +1,6 @@
 "use server";
 
+import { teamFollowers, type FollowerCount } from "@/lib/team-followers";
 import { db } from "@/lib/db";
 import { currentUser } from "@/lib/auth/server";
 import { isOrgAdmin, orgHasArea } from "@/lib/org-admin";
@@ -63,6 +64,7 @@ export type TeamInfo = {
   staff: { list: LeagueStaffMember[]; viewAs: boolean; contacts: boolean };
   // 👁 Visible to (for development): who sees this team's private parts, by name.
   seenBy: Who[];
+  followers: FollowerCount; // its follower number (lib/team-followers.ts): devices of its staff, families and followers
   // Its coming practices (Earl, Dec 9: an organization with CourtPractice), soonest first: booked slots (Thunder) and its
   // own-gym practices. Only for the team's coaches and parents and its organization's Owners, Admins and Directors of
   // Rosters or Development; null for anyone else or an organization without practices.
@@ -194,6 +196,7 @@ export async function teamInfoAction(org: unknown, programId: unknown, teamId: u
       contacts,
     },
     seenBy: user ? forViewer(await teamSeenBy(org, teamId), user.coachId, !!user.actingBy) : [],
+    followers: await teamFollowers(db, [teamId], new Date()),
     practices: await teamPractices(teamId, user?.coachId ?? null, coaches || mineByRole.parent.includes(teamId), now),
   };
 }

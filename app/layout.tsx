@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { BRAND_SCRIPT } from "@/lib/brand-script";
 import LoginToConfirm from "./LoginToConfirm";
 import AddToHomeScreen from "./AddToHomeScreen";
+import FollowReport from "./FollowReport";
 import AppPush from "./AppPush";
 
 const geistSans = Geist({
@@ -48,6 +49,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </Suspense>
         {/* Once on each phone: how to put the app on the home screen (app/AddToHomeScreen.tsx). */}
         <AddToHomeScreen />
+        {/* Each team's follower number: this device reports the teams it follows or is on (app/FollowReport.tsx). */}
+        <Suspense fallback={null}>
+          <FollowReport />
+        </Suspense>
         {/* In the CourtCaptain phone app: its phone for notifications (app/AppPush.tsx). */}
         <AppPush />
       </body>

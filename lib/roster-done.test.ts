@@ -29,7 +29,8 @@ describe("rosters complete", () => {
     await player(noNumber, "A", null, "2017-03-01", 4);
     await player(twice, "A", "3", "2017-03-01", 4);
     await player(twice, "B", "03", "2017-04-01", 4);
-    expect(await rostersDone(db.pool, "club", NOW)).toEqual({
+    // (Each part also lists its teams and what each is missing: toMatchObject checks the totals.)
+    expect(await rostersDone(db.pool, "club", NOW)).toMatchObject({
       using: 1,
       total: 6,
       percent: 17,
@@ -55,7 +56,7 @@ describe("rosters complete", () => {
     };
     const [l1] = [await st("5B One"), await st("5B Two"), await st("5B Gone", true)];
     await q("insert into scenic_team_players (team_id, first_name, last_name, grade, jersey, birthdate, added_by) values ($1, 'A', 'X', 5, '4', '2016-03-01', 't')", [l1]);
-    expect(await rostersDone(db.pool, "scenic-city", NOW)).toEqual({
+    expect(await rostersDone(db.pool, "scenic-city", NOW)).toMatchObject({
       using: 1,
       total: 2,
       percent: 50,

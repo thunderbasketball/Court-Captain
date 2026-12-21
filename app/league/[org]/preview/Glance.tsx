@@ -22,7 +22,7 @@ export default function TeamGlance({
   programId: string;
   teams: StripTeam[];
   today: string;
-  role: "coach" | "parent";
+  role: "coach" | "parent" | "follower";
   next10?: Record<string, ReactNode>;
   all?: string[]; // all their teams (coached and their children's): the others show too, closed (Earl, Dec 8)
 }) {
@@ -41,12 +41,14 @@ export default function TeamGlance({
         .getElementById(`glance-${want}`)
         ?.scrollIntoView({ block: "start" });
   }, [want]);
+  // A parent whose children's teams play in no League (Earl, Dec 21): their 👪 players above are their whole glance.
+  if (!list.length && role === "parent") return null;
   return (
     <section>
       <h3 className="mb-3 px-1 text-xl font-black tracking-tight">
         👋 At a Glance{" "}
         <span className="text-sm font-medium text-zinc-500">
-          · {role === "coach" ? "the teams you coach" : "your children's teams"}
+          · {role === "coach" ? "the teams you coach" : role === "follower" ? "the teams you follow" : "your children's teams"}
         </span>
       </h3>
       {!list.length ? (

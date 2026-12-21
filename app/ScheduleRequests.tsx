@@ -18,7 +18,7 @@ const short = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("
 // `open`: starts opened (the Scheduler's 🕒 Requests on Matchups, Dec 13).
 // `full`: League staff see every day's time requests even after they close to the team (🕒 on Matchups). Otherwise
 // (the team page; Earl, Dec 13) a day whose requests closed to the team shows only Sit out, and with none open the card
-// is called "Sit out". The League's hour blocks only with `full` (Earl, Dec 13: set from the Scheduler, not the team page).
+// is still called "Schedule requests" (Earl, Dec 21; it was "Sit out"). The League's hour blocks only with `full` (Earl, Dec 13: set from the Scheduler, not the team page).
 export default function ScheduleRequests({
   teamId,
   days: initial,
@@ -103,7 +103,7 @@ export default function ScheduleRequests({
   }
 
   return (
-    <SubCard title={anyRequests ? "Schedule requests" : "Sit out"} open={startOpen} count={open ? `${open} open` : `${days.length} date${days.length === 1 ? "" : "s"}`}>
+    <SubCard title="Schedule requests" open={startOpen} count={open ? `${open} open` : `${days.length} date${days.length === 1 ? "" : "s"}`}>
       {error && <Toast key={error} message={error} />}
       {confirmDialog}
       <div className="space-y-3 px-4 py-3">

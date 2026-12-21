@@ -62,8 +62,8 @@ export async function TeamsContent({
   const imports = (await listThunderImports({ pool: db, now: () => new Date() }, user)) ?? [];
   const sp = await searchParams;
   const view = sp.view;
-  // Teams whose page is open right in their row (↗; `?team=<id>,…`): only those are built.
-  const openTeams = new Set(typeof sp.team === "string" ? sp.team.split(",") : []);
+  // Teams whose page is open right in their row (↗; `?teampage=<id>,…`): only those are built.
+  const openTeams = new Set(typeof sp.teampage === "string" ? sp.teampage.split(",") : []);
   // Roster players needs player registrations (CourtPlayers); Directors of Programs (checked again on the server).
   const uniformsOn = await hasFeature(db, "thunder", "uniforms"); // numbers are set on Uniforms
   const rosterBoard = (await hasFeature(db, "thunder", "player-registration")) && hasArea(user, "teams");

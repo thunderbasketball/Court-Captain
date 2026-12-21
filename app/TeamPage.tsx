@@ -1,8 +1,11 @@
+import type { TeamOnly } from "@/lib/team-parts";
+import { TeamToolsButtons } from "./league/[org]/preview/team-tools";
 import TeamStandings from "./TeamStandings";
+import TeamFollowers from "./TeamFollowers";
 import type { RosterDiff } from "@/lib/roster-variance";
 import { TeamRosterWarning } from "./RosterDiffs";
 import { inName } from "@/lib/team-names";
-import { TeamLogoPanel, TeamLogoPlus } from "./TeamLogoEditor";
+import TeamLogoEditor, { TeamLogoPanel, TeamLogoPlus } from "./TeamLogoEditor";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import TeamDoubles, { DoubleChip, IneligibleChip } from "./TeamDoubles";
@@ -68,6 +71,7 @@ export default function TeamPage(p: {
   edit?: ReactNode; // the team card's tools (Edit, Alternate name)
   next7: ReactNode;
   opened: string; // ?tab=staff|roster|games|programs|uniforms|practices opens that card
+  only?: TeamOnly; // just that part, open (the new site's ⚙️ Manage and team tools; nothing else of the page)
   staff: {
     list: TeamStaffRow[];
     waiting: { first: string; last: string; tool?: ReactNode } | null; // a Head Coach named without a cell yet
@@ -118,6 +122,253 @@ export default function TeamPage(p: {
   const hasHead = p.staff.list.some((s) => s.role === "HeadCoach");
   const rosterAlert = p.roster.alert || dups.length > 0 || !!p.rosterDiffs?.some((d) => d.rows.some((x) => x.change !== null && (x.change !== "details" || x.birthdate)));
   const staffEmails = [...new Set(p.staff.list.flatMap((s) => (s.email ? [s.email.toLowerCase()] : [])))];
+  // The new site's tools row (Earl, Dec 21: what isn't there for this team doesn't show): its buttons, only those it has.
+  if (p.only === "tools")
+    return (
+      <TeamToolsButtons
+        next={p.next7 ?? null}
+        has={[
+          ...(p.practices ? (["practices"] as const) : []),
+          ...(p.uniforms ? (["uniforms"] as const) : []),
+          ...(p.playbook ? (["playbook"] as const) : []),
+          ...(p.logo?.canSet ? (["logo"] as const) : []),
+          ...(p.register || p.cart ? (["register"] as const) : []),
+          ...(p.edit || p.footer ? (["team"] as const) : []),
+        ]}
+      />
+    );
+  // The new site's team tools (Earl, Dec 21): one part on its own, open. Not there for this team: a short note.
+  if (p.only && p.only !== "staff" && p.only !== "roster") {
+    const none = (what: string) => <p className="p-3 text-sm text-zinc-500">{what}</p>;
+    const part =
+      p.only === "next"
+        ? (p.next7 ?? none("Nothing in the next 10 days."))
+        : p.only === "uniforms"
+          ? p.uniforms
+            ? (
+                <CollapseCard title="Uniforms" count={p.uniforms.count} open alert={p.uniforms.alert}>
+                  {p.uniforms.body}
+                </CollapseCard>
+              )
+            : none("Uniforms aren't set up for this team.")
+          : p.only === "practices"
+            ? p.practices
+              ? (
+                  <CollapseCard title="Practices" count={p.practices.count} open action={p.practices.action}>
+                    {p.practices.body}
+                  </CollapseCard>
+                )
+              : none("Practices aren't set up for this team.")
+            : p.only === "playbook"
+              ? p.playbook
+                ? (
+                    <CollapseCard title="Playbook" count={p.playbook.count} open action={p.playbook.action}>
+                      {p.playbook.body}
+                    </CollapseCard>
+                  )
+                : none("The Playbook isn't set up for this team.")
+              : p.only === "team"
+                ? p.edit || p.footer
+                  ? (
+                      <section className={`${card} p-4`}>
+                        {p.edit}
+                        {p.footer && <div className="mt-2">{p.footer}</div>}
+                      </section>
+                    )
+                  : none("Only its organization's Directors edit or delete this team.")
+              : p.only === "register"
+                ? p.register || p.cart
+                  ? (
+                      <>
+                        {p.register && (
+                          <CollapseCard title={p.register.title} count={p.register.count} open>
+                            {p.register.body}
+                          </CollapseCard>
+                        )}
+                        {p.cart && (
+                          <CollapseCard title="Cart" count={p.cart.count} open tint={p.cart.count ? "yellow" : undefined}>
+                            <div className="px-4 pb-4">{p.cart.body}</div>
+                          </CollapseCard>
+                        )}
+                      </>
+                    )
+                  : none("No League is open for this team to register now.")
+              : p.logo?.canSet
+                ? (
+                    <section className={`${card} p-4`}>
+                      <TeamLogoEditor kind={p.logo.kind} id={p.logo.id} logo={p.logo.url} bare />
+                    </section>
+                  )
+                : none("Only the team's Head Coach, Team Manager or its organization's Directors set its logo.");
+    return <div className="space-y-3">{part}</div>;
+  }
+  // Just its Staff or its Roster card, open (the new site's ⚙️ on a team's Staff and Roster; Earl, Dec 21).
+  if (p.only === "staff")
+    return (
+      <CollapseCard
+        inner
+        title="Staff"
+        count={p.staff.list.length}
+        open
+        alert={!hasHead}
+        actionPad="pr-56"
+        action={
+          <span className="flex items-center gap-1.5">
+            <TextIcon cells={p.staff.list.flatMap((s) => (s.cell ? [s.cell] : []))} label="Text staff" />
+            {p.staff.chatKey && (
+              <PanelIcon id={`chat-team-${t.id}`} label={`${t.name} team chat`}>
+                <ChatIcon />
+              </PanelIcon>
+            )}
+            <EmailPanelIcon id={`email-staff-${t.id}`} emails={staffEmails} label="Email staff" />
+            {p.staff.add}
+          </span>
+        }
+      >
+        {p.staff.addPanel}
+        {/* ✉️ Email staff: the email app, or 📋 Copy emails to paste into web mail. */}
+        <CardPanel id={`email-staff-${t.id}`}>
+          <div className="pt-3">
+            <EmailButtons emails={staffEmails} label="Email staff" pickHint="" />
+          </div>
+        </CardPanel>
+        {p.staff.chatKey && (
+          <CardPanel id={`chat-team-${t.id}`}>
+            <ChatPanel chatKey={p.staff.chatKey} />
+          </CardPanel>
+        )}
+        {!p.staff.list.length && !p.staff.waiting && <p className="px-4 pb-4 text-sm text-zinc-500">No staff yet.</p>}
+        {p.staff.waiting && (
+          <div className="flex items-center justify-between gap-3 border-t border-zinc-100 px-4 py-3 dark:border-white/5">
+            <span className="min-w-0 text-sm">
+              <span className="block font-medium">
+                {p.staff.waiting.first} {p.staff.waiting.last}
+              </span>
+              <span className="block text-xs text-zinc-500">Head Coach · no cell or email yet</span>
+            </span>
+            {p.staff.waiting.tool}
+          </div>
+        )}
+        <ul className="divide-y divide-zinc-100 border-t border-zinc-100 dark:divide-white/5 dark:border-white/5">
+          {p.staff.list.map((s) => (
+            <PersonRow
+              key={`${s.coachId}-${s.role}`}
+              first={s.first}
+              last={s.last}
+              avatarTone={roleTone[s.role as keyof typeof roleTone] ?? "zinc"}
+              href={p.staff.viewAs && /^\d+$/.test(s.coachId) ? (s.coachId === p.staff.me ? "/me" : `/me/${s.coachId}`) : undefined}
+              collapsed
+              chips={
+                <>
+                  {s.verified && <VerifiedCheck />}
+                  <Chip tone={roleTone[s.role as keyof typeof roleTone] ?? "zinc"}>{roleNames[s.role] ?? s.role}</Chip>
+                  {p.staff.viewAs && s.coachId !== p.staff.me && /^\d+$/.test(s.coachId) && <ViewAsButton coachId={s.coachId} name={`${s.first} ${s.last}`} />}
+                </>
+              }
+            >
+              {s.cell && (
+                <p>
+                  <PhoneLink cell={s.cell} label={formatCell(s.cell)} />
+                </p>
+              )}
+              {s.email ? (
+                <p className="truncate">
+                  <EmailLink email={s.email} />
+                </p>
+              ) : (
+                s.role === "HeadCoach" && (
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-semibold text-red-600 dark:text-red-400">No email yet</p>
+                    {p.staff.headEmail(s)}
+                  </div>
+                )
+              )}
+              {p.staff.edit?.(s)}
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs">{s.addedBy && `Added by ${s.addedBy}`}</p>
+                <span className="flex flex-wrap items-center justify-end gap-2">
+                  {p.staff.reset?.ids.includes(s.coachId) && <ResetLoginButton org={p.staff.reset.org} coachId={s.coachId} name={`${s.first} ${s.last}`} />}
+                  {p.staff.remove(s)}
+                </span>
+              </div>
+            </PersonRow>
+          ))}
+        </ul>
+      </CollapseCard>
+    );
+  if (p.only === "roster")
+    return (
+      <CollapseCard
+        inner
+        title="Roster"
+        count={p.roster.rows.length}
+        open
+        alert={rosterAlert}
+        badge={p.roster.badge}
+        actionPad="pr-56"
+        action={
+          <span className="flex items-center gap-1.5">
+            <TextIcon cells={p.roster.cells} label="Text parents" />
+            {p.roster.chatKey && (
+              <PanelIcon id={`chat-parents-${t.id}`} label={`${t.name} parents chat`}>
+                <ChatIcon />
+              </PanelIcon>
+            )}
+            <EmailPanelIcon id={`email-parents-${t.id}`} emails={p.roster.emails} label="Email parents" />
+            {p.roster.add}
+          </span>
+        }
+      >
+        <CardPanel id={`email-parents-${t.id}`}>
+          <div className="pt-3">
+            <EmailButtons emails={[...new Set(p.roster.emails.map((e) => e.toLowerCase()))]} label="Email parents" pickHint="" />
+          </div>
+        </CardPanel>
+        {p.roster.chatKey && (
+          <CardPanel id={`chat-parents-${t.id}`}>
+            <ChatPanel chatKey={p.roster.chatKey} />
+          </CardPanel>
+        )}
+        {dups.length > 0 && (
+          <p className="mx-4 mb-3 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30">
+            Two players have {dupLabel(dups)}. Each player on the team needs their own number.
+          </p>
+        )}
+        {p.rosterDiffs && <TeamRosterWarning diffs={p.rosterDiffs} />}
+        <Suspense fallback={null}>
+          <TeamDoubles org={p.org} id={t.id} className="mx-4 mb-3" />
+        </Suspense>
+        {p.roster.note}
+        {!p.roster.rows.length && <p className="px-4 pb-4 text-sm text-zinc-500">{p.roster.empty}</p>}
+        <ul className="divide-y divide-zinc-100 border-t border-zinc-100 dark:divide-white/5 dark:border-white/5">
+          {p.roster.rows.map((r) => (
+            <RosterPlayerRow
+              key={r.key}
+              className="px-4 py-2.5"
+              line={
+                <>
+                  <span className="flex min-w-0 flex-wrap items-center gap-1">
+                    <span className="truncate font-medium">
+                      <JerseyNumber n={r.number} dup={isDup(r.number, dups)} />
+                      {isDup(r.number, dups) && <span className="mr-1.5 text-xs font-semibold text-red-600 dark:text-red-400">duplicate</span>}
+                      {r.first} <span className="font-semibold">{r.last}</span>
+                    </span>
+                    {r.chips}
+                    {unlocked.has(playerKey(r.first, r.last)) && <IneligibleChip why="not on locked roster" />}
+                    <Suspense fallback={null}>
+                      <DoubleChip org={p.org} id={t.id} name={`${r.first} ${r.last}`} />
+                    </Suspense>
+                  </span>
+                  <span className="shrink-0 text-right text-xs text-zinc-400">{r.right}</span>
+                </>
+              }
+              more={r.more}
+            />
+          ))}
+        </ul>
+        {p.roster.after}
+      </CollapseCard>
+    );
   return (
     // A phone: one column. A wide screen: the team, its registrations and Next 10 days on the left; Staff, Roster, Games
     // and the rest on the right.
@@ -159,6 +410,10 @@ export default function TeamPage(p: {
             <p className="text-sm text-zinc-500 dark:text-zinc-400">
               {t.gender} · {t.grades}
             </p>
+            {/* Its follower number (devices of its staff, families and followers), when it plays in a League. */}
+            <Suspense fallback={null}>
+              <TeamFollowers leagueTeamIds={(p.leagues ?? []).flatMap((l) => (l.teamId ? [l.teamId] : []))} />
+            </Suspense>
             {t.practiceLocations.length > 0 && <p className="text-sm text-zinc-500 dark:text-zinc-400">Practices: {t.practiceLocations.join(", ")}</p>}
             {t.createdBy && <p className="mt-1 text-xs text-zinc-400">Created by {t.createdBy}</p>}
             {[...p.musts, ...(dups.length ? [`DUPLICATE NUMBERS: ${dupLabel(dups)}` as const] : [])].map((m) => (

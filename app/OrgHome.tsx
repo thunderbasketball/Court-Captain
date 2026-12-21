@@ -1,4 +1,5 @@
 import GameDaysCard from "./GameDaysCard";
+import { confirmNow } from "@/lib/confirm-clock";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { currentUser, devBypass } from "@/lib/auth/server";
@@ -225,6 +226,13 @@ export async function homeCardList(
   org: OrgSlug,
   roles: string[],
   sp: Record<string, string | string[] | undefined>,
+  // lite (the new site preview's League cards; Earl, Dec 21: it took ~10 s): skip what only Home's Metrics, Teams,
+  // Programs and Reports need (the preview has its own), so their counts and red alerts aren't worked out.
+  lite = false,
+  // preview (the new site preview; Earl, Dec 21): roster changes to approve get their own card (Home has them in At a Glance).
+  preview = false,
+  // glance (the preview with no card open: its At a Glance is on screen, Earl, Dec 21): its numbers are needed then.
+  glance = false,
 ): Promise<{ cards: MemberCard[]; open: string | null }> {
   // Register ALL is in Teams now: an old link to it (?open=register) opens Teams, with it open.
   const asked = typeof sp.open === "string" ? sp.open.split(",") : null;
@@ -274,13 +282,16 @@ export async function homeCardList(
   const leagueMember = has("team-registration") && (roles.includes("Solo") || roles.includes("Coach"));
 
   // What the card titles need (counts and red alerts); the cards' contents are built only when opened.
-  const metrics = admin ? await orgMetrics({ pool: db, now: () => now }, user, org) : null;
+  // In the new site preview only while its At a Glance is on screen (Earl, Dec 21: slow with a card open; At a Glance
+  // empty without them); the red alerts below work them out on their own when there are none.
+  const metrics = admin && !lite && (!preview || glance) ? await orgMetrics({ pool: db, now: () => now }, user, org) : null;
   const todo = metrics ? todoCounts(metrics) : null;
   // Roster differences (Earl, Dec 10): League rosters against current team rosters, for its Owners, Admins and Directors of Teams.
-  const rosterDiffs = admin || teamsArea ? await orgRosterDiffs(db, user, org, now) : [];
+  const rosterDiffs = (admin || teamsArea) && (!lite || preview) ? await orgRosterDiffs(db, user, org, now) : [];
   // This week's game confirmations by team (Earl, Dec 10), for all its staff (Owners, Admins and Directors): Home's top card
   // until every one of its teams has confirmed, then inside At a Glance.
-  const weekList = (await isOrgStaff(db, user.coachId, org)) ? await weekTeams(db, org, now) : [];
+  // The test clock (lib/confirm-clock.ts; the Mac only) moves this card with the pop-up.
+  const weekList = (await isOrgStaff(db, user.coachId, org)) ? await weekTeams(db, org, confirmNow()) : [];
   const notConfirmed = weekList.some((t) => !t.confirmed);
   const clubTeams = has("team-building") && (teamsArea || !!clubCoach.rowCount || myCenters.length > 0);
   const leagueTeams = has("team-registration") && (teamsArea || leagueMember);
@@ -371,7 +382,7 @@ export async function homeCardList(
   );
   // Officials (under Scores, only on a Game Day): today's games at its gyms, the officials on them, and what it owes each.
   const todayGames = scoreList?.filter((g) => g.day === easternDate(now)) ?? [];
-  const reports = await reportParts(user, org, now);
+  const reports: Awaited<ReturnType<typeof reportParts>> = lite ? [] : await reportParts(user, org, now);
   // 📌 Gym notes (lib/gym-notes.ts): the top card for its Facilities managers, when it has gyms.
   const notes = await gymNotes(db, user, org, now);
   const liveNotes = notes?.filter((g) => g.bullets?.length).length ?? 0;
@@ -386,8 +397,9 @@ export async function homeCardList(
     : [];
   const officiatingWait = officiating?.filter((r) => r.status === "pending").length ?? 0;
   const teamAlert =
+    !lite &&
     // Its players on two teams against a League's rules: flashes to whoever manages its teams.
-    (clubTeams && openCount(metrics ? metrics.teamConflicts : teamsArea ? await orgConflicts(db, org, now) : []) > 0) ||
+    ((clubTeams && openCount(metrics ? metrics.teamConflicts : teamsArea ? await orgConflicts(db, org, now) : []) > 0) ||
     (org === "thunder"
       ? !!alerts?.teams
       : (metrics
@@ -399,10 +411,10 @@ export async function homeCardList(
               ])
             ).flat().length) > 0 || // two players with one number
         (metrics ? metrics.missing.length : clubTeams ? (await teamsMissing(db, org)).length : 0) > 0 ||
-        (leagueTeams && (await leagueTeamsMissing(now))));
+        (leagueTeams && (await leagueTeamsMissing(now)))));
 
   // The League programs its teams register for (Register ALL Teams; null unless they manage its teams).
-  const regProgs = !clubTeams
+  const regProgs = !clubTeams || lite
     ? null
     : org === "thunder"
       ? await thunderPrograms({ pool: db, now: () => now }, user)
@@ -540,6 +552,26 @@ export async function homeCardList(
             count: "needs your approval",
             alert: true,
             body: <OwnerRemovalCard list={ownerRemovals.map((x) => ({ id: x.id, orgName: x.orgName, requestedBy: x.requestedBy }))} />,
+          },
+        ]
+      : []),
+    // The new site preview: roster changes to approve as their own card (Earl, Dec 21: League roster changes must be approved).
+    // Only the League's (lite): another organization's are already in its At a Glance (Earl, Dec 21: shown twice).
+    ...(preview && lite && rosterDiffs.length
+      ? [
+          {
+            key: "roster-changes",
+            title: "⚠ Roster changes to approve",
+            count: `${rosterDiffs.length} team${rosterDiffs.length === 1 ? "" : "s"}`,
+            alert: true,
+            body: (
+              <div className="space-y-2 p-3">
+                <p className="text-xs text-zinc-500">
+                  Each team&apos;s current roster against its League roster (locked at its 1st game). Approve a change to put it on the League roster.
+                </p>
+                <RosterDiffList list={rosterDiffs} />
+              </div>
+            ),
           },
         ]
       : []),

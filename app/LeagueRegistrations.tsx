@@ -1,4 +1,5 @@
 import InCartNote from "./cart/InCartNote";
+import type { ReactNode } from "react";
 import { inCarts } from "@/lib/cart";
 import type { SessionUser } from "@/lib/auth/service";
 import type { LeagueTeamPage } from "@/lib/scenic-team-page";
@@ -24,6 +25,7 @@ export default async function LeagueRegistrations({
   requests,
   canAdd,
   today,
+  after,
 }: {
   user: SessionUser;
   teamId: string; // its copy in the League
@@ -32,6 +34,7 @@ export default async function LeagueRegistrations({
   requests: RequestDay[] | null;
   canAdd: boolean;
   today: string;
+  after?: ReactNode; // beside Schedule requests (the new site: 🔒 League roster; Earl, Dec 21)
 }) {
   const terms =
     canAdd && !user.actingBy
@@ -77,6 +80,7 @@ export default async function LeagueRegistrations({
         );
       })}
       {requests && requests.length > 0 && <ScheduleRequests teamId={teamId} days={requests} />}
+      {after}
     </div>
   );
 }
