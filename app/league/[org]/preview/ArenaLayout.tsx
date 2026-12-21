@@ -99,7 +99,8 @@ type Key =
   | "gStand"
   | "atGlance"
   | "teams"
-  | "gameDays";
+  | "gameDays"
+  | "officials";
 type View = "me" | "day" | "season" | "boys" | "girls";
 
 export default function ArenaLayout({
@@ -139,6 +140,7 @@ export default function ArenaLayout({
   prebuilt = [],
   teamEdit = null,
   family = null,
+  officiating = null,
   headerTools = null,
   search = null,
   orgCard = null,
@@ -185,11 +187,15 @@ export default function ArenaLayout({
   viewing?: string | null; // the organization being viewed (?as=): their role there is See it as's first button
   orgCards?: OrgCardItem[]; // the organization picked (not the League): its Home's cards as the menus' buttons (?manage=org-<key>)
   search?: { org: string; name: string } | null; // 🔍 the organization viewed (its Owners, Admins and Directors; checked on the server)
+  officiating?: ReactNode; // 🦓 an official's games and availability (the Official view), built on the server
   family?: ReactNode; // 👪 a parent's players (CourtPlayers registrations; FamilyPlayers), built on the server
   headerTools?: ReactNode; // ✓ Check-in, 💬, 🔔, ?, Share, ⚙️, Officials Scheduler (AppHeader's OrgHeaderTools)
   teamEdit?: { key: string; node: ReactNode } | null; // ⚙️ the Staff or Roster card being managed (?edit=), built on the server
   teamTools?: { key: string; parts: Record<string, TeamParts | null> } | null; // the League parts of the teams on screen (?tools=)
-  teamToolsLater?: Promise<{ key: string; parts: Record<string, TeamParts | null> } | null> | null; // their coached teams', sent after the page
+  teamToolsLater?: Promise<{
+    key: string;
+    parts: Record<string, TeamParts | null>;
+  } | null> | null; // their coached teams', sent after the page
   prebuilt?: string[]; // those teams' ids (never asked for in the address)
   orgCardsLater?: Promise<OrgCardItem[]> | null; // the League's own Home cards, sent after the page (Earl, Dec 21: they took seconds)
   orgCard?: ReactNode; // the open one's body, built on the server
@@ -242,7 +248,9 @@ export default function ArenaLayout({
   const glanceOn = loggedIn && roles.length > 0 && role !== "public";
   // ⭐ Follower view (Earl, Dec 21): a device that follows teams (☆) and isn't logged in (or sees it as the Public) gets an
   // At a Glance of those teams, each as the public sees it.
-  const followed = strip.filter((t) => ids.has(t.id) && !own.has(t.id)).map((t) => t.id);
+  const followed = strip
+    .filter((t) => ids.has(t.id) && !own.has(t.id))
+    .map((t) => t.id);
   const followerOn = !glanceOn && followed.length > 0;
   // A follower lands on their teams once the device's follows are read (not after they picked a view themselves).
   const pickedByHand = useRef(false);
@@ -255,28 +263,46 @@ export default function ArenaLayout({
     // 🏀 Teams: below the summary only for a hosting site's Owner or Admin; the League's own staff have 🏀 Manage Teams
     // in the menus in its place (Earl, Dec 8).
     teams: glanceOn && staff && !manageTeams ? given.teams : null,
+    // 🦓 Officials (Earl, Dec 21): an officials group's referees, above Teams, for its staff (the card checks who).
+    officials: glanceOn && staff ? (given.officials ?? null) : null,
     gameDays: glanceOn && staff ? given.gameDays : null, // 🏟️ Game Days: an Owner's or Admin's of a hosting site, below Teams
     atGlance: !glanceOn ? (
       followerOn ? (
-        <TeamGlance org={org} programId={league.id} teams={strip} today={today} role="follower" all={followed} />
-      ) : null
-    ) : staff ? (
-      ownerGlance
-    ) : (
-      <>
-        {/* 👪 Family view (Earl, Dec 21): a parent's own players first, each with their team (as My dashboard). */}
-        {role === "parent" && family}
         <TeamGlance
           org={org}
           programId={league.id}
           teams={strip}
           today={today}
-          role={role === "parent" ? "parent" : "coach"}
-          // Every one of their teams gets its Next 10 days (Earl, Dec 21: a coach's team in the Parent view had only Next
-          // game): this role's own first, their other role's for the rest.
-          next10={role === "parent" ? { ...coachNext, ...parentNext } : { ...parentNext, ...coachNext }}
-          all={[...byRole.coach, ...byRole.parent]}
+          role="follower"
+          all={followed}
         />
+      ) : null
+    ) : staff ? (
+      ownerGlance
+    ) : (
+      <>
+        {/* 🦓 Official view (Earl, Dec 21): their games and availability first. */}
+        {role === "official" && officiating}
+        {/* 👪 Family view (Earl, Dec 21): a parent's own players first, each with their team (as My dashboard). */}
+        {role === "parent" && family}
+        {(role !== "official" ||
+          byRole.coach.length + byRole.parent.length > 0) && (
+          <TeamGlance
+            org={org}
+            programId={league.id}
+            teams={strip}
+            today={today}
+            role={role === "parent" ? "parent" : "coach"}
+            // Every one of their teams gets its Next 10 days (Earl, Dec 21: a coach's team in the Parent view had only Next
+            // game): this role's own first, their other role's for the rest.
+            next10={
+              role === "parent"
+                ? { ...coachNext, ...parentNext }
+                : { ...parentNext, ...coachNext }
+            }
+            all={[...byRole.coach, ...byRole.parent]}
+          />
+        )}
       </>
     ),
   };
@@ -433,6 +459,7 @@ export default function ArenaLayout({
     atGlance: "At a Glance",
     teams: "🏀 Teams",
     gameDays: "🏟️ Game Days",
+    officials: "🦓 Officials",
   };
   // The views: Live only on a Game Day (and the default then), else Season; Boys and Girls always.
   // Logged in (and not seeing it as Public): At a Glance first, for their role.
@@ -455,7 +482,7 @@ export default function ArenaLayout({
     girls: "Girls",
   };
   const order: Record<View, Key[]> = {
-    me: ["atGlance", "teams", "gameDays"],
+    me: ["atGlance", "officials", "teams", "gameDays"],
     day: live ? ["live", "games", "results"] : ["games", "results"],
     season: ["glance", "watch", "power", "close", "clubs"],
     boys: ["bSched", "bStand"],

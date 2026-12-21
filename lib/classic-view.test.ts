@@ -45,10 +45,13 @@ describe("Classic view tracking", () => {
     expect(orgs).toEqual([{ org: null }]);
   });
 
-  it("the new view is for anyone with an organization role or a team; only an official keeps the Classic Home", async () => {
+  it("the new view is for anyone with an organization role, a team or an officials level; anyone else keeps the Classic Home", async () => {
     await db.pool.query("insert into users (coach_id, first_name, last_name, cell) values ('5550003', 'Cy', 'Ref', '4235550003'), ('5550004', 'Di', 'Owner', '4235550004')");
     await db.pool.query("insert into org_roles (coach_id, org, role, granted_by) values ('5550004', 'thunder', 'Owner', 't')");
     expect(await newViewFor(db.pool, "5550003")).toBe(false);
+    await db.pool.query("insert into organizations (slug, name, short_name) values ('refs', 'Refs', 'Refs') on conflict do nothing");
+    await db.pool.query("insert into org_officials (org, coach_id, added_by, level) values ('refs', '5550003', 't', 'Certified')");
+    expect(await newViewFor(db.pool, "5550003")).toBe(true);
     expect(await newViewFor(db.pool, "5550004")).toBe(true);
   });
 });

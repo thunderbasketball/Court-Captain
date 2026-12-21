@@ -5,12 +5,14 @@ import { TZ } from "@/lib/time";
 import OfficiatingGames from "../me/OfficiatingGames";
 import OfficialIncidents from "./OfficialIncidents";
 import OfficialConflicts from "./OfficialConflicts";
+import PastOfficiating from "./PastOfficiating";
 
 const clock = (d: Date) => d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
 
 // An official's own games on their officials group's Home (as on My dashboard): each game with ✓ / ✗, the gym and
 // Directions, their referee spot and partner. Answering is theirs only (never while someone views as them).
-export default async function MyOfficiatingCard({ user }: { user: SessionUser }) {
+// `conflicts`: false when 🚫 My team conflicts is its own card beside this one (the new view's Official view).
+export default async function MyOfficiatingCard({ user, conflicts = true }: { user: SessionUser; conflicts?: boolean }) {
   const games = await myOfficiating({ pool: db, now: () => new Date() }, user.coachId);
   // Under the coming games: the past week's League games, to report technicals and ejections (app/officiating/OfficialIncidents).
   if (!games.length)
@@ -18,7 +20,8 @@ export default async function MyOfficiatingCard({ user }: { user: SessionUser })
       <div className="space-y-2">
         <p className="text-sm text-zinc-500">No coming games assigned to you yet. They show here as soon as an assigner puts you on one.</p>
         <OfficialIncidents user={user} />
-        <OfficialConflicts user={user} />
+        <PastOfficiating user={user} />
+        {conflicts && <OfficialConflicts user={user} />}
       </div>
     );
   return (
@@ -45,7 +48,8 @@ export default async function MyOfficiatingCard({ user }: { user: SessionUser })
         }))}
       />
       <OfficialIncidents user={user} />
-      <OfficialConflicts user={user} />
+      <PastOfficiating user={user} />
+      {conflicts && <OfficialConflicts user={user} />}
     </div>
   );
 }

@@ -418,3 +418,64 @@ export async function assignmentsToAccept(deps: Pick<Deps, "pool" | "now">, view
   if (!has.rowCount) return []; // most people: one quick look
   return (await myOfficiating(deps, viewer.coachId)).filter((g) => g.answer === null && !g.started);
 }
+
+// An official's own past games (Earl, Dec 21: "they should be able to see previous weeks' games"): the last 8 weeks,
+// newest first, with the final score of a League game once it's entered. Read only, their own.
+export type MyPastGame = {
+  id: string;
+  kind: BoardGame["kind"];
+  league?: string;
+  group: string;
+  home: string;
+  away: string;
+  start: Date;
+  place: string;
+  position: number;
+  partner: string | null;
+  homeScore: number | null;
+  awayScore: number | null;
+};
+export async function myPastOfficiating(deps: Pick<Deps, "pool" | "now">, coachId: string, weeks = 8): Promise<MyPastGame[]> {
+  const r = await deps.pool.query<{
+    key: string;
+    kind: BoardGame["kind"];
+    league: string | null;
+    grp: string;
+    home: string;
+    away: string;
+    starts_at: Date;
+    place: string;
+    position: number;
+    partner: string | null;
+    home_score: number | null;
+    away_score: number | null;
+  }>(
+    `select g.key, g.kind, g.league, coalesce(go.short_name, go.name) as grp, g.home, g.away, g.starts_at, g.place, x.position,
+            (select u.first_name || ' ' || u.last_name from game_officials y join users u on u.coach_id = y.coach_id
+              where y.game_key = g.key and y.officials_org = g.officials_org and y.coach_id <> x.coach_id limit 1) as partner,
+            case when coalesce(m.home_side, 'a') = 'a' then m.score_a else m.score_b end as home_score,
+            case when coalesce(m.home_side, 'a') = 'a' then m.score_b else m.score_a end as away_score
+       from ${LIVE}
+       join organizations go on go.slug = x.officials_org
+       left join scenic_matchups m on m.id = g.matchup_id
+      where x.coach_id = $1 and g.starts_at + make_interval(mins => g.minutes) <= $2
+        and g.starts_at >= $2::timestamptz - make_interval(days => $3)
+      order by g.starts_at desc, g.key
+      limit 80`,
+    [coachId, deps.now(), weeks * 7],
+  );
+  return r.rows.map((g) => ({
+    id: g.key,
+    kind: g.kind,
+    ...(g.league ? { league: g.league } : {}),
+    group: g.grp,
+    home: g.home,
+    away: g.away,
+    start: g.starts_at,
+    place: g.place,
+    position: g.position,
+    partner: g.partner,
+    homeScore: g.home_score,
+    awayScore: g.away_score,
+  }));
+}

@@ -62,6 +62,8 @@ export default function GameDayView({
   teamEdit = null,
   headerTools = null,
   family = null,
+  officialsPanel = null,
+  officiating = null,
   clubTeams,
   search = null,
   orgCard = null,
@@ -105,6 +107,8 @@ export default function GameDayView({
   teamEdit?: { key: string; node: React.ReactNode } | null;
   headerTools?: React.ReactNode;
   family?: React.ReactNode; // a parent's players
+  officialsPanel?: React.ReactNode; // an officials group's referees (its staff)
+  officiating?: React.ReactNode; // an official's games and availability
   clubTeams?: string[]; // another organization viewed: its own League teams (🏀 Teams lists only those) // the old header's tools, built on the server
   teamTools?: { key: string; parts: Record<string, TeamParts | null> } | null; // the League parts of the teams on screen
   teamToolsLater?: Promise<{ key: string; parts: Record<string, TeamParts | null> } | null> | null; // their coached teams' parts, sent after the page
@@ -347,6 +351,7 @@ export default function GameDayView({
       teamEdit={teamEdit}
       headerTools={headerTools}
       family={family}
+      officiating={officiating}
       search={search}
       orgCard={orgCard}
       orgPublic={orgPublic}
@@ -411,7 +416,8 @@ export default function GameDayView({
         comp: compNode,
         rec: recNode,
         // Another organization viewed (Earl, Dec 21: Thunder's Owner saw the League's 152 teams): only its own.
-        teams: (
+        // An organization with no League teams (an officials group): no 🏀 Teams card (Earl, Dec 21).
+        teams: clubTeams && clubTeams.length === 0 ? null : (
           <LeagueTeams
             groups={
               clubTeams
@@ -422,6 +428,7 @@ export default function GameDayView({
           />
         ),
         gameDays: hostDays,
+        officials: officialsPanel,
         bSched: sched("Boys"),
         bStand: stand("Boys"),
         gSched: sched("Girls"),

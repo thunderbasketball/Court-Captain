@@ -90,14 +90,15 @@ export async function classicReport(deps: Deps, days = 7): Promise<ClassicReport
   };
 }
 
-// Whether the new view has something for this person (Earl, Dec 21): a role in an organization, a team (staff or coach)
-// or a family. Someone who's only an official (no Official view yet) keeps the Classic Home.
+// Whether the new view has something for this person (Earl, Dec 21): a role in an organization, a team (staff or coach),
+// a family, or an officials group they referee for (the Official view). Anyone else keeps the Classic Home.
 export async function newViewFor(q: Pick<Queryable, "query">, coachId: string): Promise<boolean> {
   const r = await q.query(
     `select 1 where exists (select 1 from org_roles where coach_id = $1)
         or exists (select 1 from team_staff where coach_id = $1)
         or exists (select 1 from org_team_coaches where coach_id = $1)
-        or exists (select 1 from scenic_teams where coach_id = $1 or owner_coach_id = $1)`,
+        or exists (select 1 from scenic_teams where coach_id = $1 or owner_coach_id = $1)
+        or exists (select 1 from org_officials where coach_id = $1 and level is not null)`,
     [coachId],
   );
   return !!r.rowCount;

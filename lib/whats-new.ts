@@ -24,6 +24,40 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.79.1",
+    kind: "minor",
+    date: "2026-12-21",
+    title: "Official view",
+    items: [
+      {
+        key: "official-view",
+        title: "🦓 Officials open the new view too: My Games and Availability first",
+        purpose: "For officials: your games and your availability are now at the top of the new view, like coaches' teams.",
+        how: [
+          "Open the app or log in: you land on your officials group, on 👋 At a Glance.",
+          "🦓 My officiating comes first: My Games (open) with ✓ / ✗ for each game, the gym, Directions and your partner, then 🚫 My team conflicts and Availability for each Game Day.",
+          "Inside My Games, 📅 Past games lists your games of the last 8 weeks, newest first, with the final score once it's entered (also on your group's old Home).",
+          "🚫 My team conflicts is its own card: tap + to mark a team you shouldn't officiate (a family member plays on it, you coach it…).",
+          "The League's schedule, scores and standings are a tap away in the menu (🏆 League view).",
+          "Also a coach or parent? Tap your organization's name at the top to switch.",
+          "The old view is still there: ☰ → ↩ Classic view.",
+        ],
+        who: ["official"],
+      },
+      {
+        key: "officials-group-glance",
+        title: "🦓 An officials group's At a Glance: Officials first, no empty Teams",
+        purpose: "For an officials group's Owners, Admins and Directors of Officials: your referees are right on At a Glance.",
+        how: [
+          "Open your officials group: under 👋 At a Glance is 🦓 Officials, your referees by level (as Members → Officials).",
+          "Tap it to open: each official's cell, email and level, and the + to add one.",
+          "The 🏀 Teams card no longer shows for an organization with no League teams.",
+        ],
+        who: ["owner", "admin", "director"],
+      },
+    ],
+  },
+  {
     version: "1.7.78.1",
     kind: "minor",
     date: "2026-12-20",

@@ -158,13 +158,14 @@ export function MineStar({ id }: { id: string | null }) {
 // Parent their children's teams, Public none (only the teams this phone follows). Only what the page shows; the server
 // still checks every action.
 export type ViewRole =
-  "owner" | "admin" | "director" | "coach" | "parent" | "public";
+  "owner" | "admin" | "director" | "coach" | "parent" | "official" | "public";
 export const ROLE_NAME: Record<ViewRole, string> = {
   owner: "Owner",
   admin: "Admin",
   director: "Director",
   coach: "Coach",
   parent: "Parent",
+  official: "Official",
   public: "Public",
 };
 let picked: ViewRole | null = null;

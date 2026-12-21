@@ -16,6 +16,11 @@ import { db } from "@/lib/db";
 import { currentUser } from "@/lib/auth/server";
 import { isOrgAdmin, isOrgOwner, orgHasArea } from "@/lib/org-admin";
 import { mayPreview } from "./access";
+import OfficialsCard from "@/app/officials/OfficialsCard";
+import OfficialConflicts from "@/app/officiating/OfficialConflicts";
+import { CollapseCard } from "@/app/ui";
+import MyOfficiatingCard from "@/app/officiating/MyOfficiatingCard";
+import MyAvailabilityCard from "@/app/officiating/MyAvailabilityCard";
 import { stopActing } from "../../../act-as/actions";
 import { listOrgs, orgInfo } from "@/lib/org-registry";
 import { featureGroup, groupByFeatures } from "@/lib/org-groups";
@@ -216,7 +221,10 @@ async function Preview({
     ...leagueRoles.parent,
   ]);
   const ofTeams = [...new Set(Object.values(homeOf))].sort();
-  const orgs = await myOrgs(user, ofTeams);
+  const [orgs, officials] = await Promise.all([
+    myOrgs(user, ofTeams),
+    officiatingOf(user.coachId),
+  ]);
   const view = await viewRoles(
     user.coachId,
     org,
@@ -227,6 +235,7 @@ async function Preview({
     orgs,
     leagueRoles,
     ofTeams,
+    officials,
   );
   const atLeague = view.viewing.slug === org;
   // Another organization picked (Earl, Dec 9): its logo and name head the page.
@@ -256,12 +265,14 @@ async function Preview({
   // built only when it's open (?manage=<card>; true: its button shows, the card isn't built).
   const open = typeof sp.manage === "string" ? sp.manage : null;
   const teampage = typeof sp.teampage === "string" && /^\d{1,12}(,\d{1,12}){0,19}$/.test(sp.teampage) ? sp.teampage : undefined;
+  // Members' open inner cards (?sub=staff,officials): card keys only.
+  const sub = typeof sp.sub === "string" && /^[a-z-]{1,30}(,[a-z-]{1,30}){0,9}$/.test(sp.sub) ? sp.sub : undefined;
   // The organization's Home cards start now too (they waited for the Manage cards before; Earl, Dec 21: speed).
   const leagueOpen = atLeague && !!open?.startsWith("org-");
   const orgHomeP = !atLeague
-    ? orgHomeCards(user, view.viewing.slug, open, undefined, teampage)
+    ? orgHomeCards(user, view.viewing.slug, open, undefined, teampage, sub)
     : leagueOpen
-      ? orgHomeCards(user, "scenic-city", open, LEAGUE_HOME_CARDS, teampage)
+      ? orgHomeCards(user, "scenic-city", open, LEAGUE_HOME_CARDS, teampage, sub)
       : Promise.resolve(null);
   // Speed (Earl, Dec 21): the page's other reads start now, all at once, alongside the Manage cards below (they ran one
   // after another inside the page before).
@@ -422,6 +433,27 @@ async function Preview({
                 </Suspense>
               ) : null
             }
+            officialsPanel={
+              // 🦓 An officials group's referees, above Teams, for those who manage them (Earl, Dec 21).
+              user &&
+              !atLeague &&
+              isOrgSlug(view.viewing.slug) &&
+              (await managesOfficials(db, user, view.viewing.slug)) ? (
+                <Suspense fallback={null}>
+                  <OfficialsPanel user={user} org={view.viewing.slug} />
+                </Suspense>
+              ) : null
+            }
+            officiating={
+              // 🦓 An official's games and availability (Earl, Dec 21: the Official view).
+              user && view.roles.includes("official") ? (
+                <OfficialCards
+                  user={user}
+                  org={view.viewing.slug}
+                  level={refLevel(view.viewing.slug, officials) ?? ""}
+                />
+              ) : null
+            }
             headerTools={
               // The old header's tools (Earl, Dec 21): check-in, chat, bell, Support, Share, the gear, Officials Scheduler.
               user ? (
@@ -549,6 +581,7 @@ async function viewRoles(
   orgs: { slug: string; name: string }[],
   leagueRoles: { coach: string[]; parent: string[] },
   ofTeams: string[],
+  officials: Officiating[],
 ): Promise<{
   roles: ViewRole[];
   byRole: { coach: string[]; parent: string[] };
@@ -575,7 +608,10 @@ async function viewRoles(
   const slug = known
     ? known.slug
     : !asked
-      ? (standing[0]?.slug ?? ofTeams.find((x) => x !== org) ?? org)
+      ? (standing[0]?.slug ??
+        ofTeams.find((x) => x !== org) ??
+        officials[0]?.org ??
+        org)
       : org;
   const viewing = {
     slug,
@@ -601,6 +637,8 @@ async function viewRoles(
   const byRole = await myLeagueTeamsByRole(db, coachId, slug, now, false);
   const roles: ViewRole[] = viewing.role ? [viewing.role] : [];
   if (byRole.coach.length) roles.push("coach");
+  // An official of this officials group (Earl, Dec 21: Official view): their games and availability, as on its Home.
+  if (refLevel(slug, officials)) roles.push("official");
   // A parent with registered players (Earl, Dec 21: every CourtPlayers parent, not only a League team's): Thunder keeps
   // the player registrations, so a Thunder family is Parent there even when no child's team plays in a League.
   if (
@@ -716,11 +754,12 @@ async function orgHomeCards(
   open: string | null,
   only?: Set<string>, // just these cards (the League's preview)
   teampage?: string, // Teams card rows opened with ↗ (`?teampage=`; Earl, Dec 21: it shared `team` with the preview's own)
+  sub?: string, // the open cards inside Members (`?sub=staff,officials`; Earl, Dec 21: without it they asked forever)
 ) {
   if (!isOrgSlug(slug)) return null;
   const roles = await homeRoles(user.coachId, slug);
   if (!roles.length) return null;
-  const { cards: all } = await homeCardList(user, slug, roles, teampage ? { teampage } : {}, !!only, true, !only && !open?.startsWith("org-"));
+  const { cards: all } = await homeCardList(user, slug, roles, { ...(teampage ? { teampage } : {}), ...(sub ? { sub } : {}) }, !!only, true, !only && !open?.startsWith("org-"));
   const cards = only ? all.filter((c) => only.has(c.key)) : all;
   const skip = new Set(["home", "news", "support"]);
   return {
@@ -1153,5 +1192,79 @@ async function FromOrgHome({
     <p className="px-1 text-sm text-zinc-500">Its cards are in the menu: tap ☰.</p>
   ) : (
     <p className="text-sm text-zinc-500">Nothing here right now. It shows when there is something to do, as on Home.</p>
+  );
+}
+
+// The officials groups a person referees for, with their level (Earl, Dec 21: Official view; as the old Home's
+// "Official:<level>" role).
+type Officiating = { org: string; level: string };
+async function officiatingOf(coachId: string): Promise<Officiating[]> {
+  const r = await db.query<Officiating>(
+    "select org, level from org_officials where coach_id = $1 and level is not null order by org",
+    [coachId],
+  );
+  return r.rows;
+}
+const refLevel = (slug: string, officials: Officiating[]) =>
+  officials.find((x) => x.org === slug)?.level ?? null;
+
+// 🦓 Official view (Earl, Dec 21): an official's own games (✓ / ✗, gym, partner) and their availability, as on the
+// officials group's old Home; their own only (each card checks).
+function OfficialCards({
+  user,
+  org,
+  level,
+}: {
+  user: NonNullable<Awaited<ReturnType<typeof currentUser>>>;
+  org: string;
+  level: string;
+}) {
+  return (
+    <section className="mb-6 space-y-3">
+      <h3 className="px-1 text-xl font-black text-white">🦓 My officiating · {level}</h3>
+      <CollapseCard title={`My Games · ${level}`} open>
+        <div className="p-4 pt-0">
+          <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+            <MyOfficiatingCard user={user} conflicts={false} />
+          </Suspense>
+        </div>
+      </CollapseCard>
+      {/* 🚫 Its own card (Earl, Dec 21): the teams they shouldn't officiate, marked by the official. */}
+      <CollapseCard title="🚫 My team conflicts">
+        <div className="p-4 pt-0">
+          <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+            <OfficialConflicts user={user} bare />
+          </Suspense>
+        </div>
+      </CollapseCard>
+      <CollapseCard title="Availability">
+        <div className="p-4 pt-0">
+          <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+            <MyAvailabilityCard user={user} org={org} />
+          </Suspense>
+        </div>
+      </CollapseCard>
+    </section>
+  );
+}
+
+// 🦓 Officials on an officials group's At a Glance (Earl, Dec 21: above Teams): its referees by level, as Members →
+// Officials; only for its Admins and Directors of Officials (managesOfficials; the card checks again).
+async function OfficialsPanel({
+  user,
+  org,
+}: {
+  user: NonNullable<Awaited<ReturnType<typeof currentUser>>>;
+  org: string;
+}) {
+  if (!isOrgSlug(org) || !(await managesOfficials(db, user, org))) return null;
+  return (
+    <CollapseCard title="🦓 Officials">
+      <div className="p-4 pt-0">
+        <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+          <OfficialsCard org={org} user={user} inCard />
+        </Suspense>
+      </div>
+    </CollapseCard>
   );
 }
