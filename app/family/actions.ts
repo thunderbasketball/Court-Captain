@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { currentUser } from "@/lib/auth/server";
+import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
+import { answerOffer } from "@/lib/roster-offers";
 import { db } from "@/lib/db";
 import { addParent, savePlayer, type PlayerInput } from "@/lib/family-players";
 import { orgFeatureKeys } from "@/lib/features";
@@ -77,5 +78,21 @@ export async function addMyParent(
       ok: false as const,
       message: "Something went wrong. Please try again.",
     };
+  }
+}
+
+// 🏀 A team's offer (Earl, Dec 22: Spring rosters): a parent on the player accepts or declines it. Who's a parent on the
+// player, and whether it's still open, is checked in lib/roster-offers by the parent's own login.
+export async function answerMyOffer(offerId: string, accept: boolean) {
+  const viewer = await currentUser();
+  if (!viewer) return LOGIN;
+  if (viewer.actingBy) return { ok: false as const, message: VIEW_ONLY };
+  try {
+    const r = await answerOffer({ pool: db, now: () => new Date() }, viewer, String(offerId), accept === true);
+    if (r.ok) revalidatePath("/", "layout");
+    return r;
+  } catch (e) {
+    console.error("Answering an offer failed:", e);
+    return { ok: false as const, message: "Something went wrong. Please try again." };
   }
 }

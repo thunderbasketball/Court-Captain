@@ -37,6 +37,14 @@ export default function NotOnTeamBoard({ children }: { children: ReactNode }) {
   async function move({ id, from }: Pick, to: string) {
     setPicked(null);
     if (!boards || from === to) return;
+    // A Spring tryout player (Earl, Dec 22): onto a team is an offer; the server decides, then the board reloads.
+    if (id.startsWith("tryout-")) {
+      const r = await movePlayer(id, isFree(to) ? null : to, isFree(from) ? null : from);
+      setToast(r.ok ? (isFree(to) ? "Offer withdrawn." : "Offer sent: the family has 4 days to accept.") : r.message);
+      changed.current = true;
+      await load();
+      return;
+    }
     const all = boards.flatMap((b) => [...b.unrostered, ...b.teams.flatMap((t) => t.players)]);
     const player = all.find((p) => p.registrantId === id);
     if (!player) return;

@@ -110,14 +110,13 @@ describe("Season rosters", () => {
     // Ava is on a Winter team, and still free for Spring (her Spring sign-up is her own).
     expect((await rosterBoard(deps(), director, "Girls", "4", spring))!.unrostered.map((p) => p.registrantId)).toContain(came);
     expect((await rosterCandidates(deps(), director, sTeam)).map((c) => c.registrantId).sort()).toEqual([came, missed].sort());
+    // Step 2 (Dec 22): putting a Spring player on a team is an offer, not a roster spot (lib/roster-offers.test.ts).
     expect(await movePlayer(deps(), director, came, sTeam, null)).toEqual({ ok: true });
-    const roster = (await listRoster(deps(), director, sTeam))!;
-    expect(roster).toMatchObject([{ registrantId: came, firstName: "Ava", registered: true, parents: [{ name: "Pat Zed", cell: "4235551111" }] }]);
-    // A 2nd Spring team only with the Director's OK.
-    expect(await addPlayers(deps(), director, sTeam2, [came])).toMatchObject({ ok: false, message: expect.stringContaining("Confirm") });
-    expect(await addPlayers(deps(), director, sTeam2, [came], true)).toEqual({ ok: true, added: 1 });
-    // Moving within Spring leaves only Spring teams; her Winter team stays.
-    expect(await movePlayer(deps(), director, came, null)).toEqual({ ok: true });
+    expect(await listRoster(deps(), director, sTeam)).toEqual([]);
+    expect((await db.pool.query("select status from roster_offers where team_id = $1", [sTeam])).rows).toEqual([{ status: "offered" }]);
+    // Offers to a 2nd Spring team at once are fine (the family may accept up to two).
+    expect(await addPlayers(deps(), director, sTeam2, [came])).toEqual({ ok: true, added: 1 });
+    // Winter's team stays as it was.
     expect((await db.pool.query("select registrant_id from team_players order by 1")).rows).toEqual([{ registrant_id: "r1" }]);
   });
 

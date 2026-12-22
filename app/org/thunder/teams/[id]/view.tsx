@@ -23,6 +23,7 @@ import TeamPractices from "../../../../TeamPractices";
 import HowPracticesWork from "../../../../HowPracticesWork";
 import { canEvaluate, listEvaluations } from "@/lib/evaluations";
 import { listRoster, rosterCandidates } from "@/lib/rosters";
+import { teamOffers } from "@/lib/roster-offers";
 import { parentSlots } from "@/lib/player-parents";
 import PlayerParents from "../../players/PlayerParents";
 import { canUnlockUniforms, listUniforms, uniformsMissing } from "@/lib/uniforms";
@@ -176,6 +177,8 @@ async function TeamBody({
   ]);
   const scrims = scrimsByTeam[team.id] ?? [];
   const players = roster ?? [];
+  // Spring offers (Earl, Dec 22): open and accepted, for its staff and Directors of Programs, apart from its roster.
+  const offers = roster ? await teamOffers(db, String(team.id), new Date()) : [];
   const schoolYear = schoolYearOf(easternDate(new Date())); // for each player's grade eligibility
   const issue = rosterIssue(team.grades, players, schoolYear, gradeRules); // "1 Too old": the Players card's title turns red
   // Every parent's cell and email once, for one group text or email to the team's families. A group text holds 19
@@ -389,6 +392,26 @@ async function TeamBody({
           add: asDirector && <AddPlayersButton teamId={team.id} teamName={team.name} candidates={candidates} canSecond={hasArea(user, "players")} />,
           note: (
             <>
+              {offers.length > 0 && (
+                <div className="mx-4 mb-3 rounded-xl bg-amber-50 p-3 text-sm ring-1 ring-amber-200 dark:bg-amber-500/10 dark:ring-amber-500/30">
+                  <p className="font-semibold">🏀 Offers ({offers.length})</p>
+                  <p className="text-xs text-zinc-500">Not on the roster until they accept and pay. The Director makes and withdraws offers on Roster players.</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {offers.map((o) => (
+                      <li key={o.registrantId} className="flex justify-between gap-2">
+                        <span>
+                          {o.first} <span className="font-semibold">{o.last}</span>
+                        </span>
+                        <span className={o.status === "accepted" ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400"}>
+                          {o.status === "accepted"
+                            ? "Accepted · payment due"
+                            : `Offered · until ${new Date(o.expiresAt).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {/* Every player needs a uniform number: set (or fixed) on this team's Uniforms card. */}
               {uniforms && players.some((p) => !number.get(p.registrantId)) && (
                 <p className="mx-4 mb-3 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30">

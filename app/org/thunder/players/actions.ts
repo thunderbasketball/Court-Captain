@@ -4,6 +4,7 @@ import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { featureRefusal } from "@/lib/features-server";
 import { hasArea } from "@/lib/org-admin";
 import { db } from "@/lib/db";
+import { sendMail } from "@/lib/email";
 import { playerEvaluations } from "@/lib/evaluations";
 import { playerTeam } from "@/lib/player-team";
 import * as rosters from "@/lib/rosters";
@@ -68,7 +69,8 @@ export async function movePlayer(registrantId: string, teamId: string | null, fr
   if (user.actingBy) return { ok: false as const, message: VIEW_ONLY };
   try {
     return await rosters.movePlayer(
-      { pool: db, now: () => new Date() },
+      // A Spring tryout player onto a team: an offer, emailed to their parents (Earl, Dec 22).
+      { pool: db, now: () => new Date(), send: sendMail, appUrl: process.env.APP_URL || "http://localhost:3000" },
       user,
       String(registrantId),
       teamId === null ? null : String(teamId),

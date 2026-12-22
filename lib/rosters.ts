@@ -11,8 +11,12 @@ import { easternDate } from "./time";
 import { orgGradeRules } from "./grade-rules";
 import { currentSeason } from "./team-seasons";
 import { TEAM_LEVEL_SQL } from "./team-levels";
+import type { Mail } from "./email";
+import { makeOffer, makeOffers, offersByPlayer, withdrawOffer, type PlayerOffer } from "./roster-offers";
 
-type Deps = { pool: Pool; now: () => Date };
+const isTryout = (v: string) => v.startsWith("tryout-"); // a Spring tryout player: placing them is an offer (Earl, Dec 22)
+
+type Deps = { pool: Pool; now: () => Date; send?: (m: Mail) => Promise<void>; appUrl?: string };
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 
 const directorOnly = { ok: false as const, message: "Only a Director of Programs can change rosters." };
@@ -138,6 +142,11 @@ export async function addPlayers(
   if (!isId(teamId)) return { ok: false, message: "That team no longer exists." };
   const list = Array.isArray(ids) ? [...new Set(ids.filter(isRegistrant))].slice(0, 200) : [];
   if (!list.length) return { ok: false, message: "Pick at least one player." };
+  // Spring tryout players get an offer to accept and pay, not a roster spot (Earl, Dec 22).
+  if (list.some(isTryout)) {
+    if (!list.every(isTryout)) return { ok: false, message: "Add Spring tryout players on their own: each gets an offer." };
+    return makeOffers(deps, viewer, teamId, list);
+  }
   return withTx(deps.pool, async (q) => {
     await lockPlayers(q, list);
     const t = await q.query<{ season: string | null }>("select program_id::text as season from teams where id = $1", [teamId]);
@@ -184,6 +193,8 @@ export async function removePlayer(deps: Deps, viewer: SessionUser, teamId: unkn
   if (!isId(teamId) || !isRegistrant(registrantId)) return { ok: false, message: "That player isn't on this team." };
   return withTx(deps.pool, async (q) => {
     const r = await q.query("delete from team_players where team_id = $1 and registrant_id = $2", [teamId, registrantId]);
+    // A Spring player with an offer (open or accepted): it's withdrawn.
+    if (!r.rowCount && isTryout(registrantId)) return withdrawOffer(deps, viewer, registrantId, teamId, q);
     if (!r.rowCount) return { ok: false as const, message: "That player isn't on this team." };
     await q.query("delete from team_uniforms where team_id = $1 and registrant_id = $2", [teamId, registrantId]);
     return { ok: true as const };
@@ -201,6 +212,8 @@ export type BoardPlayer = {
   coachRequest: string | null;
   tried?: boolean | null; // a Spring tryout player: came to a tryout (✓ on its check-in); null: not a tryout player
   interested?: string[]; // the teams that marked them ⭐ Interested
+  offer?: "offered" | "accepted" | null; // on a team's list: an offer, not (yet) its roster (Earl, Dec 22)
+  offers?: PlayerOffer[]; // a Spring player's offers (Offered, Accepted, Declined, Expired…), newest first
 };
 export type BoardTeam = { id: string; name: string; level: string; players: BoardPlayer[] };
 export type RosterBoard = { unrostered: BoardPlayer[]; teams: BoardTeam[] };
@@ -227,13 +240,9 @@ export async function rosterBoard(
       [gender, sort, sid],
     ),
     deps.pool.query<BoardPlayer & { teamId: string }>(
-      `select p.team_id::text as "teamId", p.registrant_id as "registrantId", p.first_name as "firstName", p.last_name as "lastName", p.grade,
-              (select nullif(trim(g.coach_request), '') from season_players g where g.registrant_id = p.registrant_id) as "coachRequest",
-              ${TRIED_SQL("p.registrant_id")} as tried, ${INTERESTED_SQL("p.registrant_id")} as interested
-       from team_players p join teams t on t.id = p.team_id
-       where t.gender = $1 and t.grade_sort = $2 and t.program_id::text is not distinct from $3
-       order by lower(p.last_name), lower(p.first_name)`,
-      [gender, sort, sid],
+      `select * from (${TEAM_LISTS("t.gender = $1 and t.grade_sort = $2 and t.program_id::text is not distinct from $3", "$4")}) x
+       order by lower(x."lastName"), lower(x."firstName")`,
+      [gender, sort, sid, deps.now()],
     ),
     deps.pool.query<BoardPlayer>(
       `select g.registrant_id as "registrantId", g.first_name as "firstName", g.last_name as "lastName", g.grade,
@@ -241,18 +250,35 @@ export async function rosterBoard(
               ${TRIED_SQL("g.registrant_id")} as tried, ${INTERESTED_SQL("g.registrant_id")} as interested
        from season_players g where g.gender = $1 and g.grade_sort in ($2, $2 - 1) and g.program_id::text is not distinct from $3
          and not exists (select 1 from team_players p where p.registrant_id = g.registrant_id)
+         and not exists (select 1 from roster_offers o where o.registrant_id = g.registrant_id and o.status = 'accepted')
        order by g.grade_sort desc, lower(g.last_name), lower(g.first_name)`,
       [gender, sort, sid],
     ),
   ]);
+  const offers = await offersByPlayer(deps.pool, [...free.rows, ...players.rows].map((p) => p.registrantId), deps.now());
+  const withOffers = (p: BoardPlayer) => ({ ...boardPlayer(p), offers: offers.get(p.registrantId) ?? [] });
   return {
-    unrostered: free.rows.map(boardPlayer),
+    unrostered: free.rows.map(withOffers),
     teams: teams.rows.map((t) => ({
       ...t,
-      players: players.rows.filter((p) => p.teamId === t.id).map(boardPlayer),
+      players: players.rows.filter((p) => p.teamId === t.id).map(withOffers),
     })),
   };
 }
+
+// A team's list on the board: its roster, then (a Spring team) its open and accepted offers, marked (Earl, Dec 22).
+// `where` picks the teams (on t); `at`: the parameter holding the time now.
+const TEAM_LISTS = (where: string, at: string) => `
+  select p.team_id::text as "teamId", p.registrant_id as "registrantId", p.first_name as "firstName", p.last_name as "lastName", p.grade,
+         (select nullif(trim(g.coach_request), '') from season_players g where g.registrant_id = p.registrant_id) as "coachRequest",
+         ${TRIED_SQL("p.registrant_id")} as tried, ${INTERESTED_SQL("p.registrant_id")} as interested, null::text as offer
+    from team_players p join teams t on t.id = p.team_id where ${where}
+  union all
+  select o.team_id::text, o.registrant_id, s.first_name, s.last_name, s.grade, null::text,
+         ${TRIED_SQL("o.registrant_id")}, ${INTERESTED_SQL("o.registrant_id")}, o.status
+    from roster_offers o join tryout_signups s on s.id = o.signup_id join teams t on t.id = o.team_id
+   where ${where} and (o.status = 'accepted' or (o.status = 'offered' and o.expires_at > ${at}))
+     and not exists (select 1 from team_players p where p.team_id = o.team_id and p.registrant_id = o.registrant_id)`;
 
 // A Spring tryout player (Earl, Dec 22): whether they came to a tryout (✓ on any of its check-in lists); null otherwise.
 const TRIED_SQL = (id: string) =>
@@ -268,6 +294,7 @@ const boardPlayer = (p: BoardPlayer): BoardPlayer => ({
   coachRequest: p.coachRequest,
   tried: p.tried ?? null,
   interested: p.interested ?? [],
+  offer: (p.offer as BoardPlayer["offer"]) ?? null,
 });
 
 // ---- Whole roster board (Director, Home's "Not on a team"): every grade at once ----
@@ -289,12 +316,8 @@ export async function allRosterBoards(deps: Deps, viewer: SessionUser, season?: 
       [sid],
     ),
     deps.pool.query<BoardPlayer & { teamId: string }>(
-      `select p.team_id::text as "teamId", p.registrant_id as "registrantId", p.first_name as "firstName", p.last_name as "lastName", p.grade,
-              (select nullif(trim(g.coach_request), '') from season_players g where g.registrant_id = p.registrant_id) as "coachRequest",
-              ${TRIED_SQL("p.registrant_id")} as tried, ${INTERESTED_SQL("p.registrant_id")} as interested
-       from team_players p join teams t on t.id = p.team_id where t.program_id::text is not distinct from $1
-       order by lower(p.last_name), lower(p.first_name)`,
-      [sid],
+      `select * from (${TEAM_LISTS("t.program_id::text is not distinct from $1", "$2")}) x order by lower(x."lastName"), lower(x."firstName")`,
+      [sid, deps.now()],
     ),
     deps.pool.query<BoardPlayer & { gender: string; sort: number }>(
       `select g.registrant_id as "registrantId", g.first_name as "firstName", g.last_name as "lastName", g.grade, g.gender,
@@ -302,6 +325,7 @@ export async function allRosterBoards(deps: Deps, viewer: SessionUser, season?: 
               ${TRIED_SQL("g.registrant_id")} as tried, ${INTERESTED_SQL("g.registrant_id")} as interested
        from season_players g where g.gender in ('Boys', 'Girls') and g.grade_sort is not null and g.program_id::text is not distinct from $1
          and not exists (select 1 from team_players p where p.registrant_id = g.registrant_id)
+         and not exists (select 1 from roster_offers o where o.registrant_id = g.registrant_id and o.status = 'accepted')
        order by lower(g.last_name), lower(g.first_name)`,
       [sid],
     ),
@@ -317,7 +341,8 @@ export async function allRosterBoards(deps: Deps, viewer: SessionUser, season?: 
       );
     return b;
   };
-  const strip = boardPlayer;
+  const offers = await offersByPlayer(deps.pool, [...free.rows, ...players.rows].map((p) => p.registrantId), deps.now());
+  const strip = (p: BoardPlayer) => ({ ...boardPlayer(p), offers: offers.get(p.registrantId) ?? [] });
   for (const p of free.rows) board(p.gender, p.sort).unrostered.push(strip(p));
   for (const t of teams.rows)
     board(t.gender, t.sort).teams.push({
@@ -344,6 +369,8 @@ export async function movePlayer(
   if (!isRegistrant(registrantId)) return { ok: false, message: "That player isn't registered." };
   if (teamId !== null && !isId(teamId)) return { ok: false, message: "That team no longer exists." };
   if (from !== undefined && from !== null && !isId(from)) return { ok: false, message: "That team no longer exists." };
+  // A Spring tryout player: onto a team is an offer; off a team (or to another) withdraws the one they came from.
+  if (isTryout(registrantId)) return moveOffer(deps, viewer, registrantId, teamId, from);
   // Leaves the team they came from (board), or every team but `keep`.
   const leave = async (q: Pick<Pool, "query">, keep: string | null) => {
     if (from === undefined) return leaveTeams(q, registrantId, keep);
@@ -379,3 +406,16 @@ export async function movePlayer(
     return { ok: true as const };
   });
 }
+
+// The board with a Spring tryout player (Earl, Dec 22): dragged onto a team, an offer; off a team, or onto another, the
+// team they came from withdraws its offer (a roster spot they've paid for is left alone: the team page removes it).
+async function moveOffer(deps: Deps, viewer: SessionUser, registrantId: string, teamId: string | null, from: unknown): Promise<Result> {
+  if (typeof from === "string" && from !== teamId) {
+    const w = await withdrawOffer(deps, viewer, registrantId, from);
+    if (!w.ok && teamId === null) return w;
+  }
+  if (teamId === null) return { ok: true };
+  const r = await makeOffer(deps, viewer, registrantId, teamId);
+  return r.ok ? { ok: true } : r;
+}
+

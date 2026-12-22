@@ -111,13 +111,28 @@ export function RosterZone({
               className={`cursor-grab rounded-2xl px-2.5 py-1 text-left text-sm font-medium ring-1 active:cursor-grabbing ${
                 on
                   ? "bg-thunder-blue text-white ring-thunder-blue"
-                  : "bg-white text-zinc-800 ring-zinc-950/10 hover:ring-thunder-blue/50 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-white/15"
+                  : p.offer
+                    ? "border border-dashed border-zinc-400 bg-zinc-50 text-zinc-600 ring-transparent dark:bg-zinc-900 dark:text-zinc-300"
+                    : "bg-white text-zinc-800 ring-zinc-950/10 hover:ring-thunder-blue/50 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-white/15"
               }`}
             >
               {p.tried === true && <span className={on ? "text-white" : "text-green-600 dark:text-green-400"} title="Came to a tryout">✓ </span>}
               {p.firstName} {p.lastName}
               {p.grade !== grade && <span className={on ? "text-white/80" : "text-zinc-400"}> · {gradeLabel(p.grade)}</span>}
               {p.tried === false && <span className={`block text-xs font-normal ${on ? "text-white/80" : "text-zinc-500"}`}>Didn&apos;t come to a tryout</span>}
+              {/* A Spring offer (Earl, Dec 22): on a team's list, what it is; elsewhere, each of the player's offers. */}
+              {p.offer && (
+                <span className={`block text-xs font-semibold ${on ? "text-white" : p.offer === "accepted" ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400"}`}>
+                  {p.offer === "accepted" ? "Accepted · payment due" : `Offered · until ${until(p.offers?.find((o) => o.teamId === id)?.expiresAt)}`}
+                </span>
+              )}
+              {!p.offer &&
+                (p.offers ?? []).map((o) => (
+                  <span key={o.teamId + o.at} className={`block text-xs font-normal ${on ? "text-white/80" : "text-zinc-500 dark:text-zinc-400"}`}>
+                    {OFFER_WORD[o.status]} {o.team}
+                    {o.status === "offered" ? ` · until ${until(o.expiresAt)}` : ""}
+                  </span>
+                ))}
               {!!p.interested?.length && (
                 <span className={`block text-xs font-normal ${on ? "text-white/80" : "text-amber-700 dark:text-amber-400"}`}>
                   ★ {p.interested.join(", ")}
@@ -135,3 +150,15 @@ export function RosterZone({
     </section>
   );
 }
+
+const OFFER_WORD: Record<string, string> = {
+  offered: "Offered",
+  accepted: "Accepted",
+  declined: "Declined",
+  expired: "Expired",
+  closed: "Closed",
+  withdrawn: "Withdrawn",
+};
+const until = (iso: string | undefined) =>
+  iso ? new Date(iso).toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" }) : "";
+

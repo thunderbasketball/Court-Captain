@@ -4,6 +4,7 @@ import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { featureRefusal } from "@/lib/features-server";
 import type { Feature } from "@/lib/features";
 import { db } from "@/lib/db";
+import { sendMail } from "@/lib/email";
 import * as evaluations from "@/lib/evaluations";
 import * as rosters from "@/lib/rosters";
 import * as teams from "@/lib/teams";
@@ -12,6 +13,7 @@ import * as uniforms from "@/lib/uniforms";
 import type { CreateTeamInput, CreateTeamResult, UpdateTeamInput } from "@/lib/teams";
 
 const deps = { pool: db, now: () => new Date() };
+const offerDeps = () => ({ ...deps, send: sendMail, appUrl: process.env.APP_URL || "http://localhost:3000" });
 type Result = ({ ok: true } & object) | { ok: false; message: string };
 
 // Session and role are checked again inside each lib/teams function.
@@ -62,8 +64,9 @@ export async function removeStaff(teamId: string, input: { coachId: unknown; rol
   return guarded((u) => teams.removeStaff(deps, u, String(teamId), input));
 }
 
+// Spring tryout players get an offer, emailed to their parents (Earl, Dec 22).
 export async function addPlayers(teamId: string, ids: string[], second = false) {
-  return guarded((u) => rosters.addPlayers(deps, u, String(teamId), ids, second === true));
+  return guarded((u) => rosters.addPlayers(offerDeps(), u, String(teamId), ids, second === true));
 }
 export async function removePlayer(teamId: string, registrantId: string) {
   return guarded((u) => rosters.removePlayer(deps, u, String(teamId), String(registrantId)));

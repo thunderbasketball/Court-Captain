@@ -27,8 +27,21 @@ export const RELEASES: readonly Release[] = [
     version: "2.1.5.1",
     kind: "minor",
     date: "2026-12-22",
-    title: "Spring rosters, step 1: each Season has its own players and roster board",
+    title: "Spring rosters: each Season's own roster board, and team offers families accept",
     items: [
+      {
+        key: "roster-offers",
+        title: "🏀 Spring team offers: the family accepts, then pays",
+        purpose: "For Thunder's Directors of Programs, Spring Head Coaches and families: a Spring player joins a team only once the family says yes.",
+        how: [
+          "Director: on Spring's Roster players (or a team's + Add players), put a tryout player on a team. That sends an offer: both parents are emailed the team, its level and fee. It's open 4 days.",
+          "Parents: 👪 My family → 🏀 Team offers shows each offer with its fee, Head Coach and practice gyms. Tap Accept or Decline; the first answer from either parent counts.",
+          "A player can get several offers and accept up to two teams; then the rest close. No answer in 4 days: Expired, and the Director can offer again.",
+          "The board and each team's Roster card show Offered and Accepted · payment due. Drag a player off a team to withdraw its offer. Paying the fee comes next.",
+        ],
+        who: ["director", "admin", "owner", "coach", "parent"],
+        needs: ["court-players"],
+      },
       {
         key: "season-rosters",
         title: "📋 Spring's roster board: its tryout players and its teams",
@@ -37,7 +50,7 @@ export const RELEASES: readonly Release[] = [
           "Home → Teams → open Spring 2027, then a grade's Roster players: only Spring's teams, and only players signed up for Spring tryouts. ✓ by a name: they came to a tryout.",
           "Spring's Head and Assistant Coaches rate those players on their team (Evaluate) and tap ★ Interested. The board shows ★ and the teams under each player.",
           "A player on a Winter team is still free for Spring. One Spring team each; a Director of Programs can confirm a 2nd.",
-          "Winter's board, rosters and evaluations work as before. Coming next: putting a player on a Spring team sends the family an offer to accept and pay.",
+          "Winter's board, rosters and evaluations work as before.",
         ],
         who: ["director", "admin", "owner", "coach"],
         needs: ["court-players"],

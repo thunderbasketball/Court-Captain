@@ -37,6 +37,16 @@ export default function RosterBoardButton({ gender, grade, season }: { gender: "
   async function move({ id, from: fromZone }: Pick, to: string) {
     setPicked(null);
     if (!board || fromZone === to) return;
+    // A Spring tryout player (Earl, Dec 22): onto a team is an offer (they stay free until they accept); the server
+    // decides, then the board reloads.
+    if (id.startsWith("tryout-")) {
+      const r = await movePlayer(id, to === FREE ? null : to, fromZone === FREE ? null : fromZone);
+      if (!r.ok) setToast(r.message);
+      else setToast(to === FREE ? "Offer withdrawn." : "Offer sent: the family has 4 days to accept.");
+      changed.current = true;
+      await load();
+      return;
+    }
     const player = [...board.unrostered, ...board.teams.flatMap((t) => t.players)].find((p) => p.registrantId === id);
     if (!player) return;
     // Show the move at once; the server confirms it.
