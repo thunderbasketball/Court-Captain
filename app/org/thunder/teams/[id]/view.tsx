@@ -24,6 +24,7 @@ import HowPracticesWork from "../../../../HowPracticesWork";
 import { canEvaluate, listEvaluations } from "@/lib/evaluations";
 import { listRoster, rosterCandidates } from "@/lib/rosters";
 import { teamOffers } from "@/lib/roster-offers";
+import OfferPayButtons from "./OfferPayButtons";
 import { parentSlots } from "@/lib/player-parents";
 import PlayerParents from "../../players/PlayerParents";
 import { canUnlockUniforms, listUniforms, uniformsMissing } from "@/lib/uniforms";
@@ -179,6 +180,7 @@ async function TeamBody({
   const players = roster ?? [];
   // Spring offers (Earl, Dec 22): open and accepted, for its staff and Directors of Programs, apart from its roster.
   const offers = roster ? await teamOffers(db, String(team.id), new Date()) : [];
+  const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
   const schoolYear = schoolYearOf(easternDate(new Date())); // for each player's grade eligibility
   const issue = rosterIssue(team.grades, players, schoolYear, gradeRules); // "1 Too old": the Players card's title turns red
   // Every parent's cell and email once, for one group text or email to the team's families. A group text holds 19
@@ -398,15 +400,17 @@ async function TeamBody({
                   <p className="text-xs text-zinc-500">Not on the roster until they accept and pay. The Director makes and withdraws offers on Roster players.</p>
                   <ul className="mt-1 space-y-0.5">
                     {offers.map((o) => (
-                      <li key={o.registrantId} className="flex justify-between gap-2">
+                      <li key={o.registrantId} className="flex flex-wrap justify-between gap-x-2 gap-y-1">
                         <span>
                           {o.first} <span className="font-semibold">{o.last}</span>
                         </span>
                         <span className={o.status === "accepted" ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400"}>
                           {o.status === "accepted"
-                            ? "Accepted · payment due"
-                            : `Offered · until ${new Date(o.expiresAt).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}`}
+                            ? `Accepted · pay by ${shortDay(o.payBy ?? o.expiresAt)}`
+                            : `Offered · until ${shortDay(o.expiresAt)}`}
                         </span>
+                        {/* Fee still due: a Director of Programs records cash or check, or waives it (Earl, Dec 22). */}
+                        {o.status === "accepted" && asDirector && <OfferPayButtons offerId={o.id} player={`${o.first} ${o.last}`} />}
                       </li>
                     ))}
                   </ul>

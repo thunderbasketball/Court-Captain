@@ -7,6 +7,8 @@ import { db } from "@/lib/db";
 import { sendMail } from "@/lib/email";
 import * as evaluations from "@/lib/evaluations";
 import * as rosters from "@/lib/rosters";
+import { recordPayment } from "@/lib/player-fees";
+import { stripeApi } from "@/lib/stripe/client";
 import * as teams from "@/lib/teams";
 import * as thunderImport from "@/lib/thunder-team-import";
 import * as uniforms from "@/lib/uniforms";
@@ -70,6 +72,11 @@ export async function addPlayers(teamId: string, ids: string[], second = false) 
 }
 export async function removePlayer(teamId: string, registrantId: string) {
   return guarded((u) => rosters.removePlayer(deps, u, String(teamId), String(registrantId)));
+}
+
+// A Director of Programs records a Spring offer's fee as paid by cash or check, or waives it (Earl, Dec 22).
+export async function recordOfferPayment(offerId: string, method: "cash" | "check" | "waived") {
+  return guarded((u) => recordPayment({ ...deps, stripe: stripeApi() }, u, String(offerId), method, ""));
 }
 
 // changes: only the fields that changed (checked again in lib/evaluations).

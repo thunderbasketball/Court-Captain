@@ -1,9 +1,11 @@
 import "server-only";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
+import { sendMail } from "@/lib/email";
 import { stripeApi } from "@/lib/stripe/client";
 
-export const stripeDeps = () => ({ pool: db, stripe: stripeApi(), now: () => new Date() });
+// `send`, `appUrl`: a player's fee emails its receipt.
+export const stripeDeps = () => ({ pool: db, stripe: stripeApi(), now: () => new Date(), send: sendMail, appUrl: process.env.APP_URL });
 
 // Where an organization's Owner lands after Stripe: its Home (the gear's Payments card shows where it stands).
 export const homeOf = (org: string) => `/org/${encodeURIComponent(org)}`;

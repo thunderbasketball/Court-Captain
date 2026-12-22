@@ -30,6 +30,19 @@ export const RELEASES: readonly Release[] = [
     title: "Spring rosters: each Season's own roster board, and team offers families accept",
     items: [
       {
+        key: "team-fees",
+        title: "💳 Pay a Spring team's fee: in full or in monthly parts",
+        purpose: "For Thunder's families and Directors of Programs: once a family accepts a Spring offer, they pay the team's fee by card and the player is on the roster.",
+        how: [
+          "Parents: in 👪 My family → 🏀 Team offers, an accepted offer shows Pay in full, or Pay in parts (Local 3, Regional 4, National 5 payments). Pay within 4 days of accepting to keep the spot.",
+          "Pay by card, Apple Pay or Google Pay right on the page. Paying in parts saves the card; the rest are monthly from the first payment's day. A receipt is emailed.",
+          "Once the first payment is made, the player is on the team's roster. Not paid in 4 days: the spot goes back to the Director.",
+          "Directors: on a team's Roster card, an accepted player has Cash, Check and Waive to record the fee paid another way or waive it. Each Season fee's number of payments is on its Fees card (Payments).",
+        ],
+        who: ["director", "admin", "owner", "parent"],
+        needs: ["court-players"],
+      },
+      {
         key: "roster-offers",
         title: "🏀 Spring team offers: the family accepts, then pays",
         purpose: "For Thunder's Directors of Programs, Spring Head Coaches and families: a Spring player joins a team only once the family says yes.",
@@ -37,7 +50,7 @@ export const RELEASES: readonly Release[] = [
           "Director: on Spring's Roster players (or a team's + Add players), put a tryout player on a team. That sends an offer: both parents are emailed the team, its level and fee. It's open 4 days.",
           "Parents: 👪 My family → 🏀 Team offers shows each offer with its fee, Head Coach and practice gyms. Tap Accept or Decline; the first answer from either parent counts.",
           "A player can get several offers and accept up to two teams; then the rest close. No answer in 4 days: Expired, and the Director can offer again.",
-          "The board and each team's Roster card show Offered and Accepted · payment due. Drag a player off a team to withdraw its offer. Paying the fee comes next.",
+          "The board and each team's Roster card show Offered and Accepted · payment due. Drag a player off a team to withdraw its offer.",
         ],
         who: ["director", "admin", "owner", "coach", "parent"],
         needs: ["court-players"],

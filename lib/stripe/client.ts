@@ -36,7 +36,8 @@ export function stripeApi(): StripeApi | null {
           use_case: { type: "account_onboarding", account_onboarding: { refresh_url: refreshUrl, return_url: returnUrl } },
         })
       ).url,
-    createCheckout: async ({ account, lines, successUrl, cancelUrl, ref, embedded }) => {
+    createCheckout: async ({ account, lines, successUrl, cancelUrl, ref, embedded, player }) => {
+      const key = player ? "courtcaptain_player_payment" : "courtcaptain_payment";
       const c = await s.checkout.sessions.create(
         {
           mode: "payment",
@@ -52,10 +53,17 @@ export function stripeApi(): StripeApi | null {
             price_data: { currency: "usd", unit_amount: l.cents, product_data: { name: l.name.slice(0, 250) } },
           })),
           client_reference_id: ref,
-          metadata: { courtcaptain_payment: ref },
-          payment_intent_data: { metadata: { courtcaptain_payment: ref } },
+          metadata: { [key]: ref },
+          payment_intent_data: {
+            metadata: { [key]: ref },
+            // A payment plan: keep the card on the organization's account for the later payments (Stripe shows the
+            // parent that it's saved for them).
+            ...(player?.saveCard ? { setup_future_usage: "off_session" as const } : {}),
+          },
+          ...(player?.saveCard ? { customer_creation: "always" as const } : {}),
+          ...(player?.email ? { customer_email: player.email } : {}),
         },
-        { stripeAccount: account, idempotencyKey: `cc-reg-${ref}${embedded ? "-in-page" : ""}` },
+        { stripeAccount: account, idempotencyKey: `${player ? "cc-pp" : "cc-reg"}-${ref}${embedded ? "-in-page" : ""}` },
       );
       return { id: c.id, url: c.url ?? "", clientSecret: c.client_secret ?? undefined };
     },
@@ -64,11 +72,18 @@ export function stripeApi(): StripeApi | null {
     paymentDetails: async ({ account, id }) => {
       const c = await s.checkout.sessions.retrieve(id, { expand: ["payment_intent.latest_charge"] }, { stripeAccount: account });
       const pi = c.payment_intent;
-      if (!pi || typeof pi === "string") return { payment: typeof pi === "string" ? pi : null, card: null };
+      const customer = typeof c.customer === "string" ? c.customer : (c.customer?.id ?? null);
+      if (!pi || typeof pi === "string") return { payment: typeof pi === "string" ? pi : null, card: null, customer };
+      const paymentMethod = typeof pi.payment_method === "string" ? pi.payment_method : (pi.payment_method?.id ?? null);
       const charge = pi.latest_charge;
       const card = charge && typeof charge !== "string" ? charge.payment_method_details?.card : null;
       const title = (t: string) => t.replace(/_/g, " ").replace(/\b\w/g, (x) => x.toUpperCase());
-      return { payment: pi.id, card: card ? `${title(card.brand ?? "card")} ending ${card.last4}${card.wallet ? ` · ${title(card.wallet.type)}` : ""}` : null };
+      return {
+        payment: pi.id,
+        card: card ? `${title(card.brand ?? "card")} ending ${card.last4}${card.wallet ? ` · ${title(card.wallet.type)}` : ""}` : null,
+        customer,
+        paymentMethod,
+      };
     },
     refund: async ({ account, sessionId, cents, key }) => {
       const session = await s.checkout.sessions.retrieve(sessionId, {}, { stripeAccount: account });

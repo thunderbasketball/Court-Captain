@@ -4,9 +4,11 @@
 // confirmPayment asks Stripe again and matches our own record, so nothing in it is trusted on its own.
 import type { Pool } from "pg";
 import type { StripeApi } from "./connect";
+import { confirmPlayerPayment } from "../player-fees";
+import type { Mail } from "../email";
 import { confirmPayment } from "./registration";
 
-type Deps = { pool: Pool; stripe: StripeApi | null; now: () => Date };
+type Deps = { pool: Pool; stripe: StripeApi | null; now: () => Date; send?: (m: Mail) => Promise<void>; appUrl?: string };
 
 // Just what's read from a Stripe event.
 export type StripeEvent = {
@@ -26,6 +28,12 @@ export async function handleStripeEvent(
 ): Promise<string> {
   if (!PAID.has(e.type)) return "ignored";
   const s = e.data.object;
+  // A player's fee (Spring team offers): paid puts the player on the roster.
+  const player = s.metadata?.courtcaptain_player_payment;
+  if (s.object === "checkout.session" && s.id && player) {
+    const r = await confirmPlayerPayment(deps, player, s.id);
+    return r.ok ? (r.paid ? "player fee paid" : "not paid yet") : `player fee: ${r.message}`;
+  }
   const ref = s.metadata?.courtcaptain_payment;
   if (s.object !== "checkout.session" || !s.id || !ref) return "not ours";
   const r = await confirmPayment(deps, ref, s.id);

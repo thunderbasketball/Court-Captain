@@ -89,21 +89,22 @@ export default function ProgramForm({
   const [elimination, setElimination] = useState<string>("single");
   // Its fee levels (player programs): each its fee and the Boys and/or Girls grades it's for. The program's genders and
   // grades are all its levels together.
-  type Level = { name: string; fee: string; endsOn: string; boysOn: boolean; girlsOn: boolean; boysGrades: string[]; girlsGrades: string[] };
-  const blankLevel = (): Level => ({ name: "", fee: "", endsOn: "", boysOn: true, girlsOn: true, boysGrades: [], girlsGrades: [] });
+  type Level = { name: string; fee: string; endsOn: string; payments: string; boysOn: boolean; girlsOn: boolean; boysGrades: string[]; girlsGrades: string[] };
+  const blankLevel = (): Level => ({ name: "", fee: "", endsOn: "", payments: "1", boysOn: true, girlsOn: true, boysGrades: [], girlsGrades: [] });
   const startLevels = (): Level[] =>
     program?.feeLevels?.length
       ? program.feeLevels.map((l) => ({
           name: l.name,
           fee: l.fee,
           endsOn: l.endsOn || program.endsOn || "", // fees saved before they had their own: the program's
+          payments: l.payments || "1",
           boysOn: l.boysGrades.length > 0,
           girlsOn: l.girlsGrades.length > 0,
           boysGrades: l.boysGrades,
           girlsGrades: l.girlsGrades,
         }))
       : program
-        ? [{ name: "", fee: "", endsOn: program.endsOn, boysOn: program.boysGrades.length > 0, girlsOn: program.girlsGrades.length > 0, boysGrades: program.boysGrades, girlsGrades: program.girlsGrades }]
+        ? [{ name: "", fee: "", endsOn: program.endsOn, payments: "1", boysOn: program.boysGrades.length > 0, girlsOn: program.girlsGrades.length > 0, boysGrades: program.boysGrades, girlsGrades: program.girlsGrades }]
         : [blankLevel()];
   const [levels, setLevels] = useState<Level[]>(startLevels);
   const setLevel = (i: number, v: Partial<Level>) => setLevels((l) => l.map((x, j) => (j === i ? { ...x, ...v } : x)));
@@ -328,6 +329,23 @@ export default function ProgramForm({
                       <span className="mt-1 block text-xs text-zinc-500">Registration for this fee closes on this day.</span>
                     </label>
                   )}
+                  {kind === "Season" && (
+                    <label className="block">
+                      <span className={fieldLabel}>Payments</span>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={12}
+                        className={inputCls}
+                        value={l.payments}
+                        onChange={(e) => setLevel(i, { payments: e.target.value })}
+                      />
+                      <span className="mt-1 block text-xs text-zinc-500">
+                        A team&apos;s fee can be paid in this many monthly payments (1 = in full only).
+                      </span>
+                    </label>
+                  )}
                   {PROGRAM_GENDERS.map((g) => {
                     const girls = g === "Girls";
                     const on = girls ? l.girlsOn : l.boysOn;
@@ -401,7 +419,7 @@ export default function ProgramForm({
             boysGrades,
             girlsGrades,
             dates: { ...dates, seasonFrom: follows ? dates.seasonFrom || sources[0]?.id || "" : "" },
-            feeLevels: levels.map((l) => ({ name: l.name, fee: l.fee, endsOn: l.endsOn, boysGrades: l.boysOn ? l.boysGrades : [], girlsGrades: l.girlsOn ? l.girlsGrades : [] })),
+            feeLevels: levels.map((l) => ({ name: l.name, fee: l.fee, endsOn: l.endsOn, payments: l.payments, boysGrades: l.boysOn ? l.boysGrades : [], girlsGrades: l.girlsOn ? l.girlsGrades : [] })),
           }}
         />
       ) : (

@@ -17,7 +17,8 @@ type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 
 export const OFFER_DAYS = 4;
 export const MAX_TEAMS = 2;
-export type OfferStatus = "offered" | "accepted" | "declined" | "expired" | "withdrawn" | "closed";
+export type OfferStatus = "offered" | "accepted" | "declined" | "expired" | "withdrawn" | "closed" | "unpaid";
+export const PAY_DAYS = 4; // to make the 1st payment after accepting (Earl, Dec 22)
 
 const isTryout = (v: unknown): v is string => typeof v === "string" && /^tryout-\d{1,18}$/.test(v);
 const isId = (v: unknown): v is string => typeof v === "string" && /^\d{1,18}$/.test(v);
@@ -26,7 +27,14 @@ const DIRECTORS = { ok: false as const, message: "Only a Director of Programs ca
 
 // An offer's status as it stands now (an open one past its 4 days is expired).
 // `at`: the query parameter holding the time now (the app's clock, so tests can move it).
-export const STATUS_SQL = (o: string, at: string) => `(case when ${o}.status = 'offered' and ${o}.expires_at <= ${at} then 'expired' else ${o}.status end)`;
+export const STATUS_SQL = (o: string, at: string) =>
+  `(case when ${o}.status = 'offered' and ${o}.expires_at <= ${at} then 'expired'
+         when ${o}.status = 'accepted' and not ${PAID_OR_DUE(o, at)} then 'unpaid' else ${o}.status end)`;
+// An accepted offer still holds its spot: paid (any payment made), or its 4 days to pay haven't passed.
+const PAID_OR_DUE = (o: string, at: string) =>
+  `(${o}.pay_by is null or ${o}.pay_by > ${at} or exists (select 1 from player_payments pp where pp.offer_id = ${o}.id and pp.status = 'paid'))`;
+// An accepted offer that holds its spot (Earl, Dec 22: unpaid 4 days after accepting, it doesn't).
+export const ACCEPTED_SQL = (o: string, at: string) => `(${o}.status = 'accepted' and ${PAID_OR_DUE(o, at)})`;
 
 // Open offers past their 4 days become expired (seen on the next offer or answer for that player).
 async function expire(q: Q, registrantId: string, now: Date) {
@@ -34,17 +42,22 @@ async function expire(q: Q, registrantId: string, now: Date) {
     registrantId,
     now,
   ]);
+  // Accepted, and nothing paid in the 4 days after: unpaid, and the spot goes back to the Director.
+  await q.query(
+    `update roster_offers o set status = 'unpaid' where o.registrant_id = $1 and o.status = 'accepted' and not ${PAID_OR_DUE("o", "$2")}`,
+    [registrantId, now],
+  );
 }
 
-const lockPlayer = (q: Q, id: string) => q.query("select pg_advisory_xact_lock(hashtext('player:' || $1))", [id]);
+export const lockPlayer = (q: Q, id: string) => q.query("select pg_advisory_xact_lock(hashtext('player:' || $1))", [id]);
 
 // Teams the player has taken: accepted offers and rosters (up to two).
-async function teamsTaken(q: Q, registrantId: string): Promise<number> {
+async function teamsTaken(q: Q, registrantId: string, now: Date): Promise<number> {
   const r = await q.query<{ n: number }>(
-    `select (select count(*) from roster_offers where registrant_id = $1 and status = 'accepted')
+    `select (select count(*) from roster_offers o where o.registrant_id = $1 and ${ACCEPTED_SQL("o", "$2")})
           + (select count(*) from team_players p where p.registrant_id = $1
               and not exists (select 1 from roster_offers o where o.registrant_id = $1 and o.team_id = p.team_id and o.status = 'accepted')) as n`,
-    [registrantId],
+    [registrantId, now],
   );
   return Number(r.rows[0]?.n ?? 0);
 }
@@ -56,8 +69,8 @@ async function offerIn(q: PoolClient, deps: Deps, viewer: SessionUser, registran
   await lockPlayer(q, registrantId);
   await expire(q, registrantId, deps.now());
   const t = (
-    await q.query<{ name: string; season: string | null; level: string; fee_name: string | null; fee_cents: number | null }>(
-      `select t.name, t.program_id::text as season, ${TEAM_LEVEL_SQL} as level, l.name as fee_name, l.fee_cents
+    await q.query<{ name: string; season: string | null; level: string; fee_name: string | null; fee_cents: number | null; payments: number | null }>(
+      `select t.name, t.program_id::text as season, ${TEAM_LEVEL_SQL} as level, l.name as fee_name, l.fee_cents, l.payments
          from teams t left join program_fee_levels l on l.id = t.fee_level_id where t.id = $1`,
       [teamId],
     )
@@ -65,9 +78,7 @@ async function offerIn(q: PoolClient, deps: Deps, viewer: SessionUser, registran
   if (!t) return "That team no longer exists.";
   const p = (
     await q.query<{ first_name: string; last_name: string; signup: string; emails: string[] }>(
-      `select g.first_name, g.last_name, s.id::text as signup,
-              array_remove(array[s.parent_email, s.parent2_email] || coalesce((select array_agg(coalesce(u.verified_email, u.email))
-                 from family_guardians fg join users u on u.cell = fg.cell where fg.player_id = s.family_player_id), '{}'), null) as emails
+      `select g.first_name, g.last_name, s.id::text as signup, ${EMAILS_SQL} as emails
          from season_players g join tryout_signups s on 'tryout-' || s.id = g.registrant_id
         where g.registrant_id = $1 and g.program_id::text is not distinct from $2`,
       [registrantId, t.season],
@@ -82,20 +93,28 @@ async function offerIn(q: PoolClient, deps: Deps, viewer: SessionUser, registran
   if (live.rows[0]) return live.rows[0].status === "accepted" ? `${player} already accepted ${t.name}.` : `${player} already has an offer from ${t.name}.`;
   if ((await q.query("select 1 from team_players where team_id = $1 and registrant_id = $2", [teamId, registrantId])).rows[0])
     return `${player} is already on ${t.name}.`;
-  if ((await teamsTaken(q, registrantId)) >= MAX_TEAMS) return `${player} already accepted two teams.`;
+  if ((await teamsTaken(q, registrantId, deps.now())) >= MAX_TEAMS) return `${player} already accepted two teams.`;
   const now = deps.now();
   const expires = new Date(now.getTime() + OFFER_DAYS * 24 * 60 * 60 * 1000);
   const r = await q.query<{ id: string }>(
-    `insert into roster_offers (team_id, registrant_id, signup_id, fee_name, fee_cents, offered_by, offered_at, expires_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8) returning id::text`,
-    [teamId, registrantId, p.signup, t.fee_name, t.fee_cents, byOf(viewer), now, expires],
+    `insert into roster_offers (team_id, registrant_id, signup_id, fee_name, fee_cents, payments, offered_by, offered_at, expires_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id::text`,
+    [teamId, registrantId, p.signup, t.fee_name, t.fee_cents, t.payments ?? 1, byOf(viewer), now, expires],
   );
-  const seen = new Set<string>();
-  const to = p.emails.map((e) => e.trim()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && !seen.has(e.toLowerCase()) && seen.add(e.toLowerCase()));
+  const to = mailList(p.emails);
   return { offerId: r.rows[0].id, player, team: t.name, level: t.level, fee: money(t.fee_cents), expires, to, org: "Thunder Basketball" };
 }
 
-const money = (c: number | null) => (c === null ? null : `$${(c / 100).toFixed(2).replace(/\.00$/, "")}`);
+// Every parent's email on a tryout sign-up (s): both on the form, and the family account's guardians.
+export const EMAILS_SQL = `array_remove(array[s.parent_email, s.parent2_email] || coalesce((select array_agg(coalesce(u.verified_email, u.email))
+                 from family_guardians fg join users u on u.cell = fg.cell where fg.player_id = s.family_player_id), '{}'), null)`;
+// Good addresses, each once.
+export function mailList(emails: string[]): string[] {
+  const seen = new Set<string>();
+  return emails.map((e) => e.trim()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && !seen.has(e.toLowerCase()) && seen.add(e.toLowerCase()));
+}
+
+export const money = (c: number | null) => (c === null ? null : `$${(c / 100).toFixed(2).replace(/\.00$/, "")}`);
 const day = (d: Date) =>
   d.toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -171,10 +190,10 @@ export async function withdrawOffer(deps: Deps, viewer: SessionUser, registrantI
 }
 
 // Whether the viewer (by their own login's cell) is a parent on this tryout sign-up.
-const PARENT_SQL = `(s.parent_cell = $2 or s.parent2_cell = $2
+export const PARENT_SQL = `(s.parent_cell = $2 or s.parent2_cell = $2
    or exists (select 1 from family_guardians fg where fg.player_id = s.family_player_id and fg.cell = $2))`;
 
-async function cellOf(q: Q, viewer: SessionUser): Promise<string | null> {
+export async function cellOf(q: Q, viewer: SessionUser): Promise<string | null> {
   return (await q.query<{ cell: string | null }>("select cell from users where coach_id = $1", [viewer.coachId])).rows[0]?.cell ?? null;
 }
 
@@ -197,17 +216,19 @@ export async function answerOffer(deps: Deps, viewer: SessionUser, offerId: unkn
     const now = (await q.query<{ status: OfferStatus }>("select status from roster_offers where id = $1", [offerId])).rows[0].status;
     if (now === "expired") return { ok: false as const, message: `The offer from ${o.team} expired. Ask the Director if the spot is still open.` };
     if (now !== "offered") return { ok: false as const, message: `This offer was already answered (${now}). To change it, ask the Director.` };
-    if (accept && (await teamsTaken(q, o.registrant_id)) >= MAX_TEAMS)
+    if (accept && (await teamsTaken(q, o.registrant_id, deps.now())) >= MAX_TEAMS)
       return { ok: false as const, message: "Your player already accepted two teams, the most a player can be on." };
     const who = `${viewer.firstName} ${viewer.lastName}`;
-    await q.query("update roster_offers set status = $2, answered_by = $3, answered_at = $4 where id = $1", [
+    // Accepted: 4 days to make the 1st payment (Earl, Dec 22).
+    await q.query("update roster_offers set status = $2, answered_by = $3, answered_at = $4, pay_by = $5 where id = $1", [
       offerId,
       accept ? "accepted" : "declined",
       who,
       deps.now(),
+      accept ? new Date(deps.now().getTime() + PAY_DAYS * 24 * 60 * 60 * 1000) : null,
     ]);
     // Two teams taken: any other open offer closes.
-    if (accept && (await teamsTaken(q, o.registrant_id)) >= MAX_TEAMS)
+    if (accept && (await teamsTaken(q, o.registrant_id, deps.now())) >= MAX_TEAMS)
       await q.query(
         "update roster_offers set status = 'closed', answered_by = $2, answered_at = $3 where registrant_id = $1 and status = 'offered'",
         [o.registrant_id, who, deps.now()],
@@ -229,6 +250,12 @@ export type FamilyOffer = {
   expiresAt: string;
   answeredBy: string | null;
   answeredAt: string | null;
+  // Paying (Earl, Dec 22): the fee in cents, its number of payments (a plan; 1 = in full only), when the 1st is due,
+  // and what's paid so far (in full, or n of a plan; waived).
+  feeCents: number | null;
+  payments: number;
+  payBy: string | null;
+  paid: { count: number; of: number; cents: number; waived: boolean; nextDue: string | null } | null;
 };
 
 // 👪 My family: offers for the parent's players (by their own login's cell): open ones first, then the newest.
@@ -236,11 +263,18 @@ export async function familyOffers(q: Q, viewer: SessionUser, now: Date): Promis
   const cell = await cellOf(q, viewer);
   if (!cell) return [];
   const r = await q.query<FamilyOffer>(
-    `select o.id::text, s.first_name || ' ' || s.last_name as player, t.name as team, ${TEAM_LEVEL_SQL} as level, o.fee_cents,
+    `select o.id::text, s.first_name || ' ' || s.last_name as player, t.name as team, ${TEAM_LEVEL_SQL} as level,
             (select u.first_name || ' ' || u.last_name from team_staff ts join users u on u.coach_id = ts.coach_id
               where ts.team_id = t.id and ts.role = 'HeadCoach' limit 1) as "headCoach",
             t.practice_locations as gyms, ${STATUS_SQL("o", "$2")} as status, o.offered_at as "offeredAt", o.expires_at as "expiresAt",
-            o.answered_by as "answeredBy", o.answered_at as "answeredAt"
+            o.answered_by as "answeredBy", o.answered_at as "answeredAt", o.fee_cents as "feeCents", coalesce(o.payments, 1) as payments,
+            o.pay_by as "payBy",
+            (select json_build_object('count', count(*) filter (where pp.status = 'paid'),
+                                      'of', coalesce(max(pp.of_payments), 1),
+                                      'cents', coalesce(sum(pp.cents) filter (where pp.status = 'paid'), 0),
+                                      'waived', bool_or(pp.method = 'waived' and pp.status = 'paid'),
+                                      'nextDue', min(pp.due_on) filter (where pp.status in ('scheduled', 'failed')))
+               from player_payments pp where pp.offer_id = o.id having count(*) filter (where pp.status = 'paid') > 0) as paid
        from roster_offers o join tryout_signups s on s.id = o.signup_id join teams t on t.id = o.team_id
       where $1::text is not null and ${PARENT_SQL.replace(/\$2/g, "$1")}
         and o.status not in ('withdrawn')
@@ -248,10 +282,12 @@ export async function familyOffers(q: Q, viewer: SessionUser, now: Date): Promis
     [cell, now],
   );
   return r.rows.map((x) => {
-    const { fee_cents, ...o } = x as FamilyOffer & { fee_cents: number | null };
+    const o = x as FamilyOffer;
     return {
       ...o,
-      fee: money(fee_cents),
+      fee: money(o.feeCents),
+      payBy: o.payBy ? new Date(o.payBy).toISOString() : null,
+      paid: o.paid ? { ...o.paid, count: Number(o.paid.count), cents: Number(o.paid.cents), waived: !!o.paid.waived } : null,
       offeredAt: new Date(o.offeredAt).toISOString(),
       expiresAt: new Date(o.expiresAt).toISOString(),
       answeredAt: o.answeredAt ? new Date(o.answeredAt).toISOString() : null,
@@ -259,19 +295,35 @@ export async function familyOffers(q: Q, viewer: SessionUser, now: Date): Promis
   });
 }
 
-export type TeamOffer = { registrantId: string; first: string; last: string; status: "offered" | "accepted"; offeredAt: string; expiresAt: string };
+export type TeamOffer = {
+  id: string;
+  registrantId: string;
+  first: string;
+  last: string;
+  status: "offered" | "accepted";
+  offeredAt: string;
+  expiresAt: string;
+  payBy: string | null; // accepted: the 1st payment is due by then
+};
 
 // A team's open and accepted offers (its staff and Directors of Programs see them, apart from its roster).
 export async function teamOffers(q: Q, teamId: string, now: Date): Promise<TeamOffer[]> {
   if (!isId(teamId)) return [];
   const r = await q.query<TeamOffer>(
-    `select o.registrant_id as "registrantId", s.first_name as first, s.last_name as last, o.status, o.offered_at as "offeredAt", o.expires_at as "expiresAt"
+    `select o.id::text, o.registrant_id as "registrantId", s.first_name as first, s.last_name as last, o.status, o.offered_at as "offeredAt",
+            o.expires_at as "expiresAt", o.pay_by as "payBy"
        from roster_offers o join tryout_signups s on s.id = o.signup_id
-      where o.team_id = $1 and (o.status = 'accepted' or (o.status = 'offered' and o.expires_at > $2))
+      where o.team_id = $1 and (${ACCEPTED_SQL("o", "$2")} or (o.status = 'offered' and o.expires_at > $2))
+        and not exists (select 1 from team_players p where p.team_id = o.team_id and p.registrant_id = o.registrant_id)
       order by o.status = 'accepted' desc, lower(s.last_name), lower(s.first_name)`,
     [teamId, now],
   );
-  return r.rows.map((o) => ({ ...o, offeredAt: new Date(o.offeredAt).toISOString(), expiresAt: new Date(o.expiresAt).toISOString() }));
+  return r.rows.map((o) => ({
+    ...o,
+    offeredAt: new Date(o.offeredAt).toISOString(),
+    expiresAt: new Date(o.expiresAt).toISOString(),
+    payBy: o.payBy ? new Date(o.payBy).toISOString() : null,
+  }));
 }
 
 export type PlayerOffer = { teamId: string; team: string; status: OfferStatus; at: string; expiresAt: string };

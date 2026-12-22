@@ -12,7 +12,7 @@ import { orgGradeRules } from "./grade-rules";
 import { currentSeason } from "./team-seasons";
 import { TEAM_LEVEL_SQL } from "./team-levels";
 import type { Mail } from "./email";
-import { makeOffer, makeOffers, offersByPlayer, withdrawOffer, type PlayerOffer } from "./roster-offers";
+import { ACCEPTED_SQL, makeOffer, makeOffers, offersByPlayer, withdrawOffer, type PlayerOffer } from "./roster-offers";
 
 const isTryout = (v: string) => v.startsWith("tryout-"); // a Spring tryout player: placing them is an offer (Earl, Dec 22)
 
@@ -250,9 +250,9 @@ export async function rosterBoard(
               ${TRIED_SQL("g.registrant_id")} as tried, ${INTERESTED_SQL("g.registrant_id")} as interested
        from season_players g where g.gender = $1 and g.grade_sort in ($2, $2 - 1) and g.program_id::text is not distinct from $3
          and not exists (select 1 from team_players p where p.registrant_id = g.registrant_id)
-         and not exists (select 1 from roster_offers o where o.registrant_id = g.registrant_id and o.status = 'accepted')
+         and not exists (select 1 from roster_offers o where o.registrant_id = g.registrant_id and ${ACCEPTED_SQL("o", "$4")})
        order by g.grade_sort desc, lower(g.last_name), lower(g.first_name)`,
-      [gender, sort, sid],
+      [gender, sort, sid, deps.now()],
     ),
   ]);
   const offers = await offersByPlayer(deps.pool, [...free.rows, ...players.rows].map((p) => p.registrantId), deps.now());
@@ -277,7 +277,7 @@ const TEAM_LISTS = (where: string, at: string) => `
   select o.team_id::text, o.registrant_id, s.first_name, s.last_name, s.grade, null::text,
          ${TRIED_SQL("o.registrant_id")}, ${INTERESTED_SQL("o.registrant_id")}, o.status
     from roster_offers o join tryout_signups s on s.id = o.signup_id join teams t on t.id = o.team_id
-   where ${where} and (o.status = 'accepted' or (o.status = 'offered' and o.expires_at > ${at}))
+   where ${where} and (${ACCEPTED_SQL("o", at)} or (o.status = 'offered' and o.expires_at > ${at}))
      and not exists (select 1 from team_players p where p.team_id = o.team_id and p.registrant_id = o.registrant_id)`;
 
 // A Spring tryout player (Earl, Dec 22): whether they came to a tryout (✓ on any of its check-in lists); null otherwise.
@@ -325,9 +325,9 @@ export async function allRosterBoards(deps: Deps, viewer: SessionUser, season?: 
               ${TRIED_SQL("g.registrant_id")} as tried, ${INTERESTED_SQL("g.registrant_id")} as interested
        from season_players g where g.gender in ('Boys', 'Girls') and g.grade_sort is not null and g.program_id::text is not distinct from $1
          and not exists (select 1 from team_players p where p.registrant_id = g.registrant_id)
-         and not exists (select 1 from roster_offers o where o.registrant_id = g.registrant_id and o.status = 'accepted')
+         and not exists (select 1 from roster_offers o where o.registrant_id = g.registrant_id and ${ACCEPTED_SQL("o", "$2")})
        order by lower(g.last_name), lower(g.first_name)`,
-      [sid],
+      [sid, deps.now()],
     ),
   ]);
   const boards = new Map<string, GradeBoard & { sort: number }>();

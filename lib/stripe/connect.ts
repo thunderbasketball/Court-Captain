@@ -24,10 +24,17 @@ export type StripeApi = {
     cancelUrl: string;
     ref: string; // our payment's id, kept on Stripe's side too
     embedded?: boolean; // Stripe's form in our page (its clientSecret), not Stripe's own page (its url)
+    // A player's fee (Earl, Dec 22) rather than a League team's: its own reference key, and for a payment plan the card is
+    // saved on the organization's account (a Stripe customer) to charge the later payments.
+    player?: { saveCard: boolean; email?: string | null };
   }): Promise<{ id: string; url: string; clientSecret?: string }>;
   checkoutPaid(p: { account: string; id: string }): Promise<boolean>;
   // A paid Checkout's reference: Stripe's payment id, and the card in words ("Visa ending 4242 · Apple Pay").
-  paymentDetails?(p: { account: string; id: string }): Promise<{ payment: string | null; card: string | null }>;
+  // `customer`, `paymentMethod`: the saved card, when the Checkout saved one (a player's payment plan).
+  paymentDetails?(p: {
+    account: string;
+    id: string;
+  }): Promise<{ payment: string | null; card: string | null; customer?: string | null; paymentMethod?: string | null }>;
   // Refunds part (or all) of a Checkout's payment on the organization's account; `key`: the same refund isn't made twice.
   refund(p: { account: string; sessionId: string; cents: number; key: string }): Promise<string>;
 };

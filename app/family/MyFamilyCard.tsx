@@ -5,6 +5,8 @@ import { publicTryouts } from "@/lib/public-facts";
 import MyFamily from "./MyFamily";
 import FamilyOffers from "./FamilyOffers";
 import { familyOffers } from "@/lib/roster-offers";
+import { familyPaysCardFee } from "@/lib/player-fees";
+import { stripeApi } from "@/lib/stripe/client";
 
 // 👪 My family (Earl, Dec 21): the logged-in parent's players in an organization with CourtPlayers (theirs only, by their
 // own cell), and the Season whose tryout registration is open, to register them.
@@ -23,9 +25,11 @@ export default async function MyFamilyCard({
     // 🏀 Team offers for their players (Earl, Dec 22: Spring rosters; Thunder's teams).
     org === "thunder" ? familyOffers(db, user, new Date()) : Promise.resolve([]),
   ]);
+  // Paying an accepted offer's fee by card: whether the family pays the card fee (null: not set up).
+  const cardFee = offers.some((o) => o.status === "accepted") ? await familyPaysCardFee(db, stripeApi()) : null;
   return (
     <div className="space-y-3">
-      <FamilyOffers offers={offers} />
+      <FamilyOffers offers={offers} cardFee={cardFee} />
       <MyFamily
         org={org}
         players={players}

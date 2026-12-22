@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { answerOffer } from "@/lib/roster-offers";
+import { startOfferPayment } from "@/lib/player-fees";
+import { actionBase, stripeDeps } from "../stripe/deps";
 import { db } from "@/lib/db";
 import { addParent, savePlayer, type PlayerInput } from "@/lib/family-players";
 import { orgFeatureKeys } from "@/lib/features";
@@ -94,5 +96,18 @@ export async function answerMyOffer(offerId: string, accept: boolean) {
   } catch (e) {
     console.error("Answering an offer failed:", e);
     return { ok: false as const, message: "Something went wrong. Please try again." };
+  }
+}
+
+// Pay a team's fee (Earl, Dec 22): in full, or the 1st of its payments. Opens Stripe's card form in the page.
+export async function payMyOffer(offerId: string, plan: "full" | "parts") {
+  const viewer = await currentUser();
+  if (!viewer) return LOGIN;
+  if (viewer.actingBy) return { ok: false as const, message: VIEW_ONLY };
+  try {
+    return await startOfferPayment(stripeDeps(), viewer, String(offerId), plan, await actionBase());
+  } catch (e) {
+    console.error("Starting a fee payment failed:", e);
+    return { ok: false as const, message: "Stripe couldn't open its card form. Please try again." };
   }
 }

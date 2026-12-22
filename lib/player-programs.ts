@@ -78,13 +78,16 @@ export async function programSettings(q: Pick<Queryable, "query">, programId: st
   return r.rows[0] ?? null;
 }
 
-export type FeeLevel = { name: string; fee: string; endsOn?: string; boysGrades: string[]; girlsGrades: string[] }; // fee in dollars, "" for none; endsOn "" = the program's end
+// fee in dollars, "" for none; endsOn "" = the program's end; payments: how many it can be paid in (1 = in full only;
+// Spring team fees, Earl Dec 22).
+export type FeeLevel = { name: string; fee: string; endsOn?: string; boysGrades: string[]; girlsGrades: string[]; payments?: string };
 
 // Fees from the form: 1 to 10, each with a name, a price (dollars, or none) and at least one grade (the same grade may
 // be in several fees: Local, Regional, National). A message when something's wrong.
-function cleanFeeLevels(v: unknown): { name: string; fee: number | null; endsOn: string | null; boys: string[]; girls: string[] }[] | string {
+type CleanFee = { name: string; fee: number | null; endsOn: string | null; boys: string[]; girls: string[]; payments: number };
+function cleanFeeLevels(v: unknown): CleanFee[] | string {
   if (!Array.isArray(v) || v.length < 1 || v.length > 10) return "Give 1 to 10 fee levels.";
-  const out: { name: string; fee: number | null; endsOn: string | null; boys: string[]; girls: string[] }[] = [];
+  const out: CleanFee[] = [];
   for (const [i, x] of v.entries()) {
     const raw = typeof x?.fee === "string" ? x.fee.trim().replace(/^\$/, "") : typeof x?.fee === "number" ? String(x.fee) : "";
     if (raw && !/^\d{1,6}(\.\d{1,2})?$/.test(raw)) return `Fee level ${i + 1}: enter the fee in dollars, like 150 or 150.00.`;
@@ -97,7 +100,10 @@ function cleanFeeLevels(v: unknown): { name: string; fee: number | null; endsOn:
     const boys = pickList(x?.boysGrades, PROGRAM_GRADES);
     const girls = pickList(x?.girlsGrades, PROGRAM_GRADES);
     if (!boys.length && !girls.length) return `Fee level ${i + 1}: pick the Boys and/or Girls grades it's for.`;
-    out.push({ name: name || `Fee ${i + 1}`, fee: raw ? Math.round(Number(raw) * 100) : null, endsOn, boys, girls });
+    // How many payments it can be paid in (blank = 1, in full only).
+    const pays = x?.payments === undefined || x?.payments === null || String(x.payments).trim() === "" ? "1" : String(x.payments).trim();
+    if (!/^\d{1,2}$/.test(pays) || Number(pays) < 1 || Number(pays) > 12) return `Fee ${i + 1}: payments is a number from 1 to 12.`;
+    out.push({ name: name || `Fee ${i + 1}`, fee: raw ? Math.round(Number(raw) * 100) : null, endsOn, boys, girls, payments: Number(pays) });
   }
   return out;
 }
@@ -142,7 +148,8 @@ export async function playerProgramFields(q: Pick<Queryable, "query">, org: stri
             boys_grades as "boysGrades", girls_grades as "girlsGrades",
             coalesce((select json_agg(json_build_object('name', coalesce(l.name, 'Fee ' || l.position), 'fee', coalesce(to_char(l.fee_cents / 100.0, 'FM999999990.00'), ''),
                                                         'endsOn', coalesce(to_char(l.ends_on, 'YYYY-MM-DD'), ''),
-                                                        'boysGrades', l.boys_grades, 'girlsGrades', l.girls_grades) order by l.position)
+                                                        'boysGrades', l.boys_grades, 'girlsGrades', l.girls_grades,
+                                                        'payments', l.payments::text) order by l.position)
                         from program_fee_levels l where l.program_id = player_programs.id), '[]') as "feeLevels",
             ${d("tryout_reg_opens")} as "tryoutRegOpens", ${d("tryout_reg_closes")} as "tryoutRegCloses"
      from player_programs where id = $1 and org = $2`,
@@ -281,9 +288,9 @@ export async function savePlayerProgram(
     await q.query("delete from program_fee_levels where program_id = $1", [pid]);
     for (const [i, l] of feeLevels.entries())
       await q.query(
-        `insert into program_fee_levels (program_id, position, name, fee_cents, ends_on, boys_grades, girls_grades, set_by, set_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [pid, i + 1, l.name, l.fee, l.endsOn, l.boys, l.girls, by(viewer), deps.now()],
+        `insert into program_fee_levels (program_id, position, name, fee_cents, ends_on, boys_grades, girls_grades, payments, set_by, set_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [pid, i + 1, l.name, l.fee, l.endsOn, l.boys, l.girls, l.payments, by(viewer), deps.now()],
       );
     await relinkTeamFees(q, pid); // the fees were replaced: each team's follows its level again
   };
