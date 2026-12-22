@@ -15,7 +15,8 @@ const gradeSort = (g: string) => (g === "K" ? 0 : Number(g));
 
 // Director: roster one gender and grade. Drag a player onto a team (or back to "Not on a team");
 // on a phone, tap a player, then tap where they go. Moving a player off another team is part of the move.
-export default function RosterBoardButton({ gender, grade }: { gender: "Boys" | "Girls"; grade: string }) {
+// `season`: that Season's board (Earl, Dec 22: Spring's tryout players and teams); left out: the current Season.
+export default function RosterBoardButton({ gender, grade, season }: { gender: "Boys" | "Girls"; grade: string; season?: string }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [board, setBoard] = useState<RosterBoard | null>(null);
@@ -25,7 +26,7 @@ export default function RosterBoardButton({ gender, grade }: { gender: "Boys" | 
   const changed = useRef(false);
 
   async function load() {
-    const r = await loadRosterBoard(gender, grade);
+    const r = await loadRosterBoard(gender, grade, season);
     if (r.ok) setBoard(r.board);
     else setError(r.message);
   }

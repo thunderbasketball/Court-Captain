@@ -28,13 +28,13 @@ export async function loadPlayerTeam(registrantId: string) {
 }
 
 // Roster board for one gender and grade (Director only, checked again inside lib/rosters).
-export async function loadRosterBoard(gender: string, grade: string) {
+export async function loadRosterBoard(gender: string, grade: string, season?: string) {
   const user = await currentUser();
   if (!user) return { ok: false as const, message: "Please log in again." };
   const refused = await featureRefusal("thunder", "player-registration");
   if (refused) return refused;
   try {
-    const board = await rosters.rosterBoard({ pool: db, now: () => new Date() }, user, String(gender), String(grade));
+    const board = await rosters.rosterBoard({ pool: db, now: () => new Date() }, user, String(gender), String(grade), season === undefined ? undefined : String(season));
     return board ? { ok: true as const, board } : { ok: false as const, message: "Only a Director of Programs can roster players." };
   } catch (e) {
     console.error("Roster board failed:", e);

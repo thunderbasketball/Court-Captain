@@ -151,6 +151,8 @@ export function Card({
                 ★ {t}
               </span>
             ))}
+            {card.tried === true && <span className="rounded-full bg-green-100 px-2 py-0.5 font-medium text-green-800 dark:bg-green-500/15 dark:text-green-300">✓ Came to a tryout</span>}
+            {card.tried === false && <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-medium text-zinc-600 dark:bg-white/10 dark:text-zinc-300">No tryout yet</span>}
             {!card.registered && <span className="text-amber-700 dark:text-amber-400">No longer in registrations</span>}
           </div>
         </div>

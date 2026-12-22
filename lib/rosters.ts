@@ -9,6 +9,8 @@ import { normalizeCell } from "./phone";
 import { eligibility, eligibilityChip, schoolYearOf } from "./eligibility";
 import { easternDate } from "./time";
 import { orgGradeRules } from "./grade-rules";
+import { currentSeason } from "./team-seasons";
+import { TEAM_LEVEL_SQL } from "./team-levels";
 
 type Deps = { pool: Pool; now: () => Date };
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
@@ -48,7 +50,7 @@ export async function listRoster(deps: Deps, viewer: SessionUser, teamId: string
             g.registrant_id is not null as registered,
             g.parent1_first as p1f, g.parent1_last as p1l, g.parent1_cell as p1c, g.parent1_email as p1e,
             g.parent2_first as p2f, g.parent2_last as p2l, g.parent2_cell as p2c, g.parent2_email as p2e
-     from team_players p left join registrations g on g.registrant_id = p.registrant_id
+     from team_players p left join season_players g on g.registrant_id = p.registrant_id
      where p.team_id = $1
      order by lower(p.last_name), lower(p.first_name)`,
     [teamId],
@@ -82,7 +84,7 @@ export type RosterCandidate = {
   otherTeams: string[];
 };
 
-// Director: registered players not on this team yet. Those who fit the team come first (eligible by the age control date:
+// Director: the team's Season's players (Winter: its registrations; Spring: its tryout sign-ups) not on this team yet. Those who fit the team come first (eligible by the age control date:
 // its grade or below and young enough, or the age exception), players on no team before those already on one; then
 // youngest grade first, by last name.
 export async function rosterCandidates(deps: Deps, viewer: SessionUser, teamId: string): Promise<RosterCandidate[]> {
@@ -92,7 +94,7 @@ export async function rosterCandidates(deps: Deps, viewer: SessionUser, teamId: 
             to_char(g.birthdate, 'YYYY-MM-DD') as birthdate, t.gender as "teamGender", t.grades as "teamGrades",
             array(select t2.name from team_players p2 join teams t2 on t2.id = p2.team_id
                   where p2.registrant_id = g.registrant_id order by t2.name) as "otherTeams"
-     from registrations g cross join teams t
+     from season_players g join teams t on g.program_id is not distinct from t.program_id
      where t.id = $1 and not exists (select 1 from team_players p where p.team_id = t.id and p.registrant_id = g.registrant_id)
      order by g.grade_sort, lower(g.last_name), lower(g.first_name)`,
     [teamId],
@@ -138,8 +140,15 @@ export async function addPlayers(
   if (!list.length) return { ok: false, message: "Pick at least one player." };
   return withTx(deps.pool, async (q) => {
     await lockPlayers(q, list);
-    const t = await q.query("select 1 from teams where id = $1", [teamId]);
+    const t = await q.query<{ season: string | null }>("select program_id::text as season from teams where id = $1", [teamId]);
     if (!t.rows[0]) return { ok: false as const, message: "That team no longer exists." };
+    // Only this Season's players (Spring: those signed up for its tryouts).
+    const inSeason = await q.query<{ id: string }>(
+      "select registrant_id as id from season_players where registrant_id = any($1) and program_id::text is not distinct from $2",
+      [list, t.rows[0].season],
+    );
+    if (inSeason.rows.length < list.length)
+      return { ok: false as const, message: "Only players registered for this team's Season can be on it (Spring: signed up for its tryouts)." };
     const taken = await q.query<{ name: string; teams: string[] }>(
       `select min(p.first_name || ' ' || p.last_name) as name, array_agg(t.name order by t.name) as teams
        from team_players p join teams t on t.id = p.team_id
@@ -160,7 +169,7 @@ export async function addPlayers(
       return { ok: false as const, message: `Already on another team: ${named(taken.rows)}. Confirm to put them on a 2nd team.` };
     const r = await q.query(
       `insert into team_players (team_id, registrant_id, first_name, last_name, gender, grade, grade_sort, rostered_by, rostered_at)
-       select $1, registrant_id, first_name, last_name, gender, grade, grade_sort, $3, $4 from registrations where registrant_id = any($2)
+       select $1, registrant_id, first_name, last_name, gender, grade, grade_sort, $3, $4 from season_players where registrant_id = any($2)
        on conflict do nothing`,
       [teamId, list, `${viewer.firstName} ${viewer.lastName}`, deps.now()],
     );
@@ -190,55 +199,76 @@ export type BoardPlayer = {
   lastName: string;
   grade: string;
   coachRequest: string | null;
+  tried?: boolean | null; // a Spring tryout player: came to a tryout (✓ on its check-in); null: not a tryout player
+  interested?: string[]; // the teams that marked them ⭐ Interested
 };
 export type BoardTeam = { id: string; name: string; level: string; players: BoardPlayer[] };
 export type RosterBoard = { unrostered: BoardPlayer[]; teams: BoardTeam[] };
 
 // The teams named for this grade (same gender, top grade = this grade), each with its whole roster, and the registered
 // players they can take who aren't on any team: this grade and one grade below (e.g. 1st grade: 1st and K).
-export async function rosterBoard(deps: Deps, viewer: SessionUser, gender: unknown, grade: unknown): Promise<RosterBoard | null> {
+export async function rosterBoard(
+  deps: Deps,
+  viewer: SessionUser,
+  gender: unknown,
+  grade: unknown,
+  season?: unknown, // a Season's id (Earl, Dec 22: Spring rosters); left out: the current Season
+): Promise<RosterBoard | null> {
   if (!hasArea(viewer, "teams")) return null;
   if ((gender !== "Boys" && gender !== "Girls") || typeof grade !== "string" || !/^(K|\d{1,2})$/.test(grade)) return null;
+  if (season !== undefined && season !== null && !isId(season)) return null;
   const sort = grade === "K" ? 0 : Number(grade);
+  const sid = isId(season) ? season : await currentSeason(deps.pool);
   const [teams, players, free] = await Promise.all([
     deps.pool.query<Omit<BoardTeam, "players">>(
-      `select t.id::text, t.name, t.level from teams t
-       where t.gender = $1 and t.grade_sort = $2
+      `select t.id::text, t.name, ${TEAM_LEVEL_SQL} as level from teams t
+       where t.gender = $1 and t.grade_sort = $2 and t.program_id::text is not distinct from $3
        order by t.level = 'COMP' desc, t.grade_sort, lower(t.name)`,
-      [gender, sort],
+      [gender, sort, sid],
     ),
     deps.pool.query<BoardPlayer & { teamId: string }>(
       `select p.team_id::text as "teamId", p.registrant_id as "registrantId", p.first_name as "firstName", p.last_name as "lastName", p.grade,
-              (select nullif(trim(g.coach_request), '') from registrations g where g.registrant_id = p.registrant_id) as "coachRequest"
+              (select nullif(trim(g.coach_request), '') from season_players g where g.registrant_id = p.registrant_id) as "coachRequest",
+              ${TRIED_SQL("p.registrant_id")} as tried, ${INTERESTED_SQL("p.registrant_id")} as interested
        from team_players p join teams t on t.id = p.team_id
-       where t.gender = $1 and t.grade_sort = $2 order by lower(p.last_name), lower(p.first_name)`,
-      [gender, sort],
+       where t.gender = $1 and t.grade_sort = $2 and t.program_id::text is not distinct from $3
+       order by lower(p.last_name), lower(p.first_name)`,
+      [gender, sort, sid],
     ),
     deps.pool.query<BoardPlayer>(
       `select g.registrant_id as "registrantId", g.first_name as "firstName", g.last_name as "lastName", g.grade,
-              nullif(trim(g.coach_request), '') as "coachRequest"
-       from registrations g where g.gender = $1 and g.grade_sort in ($2, $2 - 1)
+              nullif(trim(g.coach_request), '') as "coachRequest",
+              ${TRIED_SQL("g.registrant_id")} as tried, ${INTERESTED_SQL("g.registrant_id")} as interested
+       from season_players g where g.gender = $1 and g.grade_sort in ($2, $2 - 1) and g.program_id::text is not distinct from $3
          and not exists (select 1 from team_players p where p.registrant_id = g.registrant_id)
        order by g.grade_sort desc, lower(g.last_name), lower(g.first_name)`,
-      [gender, sort],
+      [gender, sort, sid],
     ),
   ]);
   return {
-    unrostered: free.rows,
+    unrostered: free.rows.map(boardPlayer),
     teams: teams.rows.map((t) => ({
       ...t,
-      players: players.rows
-        .filter((p) => p.teamId === t.id)
-        .map((p) => ({
-          registrantId: p.registrantId,
-          firstName: p.firstName,
-          lastName: p.lastName,
-          grade: p.grade,
-          coachRequest: p.coachRequest,
-        })),
+      players: players.rows.filter((p) => p.teamId === t.id).map(boardPlayer),
     })),
   };
 }
+
+// A Spring tryout player (Earl, Dec 22): whether they came to a tryout (✓ on any of its check-in lists); null otherwise.
+const TRIED_SQL = (id: string) =>
+  `(case when ${id} like 'tryout-%' then exists (select 1 from event_attendees a where a.registrant_id = ${id} and a.status = 'here') end)`;
+// The teams that marked the player ⭐ Interested (their ids are a Season's own, so these are that Season's teams).
+const INTERESTED_SQL = (id: string) =>
+  `array(select t2.name from evaluations i join teams t2 on t2.id = i.team_id where i.registrant_id = ${id} and i.interested order by t2.name)`;
+const boardPlayer = (p: BoardPlayer): BoardPlayer => ({
+  registrantId: p.registrantId,
+  firstName: p.firstName,
+  lastName: p.lastName,
+  grade: p.grade,
+  coachRequest: p.coachRequest,
+  tried: p.tried ?? null,
+  interested: p.interested ?? [],
+});
 
 // ---- Whole roster board (Director, Home's "Not on a team"): every grade at once ----
 
@@ -246,25 +276,34 @@ export type GradeBoard = RosterBoard & { gender: "Boys" | "Girls"; grade: string
 
 // Boys then Girls, each youngest grade first. In each grade: its registered players not on any team, then the teams
 // named for it (top grade = this grade) with their whole rosters. Each grade that has a player or a team is listed.
-export async function allRosterBoards(deps: Deps, viewer: SessionUser): Promise<GradeBoard[] | null> {
+// `season`: one Season's (Earl, Dec 22); left out: the current Season.
+export async function allRosterBoards(deps: Deps, viewer: SessionUser, season?: unknown): Promise<GradeBoard[] | null> {
   if (!hasArea(viewer, "teams")) return null;
+  if (season !== undefined && season !== null && !isId(season)) return null;
+  const sid = isId(season) ? season : await currentSeason(deps.pool);
   const [teams, players, free] = await Promise.all([
     deps.pool.query<Omit<BoardTeam, "players"> & { gender: string; sort: number }>(
-      `select t.id::text, t.name, t.level, t.gender, t.grade_sort as sort from teams t
-       where t.gender in ('Boys', 'Girls') and t.grade_sort is not null
+      `select t.id::text, t.name, ${TEAM_LEVEL_SQL} as level, t.gender, t.grade_sort as sort from teams t
+       where t.gender in ('Boys', 'Girls') and t.grade_sort is not null and t.program_id::text is not distinct from $1
        order by t.level = 'COMP' desc, lower(t.name)`,
+      [sid],
     ),
     deps.pool.query<BoardPlayer & { teamId: string }>(
       `select p.team_id::text as "teamId", p.registrant_id as "registrantId", p.first_name as "firstName", p.last_name as "lastName", p.grade,
-              (select nullif(trim(g.coach_request), '') from registrations g where g.registrant_id = p.registrant_id) as "coachRequest"
-       from team_players p order by lower(p.last_name), lower(p.first_name)`,
+              (select nullif(trim(g.coach_request), '') from season_players g where g.registrant_id = p.registrant_id) as "coachRequest",
+              ${TRIED_SQL("p.registrant_id")} as tried, ${INTERESTED_SQL("p.registrant_id")} as interested
+       from team_players p join teams t on t.id = p.team_id where t.program_id::text is not distinct from $1
+       order by lower(p.last_name), lower(p.first_name)`,
+      [sid],
     ),
     deps.pool.query<BoardPlayer & { gender: string; sort: number }>(
       `select g.registrant_id as "registrantId", g.first_name as "firstName", g.last_name as "lastName", g.grade, g.gender,
-              g.grade_sort as sort, nullif(trim(g.coach_request), '') as "coachRequest"
-       from registrations g where g.gender in ('Boys', 'Girls') and g.grade_sort is not null
+              g.grade_sort as sort, nullif(trim(g.coach_request), '') as "coachRequest",
+              ${TRIED_SQL("g.registrant_id")} as tried, ${INTERESTED_SQL("g.registrant_id")} as interested
+       from season_players g where g.gender in ('Boys', 'Girls') and g.grade_sort is not null and g.program_id::text is not distinct from $1
          and not exists (select 1 from team_players p where p.registrant_id = g.registrant_id)
        order by lower(g.last_name), lower(g.first_name)`,
+      [sid],
     ),
   ]);
   const boards = new Map<string, GradeBoard & { sort: number }>();
@@ -278,13 +317,7 @@ export async function allRosterBoards(deps: Deps, viewer: SessionUser): Promise<
       );
     return b;
   };
-  const strip = (p: BoardPlayer): BoardPlayer => ({
-    registrantId: p.registrantId,
-    firstName: p.firstName,
-    lastName: p.lastName,
-    grade: p.grade,
-    coachRequest: p.coachRequest,
-  });
+  const strip = boardPlayer;
   for (const p of free.rows) board(p.gender, p.sort).unrostered.push(strip(p));
   for (const t of teams.rows)
     board(t.gender, t.sort).teams.push({
@@ -324,16 +357,20 @@ export async function movePlayer(
       await leave(q, null);
       return { ok: true as const };
     }
-    const t = await q.query("select 1 from teams where id = $1", [teamId]);
+    const t = await q.query<{ season: string | null }>("select program_id::text as season from teams where id = $1", [teamId]);
     if (!t.rows[0]) return { ok: false as const, message: "That team no longer exists." };
-    const g = await q.query("select 1 from registrations where registrant_id = $1", [registrantId]);
-    if (!g.rows[0]) return { ok: false as const, message: "That player isn't registered." };
+    // A player of the team's Season only (Spring: signed up for its tryouts).
+    const g = await q.query("select 1 from season_players where registrant_id = $1 and program_id::text is not distinct from $2", [
+      registrantId,
+      t.rows[0].season,
+    ]);
+    if (!g.rows[0]) return { ok: false as const, message: "That player isn't registered for this team's Season." };
     const uniform = await uniformToBring(q, registrantId, typeof from === "string" ? from : null, teamId);
     const moved = from !== null; // from "Not on a team" (the roster board), a team they're on stays
     await leave(q, teamId);
     await q.query(
       `insert into team_players (team_id, registrant_id, first_name, last_name, gender, grade, grade_sort, rostered_by, rostered_at)
-       select $1, registrant_id, first_name, last_name, gender, grade, grade_sort, $3, $4 from registrations where registrant_id = $2
+       select $1, registrant_id, first_name, last_name, gender, grade, grade_sort, $3, $4 from season_players where registrant_id = $2
        on conflict do nothing`,
       [teamId, registrantId, `${viewer.firstName} ${viewer.lastName}`, deps.now()],
     );

@@ -102,7 +102,9 @@ export default function AvailablePlayers({ teamId, teamName, cards }: { teamId: 
                     </button>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">
+                        {c.tried === true && <span className="text-green-600 dark:text-green-400" title="Came to a tryout">✓ </span>}
                         {c.firstName} <span className="font-semibold">{c.lastName}</span>
+                        {c.tried === false && <span className="text-xs font-normal text-zinc-400"> · no tryout yet</span>}
                       </span>
                       <span className="block truncate text-xs text-zinc-400">
                         {rated(f)

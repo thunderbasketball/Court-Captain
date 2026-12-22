@@ -178,7 +178,7 @@ export async function TeamsContent({
               ? (list) => {
                   const t = list[0];
                   const g = t.grades[t.grades.length - 1];
-                  return g && (t.gender === "Boys" || t.gender === "Girls") ? <RosterBoardButton gender={t.gender} grade={g} /> : null;
+                  return g && (t.gender === "Boys" || t.gender === "Girls") ? <RosterBoardButton gender={t.gender} grade={g} season={season} /> : null;
                 }
               : undefined
           }

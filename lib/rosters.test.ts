@@ -226,7 +226,7 @@ describe("rosters", () => {
     expect(await rosterBoard(deps(), head, "Girls", "4")).toBeNull();
     expect(await movePlayer(deps(), head, "r1", team)).toMatchObject({ ok: false });
     expect(await rosterBoard(deps(), director, "Girls", "4; drop table teams")).toBeNull();
-    expect(await movePlayer(deps(), director, "nobody", team)).toEqual({ ok: false, message: "That player isn't registered." });
+    expect(await movePlayer(deps(), director, "nobody", team)).toEqual({ ok: false, message: "That player isn't registered for this team's Season." });
     expect(await movePlayer(deps(), director, "r1", "999999")).toEqual({ ok: false, message: "That team no longer exists." });
   });
 });

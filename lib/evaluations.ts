@@ -27,10 +27,15 @@ export async function canEvaluate(q: Pick<Pool, "query">, viewer: SessionUser, t
   return r.rows.length > 0;
 }
 
-// Registrations eligible for team $1: same gender, and one of the team's grades or one below.
+// A Spring tryout player: came to a tryout (✓ on any of its check-in lists); null for a registration.
+const TRIED = (id: string) =>
+  `(case when ${id} like 'tryout-%' then exists (select 1 from event_attendees a where a.registrant_id = ${id} and a.status = 'here') end)`;
+
+// Players eligible for team $1: its Season's (Winter: its registrations; Spring: its tryout sign-ups; Earl, Dec 22),
+// same gender, and one of the team's grades or one below.
 const ELIGIBLE = `
-  select g.* from registrations g join teams t on t.id = $1
-  where g.gender = t.gender
+  select g.* from season_players g join teams t on t.id = $1
+  where g.gender = t.gender and g.program_id is not distinct from t.program_id
     and exists (select 1 from unnest(t.grades) x where (case when x = 'K' then 0 else x::int end) in (g.grade_sort, g.grade_sort + 1))`;
 
 export type EvalCard = Fields & {
@@ -40,6 +45,7 @@ export type EvalCard = Fields & {
   grade: string;
   gradeSort: number;
   registered: boolean; // still in the current registrations
+  tried?: boolean | null; // a Spring tryout player: came to a tryout (✓); null: not a tryout player
   updatedBy: string | null;
   updatedAt: Date | null;
   interestedTeams: string[]; // every team that marked Interested, this one included
@@ -55,12 +61,12 @@ export async function listEvaluations(deps: Deps, viewer: SessionUser, teamId: s
          select registrant_id, first_name, last_name, grade, grade_sort, true as registered, 0 as pri from (${ELIGIBLE}) g
          union all
          select registrant_id, first_name, last_name, grade, grade_sort,
-                exists (select 1 from registrations g where g.registrant_id = e.registrant_id), 1
+                exists (select 1 from season_players g where g.registrant_id = e.registrant_id), 1
          from evaluations e where e.team_id = $1
        ) x order by registrant_id, pri
      )
      select p.registrant_id as "registrantId", p.first_name as "firstName", p.last_name as "lastName", p.grade,
-            p.grade_sort as "gradeSort", p.registered,
+            p.grade_sort as "gradeSort", p.registered, ${TRIED("p.registrant_id")} as tried,
             e.position, e.height, e.speed, e.score, coalesce(e.notes, '') as notes, coalesce(e.interested, false) as interested,
             e.updated_by as "updatedBy", e.updated_at as "updatedAt",
             array(select t.name from evaluations i join teams t on t.id = i.team_id
@@ -88,14 +94,14 @@ export async function playerEvaluations(deps: Deps, viewer: SessionUser, registr
   const r = await deps.pool.query<EvalCard & { teamId: string; teamName: string }>(
     `select t.id::text as "teamId", t.name as "teamName",
             g.registrant_id as "registrantId", g.first_name as "firstName", g.last_name as "lastName", g.grade,
-            g.grade_sort as "gradeSort", true as registered,
+            g.grade_sort as "gradeSort", true as registered, ${TRIED("g.registrant_id")} as tried,
             e.position, e.height, e.speed, e.score, coalesce(e.notes, '') as notes, coalesce(e.interested, false) as interested,
             e.updated_by as "updatedBy", e.updated_at as "updatedAt",
             array(select t2.name from evaluations i join teams t2 on t2.id = i.team_id
                   where i.registrant_id = g.registrant_id and i.interested order by t2.name) as "interestedTeams",
             array(select t2.name from team_players tp join teams t2 on t2.id = tp.team_id
                   where tp.registrant_id = g.registrant_id order by t2.name) as "rosteredOn"
-     from registrations g cross join teams t
+     from season_players g join teams t on t.program_id is not distinct from g.program_id
      left join evaluations e on e.team_id = t.id and e.registrant_id = g.registrant_id
      where g.registrant_id = $1
        and (e.team_id is not null

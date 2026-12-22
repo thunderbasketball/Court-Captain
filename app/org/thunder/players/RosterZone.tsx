@@ -114,8 +114,15 @@ export function RosterZone({
                   : "bg-white text-zinc-800 ring-zinc-950/10 hover:ring-thunder-blue/50 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-white/15"
               }`}
             >
+              {p.tried === true && <span className={on ? "text-white" : "text-green-600 dark:text-green-400"} title="Came to a tryout">✓ </span>}
               {p.firstName} {p.lastName}
               {p.grade !== grade && <span className={on ? "text-white/80" : "text-zinc-400"}> · {gradeLabel(p.grade)}</span>}
+              {p.tried === false && <span className={`block text-xs font-normal ${on ? "text-white/80" : "text-zinc-500"}`}>Didn&apos;t come to a tryout</span>}
+              {!!p.interested?.length && (
+                <span className={`block text-xs font-normal ${on ? "text-white/80" : "text-amber-700 dark:text-amber-400"}`}>
+                  ★ {p.interested.join(", ")}
+                </span>
+              )}
               {p.coachRequest && (
                 <span className={`block text-xs font-normal ${on ? "text-white/80" : "text-zinc-500 dark:text-zinc-400"}`}>
                   Coach request: {p.coachRequest}

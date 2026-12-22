@@ -24,6 +24,27 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.5.1",
+    kind: "minor",
+    date: "2026-12-22",
+    title: "Spring rosters, step 1: each Season has its own players and roster board",
+    items: [
+      {
+        key: "season-rosters",
+        title: "📋 Spring's roster board: its tryout players and its teams",
+        purpose: "For Thunder's Directors of Programs and Spring coaches: build Spring's teams from the players who signed up for Spring tryouts, without touching Winter.",
+        how: [
+          "Home → Teams → open Spring 2027, then a grade's Roster players: only Spring's teams, and only players signed up for Spring tryouts. ✓ by a name: they came to a tryout.",
+          "Spring's Head and Assistant Coaches rate those players on their team (Evaluate) and tap ★ Interested. The board shows ★ and the teams under each player.",
+          "A player on a Winter team is still free for Spring. One Spring team each; a Director of Programs can confirm a 2nd.",
+          "Winter's board, rosters and evaluations work as before. Coming next: putting a player on a Spring team sends the family an offer to accept and pay.",
+        ],
+        who: ["director", "admin", "owner", "coach"],
+        needs: ["court-players"],
+      },
+    ],
+  },
+  {
     version: "2.1.4.2",
     kind: "fix",
     date: "2026-12-21",

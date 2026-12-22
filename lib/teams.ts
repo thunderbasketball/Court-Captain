@@ -98,7 +98,7 @@ export async function listTeams(deps: Deps, viewer: SessionUser, season?: string
                                                         'p', json_build_array(g.parent1_first, g.parent1_last, g.parent1_cell, g.parent1_email,
                                                                               g.parent2_first, g.parent2_last, g.parent2_cell, g.parent2_email))
                                       order by lower(p.last_name), lower(p.first_name))
-                      from team_players p left join registrations g on g.registrant_id = p.registrant_id
+                      from team_players p left join season_players g on g.registrant_id = p.registrant_id
                       left join team_uniforms u on u.team_id = p.team_id and u.registrant_id = p.registrant_id
                       where p.team_id = t.id), '[]') as players
      from teams t left join player_programs pp on pp.id = t.program_id

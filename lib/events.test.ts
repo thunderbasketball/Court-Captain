@@ -86,8 +86,11 @@ describe("events", () => {
     const spring = await prog("Spring", "2027-03-01");
     await db.pool.query("update registrations set program_id = $1", [fall]); // r1–r4 registered for Fall
     await db.pool.query("update player_programs set reg_opens = '2026-10-01' where id = $1", [spring]); // Spring's registration is open
-    await reg("r5", "Eve", "Girls", "4"); // a new registration joins the latest program whose registration is open: Spring
-    expect((await db.pool.query("select program_id::text as p from registrations where registrant_id = 'r5'")).rows[0].p).toBe(spring);
+    // A new TeamSnap registration joins the Season that has started (Fall), not one whose registration has only opened
+    // (Earl, Dec 22: Spring's players come from its tryouts).
+    await reg("r5", "Eve", "Girls", "4");
+    expect((await db.pool.query("select program_id::text as p from registrations where registrant_id = 'r5'")).rows[0].p).toBe(fall);
+    await db.pool.query("update registrations set program_id = $1 where registrant_id = 'r5'", [spring]); // Eve: Spring's
 
     const r = await createEvent(deps(), director, { ...tryouts, programId: fall, signupOpens: "2026-10-30", signupCloses: "2026-11-05" });
     expect(r).toMatchObject({ ok: true, players: 2 }); // Ava and Bea; not Eve (Spring)
