@@ -24,6 +24,21 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.4.2",
+    kind: "fix",
+    date: "2026-12-21",
+    title: "The view bar fits on phones",
+    items: [
+      {
+        key: "view-bar-fits",
+        title: "Glance, the Season, Boys and Girls no longer overlap",
+        purpose: "For everyone on a phone: a long Season name (Winter (26/27)) ran into Boys in the bar under Your next game.",
+        how: ["Nothing to do: each button is now as wide as its words. A name too long for the screen ends in …"],
+        who: ["everyone"],
+      },
+    ],
+  },
+  {
     version: "2.1.4.1",
     kind: "minor",
     date: "2026-12-21",

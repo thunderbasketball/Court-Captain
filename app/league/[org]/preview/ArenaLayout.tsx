@@ -1144,17 +1144,16 @@ export default function ArenaLayout({
     </div>
   );
   const switcher = (
-    <div
-      className="grid gap-1 rounded-full bg-white/10 p-1 text-sm font-bold"
-      style={{ gridTemplateColumns: `repeat(${views.length}, minmax(0, 1fr))` }}
-    >
+    // Each as wide as its words (a long Season name, "Winter (26/27)", no longer runs into Boys); too long: "…".
+    <div className="flex gap-1 rounded-full bg-white/10 p-1 text-sm font-bold">
       {views.map((v) => (
         <button
           key={v}
           type="button"
           aria-pressed={view === v}
           onClick={() => pickView(v)}
-          className={`rounded-full px-1.5 py-1.5 whitespace-nowrap transition ${view === v ? (v === "day" ? "bg-red-600 text-white shadow" : "bg-amber-400 text-black shadow") : "text-white/70 hover:text-white"}`}
+          title={v === "me" ? "At a Glance" : v === "day" ? "Live" : viewName[v]}
+          className={`min-w-0 flex-auto truncate rounded-full px-2 py-1.5 whitespace-nowrap transition ${view === v ? (v === "day" ? "bg-red-600 text-white shadow" : "bg-amber-400 text-black shadow") : "text-white/70 hover:text-white"}`}
         >
           {v === "day"
             ? live
