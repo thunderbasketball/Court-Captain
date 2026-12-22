@@ -47,6 +47,8 @@ export default function ProgramForm({
   const [openGyms, setOpenGyms] = useState(program?.openGyms ?? true);
   const [scrimmages, setScrimmages] = useState(program?.scrimmages ?? true);
   const [sessions, setSessions] = useState(program?.sessions ?? "");
+  // A Season's team levels (Earl, Dec 21): Winter REC, COMP; Spring Local, Regional, National.
+  const [teamLevels, setTeamLevels] = useState((program?.teamLevels ?? ["REC", "COMP"]).join(", "));
   // Its dates (player programs): the season's (typed in, or a Season's from a team program) and registration's.
   const blankDates = { seasonFrom: "", startsOn: "", endsOn: "", regOpens: "", regCloses: "" };
   const [dates, setDates] = useState(
@@ -196,6 +198,21 @@ export default function ProgramForm({
               {check("Scrimmages", scrimmages, setScrimmages)}
             </div>
           </fieldset>
+        )}
+        {kind === "Season" && (
+          <label className="block">
+            <span className={fieldLabel}>Team levels (comma separated)</span>
+            <input
+              className={inputCls}
+              maxLength={130}
+              value={teamLevels}
+              onChange={(e) => setTeamLevels(e.target.value)}
+              placeholder="REC, COMP   or   Local, Regional, National"
+            />
+            <span className="mt-1 block text-xs text-zinc-500">
+              Each of its teams is one of these. A fee with the same name (Fees card) is that team&apos;s players&apos; fee.
+            </span>
+          </label>
         )}
         {kind === "Course" && (
           <label className="block">
@@ -379,6 +396,7 @@ export default function ProgramForm({
             openGyms,
             scrimmages,
             sessions,
+            teamLevels,
             genders,
             boysGrades,
             girlsGrades,

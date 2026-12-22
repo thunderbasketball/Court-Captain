@@ -106,3 +106,8 @@ export async function saveWaitingCoach(teamId: string, input: { first: string; l
 export async function saveHeadCoachEmail(teamId: string, email: string) {
   return guarded((u) => teams.setHeadCoachEmail(deps, u, String(teamId), String(email)));
 }
+
+// ⤴ Advance a team into a coming Season (Earl, Dec 21); the Director check and every rule are in lib/teams.
+export async function advanceTeam(input: teams.AdvanceTeamInput): Promise<CreateTeamResult> {
+  return guarded((u) => teams.advanceTeam(deps, u, input));
+}

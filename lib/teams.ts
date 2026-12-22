@@ -1,7 +1,9 @@
 // Teams: list, view, create and edit, and team staff.
 // The Director edits everything; a team's head coach can add and remove its other staff.
 import { staffLimit } from "./staff-limits";
+import { PI_START } from "./power-index";
 import { currentSeason, seasonOf } from "./team-seasons";
+import { TEAM_LEVEL_SQL, feeForLevel, pickLevel, seasonLevels } from "./team-levels";
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
 import { cleanEmail, cleanName } from "./auth/validate";
@@ -10,7 +12,6 @@ import { withTx } from "./sql";
 import { parent, type Parent } from "./rosters";
 import {
   GRADES,
-  LEVELS,
   baseName,
   gradeSort,
   gradesOk,
@@ -80,12 +81,12 @@ export type Contact = { coachId: string; role: Role; first: string; last: string
 
 const roleOrder = `array_position(array['HeadCoach','AsstCoach','Manager','TeamParent'], s.role)`;
 
-// Director only. Grouped by level (Comp first), then Gender; youngest grade first, then name.
+// Director only. Grouped by level (Comp first; a Season's own levels in its order), then Gender; youngest grade first, then name.
 // `season`: only that Season's teams (Earl, Dec 21; undefined: all).
 export async function listTeams(deps: Deps, viewer: SessionUser, season?: string): Promise<TeamListItem[]> {
   if (!hasArea(viewer, "teams")) throw new Error("Director only");
   const r = await deps.pool.query<Omit<TeamListItem, "headCoach">>(
-    `select t.id::text, t.name, t.gender, t.grades, t.level, t.alt_name as "altName", t.created_by as "createdBy", t.practice_locations as "practiceLocations",
+    `select t.id::text, t.name, t.gender, t.grades, ${TEAM_LEVEL_SQL} as level, t.alt_name as "altName", t.created_by as "createdBy", t.practice_locations as "practiceLocations",
             case when t.coach_first is null then null else json_build_object('first', t.coach_first, 'last', t.coach_last) end as "waitingCoach",
             coalesce((select json_agg(json_build_object('coachId', u.coach_id, 'role', s.role, 'first', u.first_name, 'last', u.last_name,
                                                         'cell', u.cell, 'email', u.email, 'verified', (u.verified_email is not null and lower(trim(u.verified_email)) = lower(trim(coalesce(u.email, ''))))) order by ${roleOrder})
@@ -100,9 +101,9 @@ export async function listTeams(deps: Deps, viewer: SessionUser, season?: string
                       from team_players p left join registrations g on g.registrant_id = p.registrant_id
                       left join team_uniforms u on u.team_id = p.team_id and u.registrant_id = p.registrant_id
                       where p.team_id = t.id), '[]') as players
-     from teams t
+     from teams t left join player_programs pp on pp.id = t.program_id
      where ($1::bigint is null or t.program_id = $1::bigint)
-     order by t.level = 'COMP' desc, t.gender, t.grade_sort, lower(t.name)`,
+     order by t.level = 'COMP' desc, array_position(pp.team_levels, t.season_level) nulls first, t.gender, t.grade_sort, lower(t.name)`,
     [season ?? null],
   );
   return r.rows.map((t) => {
@@ -132,6 +133,7 @@ export type StaffMember = {
 export type TeamDetail = Omit<TeamListItem, "headCoach" | "staff"> & {
   staff: StaffMember[];
   myRoles: Role[]; // the viewer's own roles on this team
+  levels: string[]; // its Season's levels (Winter: REC, COMP; Spring: Local, Regional, National)
   canEditTeam: boolean;
   canEditStaff: boolean;
 };
@@ -139,9 +141,10 @@ export type TeamDetail = Omit<TeamListItem, "headCoach" | "staff"> & {
 // The Director, or anyone on this team's staff. Null if the viewer can't see the team.
 export async function getTeam(deps: Deps, viewer: SessionUser, id: string): Promise<TeamDetail | null> {
   if (!/^\d{1,18}$/.test(id)) return null;
-  const t = await deps.pool.query<Omit<TeamListItem, "headCoach" | "staff">>(
-    `select t.id::text, t.name, t.gender, t.grades, t.level, t.alt_name as "altName", t.created_by as "createdBy", t.practice_locations as "practiceLocations",
-            case when t.coach_first is null then null else json_build_object('first', t.coach_first, 'last', t.coach_last) end as "waitingCoach"
+  const t = await deps.pool.query<Omit<TeamListItem, "headCoach" | "staff"> & { season: string | null }>(
+    `select t.id::text, t.name, t.gender, t.grades, ${TEAM_LEVEL_SQL} as level, t.alt_name as "altName", t.created_by as "createdBy", t.practice_locations as "practiceLocations",
+            case when t.coach_first is null then null else json_build_object('first', t.coach_first, 'last', t.coach_last) end as "waitingCoach",
+            t.program_id::text as season
      from teams t where t.id = $1`,
     [id],
   );
@@ -158,11 +161,13 @@ export async function getTeam(deps: Deps, viewer: SessionUser, id: string): Prom
   const myRoles = staff.rows.filter((s) => s.coachId === viewer.coachId).map((s) => s.role);
   const isHead = myRoles.includes("HeadCoach");
   if (!hasArea(viewer, "teams") && !myRoles.length) return null;
+  const { season, ...row } = t.rows[0];
   return {
-    ...t.rows[0],
-    grades: sortGrades(t.rows[0].grades),
+    ...row,
+    grades: sortGrades(row.grades),
     staff: staff.rows,
     myRoles,
+    levels: await seasonLevels(deps.pool, season),
     canEditTeam: hasArea(viewer, "teams"),
     canEditStaff: hasArea(viewer, "teams") || isHead,
   };
@@ -354,9 +359,15 @@ function cleanTeamFields(input: { gender: unknown; grades: unknown; level: unkno
   const grades = Array.isArray(input.grades) ? [...new Set(input.grades)] : [];
   if (!grades.length || !grades.every((g) => (GRADES as readonly unknown[]).includes(g)))
     throw new UserError("Pick at least one grade.");
-  const level = (LEVELS as readonly unknown[]).includes(input.level) ? (input.level as string) : null;
-  if (!level) throw new UserError("Pick REC or COMP.");
-  return { gender, grades: grades as string[], level, gradeSort: Math.max(...(grades as string[]).map(gradeSort)) };
+  return { gender, grades: grades as string[], gradeSort: Math.max(...(grades as string[]).map(gradeSort)) };
+}
+
+// The team's level: one of its Season's (Winter: REC, COMP; Spring: Local, Regional, National), and that level's fee.
+async function levelIn(q: PoolClient, season: string | null, v: unknown) {
+  const levels = await seasonLevels(q, season);
+  const l = pickLevel(levels, v);
+  if (!l) throw new UserError(`Pick its level: ${levels.join(", ")}.`);
+  return { ...l, fee: await feeForLevel(q, season, l.shown) };
 }
 
 // Gym names: start with a letter or digit, then letters, digits, spaces and . ' & -.
@@ -440,7 +451,14 @@ export async function rename(q: PoolClient, teamId: string, tbd = false): Promis
 
 // headCoach: "user:<id>", "volunteer:<registrant>", a new person { first, last, cell, email }, or "none" ("4G TBD" until
 // one is added). altName: optional ("Bolts"). Grades: one, or two next to each other (what leagues place by).
-export type CreateTeamInput = { gender: unknown; grades: unknown; level: unknown; headCoach: unknown; altName?: unknown };
+export type CreateTeamInput = {
+  gender: unknown;
+  grades: unknown;
+  level: unknown;
+  headCoach: unknown;
+  altName?: unknown;
+  season?: unknown; // a coming Season (Earl, Dec 21: + New team in Spring): starts at PI 500; its fee follows its level
+};
 export type CreateTeamResult = Result<{ id: string; name: string }>;
 
 export async function createTeam(deps: Deps, viewer: SessionUser, input: CreateTeamInput): Promise<CreateTeamResult> {
@@ -456,7 +474,9 @@ export async function createTeam(deps: Deps, viewer: SessionUser, input: CreateT
     return withTx(deps.pool, async (q) => {
       await q.query("select pg_advisory_xact_lock(hashtext('org-teams:thunder'))");
       const head = none ? null : await resolvePerson(q, input.headCoach, true, now);
-      const season = await currentSeason(q);
+      const coming = input.season ? await comingSeason(q, input.season) : null;
+      const season = coming ?? (await currentSeason(q));
+      const lv = await levelIn(q, season, input.level);
       const name = await thunderTeamName(
         q,
         head ? teamName(f.gender, f.grades, head.lastName) : tbdBase(f.gender, f.grades),
@@ -464,9 +484,9 @@ export async function createTeam(deps: Deps, viewer: SessionUser, input: CreateT
         season,
       );
       const t = await q.query<{ id: string }>(
-        `insert into teams (name, gender, grades, grade_sort, level, created_at, created_by, alt_name, program_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (program_id, name) do nothing returning id::text`,
-        [name, f.gender, f.grades, f.gradeSort, f.level, now, by, alt, season],
+        `insert into teams (name, gender, grades, grade_sort, level, season_level, created_at, created_by, alt_name, program_id, start_pi, fee_level_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) on conflict (program_id, name) do nothing returning id::text`,
+        [name, f.gender, f.grades, f.gradeSort, lv.level, lv.seasonLevel, now, by, alt, season, coming ? PI_START : null, lv.fee],
       );
       if (!t.rows[0]) throw new UserError(`There's already a team named "${name}".`);
       if (head)
@@ -475,6 +495,76 @@ export async function createTeam(deps: Deps, viewer: SessionUser, input: CreateT
           [t.rows[0].id, head.coachId, now, by],
         );
       return { id: t.rows[0].id, name };
+    });
+  });
+}
+
+// A Thunder Season not over yet and not the current one (a coming Season's teams: Earl, Dec 21).
+async function comingSeason(q: PoolClient, v: unknown): Promise<string> {
+  const id = typeof v === "string" || typeof v === "number" ? String(v) : "";
+  const r = await q.query<{ id: string }>(
+    `select id::text from player_programs
+      where id::text = $1 and org = 'thunder' and kind = 'Season' and (ends_on is null or ends_on >= current_date)`,
+    [id],
+  );
+  const cur = await currentSeason(q);
+  if (!r.rows[0] || r.rows[0].id === cur) throw new UserError("Pick a coming Season.");
+  return r.rows[0].id;
+}
+
+export type AdvanceTeamInput = { from: unknown; season: unknown; gender: unknown; grades: unknown; level: unknown };
+
+// ⤴ Advance a team into a coming Season (Earl, Dec 21): a new team there with its name, staff (and a waiting coach) and
+// practice gyms; never its roster (Spring rosters come from tryouts and registrations). Gender, grades and level are
+// picked (filled in from the team; the level is one of the Season's, and its fee follows it). It starts at its latest
+// League Power Index (else 500). Once per Season.
+export async function advanceTeam(deps: Deps, viewer: SessionUser, input: AdvanceTeamInput): Promise<CreateTeamResult> {
+  if (!hasArea(viewer, "teams")) return { ok: false, message: "Only a Director of Programs can advance teams." };
+  const now = deps.now();
+  const by = byOf(viewer);
+  return run(async () => {
+    const f = cleanTeamFields(input);
+    if (!gradesOk(f.grades)) throw new UserError("Pick one grade, or two next to each other.");
+    return withTx(deps.pool, async (q) => {
+      await q.query("select pg_advisory_xact_lock(hashtext('org-teams:thunder'))");
+      const season = await comingSeason(q, input.season);
+      const lv = await levelIn(q, season, input.level);
+      const from = (
+        await q.query<{ id: string; name: string; gender: string; grades: string[]; program_id: string | null }>(
+          "select id::text, name, gender, grades, program_id::text from teams where id::text = $1",
+          [String(input.from ?? "")],
+        )
+      ).rows[0];
+      if (!from) throw new UserError("That team no longer exists.");
+      if (from.program_id === season) throw new UserError("That team is already in this Season.");
+      const again = await q.query<{ name: string }>("select name from teams where advanced_from::text = $1 and program_id = $2", [from.id, season]);
+      if (again.rows[0]) throw new UserError(`It's already advanced, as ${again.rows[0].name}.`);
+      const pi = await q.query<{ pi: number }>(
+        `select p.pi from scenic_pi p join scenic_teams st on st.id = p.team_id
+          where st.thunder_team_id::text = $1 order by p.updated_at desc, p.program_id desc limit 1`,
+        [from.id],
+      );
+      const t = await q.query<{ id: string }>(
+        `insert into teams (name, gender, grades, grade_sort, level, created_at, created_by, alt_name, coach_first, coach_last,
+                            practice_locations, practice_locations_by, practice_locations_at, practice_gyms_set,
+                            program_id, start_pi, advanced_from, fee_level_id, season_level)
+         select name, $2, $3, $4, $5, $6, $7, alt_name, coach_first, coach_last,
+                practice_locations, practice_locations_by, practice_locations_at, practice_gyms_set, $8, $9, id, $10, $11
+           from teams where id::text = $1
+         on conflict (program_id, name) do nothing returning id::text`,
+        [from.id, f.gender, f.grades, f.gradeSort, lv.level, now, by, season, Math.round(pi.rows[0]?.pi ?? PI_START), lv.fee, lv.seasonLevel],
+      );
+      if (!t.rows[0]) throw new UserError(`There's already a team named "${from.name}" in that Season.`);
+      const id = t.rows[0].id;
+      await q.query(
+        `insert into team_staff (team_id, coach_id, role, added_at, added_by)
+         select $1, coach_id, role, $3, $4 from team_staff where team_id::text = $2 on conflict do nothing`,
+        [id, from.id, now, by],
+      );
+      // Gender or grades changed: the name follows them, as on any team.
+      const name =
+        f.gender !== from.gender || f.grades.join() !== from.grades.join() ? await rename(q, id) : from.name;
+      return { id, name };
     });
   });
 }
@@ -494,16 +584,18 @@ export async function updateTeam(
     const locations = cleanLocations(input.practiceLocations);
     return withTx(deps.pool, async (q) => {
       // Registered in a League or not: its gender, grades and level may change; its division there doesn't (the League's Play in).
-      const cur = (await q.query<{ name: string }>("select name from teams where id = $1 for update", [id])).rows[0];
+      const cur = (await q.query<{ name: string; season: string | null }>("select name, program_id::text as season from teams where id = $1 for update", [id])).rows[0];
       if (!cur) throw new UserError("That team no longer exists.");
+      // Its level: one of its Season's; its fee follows it.
+      const lv = await levelIn(q, cur.season, input.level);
       const r = await q.query(
-        `update teams set gender = $2, grades = $3, grade_sort = $4, level = $5, practice_locations = $6,
+        `update teams set gender = $2, grades = $3, grade_sort = $4, level = $5, season_level = $11, fee_level_id = $12, practice_locations = $6,
                 practice_locations_by = case when practice_locations is distinct from $6 then $9 else practice_locations_by end,
                 practice_locations_at = case when practice_locations is distinct from $6 then $10 else practice_locations_at end,
                 practice_gyms_set = case when practice_locations is distinct from $6 then cardinality($6::text[]) > 0 else practice_gyms_set end,
                 alt_name = case when $8 then $7 else alt_name end where id = $1`,
-        [id, f.gender, f.grades, f.gradeSort, f.level, locations, cleanAltName(input.altName), input.altName !== undefined,
-         `${viewer.firstName} ${viewer.lastName}`, deps.now()],
+        [id, f.gender, f.grades, f.gradeSort, lv.level, locations, cleanAltName(input.altName), input.altName !== undefined,
+         `${viewer.firstName} ${viewer.lastName}`, deps.now(), lv.seasonLevel, lv.fee],
       );
       if (!r.rowCount) throw new UserError("That team no longer exists.");
       const name = await rename(q, id);

@@ -21,6 +21,7 @@ export type PlayerGeneral = {
   openGyms: boolean;
   scrimmages: boolean;
   sessions: string;
+  teamLevels: string; // a Season's team levels, comma separated
   genders: string[]; // Boys and/or Girls
   boysGrades: string[]; // each gender's grades
   girlsGrades: string[];
@@ -90,6 +91,7 @@ export default function PlayerProgramForm({
           openGyms,
           scrimmages: general.scrimmages,
           sessions: general.sessions,
+          teamLevels: kind === "Season" ? general.teamLevels : undefined,
           genders,
           boysGrades,
           girlsGrades,

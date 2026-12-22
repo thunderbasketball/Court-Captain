@@ -28,6 +28,9 @@ import TeamsList, { IMPORT_EXAMPLE, IMPORT_HELP } from "../../../TeamsList";
 import TeamRow, { teamMix, teamNeeds } from "../../../TeamRow";
 import { ContactChip, GroupTextButton } from "../../../Contacts";
 import TeamRosterList from "./TeamRosterList";
+import { AdvanceTeams, NewSeasonTeam, type WinterTeam } from "./SeasonTeamTools";
+import { currentSeason } from "@/lib/team-seasons";
+import { seasonLevels } from "@/lib/team-levels";
 import { ThunderTeamView } from "./[id]/view";
 import RosterBoardButton from "../players/RosterBoardButton";
 import { hasArea, isOrgAdmin, isThunderAdmin, seesWho } from "@/lib/org-admin";
@@ -64,6 +67,31 @@ export async function TeamsContent({
   // Who can be a Head Coach: app users, and registration volunteers (their login is made when added).
   const people = await personOptions({ pool: db, now: () => new Date() }, user);
   const imports = (await listThunderImports({ pool: db, now: () => new Date() }, user)) ?? [];
+  // This Season's team levels (Winter: REC, COMP; Spring: Local, Regional, National): its cards, and its teams' choices.
+  const levels = await seasonLevels(db, season ?? (await currentSeason(db)));
+  // A coming Season (not the current one; Earl, Dec 21): ＋ New team and ⤴ Advance a current team.
+  const coming =
+    season && !primary
+      ? await (async () => {
+          const cur = await currentSeason(db);
+          const [info, winter] = await Promise.all([
+            db.query<{ name: string; over: boolean }>(
+              "select name, ends_on is not null and ends_on < current_date as over from player_programs where id = $1",
+              [season],
+            ),
+            db.query<WinterTeam>(
+              `select id::text, name, gender, grades, level from teams t
+                where t.program_id is not distinct from $1::bigint
+                  and not exists (select 1 from teams a where a.advanced_from = t.id and a.program_id = $2)
+                order by level = 'COMP' desc, gender, grade_sort, lower(name)`,
+              [cur, season],
+            ),
+          ]);
+          const s = info.rows[0];
+          return s && !s.over ? { name: s.name, winter: winter.rows } : null;
+        })()
+      : null;
+  const me = { value: `user:${user.coachId}`, firstName: user.firstName, lastName: user.lastName };
   const sp = await searchParams;
   const view = sp.view;
   // Teams whose page is open right in their row (↗; `?teampage=<id>,…`): only those are built.
@@ -97,7 +125,7 @@ export async function TeamsContent({
         <TeamsList
           slot={embedded && primary ? "card-slot-teams" : undefined}
           count={teams.length}
-          subtitle={teamMix(teams) || "Thunder Basketball's teams and coaches"}
+          subtitle={teamMix(teams, levels) || "Thunder Basketball's teams and coaches"}
           coaches={{
             text: teams.map((t) => ({
               id: String(t.id),
@@ -113,7 +141,7 @@ export async function TeamsContent({
             alert: { roles: ["coach"] },
           }}
           add={primary ? {
-            add: <AddTeamPanel me={{ value: `user:${user.coachId}`, firstName: user.firstName, lastName: user.lastName }} people={[...people.users, ...people.volunteers]} create={createTeam} href="/org/thunder/teams/" />,
+            add: <AddTeamPanel me={{ value: `user:${user.coachId}`, firstName: user.firstName, lastName: user.lastName }} people={[...people.users, ...people.volunteers]} levels={levels} create={createTeam} href="/org/thunder/teams/" />,
             import: (
               <ImportTeamsPanel
                 preview={previewThunderImport}
@@ -122,10 +150,14 @@ export async function TeamsContent({
                 help={IMPORT_HELP}
               />
             ),
+          } : coming && season ? {
+            more: [{ key: "advance", label: "⤴ Advance a team", panel: <AdvanceTeams season={season} seasonName={coming.name} levels={levels} teams={coming.winter} /> }],
+            add: <NewSeasonTeam season={season} seasonName={coming.name} levels={levels} people={[...people.users, ...people.volunteers]} me={me} />,
           } : null}
           warnings={{ org: "thunder", base: "/org/thunder" }}
-          empty={primary ? "No teams yet. Tap “+” to add or import some." : "No teams for this season yet."}
+          empty={primary ? "No teams yet. Tap “+” to add or import some." : "No teams for this Season yet. Tap + to add a new team or ⤴ advance one."}
           teams={teams}
+          levels={levels}
           view={view}
           grade={(t) => (t.grades.length ? gradeLabel(t.grades[t.grades.length - 1]) : "No grade")}
           warn={(t) =>

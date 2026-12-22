@@ -23,7 +23,9 @@ export function TeamEditForm({
   teamId,
   initial,
   remove,
+  levels = LEVELS,
 }: {
+  levels?: readonly string[]; // its Season's levels (Winter: REC, COMP; Spring: Local, Regional, National)
   remove?: ReactNode; // Delete team, at the bottom of the open form
   teamId: string;
   initial: { gender: "Boys" | "Girls"; grades: string[]; level: string; practiceLocations: string; altName: string };
@@ -93,8 +95,8 @@ export function TeamEditForm({
       </div>
       <div>
         <span className={fieldLabel}>Level</span>
-        <div className="flex gap-2">
-          {LEVELS.map((l) => (
+        <div className="flex flex-wrap gap-2">
+          {levels.map((l) => (
             <button key={l} type="button" className={pillCls(level === l)} onClick={() => setLevel(l)}>
               {l}
             </button>

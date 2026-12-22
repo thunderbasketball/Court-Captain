@@ -6,6 +6,7 @@ import { importRegistrations } from "./teamsnap/import";
 import { parseRegistrations } from "./teamsnap/parse";
 import { createTeam, deleteTeam, personOptions, listTeams, teamName } from "./teams";
 import { currentSeason, teamSeasons } from "./team-seasons";
+import { advanceTeam, updateTeam } from "./teams";
 
 const director: SessionUser = {
   coachId: "9913694",
@@ -95,6 +96,102 @@ describe("teams", () => {
       ["Spring 2099", 1],
       ["Winter 26/27", 2],
     ]);
+  });
+
+  it("a coming Season: + New team starts at PI 500 at one of the Season's levels, its fee by name; ⤴ Advance brings name, staff, gyms and PI, never players", async () => {
+    const season = async (name: string, starts: string | null, opens: string) =>
+      (
+        await db.pool.query<{ id: string }>(
+          "insert into player_programs (org, kind, name, reg_opens, starts_on, created_by) values ('thunder', 'Season', $1, $2, $3, 'x') returning id::text",
+          [name, opens, starts],
+        )
+      ).rows[0].id;
+    const winter = await season("Winter 26/27", null, "2026-10-06");
+    const spring = await season("Spring 2099", "2099-03-01", "2098-12-31");
+    await db.pool.query("update player_programs set team_levels = '{Local,Regional,National}' where id = $1", [spring]);
+    const feeOf = async (name: string) =>
+      (
+        await db.pool.query<{ id: string }>(
+          "insert into program_fee_levels (program_id, position, name, set_by) values ($1, (select count(*) + 1 from program_fee_levels where program_id = $1), $2, 'x') returning id::text",
+          [spring, name],
+        )
+      ).rows[0].id;
+    const local = await feeOf("Local");
+    const fee = await feeOf("Regional");
+    const base = { gender: "Girls", grades: ["4"], level: "REC", headCoach: "user:9913694" };
+    expect(await createTeam(deps(), director, { ...base, season: winter })).toEqual({ ok: false, message: "Pick a coming Season." });
+    // Spring's levels only (REC isn't one); matched without case; its fee is the fee of the same name.
+    expect(await createTeam(deps(), director, { ...base, season: spring })).toEqual({ ok: false, message: "Pick its level: Local, Regional, National." });
+    const n = await createTeam(deps(), director, { ...base, gender: "Boys", season: spring, level: "regional" });
+    expect(n).toMatchObject({ ok: true, name: "4B Epps" });
+    const row = async (id: string) =>
+      (
+        await db.pool.query(
+          "select name, program_id::text as s, start_pi, fee_level_id::text as fee, advanced_from::text as from, practice_locations as gyms, level, season_level from teams where id = $1",
+          [id],
+        )
+      ).rows[0];
+    expect(await row((n as { id: string }).id)).toMatchObject({ s: spring, start_pi: 500, fee, level: "REC", season_level: "Regional" });
+    expect((await listTeams(deps(), director, spring)).map((t) => t.level)).toEqual(["Regional"]);
+    // National has no fee of its name: none.
+    const nat = (await createTeam(deps(), director, { ...base, grades: ["7"], season: spring, level: "National" })) as { id: string };
+    expect(await row(nat.id)).toMatchObject({ fee: null, season_level: "National" });
+    // Edit: another of its Season's levels (the fee follows); Winter's REC/COMP refused.
+    expect(await updateTeam(deps(), director, nat.id, { ...base, grades: ["7"], level: "COMP", practiceLocations: "" })).toEqual({
+      ok: false,
+      message: "Pick its level: Local, Regional, National.",
+    });
+    expect(await updateTeam(deps(), director, nat.id, { ...base, grades: ["7"], level: "Local", practiceLocations: "" })).toMatchObject({ ok: true });
+    expect(await row(nat.id)).toMatchObject({ fee: local, season_level: "Local", level: "REC" });
+
+    // A Winter team with a coach, a gym, a player and a League PI.
+    const w = (await createTeam(deps(), director, base)) as { id: string; name: string };
+    await db.pool.query("update teams set practice_locations = '{Action Church}' where id = $1", [w.id]);
+    await db.pool.query("insert into team_staff (team_id, coach_id, role, added_by) values ($1, '5550001', 'AsstCoach', 'x')", [w.id]);
+    await db.pool.query(
+      "insert into team_players (team_id, registrant_id, first_name, last_name, gender, grade, grade_sort, rostered_by, rostered_at) values ($1, 'r1', 'Ava', 'Z', 'Girls', '4', 4, 'x', now())",
+      [w.id],
+    );
+    const prog = (
+      await db.pool.query<{ id: string }>(
+        "insert into scenic_programs (kind, name, starts_on, ends_on, reg_opens, reg_closes, created_by, updated_by) values ('League', 'W', '2026-12-05', '2027-02-28', '2026-10-01', '2027-01-31', 't', 't') returning id::text",
+      )
+    ).rows[0].id;
+    const copy = (
+      await db.pool.query<{ id: string }>(
+        "insert into scenic_teams (name, gender, grade_low, grade, level, thunder_team_id, owner_coach_id, created_by, updated_by) values ('4G Epps', 'Girls', 4, 4, 'REC', $1, '9913694', 't', 't') returning id::text",
+        [w.id],
+      )
+    ).rows[0].id;
+    await db.pool.query("insert into scenic_pi (program_id, team_id, pi, wins, losses, games, updated_at) values ($1, $2, 612, 3, 0, 3, now())", [prog, copy]);
+
+    // A Winter team stays REC or COMP.
+    expect(await updateTeam(deps(), director, w.id, { ...base, level: "COMP", practiceLocations: "Action Church" })).toMatchObject({ ok: true });
+    expect(await row(w.id)).toMatchObject({ level: "COMP", season_level: null, fee: null });
+    expect(await updateTeam(deps(), director, w.id, { ...base, level: "Local", practiceLocations: "Action Church" })).toEqual({
+      ok: false,
+      message: "Pick its level: REC, COMP.",
+    });
+
+    const go = { from: w.id, season: spring, gender: "Girls", grades: ["4"], level: "Regional" };
+    expect(await advanceTeam(deps(), { ...director, thunderAreas: [] }, go)).toMatchObject({ ok: false });
+    expect(await advanceTeam(deps(), director, { ...go, level: "COMP" })).toEqual({ ok: false, message: "Pick its level: Local, Regional, National." });
+    const adv = await advanceTeam(deps(), director, go);
+    expect(adv).toMatchObject({ ok: true, name: w.name });
+    const id = (adv as { id: string }).id;
+    expect(await row(id)).toMatchObject({ name: w.name, s: spring, start_pi: 612, fee, from: w.id, gyms: ["Action Church"], season_level: "Regional" });
+    const staff = await db.pool.query("select coach_id, role from team_staff where team_id = $1 order by role", [id]);
+    expect(staff.rows).toEqual([
+      { coach_id: "5550001", role: "AsstCoach" },
+      { coach_id: "9913694", role: "HeadCoach" },
+    ]);
+    expect((await db.pool.query("select count(*)::int as n from team_players where team_id = $1", [id])).rows[0].n).toBe(0);
+    expect(await advanceTeam(deps(), director, go)).toEqual({ ok: false, message: `It's already advanced, as ${w.name}.` });
+    // Without a League PI: 500; a new grade renames it.
+    const w2 = (await createTeam(deps(), director, { ...base, grades: ["5"] })) as { id: string };
+    const adv2 = await advanceTeam(deps(), director, { ...go, from: w2.id, grades: ["6"] });
+    expect(adv2).toMatchObject({ ok: true, name: expect.stringMatching(/^6G/) });
+    expect(await row((adv2 as { id: string }).id)).toMatchObject({ start_pi: 500 });
   });
 
   it("creates a team with an existing user as head coach, and records who made it", async () => {
@@ -194,7 +291,7 @@ describe("teams", () => {
     expect(await createTeam(deps(), director, { ...base, grades: ["13"] })).toMatchObject({ ok: false });
     expect(await createTeam(deps(), director, { ...base, level: "PRO" })).toMatchObject({
       ok: false,
-      message: "Pick REC or COMP.",
+      message: "Pick its level: REC, COMP.",
     });
     expect(await createTeam(deps(), director, { ...base, headCoach: "user:1; drop table teams" })).toMatchObject({
       ok: false,

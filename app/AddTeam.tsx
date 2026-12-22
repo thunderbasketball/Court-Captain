@@ -73,6 +73,7 @@ export function AddTeamPanel({
   clubs,
   preK = false,
   noRec = false,
+  levels,
 }: {
   people: Person[];
   me?: Me; // the person adding it: "Me" first in Head Coach
@@ -82,6 +83,7 @@ export function AddTeamPanel({
   clubs?: Club[];
   preK?: boolean;
   noRec?: boolean;
+  levels?: string[]; // its Season's levels (Earl, Dec 21: Spring's Local, Regional, National); default REC, COMP
 }) {
   const router = useRouter();
   const [round, setRound] = useState(0);
@@ -97,6 +99,7 @@ export function AddTeamPanel({
         clubs={clubs}
         preK={preK && !noRec}
         noRec={noRec}
+        levels={levels}
         create={create}
         onAdded={(id) => {
           if (href) return router.push(`${href}${id}`);
@@ -119,9 +122,11 @@ function AddTeamForm({
   clubs,
   preK,
   noRec,
+  levels,
   create,
   onAdded,
 }: {
+  levels?: string[];
   people: Person[];
   me?: Me;
   orgName?: string;
@@ -135,7 +140,7 @@ function AddTeamForm({
   const [newClub, setNewClub] = useState({ name: "", abbr: "" });
   const [gender, setGender] = useState<Gender | "">("");
   const [grades, setGrades] = useState<string[]>([]);
-  const [level, setLevel] = useState<string>(noRec ? "COMP" : "REC");
+  const [level, setLevel] = useState<string>(levels?.[0] ?? (noRec ? "COMP" : "REC"));
   const [coach, setCoach] = useState("");
   const [person, setPerson] = useState({ first: "", last: "", cell: "" });
   const [alt, setAlt] = useState("");
@@ -271,7 +276,7 @@ function AddTeamForm({
         <span className={fieldLabel}>Level</span>
         {noRec && <p className="mb-1 text-xs text-zinc-500">COMP only: REC is for organizations with CourtSync that a League has invited to REC.</p>}
         <div className="flex gap-2">
-          {LEVELS.filter((l) => !noRec || l !== "REC").map((l) => (
+          {(levels ?? LEVELS.filter((l) => !noRec || l !== "REC")).map((l) => (
             <button
               key={l}
               type="button"

@@ -267,6 +267,7 @@ async function TeamBody({
           canEditTeam && (
             <TeamEditForm
               teamId={team.id}
+              levels={team.levels}
               initial={{
                 gender: team.gender,
                 grades: team.grades,

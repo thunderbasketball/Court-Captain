@@ -24,6 +24,38 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.4.1",
+    kind: "minor",
+    date: "2026-12-21",
+    title: "Spring teams: + New team and ⤴ Advance; each Season's own team levels",
+    items: [
+      {
+        key: "season-team-levels",
+        title: "🏷️ Each Season sets its own team levels",
+        purpose: "For Thunder's Directors of Programs: Winter's teams are REC or COMP, Spring's are Local, Regional or National, and a team's level sets its players' fee.",
+        how: [
+          "Home → Programs → open the Season → General: Team levels (comma separated). Spring 2027 is set to Local, Regional, National; Winter stays REC, COMP.",
+          "Adding, advancing or editing a team, its Level buttons are its Season's levels. Its players' fee is the Season's fee of the same name (Fees card).",
+          "The Season's card under Teams has a card per level (Local, Regional, National), each with Boys and Girls.",
+          "A level teams still have can't be removed from the Season: change those teams first.",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "season-new-advance",
+        title: "⤴ Build Spring's teams: new ones, or advance a Winter team",
+        purpose: "For Thunder's Directors of Programs: set up next Season's teams before tryouts, without carrying over rosters.",
+        how: [
+          "Home → Teams → open Spring 2027, then tap + on its title.",
+          "＋ Add a team: add it as usual; its Level is Local, Regional or National (its players' fee comes from it). A new team starts at a Power Index of 500.",
+          "⤴ Advance a team: every Winter team not yet advanced is listed. Tap ⤴ Advance, check its gender and grade, pick its Spring level and advance it.",
+          "An advanced team brings its name, coaches and staff, practice gyms and its Winter Power Index. Never its roster: Spring rosters come from tryouts and registrations.",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "2.1.3.1",
     kind: "minor",
     date: "2026-12-21",

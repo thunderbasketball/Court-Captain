@@ -656,7 +656,7 @@ async function viewRoles(
     // A family account (Earl, Dec 21: 👪 My family): players on their account here, or a Thunder Family login.
     (isOrgSlug(slug) && (await hasFamilyPlayers(db, coachId, slug))) ||
     (slug === "thunder" &&
-      !!(await db.query<{ f: boolean }>("select thunder_family as f from users where coach_id = $1", [coachId])).rows[0]?.f)
+      !!(await db.query<{ f: boolean }>("select has_role($1, 'thunder', 'Family') as f", [coachId])).rows[0]?.f)
   )
     roles.push("parent");
   roles.push("public");

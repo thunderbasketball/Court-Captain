@@ -27,6 +27,7 @@ export type PlayerProgramInput = {
   openGyms?: unknown; // a Season: has Open Gym sessions
   grades?: unknown; // its grades, "K"…"12" (both genders, when the per-gender lists aren't given)
   levels?: unknown; // no longer used: levels of play are a team's setting
+  teamLevels?: unknown; // a Season: its teams' levels ("REC, COMP"; Spring "Local, Regional, National"); left out: kept
   genders?: unknown; // "Boys", "Girls"
   boysGrades?: unknown; // the grades for each gender it has
   girlsGrades?: unknown;
@@ -38,6 +39,7 @@ export type PlayerProgramInput = {
 };
 export type PlayerProgramFields = {
   id: string;
+  teamLevels: string[]; // a Season's team levels
   name: string;
   regOpens: string;
   regCloses: string;
@@ -64,6 +66,7 @@ export type PlayerProgramFields = {
 export { PROGRAM_GENDERS, PROGRAM_GRADES, PROGRAM_KINDS, PROGRAM_LEVELS, isTraining, sessionTypesFor, type ProgramKind, type ProgramSettings } from "./program-kinds";
 import type { ProgramKind, ProgramSettings } from "./program-kinds";
 import { PROGRAM_GENDERS, PROGRAM_GRADES, PROGRAM_LEVELS } from "./program-kinds";
+import { TEAM_LEVEL_SQL, cleanSeasonLevels, relinkTeamFees } from "./team-levels";
 
 // A program's type and settings (null when it isn't one of this organization's).
 export async function programSettings(q: Pick<Queryable, "query">, programId: string, org?: string): Promise<ProgramSettings | null> {
@@ -135,7 +138,7 @@ export async function playerProgramFields(q: Pick<Queryable, "query">, org: stri
   const r = await q.query<PlayerProgramFields>(
     `select id::text, name, ${d("reg_opens")} as "regOpens", ${d("reg_closes")} as "regCloses", ${d("pay_opens")} as "payOpens",
             ${d("pay_closes")} as "payCloses", coalesce(season_from::text, '') as "seasonFrom", ${d("starts_on")} as "startsOn",
-            ${d("ends_on")} as "endsOn", kind, tryouts, open_gyms as "openGyms", scrimmages, coalesce(sessions::text, '') as sessions, grades, levels, genders,
+            ${d("ends_on")} as "endsOn", team_levels as "teamLevels", kind, tryouts, open_gyms as "openGyms", scrimmages, coalesce(sessions::text, '') as sessions, grades, levels, genders,
             boys_grades as "boysGrades", girls_grades as "girlsGrades",
             coalesce((select json_agg(json_build_object('name', coalesce(l.name, 'Fee ' || l.position), 'fee', coalesce(to_char(l.fee_cents / 100.0, 'FM999999990.00'), ''),
                                                         'endsOn', coalesce(to_char(l.ends_on, 'YYYY-MM-DD'), ''),
@@ -147,6 +150,8 @@ export async function playerProgramFields(q: Pick<Queryable, "query">, org: stri
   );
   return r.rows[0] ?? null;
 }
+
+class LevelInUse extends Error {} // rolls the save back
 
 // Add (id null) or change a player program. Returns its id.
 export async function savePlayerProgram(
@@ -190,6 +195,9 @@ export async function savePlayerProgram(
     if (genders.includes(g) && !list.length) return { ok: false, message: `Pick the ${g} grades.` };
   const grades = PROGRAM_GRADES.filter((g) => boysGrades.includes(g) || girlsGrades.includes(g));
   const levels = [...PROGRAM_LEVELS];
+  // A Season's team levels (Earl, Dec 21): its teams pick one; each team's fee is the fee of the same name.
+  const teamLevels = kind !== "Season" || input.teamLevels === undefined ? null : cleanSeasonLevels(input.teamLevels);
+  if (typeof teamLevels === "string") return { ok: false, message: teamLevels };
   const tryouts = kind === "Season" && input.tryouts === true; // with its tryout registration dates
   const openGyms = kind === "Season" && input.openGyms !== false;
   const scrimmages = kind === "Season" && input.scrimmages !== false;
@@ -256,6 +264,19 @@ export async function savePlayerProgram(
     kind, tryouts, openGyms, grades, levels, genders, tryoutRegOpens, tryoutRegCloses, scrimmages, sessionsN, boysGrades, girlsGrades];
   // The program and its fee levels, together (one transaction).
   const saveLevels = async (q: Pick<Queryable, "query">, pid: string) => {
+    if (teamLevels) {
+      // A level its teams still have can't go: change those teams first.
+      const used = await q.query<{ l: string; n: number }>(
+        `select ${TEAM_LEVEL_SQL} as l, count(*)::int as n from teams t
+          where t.program_id::text = $1 and not (lower(${TEAM_LEVEL_SQL}) = any($2::text[])) group by 1 order by 1`,
+        [pid, teamLevels.map((l) => l.toLowerCase())],
+      );
+      if (used.rows[0])
+        throw new LevelInUse(
+          used.rows.map((u) => `${u.n} ${u.n === 1 ? "team is" : "teams are"} ${u.l}`).join(", ") + ": change them on Teams first, or keep that level.",
+        );
+      await q.query("update player_programs set team_levels = $2 where id::text = $1", [pid, teamLevels]);
+    }
     if (!feeLevels) return;
     await q.query("delete from program_fee_levels where program_id = $1", [pid]);
     for (const [i, l] of feeLevels.entries())
@@ -264,6 +285,7 @@ export async function savePlayerProgram(
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [pid, i + 1, l.name, l.fee, l.endsOn, l.boys, l.girls, by(viewer), deps.now()],
       );
+    await relinkTeamFees(q, pid); // the fees were replaced: each team's follows its level again
   };
   try {
     return await withTx(deps.pool, async (q) => {
@@ -291,6 +313,7 @@ export async function savePlayerProgram(
       return { ok: true as const, id: id as string };
     });
   } catch (e) {
+    if (e instanceof LevelInUse) return { ok: false, message: e.message };
     if ((e as { code?: string }).code === "23505") return { ok: false, message: `There's already a program named ${name}.` };
     throw e;
   }

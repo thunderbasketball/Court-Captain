@@ -341,15 +341,15 @@ const warnChip = (bad: number) =>
   );
 
 // A Teams card's line under its title: how many REC and COMP, Boys and Girls (any at 0 left out), e.g. "REC 15 · COMP 9 · Boys 17 · Girls 7".
-export function teamMix(teams: { level: string; gender: string }[]): string {
+// `levels`: a Season's own (Spring: "Local 3 · Regional 5 · …").
+export function teamMix(teams: { level: string; gender: string }[], levels: readonly string[] = ["REC", "COMP"]): string {
   const n = (f: (t: { level: string; gender: string }) => boolean) => teams.filter(f).length;
   return (
     [
-      ["REC", n((t) => t.level === "REC")],
-      ["COMP", n((t) => t.level === "COMP")],
-      ["Boys", n((t) => t.gender === "Boys")],
-      ["Girls", n((t) => t.gender === "Girls")],
-    ] as const
+      ...levels.map((l) => [l, n((t) => t.level === l)] as const),
+      ["Boys", n((t) => t.gender === "Boys")] as const,
+      ["Girls", n((t) => t.gender === "Girls")] as const,
+    ]
   )
     .filter(([, c]) => c > 0)
     .map(([k, c]) => `${k} ${c}`)
@@ -363,7 +363,9 @@ export function TeamsByLevel<T extends { level: string; gender: string }>({
   row,
   warn,
   gradeAction,
+  levels: own,
 }: {
+  levels?: readonly string[]; // a Season's own levels (Earl, Dec 21: Spring's Local, Regional, National): a card each
   teams: T[];
   view: unknown; // ?view=: a group key ("comp-girls") opens that card
   grade: (t: T) => string; // e.g. "1st Grade"
@@ -373,13 +375,21 @@ export function TeamsByLevel<T extends { level: string; gender: string }>({
 }) {
   const v = typeof view === "string" ? view : "";
   const bad = (list: T[]) => (warn ? list.filter(warn).length : 0);
-  const levels = LEVELS.map((l) => ({
-    ...l,
-    groups: l.groups
-      .map((k) => TEAM_GROUPS.find((g) => g.key === k)!)
-      .map((g) => ({ ...g, teams: teams.filter((t) => t.level === g.level && t.gender === g.gender) }))
-      .filter((g) => g.teams.length),
-  })).filter((l) => l.groups.length);
+  const slug = (l: string) => l.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const defs: { key: string; title: string; groups: { key: string; level: string; gender: string }[] }[] =
+    own && own.join() !== "REC,COMP"
+      ? own.map((l) => ({
+          key: slug(l),
+          title: l,
+          groups: (["Boys", "Girls"] as const).map((gender) => ({ key: `${slug(l)}-${gender.toLowerCase()}`, level: l, gender })),
+        }))
+      : LEVELS.map((l) => ({ ...l, groups: l.groups.map((k) => TEAM_GROUPS.find((g) => g.key === k)!) }));
+  const levels = defs
+    .map((l) => ({
+      ...l,
+      groups: l.groups.map((g) => ({ ...g, teams: teams.filter((t) => t.level === g.level && t.gender === g.gender) })).filter((g) => g.teams.length),
+    }))
+    .filter((l) => l.groups.length);
   type Group = (typeof levels)[number]["groups"][number];
   // A gender's card (tinted: Boys blue, Girls pink): inside its level's card, or (only one level) a card of the page.
   const genderCard = (g: Group, top: boolean, alone: boolean) => (

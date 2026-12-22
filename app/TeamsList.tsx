@@ -37,6 +37,7 @@ export default function TeamsList<T extends { level: string; gender: string }>(p
   warn: (t: T) => boolean;
   gradeAction?: (teams: T[]) => ReactNode;
   row: (t: T) => ReactNode;
+  levels?: readonly string[]; // its Season's levels (Spring: Local, Regional, National)
   imports?: { list: ImportRow[]; who: boolean; undo: (id: string) => Undo; note: string } | null;
 }) {
   return (
@@ -51,7 +52,7 @@ export default function TeamsList<T extends { level: string; gender: string }>(p
         </div>
       )}
       {!p.teams.length && p.empty && <p className="text-sm text-zinc-500">{p.empty}</p>}
-      {p.teams.length > 0 && <TeamsByLevel teams={p.teams} view={p.view} grade={p.grade} warn={p.warn} gradeAction={p.gradeAction} row={p.row} />}
+      {p.teams.length > 0 && <TeamsByLevel levels={p.levels} teams={p.teams} view={p.view} grade={p.grade} warn={p.warn} gradeAction={p.gradeAction} row={p.row} />}
       {p.imports && <RecentImports imports={p.imports} />}
     </>
   );

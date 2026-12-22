@@ -141,6 +141,32 @@ describe("player programs", () => {
     expect(await createEvent(deps(), earl, { ...one, gender: "Coed", date: "2027-02-27" })).toMatchObject({ ok: false, message: expect.stringContaining("no Coed") });
   });
 
+  it("a Season's team levels (Earl, Dec 21): REC, COMP by default; Spring's own; a level teams have can't go; fees follow by name", async () => {
+    const r = (await savePlayerProgram(deps(), al, "thunder", null, base)) as { id: string };
+    expect(await playerProgramFields(db.pool, "thunder", r.id)).toMatchObject({ teamLevels: ["REC", "COMP"] });
+    expect(await savePlayerProgram(deps(), al, "thunder", r.id, { ...base, teamLevels: " " })).toMatchObject({ ok: false });
+    expect(await savePlayerProgram(deps(), al, "thunder", r.id, { ...base, teamLevels: "Local, local" })).toEqual({ ok: false, message: "local is listed twice." });
+    expect(await savePlayerProgram(deps(), al, "thunder", r.id, { ...base, teamLevels: "=Local" })).toMatchObject({ ok: false });
+    expect(await savePlayerProgram(deps(), al, "thunder", r.id, { ...base, teamLevels: "Local,  Regional , National" })).toEqual({ ok: true, id: r.id });
+    expect(await playerProgramFields(db.pool, "thunder", r.id)).toMatchObject({ teamLevels: ["Local", "Regional", "National"] });
+    // A team at Regional: Regional can't be dropped; its fee follows when the fees are saved again.
+    await db.pool.query(
+      "insert into teams (name, gender, grades, grade_sort, level, season_level, created_by, program_id) values ('4G X', 'Girls', '{4}', 4, 'REC', 'Regional', 'x', $1)",
+      [r.id],
+    );
+    expect(await savePlayerProgram(deps(), al, "thunder", r.id, { ...base, teamLevels: "Local, National" })).toEqual({
+      ok: false,
+      message: "1 team is Regional: change them on Teams first, or keep that level.",
+    });
+    const fees = [
+      { name: "Local", fee: "100", endsOn: "2027-05-15", boysGrades: ["4"], girlsGrades: ["4"] },
+      { name: "Regional", fee: "200", endsOn: "2027-05-15", boysGrades: ["4"], girlsGrades: ["4"] },
+    ];
+    expect(await savePlayerProgram(deps(), al, "thunder", r.id, { ...base, endsOn: "", feeLevels: fees })).toEqual({ ok: true, id: r.id });
+    const t = await db.pool.query("select l.name from teams t join program_fee_levels l on l.id = t.fee_level_id where t.name = '4G X'");
+    expect(t.rows).toEqual([{ name: "Regional" }]);
+  });
+
   it("fee levels: how many (1 by default), each its fee and its Boys and Girls grades; they make the program's genders and grades", async () => {
     const two = [
       { name: "Elementary", fee: "150", endsOn: "2027-05-15", boysGrades: ["K", "1", "2", "3", "4", "5"], girlsGrades: [] },
