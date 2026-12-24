@@ -747,8 +747,10 @@ export default function ArenaLayout({
   };
   const myMenu = (
     <div>
-      <p className="mb-1 px-3 text-[11px] font-bold tracking-[0.2em] text-amber-400 uppercase">
-        ⭐ My teams
+      {/* The League on screen (Earl, Dec 24): every team here is in it, so a coach sees which season's teams these are. */}
+      <p className="mb-1 flex items-baseline gap-1.5 px-3 text-[11px] font-bold tracking-[0.2em] text-amber-400 uppercase">
+        <span className="shrink-0">⭐ My teams</span>
+        <span className="min-w-0 truncate tracking-normal text-white/50 normal-case">· {league.name}</span>
       </p>
       {myTeams.length ? (
         <div className="flex flex-col gap-0.5">

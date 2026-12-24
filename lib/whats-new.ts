@@ -30,6 +30,16 @@ export const RELEASES: readonly Release[] = [
     title: "Spring rosters: each Season's own roster board, and team offers families accept",
     items: [
       {
+        key: "my-teams-season",
+        title: "⭐ My teams shows the season",
+        purpose: "For coaches, parents and Directors: see at a glance which season's teams you're looking at.",
+        how: [
+          "Open the ☰ menu: ⭐ My teams now names the season beside it, for example ⭐ My teams · Winter (26/27).",
+          "The team you have open is the one in white; COACH or PARENT shows your part on each team.",
+        ],
+        who: ["coach", "parent", "director", "admin", "owner"],
+      },
+      {
         key: "fee-card",
         title: "💳 Change card, and a warning when your card expires first",
         purpose: "For Thunder's families on a payment plan: keep the monthly payments going when a card is replaced or about to expire.",
