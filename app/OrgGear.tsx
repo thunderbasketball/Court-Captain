@@ -22,6 +22,8 @@ import SyncSwitch from "./warnings/SyncSwitch";
 import ChatSettingsForm from "./warnings/ChatSettingsForm";
 import { chatEmailSetting } from "@/lib/chat";
 import WarningsForm from "./warnings/WarningsForm";
+import UniformSettingsForm from "./warnings/UniformSettingsForm";
+import { uniformSettings } from "@/lib/uniform-settings";
 import PaymentsCard, { paymentsLabel } from "./PaymentsCard";
 import { paymentStatus } from "@/lib/stripe/connect";
 import { stripeApi } from "@/lib/stripe/client";
@@ -47,11 +49,12 @@ export default async function OrgGear({ org, coachId, user }: { org: string; coa
   const players = has.has("court-players"); // CourtPlayers: Grade requirements, and uniforms where they're kept
   // The team warnings sit in CourtPlayers' card when it has it, else CourtClub's (every organization).
   const teamFeature = players || has.has("court-club") ? FEATURES.find((f) => f.key === (players ? "court-players" : "court-club")) : undefined;
-  const [grades, w, clubDays, chatOn] = await Promise.all([
+  const [grades, w, clubDays, chatOn, uni] = await Promise.all([
     players ? orgGradeRules(db, org, now) : null,
     teamFeature ? teamWarningSettings(db, org) : null,
     clubActiveDays(db, org),
     hasFeature(db, org, "chat"),
+    hasFeature(db, org, "uniforms").then((on) => (on ? uniformSettings(db, org) : null)), // CourtUniforms (with CourtPlayers)
   ]);
   const chatSetting = CHAT_EMAILS && chatOn ? await chatEmailSetting(db, org) : null;
   // Payments: Owners connect the organization's own Stripe account (a Director viewing as someone never does).
@@ -99,6 +102,11 @@ export default async function OrgGear({ org, coachId, user }: { org: string; coa
             {has.has("court-club") && (
               <SubCard title="CourtClub">
                 <ClubSettingsForm org={org} days={clubDays} />
+              </SubCard>
+            )}
+            {uni && (
+              <SubCard title="CourtUniforms" count={uni.designDate ? `New design ${uni.designDate.slice(5).replace("-", "/")}/${uni.designDate.slice(2, 4)}` : undefined}>
+                <UniformSettingsForm org={org} designDate={uni.designDate} feeCents={uni.feeCents} sizes={uni.sizes} setBy={uni.setBy} />
               </SubCard>
             )}
             {roles && roles.length > 0 && (

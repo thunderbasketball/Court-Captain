@@ -14,7 +14,7 @@ describe("organization features", () => {
   it("gives each organization its CourtCaptain features, and the abilities they bring", async () => {
     // CourtClub, CourtFacilities and Alerts come with every organization.
     expect([...(await orgFeatureKeys(db.pool, "thunder"))].sort()).toEqual(
-      ["alerts", "court-club", "court-facilities", "court-players", "court-sync"].sort(),
+      ["alerts", "court-club", "court-facilities", "court-players", "court-sync", "court-uniforms"].sort(),
     );
     // CourtScheduler became part of CourtEvents, its CourtSync Scheduler part CourtSync itself (110_feature_layout.sql).
     expect([...(await orgFeatureKeys(db.pool, "scenic-city"))].sort()).toEqual(
@@ -45,6 +45,10 @@ describe("organization features", () => {
     expect(syncPart(new Set(["court-officials", "court-sync", "court-facilities"]))).toBe("Host");
     expect([...abilitiesFrom(["court-officials", "court-sync"])]).toContain("hosting-available");
     expect([...abilitiesFrom(["team-building", "court-scheduler", "court-facility"])].sort()).toEqual(["alerts", "team-building"]); // old keys ignored
+    // CourtUniforms brings uniforms, only with CourtPlayers (Dec 24); CourtPlayers alone no longer does.
+    expect([...abilitiesFrom(["court-players"])]).not.toContain("uniforms");
+    expect([...abilitiesFrom(["court-uniforms"])]).not.toContain("uniforms");
+    expect([...abilitiesFrom(["court-players", "court-uniforms"])]).toContain("uniforms");
   });
 
   it("CourtSync: CourtCaptain staff turn it on and off (not the organization's Owners and Admins, while testing)", async () => {

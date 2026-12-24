@@ -18,7 +18,13 @@ export const FEATURES = [
     key: "court-players",
     name: "CourtPlayers",
     about:
-      "Player registration programs: players register; evaluations, tryouts and open gyms with check-in. Includes CourtPractice, Uniforms, Team and Parents chats, chats with your coaches, and Directors.",
+      "Player registration programs: players register; evaluations, tryouts and open gyms with check-in. Includes CourtPractice, Team and Parents chats, chats with your coaches, and Directors.",
+  },
+  {
+    key: "court-uniforms",
+    name: "CourtUniforms",
+    about:
+      "Uniforms for your rostered players: numbers and sizes, orders to your vendor, spares, a New uniform design date and a Uniform fee. Requires CourtPlayers; CourtCaptain staff turn it on.",
   },
   {
     key: "court-teams", // stored under its first name, CourtTeams
@@ -104,7 +110,8 @@ export type Feature =
   | "alerts";
 
 export const GIVES: Record<FeatureKey, Feature[]> = {
-  "court-players": ["player-registration", "uniforms", "events", "team-building", "practice", "chat", "team-chat"],
+  "court-players": ["player-registration", "events", "team-building", "practice", "chat", "team-chat"],
+  "court-uniforms": ["uniforms"], // its own feature since Dec 24 (285_court_uniforms.sql); needs CourtPlayers
   "court-teams": ["team-registration", "programs", "chat"],
   "court-practice": ["practice"],
   "court-officials": ["officials"],
@@ -140,7 +147,10 @@ export function abilitiesFrom(stored: Iterable<string>, withAlways = true): Set<
 }
 
 // A feature that needs another one (Earl, Dec 6): turning it on turns that on too; turning that off turns it off too.
-export const REQUIRES: Partial<Record<FeatureKey, FeatureKey>> = { "court-games": "court-sync" };
+export const REQUIRES: Partial<Record<FeatureKey, FeatureKey>> = { "court-games": "court-sync", "court-uniforms": "court-players" };
+// Of those, the ones whose need isn't turned on with them (Earl, Dec 24: CourtUniforms only for organizations that already have
+// CourtPlayers, a paid feature): turning one on is refused until that's on.
+export const NEEDS_FIRST = new Set<FeatureKey>(["court-uniforms"]);
 
 // Features that work for any organization today; the rest are built for Thunder or Scenic City so far, and a new
 // organization's sign-up records them as requested (SPEC.md section 14).

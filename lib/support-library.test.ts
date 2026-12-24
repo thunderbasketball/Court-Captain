@@ -9,7 +9,7 @@ const has = (...keys: string[]) => needsMet(new Set([...keys, "court-club", "cou
 const as = (who: string[], h: Set<string>, areas: string[] = []): For => ({ who: new Set([...who, "everyone"]), has: h, areas: new Set(areas) });
 const keys = (...f: For[]) => new Set(articlesFor(all, f).map((a) => a.key));
 
-const players = has("court-players");
+const players = has("court-players", "court-uniforms"); // Thunder: CourtUniforms too (Dec 24)
 const league = has("court-teams", "court-sync");
 const host = has("court-sync");
 const club = has();

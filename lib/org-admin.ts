@@ -4,7 +4,7 @@
 // A Director has one or more areas; each area covers some features. Admins also hold the Director role.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
-import { FEATURES, abilitiesFrom, orgFeatureKeys, orgFeatures, syncPart, type Feature } from "./features";
+import { FEATURES, GIVES, REQUIRES, orgFeatureKeys, orgFeatures, syncPart, type Feature } from "./features";
 import { isOrgSlug, type OrgSlug } from "./orgs";
 import { orgShort } from "./org-registry";
 import { withTx, type Queryable } from "./sql";
@@ -146,7 +146,9 @@ export async function directorRoles(
   const out: { feature: string; roles: DirectorRole[] }[] = [];
   for (const f of FEATURES) {
     if (!keys.has(f.key)) continue;
-    const gives = abilitiesFrom([f.key], false);
+    // What this feature brings (a feature that needs another, like CourtUniforms with CourtPlayers, only with that one on).
+    const need = REQUIRES[f.key];
+    const gives = new Set<string>(need && !keys.has(need) ? [] : GIVES[f.key]);
     // CourtSync's part decides what it brings: hosting (Host) or a League's hosting organizations (Schedule).
     if (f.key === "court-sync") {
       const part = syncPart(keys);

@@ -80,6 +80,20 @@ describe("CourtCaptain Admin", () => {
     }
   });
 
+  it("CourtUniforms (Dec 24): only with CourtPlayers already on; CourtPlayers off takes it off too; Thunder has it from the start", async () => {
+    expect(await hasFeature(db.pool, "thunder", "uniforms")).toBe(true); // 285_court_uniforms.sql
+    expect(await setOrgFeature(deps(), admin, "scenic-city", "court-uniforms", true)).toEqual({ ok: false, message: "CourtUniforms needs CourtPlayers. Turn CourtPlayers on first." });
+    expect(await hasFeature(db.pool, "scenic-city", "uniforms")).toBe(false);
+    expect(await setOrgFeature(deps(), admin, "thunder", "court-uniforms", false)).toEqual({ ok: true });
+    expect(await hasFeature(db.pool, "thunder", "uniforms")).toBe(false);
+    expect(await hasFeature(db.pool, "thunder", "player-registration")).toBe(true); // CourtPlayers stays
+    expect(await setOrgFeature(deps(), admin, "thunder", "court-uniforms", true)).toEqual({ ok: true });
+    expect(await hasFeature(db.pool, "thunder", "uniforms")).toBe(true);
+    expect(await setOrgFeature(deps(), admin, "thunder", "court-players", false)).toEqual({ ok: true });
+    expect((await db.pool.query("select feature from org_features where org = 'thunder' and feature in ('court-players', 'court-uniforms')")).rowCount).toBe(0);
+    await db.pool.query("insert into org_features (org, feature, source) values ('thunder', 'court-players', 'setup'), ('thunder', 'court-uniforms', 'setup')");
+  });
+
   it("sets Owners per organization (they also get Admin and Director), keeps at least one, and shows Admins and Directors", async () => {
     await grant(db.pool, "5550003 scenic-city Request");
     expect(await setOrgOwner(deps(), admin, "scenic-city", "5550003", true)).toEqual({ ok: true });

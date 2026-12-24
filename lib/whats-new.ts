@@ -43,6 +43,18 @@ export const RELEASES: readonly Release[] = [
         needs: ["court-players"],
       },
       {
+        key: "court-uniforms",
+        title: "👕 CourtUniforms: uniforms are their own feature, with a design date, a Uniform fee and sizes",
+        purpose: "For Owners and Admins: keep uniform settings in one place, ready for families to order uniforms in the app.",
+        how: [
+          "Uniforms (numbers, sizes, vendor orders, spares) now come with CourtUniforms. It needs CourtPlayers, and CourtCaptain staff turn it on. Thunder has it, so nothing changes in how uniforms work.",
+          "Gear → Feature Settings → CourtUniforms: set the New uniform design date, the Uniform fee and the sizes you offer, then Save. Who set them is recorded.",
+          "Coming next: players who haven't ordered since the design date are asked to order, and families pay the Uniform fee by card.",
+        ],
+        who: ["admin", "owner"],
+        needs: ["uniforms"],
+      },
+      {
         key: "spring-parents-families",
         title: "👪 Families see their Winter and Spring teams side by side",
         purpose: "For parents: while you go through Spring sign-up during Winter, see both of your player's teams in one place.",

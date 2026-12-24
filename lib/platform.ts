@@ -3,7 +3,7 @@
 // The admin role belongs to no organization; it's re-read from `platform_admins` on every request.
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
-import { FEATURES, READY_FOR_ANY_ORG, REQUIRES, featuresChanged, syncPart, type FeatureKey } from "./features";
+import { FEATURES, NEEDS_FIRST, READY_FOR_ANY_ORG, REQUIRES, featuresChanged, orgFeatureKeys, syncPart, type FeatureKey } from "./features";
 import { memo } from "./request-memo";
 import { coachUse, type CoachUse } from "./coach-use";
 import { listDirectors, type DirectorRow } from "./org-admin";
@@ -214,6 +214,11 @@ export async function setOrgFeature(
   // A registered organization can only get features that work for it today.
   if (on && !(BUILT_IN as readonly string[]).includes(org) && !READY_FOR_ANY_ORG.has(f.key))
     return { ok: false, message: `${f.name} isn't ready for registered organizations yet.` };
+  // CourtUniforms needs CourtPlayers on already (NEEDS_FIRST).
+  if (on && NEEDS_FIRST.has(f.key)) {
+    const need = FEATURES.find((x) => x.key === REQUIRES[f.key])!;
+    if (!(await orgFeatureKeys(deps.pool, org)).has(need.key)) return { ok: false, message: `${f.name} needs ${need.name}. Turn ${need.name} on first.` };
+  }
   // A feature that needs another (REQUIRES: CourtGames needs CourtSync): on turns that on too; off takes what needs it off too.
   const keys = on
     ? [f.key, ...(REQUIRES[f.key] ? [REQUIRES[f.key]!] : [])]
