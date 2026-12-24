@@ -61,4 +61,38 @@ describe("Parent view", () => {
     expect(await seen(admin, "r1", 2)).toBeNull();
     for (const [id, slot] of [["zz", 1], ["r1'; drop", 1], ["r1", 3], ["r1", "1"]] as const) expect(await seen(admin, id, slot)).toBeNull();
   }, 60_000);
+
+  it("a Spring player (tryout sign-up): their parent's players in every Season, Winter and Spring (Earl, Dec 24)", async () => {
+    await db.reset();
+    const deps = { pool: db.pool, now: () => new Date("2026-12-24T15:00:00Z") };
+    await db.pool.query(
+      `insert into registrations (registrant_id, registration_id, first_name, last_name, gender, grade, grade_sort, program, parent1_first, parent1_last, parent1_cell, raw, imported_at, imported_by)
+       values ('w1', 'w1', 'Ann', 'Lee', 'Girls', '4', 4, 'Winter 26/27', 'Mom', 'Lee', '4235550001', '{}', now(), 'x')`,
+    );
+    const spring = (
+      await db.pool.query<{ id: string }>(
+        "insert into player_programs (org, kind, name, reg_opens, starts_on, ends_on, created_by) values ('thunder', 'Season', 'Spring 2027', '2026-12-31', '2027-03-01', '2027-07-25', 'x') returning id::text",
+      )
+    ).rows[0].id;
+    const signup = (
+      await db.pool.query<{ id: string }>(
+        `insert into tryout_signups (program_id, first_name, last_name, gender, grade, birthdate, school, parent_name, parent_cell, parent_email)
+         values ($1, 'Ann', 'Lee', 'Girls', '4', '2016-05-01', 'School', 'Mom Lee', '4235550001', 'm@x.com') returning id::text`,
+        [spring],
+      )
+    ).rows[0].id;
+    const team = (await db.pool.query<{ id: string }>("insert into teams (name, gender, grades, grade_sort, level, created_by, program_id) values ('4G Epps', 'Girls', '{4}', 4, 'REC', 'x', $1) returning id::text", [spring])).rows[0].id;
+    await db.pool.query("insert into users (coach_id, first_name, last_name, cell) values ('5550101', 'C', 'X', '4235550101')");
+    await db.pool.query("insert into team_staff (team_id, coach_id, role, added_by) values ($1, '5550101', 'HeadCoach', 'x')", [team]);
+    await db.pool.query(
+      "insert into team_players (team_id, registrant_id, first_name, last_name, gender, grade, grade_sort, rostered_by, rostered_at) values ($1, $2, 'Ann', 'Lee', 'Girls', '4', 4, 'x', now())",
+      [team, `tryout-${signup}`],
+    );
+    // The Spring coach: the parent's name, and the Spring player on their team.
+    const coach = await parentView(deps, person("5550101"), `tryout-${signup}`, 1);
+    expect(coach).toMatchObject({ name: "Mom Lee", players: [{ name: "Ann Lee", team: { name: "4G Epps" }, program: "Spring 2027" }] });
+    // A Director: both of the parent's entries, Winter (no team) and Spring.
+    const dir = await parentView(deps, person("5550104", true, ["teams"]), `tryout-${signup}`, 1);
+    expect(dir!.players.map((p) => `${p.program} ${p.team?.name ?? "-"}`).sort()).toEqual(["Spring 2027 4G Epps", "Winter 26/27 -"]);
+  });
 });

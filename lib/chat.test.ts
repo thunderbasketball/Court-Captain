@@ -383,6 +383,31 @@ describe("chat", () => {
     expect(mail).toHaveLength(2);
   });
 
+  it("a Spring team's parents chat: a tryout sign-up's parents (Earl, Dec 24: Spring rosters)", async () => {
+    const sam = person("5550006", "Sam");
+    await db.pool.query("insert into users (coach_id, first_name, last_name, cell) values ('5550006', 'Sam', 'Y', '4235550006')");
+    const spring = (
+      await db.pool.query<{ id: string }>(
+        "insert into player_programs (org, kind, name, reg_opens, starts_on, created_by) values ('thunder', 'Season', 'Spring 2027', '2026-12-31', '2027-03-01', 'x') returning id::text",
+      )
+    ).rows[0].id;
+    const signup = (
+      await db.pool.query<{ id: string }>(
+        `insert into tryout_signups (program_id, first_name, last_name, gender, grade, birthdate, school, parent_name, parent_cell, parent_email)
+         values ($1, 'Ava', 'Y', 'Girls', '4', '2016-05-01', 'School', 'Sam Y', '4235550006', 'sam@example.com') returning id::text`,
+        [spring],
+      )
+    ).rows[0].id;
+    // Not on the team yet: not in its parents chat.
+    expect(await getChat(deps(), sam, `parents-${A}`)).toBeNull();
+    await db.pool.query(
+      `insert into team_players (team_id, registrant_id, first_name, last_name, gender, grade, grade_sort, rostered_by, rostered_at)
+       values ($1, $2, 'Ava', 'Y', 'Girls', '4', 4, 'x', now())`,
+      [A, `tryout-${signup}`],
+    );
+    expect(await postMessage(deps(), sam, `parents-${A}`, "Hi from Spring")).toMatchObject({ ok: true });
+  });
+
   it("a team's parents chat: its staff and its players' parents with a login; Directors can read but aren't members", async () => {
     const fam = person("5550005", "Fay");
     await db.pool.query("insert into users (coach_id, first_name, last_name, cell) values ('5550005', 'Fay', 'X', '4235550005')");

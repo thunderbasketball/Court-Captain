@@ -77,6 +77,7 @@ export async function findComplete(deps: Deps, cellInput: unknown, code: unknown
 export const playersOf = (deps: Pick<Deps, "pool" | "now">, cell: string) => playersBy(deps, { cell }, null);
 
 // A parent's players (their cell), or these registrations; `only`: only those on one of these teams, with that team.
+// Every Season's (Earl, Dec 24): Winter's registrations and Spring's tryout sign-ups, each with its Season's name.
 export async function playersBy(deps: Pick<Deps, "pool" | "now">, who: { cell: string } | { ids: string[] }, only: string[] | null): Promise<FoundPlayer[]> {
   const today = easternDate(deps.now());
   const r = await deps.pool.query<{
@@ -90,9 +91,10 @@ export async function playersBy(deps: Pick<Deps, "pool" | "now">, who: { cell: s
     team: string | null;
   }>(
     `select r.registrant_id as id, r.first_name || ' ' || r.last_name as name, r.gender, r.grade,
-            coalesce(o.short_name, o.name, 'Thunder') as org, coalesce(pp.name, nullif(trim(r.program), '')) as program,
+            coalesce(o.short_name, o.name, 'Thunder') as org,
+            coalesce(pp.name, (select nullif(trim(x.program), '') from registrations x where x.registrant_id = r.registrant_id)) as program,
             t.id::text as team_id, t.name as team
-       from registrations r
+       from season_players r
        left join player_programs pp on pp.id = r.program_id
        left join organizations o on o.slug = coalesce(pp.org, 'thunder')
        left join lateral (select x.id, x.name from team_players p join teams x on x.id = p.team_id

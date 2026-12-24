@@ -391,7 +391,10 @@ async function TeamBody({
                   </span>
                 ))}
                 {p.registered && !p.parents.length && <span className="block text-xs text-zinc-400">No parent contact in registration</span>}
-                {p.registered && <PlayerParents registrantId={p.registrantId} slots={parentsOf?.get(p.registrantId) ?? []} who={who} />}
+                {/* Spring players (tryout sign-ups): their family keeps the contacts in 👪 My family, so no editing here. */}
+                {p.registered && !p.registrantId.startsWith("tryout-") && (
+                  <PlayerParents registrantId={p.registrantId} slots={parentsOf?.get(p.registrantId) ?? []} who={who} />
+                )}
                 {!p.registered && <span className="block text-xs text-amber-700 dark:text-amber-400">No longer in registrations</span>}
                 {refunds.some((x) => x.registrantId === p.registrantId) && (
                   <div className="mt-1">

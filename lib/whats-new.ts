@@ -30,6 +30,19 @@ export const RELEASES: readonly Release[] = [
     title: "Spring rosters: each Season's own roster board, and team offers families accept",
     items: [
       {
+        key: "spring-parents-coaches",
+        title: "👪 Spring players' parents on the team: contacts, Parent view and the Parents chat",
+        purpose: "For Spring coaches and Directors: reach the families of the players on your Spring team, as you do in Winter.",
+        how: [
+          "Open your Spring team → Roster: each player shows their parents' cell and email from the tryout sign-up. Text team and Email team include them.",
+          "👁 Parent view shows what that parent sees, with their players in Winter and Spring.",
+          "Once a player is on the roster, their parents are in the team's Parents chat. Add staff can pick a Spring parent too.",
+          "Families keep their own contacts in 👪 My family; the Roster card doesn't edit a Spring player's parents.",
+        ],
+        who: ["coach", "director", "admin", "owner"],
+        needs: ["court-players"],
+      },
+      {
         key: "fee-refunds",
         title: "↩️ Refund a Spring team fee, and a list of every payment",
         purpose: "For Thunder's Owners (refunds) and Directors of Programs (the list): see every team fee payment and refund one when a player leaves.",

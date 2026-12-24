@@ -32,7 +32,7 @@ export async function parentView(deps: Pick<Deps, "pool" | "now">, viewer: Sessi
   if (!whole && !teams.length) return null;
   const g = (
     await deps.pool.query<{ first: string | null; last: string | null; cell: string | null }>(
-      `select parent${slot}_first as first, parent${slot}_last as last, parent${slot}_cell as cell from registrations where registrant_id = $1`,
+      `select parent${slot}_first as first, parent${slot}_last as last, parent${slot}_cell as cell from season_players where registrant_id = $1`,
       [registrantId],
     )
   ).rows[0];

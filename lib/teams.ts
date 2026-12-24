@@ -224,7 +224,7 @@ export async function rosterParentOptions(deps: Pick<Deps, "pool">, teamId: stri
               trim(case n when 1 then r.parent1_last else r.parent2_last end) as "lastName",
               case n when 1 then r.parent1_cell else r.parent2_cell end as cell,
               'Parent of ' || p.first_name as detail, n
-         from team_players p join registrations r on r.registrant_id = p.registrant_id, generate_series(1, 2) n
+         from team_players p join season_players r on r.registrant_id = p.registrant_id, generate_series(1, 2) n
         where p.team_id = $1) x
       where x.cell ~ '^\\d{10}$' and nullif(x."firstName", '') is not null and nullif(x."lastName", '') is not null
       order by x.cell, x.n`,
@@ -285,7 +285,7 @@ async function resolvePerson(
                     case $3 when '1' then r.parent1_last else r.parent2_last end as last,
                     case $3 when '1' then r.parent1_cell else r.parent2_cell end as cell,
                     case $3 when '1' then r.parent1_email else r.parent2_email end as email
-               from registrations r join team_players p on p.registrant_id = r.registrant_id and p.team_id = $2
+               from season_players r join team_players p on p.registrant_id = r.registrant_id and p.team_id = $2
               where r.registrant_id = $1`,
             [pm[1], teamId, pm[2]],
           )

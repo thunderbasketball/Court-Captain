@@ -104,7 +104,7 @@ async function contextFor(q: Q, coachId: string, org: string = THUNDER): Promise
             ${
               org === THUNDER
                 ? `array(select event_id::text from event_staff where coach_id = $1) as events,
-            array(select distinct p.team_id::text from team_players p join registrations g on g.registrant_id = p.registrant_id
+            array(select distinct p.team_id::text from team_players p join season_players g on g.registrant_id = p.registrant_id
                    where u.cell in (g.parent1_cell, g.parent2_cell)) as kids,`
                 : "array[]::text[] as events, array[]::text[] as kids,"
             }
@@ -665,7 +665,7 @@ function membersWhere(k: Key, S: Scope): [string, string[]] {
       return [`${dir} or ${onTeam("'HeadCoach', 'AsstCoach'")}`, [k.id]];
     case "parents":
       return [
-        `${onTeam()} or exists (select 1 from team_players p join registrations g on g.registrant_id = p.registrant_id
+        `${onTeam()} or exists (select 1 from team_players p join season_players g on g.registrant_id = p.registrant_id
                                 where p.team_id = $1 and u.cell in (g.parent1_cell, g.parent2_cell))`,
         [k.id],
       ];
