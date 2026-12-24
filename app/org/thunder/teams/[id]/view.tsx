@@ -26,6 +26,8 @@ import { listRoster, rosterCandidates } from "@/lib/rosters";
 import { teamOffers } from "@/lib/roster-offers";
 import OfferPayButtons from "./OfferPayButtons";
 import { planLabels } from "@/lib/fee-charges";
+import { paidPayments } from "@/lib/fee-refunds";
+import { PaidList } from "../../../../FeePaymentsCard";
 import { parentSlots } from "@/lib/player-parents";
 import PlayerParents from "../../players/PlayerParents";
 import { canUnlockUniforms, listUniforms, uniformsMissing } from "@/lib/uniforms";
@@ -62,7 +64,7 @@ import { teamScrimmages } from "@/lib/scrimmages";
 import NextSevenDays from "../../../../NextSevenDays";
 import { myPlayers, rsvpsFor, takesAttendance } from "@/lib/event-attendance";
 import { AddStaffButton, AddStaffPanel, DeleteTeamButton, RemoveStaffButton, TeamEditForm } from "./TeamEditor";
-import { hasArea, isThunderAdmin, seesWho } from "@/lib/org-admin";
+import { hasArea, isOrgOwner, isThunderAdmin, seesWho } from "@/lib/org-admin";
 import { deleteBlock } from "@/lib/schedule-removal";
 
 // A Thunder team's page: on its own address, or (`embedded`) inside its row on the Teams list (no header, no ← Teams).
@@ -183,6 +185,9 @@ async function TeamBody({
   const offers = roster ? await teamOffers(db, String(team.id), new Date()) : [];
   // Spring players on a payment plan (Earl, Dec 22): "Plan 2 of 4", or Late in red.
   const plans = roster ? await planLabels(db, String(team.id), new Date()) : new Map<string, { label: string; late: boolean }>();
+  // Refunds (Earl, Dec 24): each rostered player's fee payments, with Refund, for Thunder's Owners.
+  const refunds =
+    roster && !user.actingBy && (await isOrgOwner(db, user.coachId, "thunder")) ? ((await paidPayments(db, user, String(team.id))) ?? []) : [];
   const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
   const schoolYear = schoolYearOf(easternDate(new Date())); // for each player's grade eligibility
   const issue = rosterIssue(team.grades, players, schoolYear, gradeRules); // "1 Too old": the Players card's title turns red
@@ -388,6 +393,11 @@ async function TeamBody({
                 {p.registered && !p.parents.length && <span className="block text-xs text-zinc-400">No parent contact in registration</span>}
                 {p.registered && <PlayerParents registrantId={p.registrantId} slots={parentsOf?.get(p.registrantId) ?? []} who={who} />}
                 {!p.registered && <span className="block text-xs text-amber-700 dark:text-amber-400">No longer in registrations</span>}
+                {refunds.some((x) => x.registrantId === p.registrantId) && (
+                  <div className="mt-1">
+                    <PaidList list={refunds.filter((x) => x.registrantId === p.registrantId)} canRefund title="💳 Fee payments" />
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs text-zinc-400">{who && `Rostered by ${p.rosteredBy}`}</span>
                   {asDirector && <RemovePlayerButton teamId={team.id} registrantId={p.registrantId} name={`${p.firstName} ${p.lastName}`} />}

@@ -30,12 +30,26 @@ export const RELEASES: readonly Release[] = [
     title: "Spring rosters: each Season's own roster board, and team offers families accept",
     items: [
       {
+        key: "fee-refunds",
+        title: "↩️ Refund a Spring team fee, and a list of every payment",
+        purpose: "For Thunder's Owners (refunds) and Directors of Programs (the list): see every team fee payment and refund one when a player leaves.",
+        how: [
+          "Home → 💳 Fee payments → Paid lists each player's payments together, newest first: what they've paid, each payment (card or cash/check) and any refunds.",
+          "Owners: tap Refund… under the player (or on the player in the team's Roster card). It starts at the most it can refund from all their payments: the card fees and a 10% admin fee are kept.",
+          "Check Also take the player off the team to cancel the payments left in the same step, then tap again to confirm.",
+          "A card payment goes back to the card (5 to 10 days); cash or check is recorded as given back that way. The parents get an email.",
+        ],
+        who: ["owner", "director"],
+        needs: ["court-players"],
+      },
+      {
         key: "my-teams-season",
         title: "⭐ My teams by season, with your Spring teams",
         purpose: "For coaches and team staff: see which season's team you're looking at, and find your Spring teams.",
         how: [
           "Open the ☰ menu: ⭐ My teams lists your teams under each season's name, for example Winter (26/27), then Spring 2027.",
           "Tap a Spring team to open its team page (roster, offers, staff, practices). It shows No games yet until it plays.",
+          "Your role chips at the top name the season too: 4G Epps · Winter · Head Coach and 4G Epps · Spring · Head Coach.",
           "The team you have open is the one in white; COACH or PARENT shows your part on each team.",
         ],
         who: ["coach", "parent", "director", "admin", "owner"],

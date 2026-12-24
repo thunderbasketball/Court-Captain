@@ -36,6 +36,28 @@ describe("userContexts", () => {
     expect(c[1].href).toMatch(/^\/org\/thunder\/teams\/\d+$/);
   });
 
+  it("the same team name in two seasons: each chip names its season (Winter, Spring), earliest season first", async () => {
+    await db.reset();
+    await db.pool.query("insert into users (coach_id, first_name, last_name, cell) values ('5550001', 'Pat', 'Test', '4235550001')");
+    const season = async (name: string, opens: string, starts: string | null) =>
+      (
+        await db.pool.query<{ id: string }>(
+          "insert into player_programs (org, kind, name, reg_opens, starts_on, created_by) values ('thunder', 'Season', $1, $2, $3, 'x') returning id::text",
+          [name, opens, starts],
+        )
+      ).rows[0].id;
+    const spring = await season("Spring 2027", "2026-12-31", "2027-03-01");
+    const winter = await season("Winter 26/27", "2026-09-01", null);
+    const t = await db.pool.query<{ id: string }>(
+      `insert into teams (name, gender, grades, grade_sort, level, created_by, program_id) values
+         ('4G Epps', 'Girls', '{4}', 4, 'REC', 'x', $1), ('4G Epps', 'Girls', '{4}', 4, 'REC', 'x', $2) returning id::text`,
+      [spring, winter],
+    );
+    for (const r of t.rows)
+      await db.pool.query("insert into team_staff (team_id, coach_id, role, added_by) values ($1, '5550001', 'HeadCoach', 'x')", [r.id]);
+    expect((await userContexts(db.pool, base)).map((x) => x.label)).toEqual(["4G Epps · Winter · Head Coach", "4G Epps · Spring · Head Coach"]);
+  });
+
   it("no Director chip for non-Directors; none at all with no roles", async () => {
     expect((await userContexts(db.pool, base)).map((x) => x.key)).not.toContain("director");
     await db.pool.query("delete from team_staff");

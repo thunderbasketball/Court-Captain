@@ -56,6 +56,9 @@ export type StripeApi = {
   }): Promise<{ ok: true; payment: string; card: string | null; expires?: string | null } | { ok: false; message: string }>;
   // Refunds part (or all) of a Checkout's payment on the organization's account; `key`: the same refund isn't made twice.
   refund(p: { account: string; sessionId: string; cents: number; key: string }): Promise<string>;
+  // Refunds part (or all) of a payment by its Stripe payment id (a player's team fee: a Checkout's or a saved card's
+  // monthly charge, Earl Dec 24); `key`: the same refund isn't made twice.
+  refundIntent?(p: { account: string; paymentIntent: string; cents: number; key: string }): Promise<string>;
 };
 
 type Deps = { pool: Pool; stripe: StripeApi | null; now: () => Date };

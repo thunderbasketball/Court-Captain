@@ -324,7 +324,8 @@ export async function homeCardList(
       ])
     ).rowCount;
   const teamsInCenters = centersOwn && centersShown && clubTeams && org !== "thunder";
-  const fees = org === "thunder" && teamsArea && has("player-registration") ? await feeCounts(db, now) : null;
+  // 💳 Fee payments: Directors of Programs (payments due) and Owners (refunds, Earl Dec 24).
+  const fees = org === "thunder" && (teamsArea || owner) && has("player-registration") ? await feeCounts(db, now) : null;
   const practiceOn = has("practice") && practicesArea;
   const uniformsOn = has("uniforms") && uniformsArea;
   const hostsGames = has("hosting-available") && facilitiesArea; // its own gyms host other organizations' games
@@ -731,7 +732,7 @@ export async function homeCardList(
           : []),
     // 💳 Fee payments (Earl, Dec 22): Spring team fees on payment plans, for Thunder's Directors of Programs, while any
     // plan has payments to come. Red while any is declined or late.
-    ...(fees && fees.open > 0
+    ...(fees && (fees.open > 0 || fees.paid > 0)
       ? [
           {
             key: "fee-payments",

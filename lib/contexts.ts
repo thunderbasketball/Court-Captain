@@ -22,6 +22,9 @@ export const PLATFORM = "courtcaptain";
 
 export const CONTEXT_COOKIE = "thunder_context";
 
+// A season's short name for a chip: "Winter 26/27" → Winter, "Spring 2027" → Spring; another name as it is.
+export const seasonWord = (name: string) => /^(winter|spring|summer|fall)\b/i.exec(name.trim())?.[1].replace(/^./, (c) => c.toUpperCase()) ?? name.trim();
+
 const ROLE_LABEL: Record<Role, string> = {
   HeadCoach: "Head Coach",
   AsstCoach: "Asst Coach",
@@ -38,9 +41,10 @@ export async function userContexts(pool: Pick<Pool, "query">, viewer: SessionUse
     // Owners and Admins (who also hold the Director role) see "Owner" or "Admin" on their Director chip.
     pool.query<{ org: string; role: string }>("select org, role from org_roles where coach_id = $1 and role in ('Admin', 'Owner')", [viewer.coachId]),
     // Thunder's teams they're on the staff of, with their highest role on each.
-    pool.query<{ id: string; name: string; role: Role }>(
-      `select distinct on (t.id) t.id::text, t.name, s.role
-       from team_staff s join teams t on t.id = s.team_id
+    // With its season (Earl, Dec 24: the same team name in Winter and Spring needs telling apart).
+    pool.query<{ id: string; name: string; role: Role; season: string | null; starts: string | null }>(
+      `select distinct on (t.id) t.id::text, t.name, s.role, p.name as season, coalesce(p.starts_on, p.reg_opens)::text as starts
+       from team_staff s join teams t on t.id = s.team_id left join player_programs p on p.id = t.program_id
        where s.coach_id = $1
        order by t.id, array_position(array['HeadCoach','AsstCoach','Manager','TeamParent'], s.role)`,
       [viewer.coachId],
@@ -103,12 +107,16 @@ export async function userContexts(pool: Pick<Pool, "query">, viewer: SessionUse
   // The Director chip opens Thunder's Home (a card for each part they can open), like every organization's.
   if (viewer.isDirector) out.push({ key: "director", org: "thunder", label: top("thunder"), href: "/org/thunder" });
   // One chip per team, showing the person's highest role there.
-  const teams = r.rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  // By season (earliest first), then name; each chip names its season: Winter, Spring, Summer or Fall (else the season's
+  // own name).
+  const teams = r.rows.sort(
+    (a, b) => (a.starts ?? "").localeCompare(b.starts ?? "") || a.name.localeCompare(b.name, undefined, { numeric: true }),
+  );
   for (const t of teams)
     out.push({
       key: `team:${t.id}`,
       org: "thunder",
-      label: `${t.name} · ${ROLE_LABEL[t.role]}`,
+      label: `${t.name}${t.season ? ` · ${seasonWord(t.season)}` : ""} · ${ROLE_LABEL[t.role]}`,
       href: `/org/thunder/teams/${t.id}`,
       teamId: t.id,
       teamName: t.name,

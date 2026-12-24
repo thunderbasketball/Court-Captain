@@ -153,6 +153,8 @@ export function stripeApi(): StripeApi | null {
       if (!pi) throw new Error("That payment has no charge to refund.");
       return (await s.refunds.create({ payment_intent: pi, amount: cents }, { stripeAccount: account, idempotencyKey: key })).id;
     },
+    refundIntent: async ({ account, paymentIntent, cents, key }) =>
+      (await s.refunds.create({ payment_intent: paymentIntent, amount: cents }, { stripeAccount: account, idempotencyKey: key })).id,
   };
 }
 

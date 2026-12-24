@@ -14,7 +14,7 @@ import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { currentUser } from "@/lib/auth/server";
-import { isOrgAdmin, isOrgOwner, orgHasArea } from "@/lib/org-admin";
+import { AREAS, isOrgAdmin, isOrgOwner, orgHasArea } from "@/lib/org-admin";
 import { mayPreview } from "./access";
 import OfficialsCard from "@/app/officials/OfficialsCard";
 import GroupWeeksCard from "@/app/officiating/GroupWeeksCard";
@@ -59,7 +59,7 @@ import { seesHostDocuments } from "@/lib/host-documents";
 import { gymsWithoutOfficials, officiatingRequests } from "@/lib/officiating";
 import { scoreGames } from "@/lib/scores";
 import { staffStanding, type Standing } from "@/lib/preview-standing";
-import { forViewer, previewVisibility, rolesHeld } from "@/lib/visible-users";
+import { forViewer, orgCardVisibility, previewVisibility, rolesHeld, type Who } from "@/lib/visible-users";
 import { programRules, type LeagueRules } from "@/lib/league-rules";
 import { pickDays, teamCards } from "./parts";
 import type { StripTeam } from "./MyTeamsStrip";
@@ -292,7 +292,11 @@ async function Preview({
         db
           .query<{ ok: boolean }>("select acts_as($1, $2, 'Director') as ok", [user.coachId, view.viewing.slug])
           .then((r) => !!r.rows[0]?.ok),
-        previewVisibility(db, org, league.id),
+        // The League's cards, plus (another organization picked) its Home cards' people by name (Earl, Dec 24).
+        Promise.all([
+          previewVisibility(db, org, league.id),
+          atLeague ? Promise.resolve<Record<string, Who[]>>({}) : orgCardVisibility(db, view.viewing.slug, (k) => AREAS.find((a) => a.key === k)?.name ?? k),
+        ]).then(([a, b]) => ({ ...a, ...b })),
         whoRoles(user.coachId),
         coachNext(user, view.byRole.coach, view.byRole.parent),
       ])

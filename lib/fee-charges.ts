@@ -286,12 +286,13 @@ export async function planLabels(q: Q, teamId: string, now: Date): Promise<Map<s
 }
 
 // Home's 💳 Fee payments title: failed or late payments (red), and whether any plan has payments still to come.
-export async function feeCounts(q: Q, now: Date): Promise<{ problems: number; open: number }> {
-  const r = await q.query<{ problems: number; open: number }>(
+export async function feeCounts(q: Q, now: Date): Promise<{ problems: number; open: number; paid: number }> {
+  const r = await q.query<{ problems: number; open: number; paid: number }>(
     `select count(*) filter (where status = 'failed' or (status = 'scheduled' and due_on < $1::date))::int as problems,
-            count(*) filter (where status in ('scheduled', 'failed'))::int as open
-       from player_payments where status in ('scheduled', 'failed')`,
+            count(*) filter (where status in ('scheduled', 'failed'))::int as open,
+            count(*) filter (where status = 'paid' and method in ('card', 'cash', 'check'))::int as paid
+       from player_payments where status in ('scheduled', 'failed', 'paid')`,
     [easternDate(now)],
   );
-  return r.rows[0] ?? { problems: 0, open: 0 };
+  return r.rows[0] ?? { problems: 0, open: 0, paid: 0 };
 }

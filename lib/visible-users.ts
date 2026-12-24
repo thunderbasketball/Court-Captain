@@ -277,3 +277,36 @@ export async function rolesHeld(
     })),
   ];
 }
+
+// 👁 Visible to on an organization's Home cards in the new view (Earl, Dec 24: names, to get the roles right), by
+// `org-<card>`. 💳 Fee payments: its Owners (they also Refund), Admins and Directors with Rosters (the Teams area), and
+// CourtCaptain staff. Any other card: the organization's role holders, each Director with their areas (the card's
+// own rules, checked on the server, decide which of them see it).
+export async function orgCardVisibility(q: Pick<Queryable, "query">, org: string, areaName: (key: string) => string): Promise<Record<string, Who[]>> {
+  const people = await orgPeople(q, org);
+  const staff = await platformStaff(q);
+  const owners = pick(people, (p) => p.owner);
+  const admins = pick(people, (p) => p.admin && !p.owner);
+  const directors = people.filter((p) => p.director && !p.admin && !p.owner);
+  const byArea = new Map<string, Named[]>();
+  for (const p of directors)
+    for (const a of p.areas.length ? p.areas : ["(no areas)"]) {
+      const label = a === "(no areas)" ? "no areas" : areaName(a);
+      byArea.set(label, [...(byArea.get(label) ?? []), { id: p.id, name: p.name }]);
+    }
+  const everyone: Who[] = [
+    { label: "Owners", names: owners },
+    { label: "Admins", names: admins },
+    ...[...byArea].sort(([a], [b]) => a.localeCompare(b)).map(([label, names]) => ({ label: `Directors with ${label}`, names })),
+    { label: "CourtCaptain staff", names: staff },
+  ];
+  return {
+    "org-*": everyone,
+    "org-fee-payments": [
+      { label: "Owners (see it and Refund)", names: owners },
+      { label: "Admins (see it)", names: admins },
+      { label: `Directors with ${areaName("teams")} (see it; Cash, Check, Waive)`, names: pick(directors, (p) => p.areas.includes("teams")) },
+      { label: "CourtCaptain staff (as Owners)", names: staff },
+    ],
+  };
+}

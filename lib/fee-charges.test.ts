@@ -172,7 +172,7 @@ describe("monthly fee payments", () => {
     expect((await rows())[1]).toMatchObject({ status: "failed", tries: 1, next_try_on: "2027-01-25" });
     expect(mail.find((m) => m.subject === "Payment declined: Ava Zed, 4G A")!.text).toContain("We'll try the card again on Jan 25, 2027.");
     expect(mail.find((m) => m.subject === "Fee payment declined: Ava Zed, 4G A")).toMatchObject({ to: "dee@example.com" });
-    expect(await feeCounts(db.pool, clock)).toEqual({ problems: 1, open: 3 });
+    expect(await feeCounts(db.pool, clock)).toEqual({ problems: 1, open: 3, paid: 1 });
     expect((await feeReport(deps(), director))![0]).toMatchObject({ player: "Ava Zed", state: "failed", number: 2, tries: 1, nextTry: "2027-01-25" });
     expect(await feeReport(deps(), stranger)).toBeNull();
     const labels = await planLabels(db.pool, team, clock);
@@ -212,7 +212,7 @@ describe("monthly fee payments", () => {
     ]);
     const later = await db.pool.query<{ customer: string }>("select customer from player_payments where offer_id = $1 and status = 'scheduled'", [offer]);
     expect(later.rows.map((r) => r.customer)).toEqual(["cus_2", "cus_2"]);
-    expect(await feeCounts(db.pool, clock)).toEqual({ problems: 0, open: 2 });
+    expect(await feeCounts(db.pool, clock)).toEqual({ problems: 0, open: 2, paid: 2 });
   });
 
   it("delay: once, after its date, up to 7 days, by a parent on the player", async () => {
@@ -246,7 +246,7 @@ describe("monthly fee payments", () => {
     expect((await familyOffers(db.pool, pat, clock))[0].paid).toMatchObject({ leftCents: 0, next: null });
     expect(mail.find((m) => m.subject.startsWith("Receipt"))!.text).toContain("The balance of the fee: $262.50");
     expect(await startOfferPayment(deps(), pat, offer, "balance", "https://x")).toEqual({ ok: false, message: "The fee is already paid." });
-    expect(await feeCounts(db.pool, clock)).toEqual({ problems: 0, open: 0 });
+    expect(await feeCounts(db.pool, clock)).toEqual({ problems: 0, open: 0, paid: 2 });
   });
 
   it("card expiry: kept with the plan; a warning (My family, reminder) when it expires before the last payment", async () => {

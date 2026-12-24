@@ -74,6 +74,11 @@ const EVERYONE = [
 
 // Who sees each section of the preview, and how.
 export const VISIBLE: Record<string, string[]> = {
+  "org-fee-payments": [
+    "Thunder's Owners: every Spring team fee payment, and Refund… (the card fees and 10% admin fee are kept).",
+    "Admins and Directors with Rosters (the Teams area): the same lists; Cash, Check and Waive on a payment due. No Refund.",
+    "Shown while any payment is due or made. Each part is checked again on the server.",
+  ],
   mine: [
     "Everyone: the teams this browser follows (★), or a logged-in person's own teams (coach or parent).",
     "Viewing as someone: only their teams, never this browser's follows.",

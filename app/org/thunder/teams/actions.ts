@@ -8,6 +8,7 @@ import { sendMail } from "@/lib/email";
 import * as evaluations from "@/lib/evaluations";
 import * as rosters from "@/lib/rosters";
 import { recordPayment } from "@/lib/player-fees";
+import { refundFee } from "@/lib/fee-refunds";
 import { stripeApi } from "@/lib/stripe/client";
 import * as teams from "@/lib/teams";
 import * as thunderImport from "@/lib/thunder-team-import";
@@ -77,6 +78,14 @@ export async function removePlayer(teamId: string, registrantId: string) {
 // A Director of Programs records a Spring offer's fee as paid by cash or check, or waives it (Earl, Dec 22).
 export async function recordOfferPayment(offerId: string, method: "cash" | "check" | "waived") {
   return guarded((u) => recordPayment({ ...deps, stripe: stripeApi() }, u, String(offerId), method, ""));
+}
+
+// Refund a player's Spring team fee, across its payments (Thunder's Owners; checked again in lib/fee-refunds): `remove`
+// also takes the player off the team and cancels the payments left.
+export async function refundTeamFee(offerId: string, cents: number, remove: boolean) {
+  return guarded((u) =>
+    refundFee({ ...deps, stripe: stripeApi(), send: sendMail, appUrl: process.env.APP_URL || "https://court-captain.com" }, u, String(offerId), Number(cents), remove === true),
+  );
 }
 
 // changes: only the fields that changed (checked again in lib/evaluations).

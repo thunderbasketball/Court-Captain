@@ -1769,7 +1769,7 @@ export default function ArenaLayout({
                         "This organization's Home card: the same people see it as on its Home (each part checked on the server).",
                       ]
                     }
-                    who={visible[manage] ?? []}
+                    who={visible[manage] ?? (manage.startsWith("org-") ? (visible["org-*"] ?? []) : [])}
                   />
                 )}
               </div>
