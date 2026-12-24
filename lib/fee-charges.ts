@@ -72,10 +72,12 @@ type Due = {
   account_id: string | null;
   player: string;
   team: string;
+  level: string | null;
 };
 const DUE_SQL = `
   select p.id::text, p.offer_id::text, p.number, p.of_payments, p.cents, p.card_fee_cents, to_char(p.due_on, 'YYYY-MM-DD') as due_on,
-         p.tries, p.customer, p.payment_method, p.account_id, s.first_name || ' ' || s.last_name as player, t.name as team
+         p.tries, p.customer, p.payment_method, p.account_id, s.first_name || ' ' || s.last_name as player, t.name as team,
+         o.fee_name as level
     from player_payments p join roster_offers o on o.id = p.offer_id join tryout_signups s on s.id = o.signup_id join teams t on t.id = o.team_id`;
 
 export type JobResult = { reminded: number; charged: number; declined: number };
@@ -145,8 +147,9 @@ async function chargeOne(deps: Deps, stripe: StripeApi, id: string, today: strin
             paymentMethod: d.payment_method,
             cents: d.cents + d.card_fee_cents,
             ref: d.id,
-            description: `${d.team} · ${d.player} · fee, payment ${d.number} of ${d.of_payments}`,
+            description: `${d.team}${d.level ? ` · ${d.level}` : ""} · ${d.player} · fee, payment ${d.number} of ${d.of_payments}`,
             key: `cc-pp-${d.id}-try-${tries}`,
+            statementSuffix: d.level,
           })
         : { ok: false as const, message: "No saved card." };
     if (r.ok) {
@@ -173,6 +176,7 @@ async function chargeOne(deps: Deps, stripe: StripeApi, id: string, today: strin
         card: d.card_fee_cents,
         card_text: r.card,
         next: await nextDue(q, d.offer_id),
+        level: d.level,
         warn: await expiryWarning(q, d.offer_id),
       };
       return { paid: true as const, receipt };

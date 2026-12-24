@@ -126,8 +126,8 @@ describe("paying a team's fee", () => {
     expect(r).toEqual({ ok: true, clientSecret: "secret_1", account: "acct_thunder" });
     expect(checkouts[0]).toMatchObject({
       account: "acct_thunder",
-      lines: [{ name: "4G A · Ava Zed · fee, payment 1 of 4", cents: 8750 }, { name: "Card fee", cents: 293 }],
-      player: { saveCard: true, email: "pat@example.com" },
+      lines: [{ name: "4G A · Regional · Ava Zed · fee, payment 1 of 4", cents: 8750 }, { name: "Card fee", cents: 293 }],
+      player: { saveCard: true, email: "pat@example.com", statementSuffix: "Regional" },
     });
     expect(checkouts[0].successUrl).toMatch(/^https:\/\/court-captain\.com\/family\/paid\?pp=\d+&session_id=\{CHECKOUT_SESSION_ID\}$/);
     const pp = checkouts[0].ref;
@@ -158,7 +158,7 @@ describe("paying a team's fee", () => {
   it("in full: one payment; not paid in 4 days: unpaid, and the player is back on the board", async () => {
     await answerOffer(deps(), pat, offer, true);
     expect(await startOfferPayment(deps(), pat, offer, "full", "https://x")).toMatchObject({ ok: true });
-    expect(checkouts[0].lines).toEqual([{ name: "4G A · Ava Zed · fee, paid in full", cents: 35000 }, { name: "Card fee", cents: 1077 }]);
+    expect(checkouts[0].lines).toEqual([{ name: "4G A · Regional · Ava Zed · fee, paid in full", cents: 35000 }, { name: "Card fee", cents: 1077 }]);
     expect(checkouts[0].player).toMatchObject({ saveCard: false });
     // 4 days pass with no payment.
     clock = new Date("2026-12-26T17:00:01Z");

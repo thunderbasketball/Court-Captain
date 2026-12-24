@@ -42,13 +42,14 @@ type OfferRow = {
   team: string;
   player: string;
   fee_cents: number | null;
+  fee_name: string | null; // the team's level fee: Local, Regional, National (Earl, Dec 24: on receipts and statements)
   payments: number;
   status: string;
   live: boolean;
   offered_by: string;
 };
 const OFFER_SQL = (where: string) => `
-  select o.id::text, o.registrant_id, o.team_id::text, t.name as team, s.first_name || ' ' || s.last_name as player, o.fee_cents,
+  select o.id::text, o.registrant_id, o.team_id::text, t.name as team, s.first_name || ' ' || s.last_name as player, o.fee_cents, o.fee_name,
          coalesce(o.payments, 1) as payments, o.status, ${ACCEPTED_SQL("o", "$3")} as live, o.offered_by
     from roster_offers o join tryout_signups s on s.id = o.signup_id join teams t on t.id = o.team_id
    where ${where}`;
@@ -61,7 +62,7 @@ const paidCount = async (q: Q, offerId: string) =>
 export type PayPlan = "full" | "parts" | "due" | "balance";
 const PLANS = new Set<unknown>(["full", "parts", "due", "balance"]);
 
-type Started = { id: string; account: string; name: string; cents: number; card: number; saveCard: boolean; email: string | null };
+type Started = { id: string; account: string; name: string; cents: number; card: number; saveCard: boolean; email: string | null; level: string | null };
 
 // A parent on the player: open Stripe's card form. Returns the form's clientSecret (Stripe's form in the page).
 // `base`: this site's address, for Stripe to come back to.
@@ -84,7 +85,7 @@ export async function startOfferPayment(
     const email =
       (await q.query<{ email: string | null }>("select coalesce(verified_email, email) as email from users where coach_id = $1", [viewer.coachId])).rows[0]
         ?.email ?? null;
-    const label = (what: string) => `${o.team} · ${o.player} · ${what}`;
+    const label = (what: string) => `${o.team}${o.fee_name ? ` · ${o.fee_name}` : ""} · ${o.player} · ${what}`;
     const pending = async (number: number, of: number, cents: number, card: number, kind: string) => {
       await q.query("update player_payments set status = 'canceled' where offer_id = $1 and status = 'pending'", [o.id]);
       return (
@@ -106,7 +107,7 @@ export async function startOfferPayment(
       const cents = splitCents(o.fee_cents, n)[0];
       const card = to.fee_payer === "team" ? cardFee(cents) : 0;
       const id = await pending(1, n, cents, card, "first");
-      return { id, account: to.account_id, name: label(n === 1 ? "fee, paid in full" : `fee, payment 1 of ${n}`), cents, card, saveCard: n > 1, email };
+      return { id, account: to.account_id, name: label(n === 1 ? "fee, paid in full" : `fee, payment 1 of ${n}`), cents, card, saveCard: n > 1, email, level: o.fee_name };
     }
     // Pay now (a declined payment) or Pay the balance: after the 1st payment.
     if (o.status !== "accepted" || (await paidCount(q, o.id)) === 0) return "Nothing is due on this offer.";
@@ -122,16 +123,16 @@ export async function startOfferPayment(
       if (!f) return "No payment is past due.";
       const id = await pending(f.number, f.of_payments, f.cents, f.card_fee_cents, "due");
       // A new card here is saved for the payments after it.
-      return { id, account: to.account_id, name: label(`fee, payment ${f.number} of ${f.of_payments}`), cents: f.cents, card: f.card_fee_cents, saveCard: true, email };
+      return { id, account: to.account_id, name: label(`fee, payment ${f.number} of ${f.of_payments}`), cents: f.cents, card: f.card_fee_cents, saveCard: true, email, level: o.fee_name };
     }
     if (!left.length) return "The fee is already paid.";
     const cents = left.reduce((t, x) => t + x.cents, 0);
     const card = to.fee_payer === "team" ? cardFee(cents) : 0;
     const id = await pending(left[0].number, left[0].of_payments, cents, card, "balance");
-    return { id, account: to.account_id, name: label("fee, the balance"), cents, card, saveCard: false, email };
+    return { id, account: to.account_id, name: label("fee, the balance"), cents, card, saveCard: false, email, level: o.fee_name };
   });
   if (typeof started === "string") return { ok: false, message: started };
-  const { id, account, name, cents, card, saveCard, email } = started;
+  const { id, account, name, cents, card, saveCard, email, level } = started;
   const url = base.replace(/\/+$/, "");
   const c = await stripe.createCheckout({
     account,
@@ -140,7 +141,7 @@ export async function startOfferPayment(
     cancelUrl: `${url}/`,
     ref: id,
     embedded: true,
-    player: { saveCard, email },
+    player: { saveCard, email, statementSuffix: level },
   });
   await deps.pool.query("update player_payments set session_id = $2 where id = $1", [id, c.id]);
   if (!c.clientSecret) return { ok: false, message: "Stripe didn't open its card form. Try again." };
@@ -166,6 +167,7 @@ export type Receipt = {
   card: number;
   card_text: string | null;
   next: string | null;
+  level?: string | null; // the team's level fee (Local, Regional, National)
   warn?: string | null; // the saved card expires before the plan's last payment (expiryWarning)
 };
 
@@ -269,6 +271,7 @@ export async function confirmPlayerPayment(deps: Deps, paymentId: unknown, sessi
       card: pay.card_fee_cents,
       card_text: details.card,
       next: await nextDue(q, o.id),
+      level: o.fee_name,
       warn: await expiryWarning(q, o.id),
     };
   });
@@ -292,6 +295,7 @@ export async function sendReceipt(deps: Pick<Deps, "send" | "appUrl">, r: Receip
       text: [
         `Thank you! ${r.player} is on ${r.team}.`,
         "",
+        ...(r.level ? [`Level: ${r.level}`] : []),
         `${r.what}: ${money(r.cents)}`,
         ...(r.card ? [`Card fee: ${money(r.card)}`, `Total: ${money(r.cents + r.card)}`] : []),
         ...(r.card_text ? [`Paid with ${r.card_text}`] : []),

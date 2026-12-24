@@ -148,6 +148,7 @@ describe("monthly fee payments", () => {
     expect((await runFeeJob(deps())).charged).toBe(0);
     at("2027-01-22T14:05:00Z"); // 9:05 AM Eastern
     expect(await runFeeJob(deps())).toEqual({ reminded: 0, charged: 1, declined: 0 });
+    expect(charges.at(-1)).toMatchObject({ statementSuffix: "Regional", description: "4G A · Regional · Ava Zed · fee, payment 2 of 4" });
     expect(charges).toMatchObject([
       { account: "acct_thunder", customer: "cus_1", paymentMethod: "pm_cus_1", cents: 8750 + 293, key: expect.stringMatching(/^cc-pp-\d+-try-1$/) },
     ]);
@@ -196,7 +197,7 @@ describe("monthly fee payments", () => {
     await runFeeJob(deps());
     expect(await startOfferPayment(deps(), stranger, offer, "due", "https://x")).toMatchObject({ ok: false });
     expect(await startOfferPayment(deps(), pat, offer, "due", "https://x")).toMatchObject({ ok: true });
-    expect(checkouts[1]).toMatchObject({ lines: [{ name: "4G A · Ava Zed · fee, payment 2 of 4", cents: 8750 }, { name: "Card fee", cents: 293 }], player: { saveCard: true } });
+    expect(checkouts[1]).toMatchObject({ lines: [{ name: "4G A · Regional · Ava Zed · fee, payment 2 of 4", cents: 8750 }, { name: "Card fee", cents: 293 }], player: { saveCard: true } });
     // While it's open, the job leaves that payment alone.
     at("2027-01-25T15:00:00Z");
     await db.pool.query("update player_payments set started_at = $1 where kind = 'due'", [clock]);
@@ -235,7 +236,7 @@ describe("monthly fee payments", () => {
   it("pay the balance any time: everything left in one card payment; the rest are canceled", async () => {
     expect(await startOfferPayment(deps(), pat, offer, "balance", "https://x")).toMatchObject({ ok: true });
     expect(checkouts[1].lines).toEqual([
-      { name: "4G A · Ava Zed · fee, the balance", cents: 26250 },
+      { name: "4G A · Regional · Ava Zed · fee, the balance", cents: 26250 },
       { name: "Card fee", cents: cardFee(26250) },
     ]);
     expect(await confirmPlayerPayment(deps(), checkouts[1].ref, "cs_test_2")).toEqual({ ok: true, paid: true });

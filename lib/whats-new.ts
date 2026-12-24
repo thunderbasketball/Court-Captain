@@ -87,6 +87,7 @@ export const RELEASES: readonly Release[] = [
           "Parents: in 👪 My family → 🏀 Team offers, an accepted offer shows Pay in full, or Pay in parts (Local 3, Regional 4, National 5 payments). Pay within 4 days of accepting to keep the spot.",
           "Pay by card, Apple Pay or Google Pay right on the page. Paying in parts saves the card; the rest are monthly from the first payment's day. A receipt is emailed.",
           "Once the first payment is made, the player is on the team's roster. Not paid in 4 days: the spot goes back to the Director.",
+          "The team's level shows on Stripe's card form, the receipt and the card statement (THUNDER* REGIONAL).",
           "Directors: on a team's Roster card, an accepted player has Cash, Check and Waive to record the fee paid another way or waive it. Each Season fee's number of payments is on its Fees card (Payments).",
           "Owners: the gear → Payments now speaks of families: the card fee is Families pay, or Added to the family's payment.",
         ],

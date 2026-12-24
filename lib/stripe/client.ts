@@ -1,6 +1,7 @@
 import "server-only";
 import Stripe from "stripe";
 import type { StripeApi } from "./connect";
+import { suffixOf } from "./statement";
 
 // CourtCaptain's Stripe platform (Connect), from STRIPE_SECRET_KEY in .env.local (and the host's settings). Test keys
 // (sk_test_) while building: no real money. Null when it isn't set: Payments says online paying isn't set up.
@@ -59,6 +60,8 @@ export function stripeApi(): StripeApi | null {
             // A payment plan: keep the card on the organization's account for the later payments (Stripe shows the
             // parent that it's saved for them).
             ...(player?.saveCard ? { setup_future_usage: "off_session" as const } : {}),
+            // The level on the card statement (Earl, Dec 24): THUNDER* REGIONAL.
+            ...(suffixOf(player?.statementSuffix) ? { statement_descriptor_suffix: suffixOf(player?.statementSuffix)! } : {}),
           },
           ...(player?.saveCard ? { customer_creation: "always" as const } : {}),
           ...(player?.email ? { customer_email: player.email } : {}),
@@ -120,7 +123,7 @@ export function stripeApi(): StripeApi | null {
         expires: expiryOf(card),
       };
     },
-    chargeSaved: async ({ account, customer, paymentMethod, cents, ref, description, key }) => {
+    chargeSaved: async ({ account, customer, paymentMethod, cents, ref, description, key, statementSuffix }) => {
       const title = (t: string) => t.replace(/_/g, " ").replace(/\b\w/g, (x) => x.toUpperCase());
       try {
         const pi = await s.paymentIntents.create(
@@ -132,6 +135,7 @@ export function stripeApi(): StripeApi | null {
             off_session: true,
             confirm: true,
             description: description.slice(0, 250),
+            ...(suffixOf(statementSuffix) ? { statement_descriptor_suffix: suffixOf(statementSuffix)! } : {}),
             metadata: { courtcaptain_player_payment: ref },
             expand: ["latest_charge"],
           },
