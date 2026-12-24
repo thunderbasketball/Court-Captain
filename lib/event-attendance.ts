@@ -198,12 +198,13 @@ export async function setEventMark(
 
 // ---- Parents: whether their player plans to come ----
 
-// The viewer's own children on this team's roster (Thunder: their cell is parent 1 or 2 on the registration).
+// The viewer's own children on this team's roster (Thunder: their cell is parent 1 or 2 on the registration, or on the
+// Spring tryout sign-up).
 export async function myPlayers(q: Q, viewer: SessionUser, ref: TeamRef): Promise<{ player: string; firstName: string }[]> {
   if (!thunder(ref) || !ID.test(String(ref.teamId))) return [];
   const r = await q.query<{ player: string; firstName: string }>(
     `select p.registrant_id as player, p.first_name as "firstName"
-       from team_players p join registrations g on g.registrant_id = p.registrant_id join users u on u.coach_id = $2
+       from team_players p join season_players g on g.registrant_id = p.registrant_id join users u on u.coach_id = $2
       where p.team_id = $1 and u.cell in (g.parent1_cell, g.parent2_cell)
       order by lower(p.first_name)`,
     [ref.teamId, viewer.coachId],

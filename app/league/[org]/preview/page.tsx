@@ -1182,17 +1182,15 @@ function stripTeams(
 
 // 👪 The Family view's players (Earl, Dec 21): each of a parent's registered players as on My dashboard (their team,
 // number and size, Next 10 days with ✓ / ✗, schedule, staff, roster, Parents chat); FamilyPlayers checks the email.
+// Spring players (tryout sign-ups, Earl Dec 24) show too, even for a family with no TeamSnap registration.
 async function FamilyCards({ coachId }: { coachId: string }) {
   const fam = await familyOf(coachId);
-  if (!fam?.children.length) return null;
   return (
-    <section className="mb-4 space-y-2">
-      <h3 className="text-lg font-black tracking-tight">👪 Your players · {fam.name}</h3>
-      <FamilyPlayers
-        coachId={coachId}
-        players={fam.children.map(({ name, gender, grade, team }) => ({ name, gender, grade, team }))}
-      />
-    </section>
+    <FamilyPlayers
+      coachId={coachId}
+      players={(fam?.children ?? []).map(({ name, gender, grade, team }) => ({ name, gender, grade, team }))}
+      heading={`👪 Your players${fam ? ` · ${fam.name}` : ""}`}
+    />
   );
 }
 

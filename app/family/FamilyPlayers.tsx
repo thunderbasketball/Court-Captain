@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { hasFeature } from "@/lib/features";
 import { gradeLabel } from "@/lib/grades";
 import { familyTeams } from "@/lib/family-team";
+import { seasonWord } from "@/lib/contexts";
 import { formatCell } from "@/lib/phone";
 import { easternDate } from "@/lib/time";
 import { TextIcon } from "../CardIcons";
@@ -15,12 +16,15 @@ import { JerseyNumber, PhoneLink, genderTint } from "../ui";
 
 // My dashboard's Your players: a card for each, tinted Boys blue or Girls pink. Once the parent's email is verified, their team is
 // a card on the player's card: number and size, Next 10 days with their ✓ / ✗, then Schedule, Staff, Roster and the Parents chat.
+// `heading`: shown above, in its own section, only when there's something to show (the Family view).
 export default async function FamilyPlayers({
   coachId,
   players,
+  heading,
 }: {
   coachId: string;
   players: PlayerLine[];
+  heading?: string;
 }) {
   const on = await hasFeature(db, "thunder", "player-registration");
   const now = new Date();
@@ -30,13 +34,27 @@ export default async function FamilyPlayers({
   const chat =
     !!f?.teams.length && (await hasFeature(db, "thunder", "team-chat"));
   const today = easternDate(now);
+  // Their players on a team who aren't in the list given (a Spring player from a tryout sign-up, not in TeamSnap; Earl,
+  // Dec 24): a card each too.
+  const given = new Set(players.map((p) => p.name.trim().toLowerCase()));
+  const more: PlayerLine[] = [];
+  for (const t of f?.teams ?? [])
+    for (const k of t.kids) {
+      const key = k.name.trim().toLowerCase();
+      if (given.has(key)) continue;
+      given.add(key);
+      more.push({ name: k.name, gender: t.gender, grade: k.grade, team: null });
+    }
+  const all = [...players, ...more];
+  if (!all.length && !(f && !f.verified)) return null;
+
   const teamsOf = (name: string) =>
     f?.teams.flatMap((t) =>
       t.kids
         .filter((k) => k.name.toLowerCase() === name.toLowerCase())
         .map((kid) => ({ t, kid })),
     ) ?? [];
-  return (
+  const body = (
     <div className="space-y-4">
       {f && !f.verified && (
         <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-600/25 ring-inset dark:bg-amber-500/10 dark:text-amber-200">
@@ -44,12 +62,12 @@ export default async function FamilyPlayers({
           in and enter the code we email you.
         </p>
       )}
-      {players.map((c) => {
+      {all.map((c) => {
         const teams = teamsOf(c.name);
         return (
           <PlayerCard key={c.name} c={c} team={teams.length ? null : undefined}>
             {teams.map(({ t, kid }) => (
-              <SubCard key={t.id} title={t.name} count={t.level} open>
+              <SubCard key={t.id} title={t.season ? `${t.name} · ${seasonWord(t.season)}` : t.name} count={t.level} open>
                 <div className="space-y-3">
                   {t.conflicts
                     .filter(
@@ -183,6 +201,13 @@ export default async function FamilyPlayers({
         </p>
       )}
     </div>
+  );
+  if (!heading) return body;
+  return (
+    <section className="mb-4 space-y-2">
+      <h3 className="text-lg font-black tracking-tight">{heading}</h3>
+      {body}
+    </section>
   );
 }
 

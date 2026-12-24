@@ -808,12 +808,12 @@ export default function ArenaLayout({
             {teams.map((t) => (
               <Link
                 key={t.id}
-                href={`/org/thunder/teams/${t.id}`}
+                href={t.as === "Coach" ? `/org/thunder/teams/${t.id}` : `/league/${org}/preview?as=thunder`}
                 className="flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-sm font-semibold text-white/85 transition hover:bg-white/10"
               >
                 <span className={`size-2 shrink-0 rounded-full ${tint(t.gender).bar}`} aria-hidden />
                 <span className="min-w-0 flex-1 truncate">{t.name}</span>
-                <span className="shrink-0 rounded-full bg-white/10 px-1.5 text-[9px] font-bold text-white/60 uppercase">Coach</span>
+                <span className="shrink-0 rounded-full bg-white/10 px-1.5 text-[9px] font-bold text-white/60 uppercase">{t.as}</span>
                 <span className="shrink-0 text-xs text-white/40">No games yet</span>
               </Link>
             ))}

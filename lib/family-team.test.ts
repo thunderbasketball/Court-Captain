@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startSession } from "./auth/service";
+import { myPlayers } from "./event-attendance";
 import { familyTeams } from "./family-team";
+import { mySeasonTeams } from "./my-league-teams";
 import { createTestDb } from "./testing/db";
 
 describe("parents' teams", () => {
@@ -69,5 +71,52 @@ describe("parents' teams", () => {
     expect(JSON.stringify(f)).not.toContain("4235550003"); // another family's cell
     await q("delete from team_players where registrant_id = 'r1'"); // off the team: gone at once
     expect((await familyTeams(deps, "5550001"))!.teams).toEqual([]);
+  }, 120_000);
+
+  it("Spring parents (Dec 24, part B): a player on a Winter team and a Spring team shows both, by season; RSVPs and ⭐ My teams too", async () => {
+    await db.reset();
+    const q = (s: string, a: unknown[] = []) => db.pool.query(s, a);
+    const deps = { pool: db.pool, now: () => now } as never;
+    await q("insert into users (coach_id, first_name, last_name, cell, email, verified_email) values ('5550011', 'Mo', 'M', '4235550011', 'mo@x.com', 'mo@x.com')");
+    await q("insert into org_features (org, feature, source) values ('thunder', 'court-players', 'setup') on conflict do nothing");
+    const prog = async (name: string, starts: string, ends: string) =>
+      (await q("insert into player_programs (org, kind, name, reg_opens, starts_on, ends_on, created_by) values ('thunder', 'Season', $1, '2026-08-01', $2, $3, 'x') returning id", [name, starts, ends])).rows[0].id;
+    const winter = await prog("Winter 26/27", "2026-11-01", "2027-02-28");
+    const spring = await prog("Spring 2027", "2027-03-01", "2027-07-25");
+    const team = async (name: string, program: number) =>
+      (await q("insert into teams (name, gender, grades, grade_sort, level, created_by, program_id) values ($1, 'Girls', '{4}', 4, 'REC', 'x', $2) returning id::text", [name, program])).rows[0].id as string;
+    const w = await team("4G Winter", winter);
+    const s = await team("4G Spring", spring);
+    await q(
+      `insert into registrations (registrant_id, registration_id, first_name, last_name, gender, grade, grade_sort, program, raw, imported_at, imported_by, parent1_first, parent1_last, parent1_cell, program_id)
+       values ('r9', 'r9', 'Ann', 'Lee', 'Girls', '4', 4, 'Winter', '{}', now(), 'x', 'Mo', 'M', '4235550011', $1)`,
+      [winter],
+    );
+    const signup = (
+      await q(
+        `insert into tryout_signups (program_id, first_name, last_name, gender, grade, birthdate, school, parent_name, parent_cell, parent_email)
+         values ($1, 'Ann', 'Lee', 'Girls', '4', '2016-05-01', 'School', 'Mo M', '4235550011', 'mo@x.com') returning id::text`,
+        [spring],
+      )
+    ).rows[0].id;
+    const roster = (teamId: string, reg: string) =>
+      q("insert into team_players (team_id, registrant_id, first_name, last_name, gender, grade, grade_sort, rostered_by, rostered_at) values ($1, $2, 'Ann', 'Lee', 'Girls', '4', 4, 'x', now())", [teamId, reg]);
+    await roster(w, "r9");
+    // Signed up for Spring but not on a Spring roster yet: only the Winter team.
+    expect((await familyTeams(deps, "5550011"))!.teams.map((t) => [t.name, t.season])).toEqual([["4G Winter", "Winter 26/27"]]);
+    await roster(s, `tryout-${signup}`);
+    expect((await familyTeams(deps, "5550011"))!.teams.map((t) => [t.name, t.season])).toEqual([
+      ["4G Winter", "Winter 26/27"],
+      ["4G Spring", "Spring 2027"],
+    ]);
+    const viewer = { coachId: "5550011", cell: "4235550011" } as never;
+    expect(await myPlayers(db.pool, viewer, { org: "thunder", teamId: s })).toEqual([{ player: `tryout-${signup}`, firstName: "Ann" }]);
+    expect((await mySeasonTeams(db.pool, "5550011", now)).map((t) => [t.name, t.as])).toEqual([
+      ["4G Winter", "Parent"],
+      ["4G Spring", "Parent"],
+    ]);
+    // Without CourtPlayers, no parent teams in ⭐ My teams.
+    await q("delete from org_features where org = 'thunder' and feature = 'court-players'");
+    expect(await mySeasonTeams(db.pool, "5550011", now)).toEqual([]);
   }, 120_000);
 });

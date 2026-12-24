@@ -43,6 +43,19 @@ export const RELEASES: readonly Release[] = [
         needs: ["court-players"],
       },
       {
+        key: "spring-parents-families",
+        title: "👪 Families see their Winter and Spring teams side by side",
+        purpose: "For parents: while you go through Spring sign-up during Winter, see both of your player's teams in one place.",
+        how: [
+          "Once your player is on a Spring roster, 👪 My family shows their Spring team next to their Winter team, each named by season (for example 4G Epps · Spring).",
+          "Each team shows its staff, practices, schedule and Next 10 days. RSVP ✓ / ✗ works for Spring practices too.",
+          "☰ menu → ⭐ My teams lists your player's teams under each season, tagged PARENT.",
+          "A player signed up only for Spring tryouts shows in 👪 My family as soon as they're on a Spring roster.",
+        ],
+        who: ["parent"],
+        needs: ["court-players"],
+      },
+      {
         key: "fee-refunds",
         title: "↩️ Refund a Spring team fee, and a list of every payment",
         purpose: "For Thunder's Owners (refunds) and Directors of Programs (the list): see every team fee payment and refund one when a player leaves.",

@@ -93,8 +93,8 @@ describe("My teams on an organization's main page (logged in)", () => {
     await db.pool.query("insert into team_staff (team_id, coach_id, role, added_by) values ($1, '5550102', 'HeadCoach', 't')", [other]);
     const league = await one("insert into scenic_teams (name, gender, grade_low, grade, level, coach_id, owner_coach_id, thunder_team_id, created_by, updated_by) values ('4G Thunder Epps', 'Girls', 4, 4, 'REC', '5550101', '5550101', $1, 't', 't') returning id::text", [w]);
     expect(await mySeasonTeams(db.pool, "5550101", NOW)).toEqual([
-      { id: w, name: "4G Epps", gender: "Girls", season: "Winter 26/27", leagueTeam: league },
-      { id: s, name: "4G Epps", gender: "Girls", season: "Spring 2027", leagueTeam: null },
+      { id: w, name: "4G Epps", gender: "Girls", season: "Winter 26/27", leagueTeam: league, as: "Coach" },
+      { id: s, name: "4G Epps", gender: "Girls", season: "Spring 2027", leagueTeam: null, as: "Coach" },
     ]);
     expect(await mySeasonTeams(db.pool, "5550199", NOW)).toEqual([]);
   });

@@ -2,6 +2,8 @@
 // verified, their cell on a player's registration connects them to each team that player is on. For each: their player's number
 // and size, what's coming (✓ / ✗ by them), the whole schedule, the staff, and the roster as first names, last initials and
 // numbers. Never other families' contacts. Connected each time from the registrations, so a change there shows at once.
+// Every Season (Earl, Dec 24): Winter's registrations and Spring's tryout sign-ups (season_players), each team with its
+// Season's name, until that Season ends.
 import { teamDoubles } from "./roster-conflicts";
 import { ruleWhy } from "./roster-match";
 import { upcomingForTeam, type TeamPractice } from "./practice/schedule";
@@ -11,13 +13,15 @@ import { teamSoon } from "./public-league";
 import { scheduledGames, type ScheduledGame } from "./scenic-games";
 import { teamScrimmages, type TeamScrimmage } from "./scrimmages";
 import { upcomingOwnPractices, type OwnPractice } from "./team-practices";
+import { easternDate } from "./time";
 
 export type FamilyTeam = {
   id: string;
   name: string;
   gender: string;
   level: string;
-  kids: { player: string; firstName: string; name: string; number: string | null; size: string | null }[]; // theirs on it
+  season: string | null; // its Season's name (Earl, Dec 24: Winter and Spring side by side)
+  kids: { player: string; firstName: string; name: string; grade: string; number: string | null; size: string | null }[]; // theirs on it
   staff: { role: string; name: string; cell: string }[];
   roster: { name: string; number: string | null }[]; // "Ava L."
   games: ScheduledGame[]; // published
@@ -35,20 +39,35 @@ const ROLE: Record<string, string> = { HeadCoach: "Head Coach", AsstCoach: "Asst
 export async function familyTeams(deps: D, coachId: string): Promise<{ verified: boolean; teams: FamilyTeam[] } | null> {
   const r = await deps.pool.query<{ verified: boolean; parent: boolean }>(
     `select (u.active and u.email is not null and lower(trim(u.email)) = lower(trim(coalesce(u.verified_email, '')))) as verified,
-            exists (select 1 from registrations g where u.cell in (g.parent1_cell, g.parent2_cell)) as parent
+            exists (select 1 from season_players g where u.cell in (g.parent1_cell, g.parent2_cell)) as parent
        from users u where u.coach_id = $1`,
     [coachId],
   );
   if (!r.rows[0]?.parent) return null;
   if (!r.rows[0].verified) return { verified: false, teams: [] };
-  const kids = await deps.pool.query<{ team: string; name: string; gender: string; level: string; player: string; first: string; last: string; number: string | null; size: string | null }>(
-    `select t.id::text as team, t.name, t.gender, t.level, p.registrant_id as player, g.first_name as first, g.last_name as last, un.number, un.size
-       from users u join registrations g on u.cell in (g.parent1_cell, g.parent2_cell)
+  // Every Season's (Winter's registrations and Spring's tryout sign-ups), while its Season hasn't ended: earliest first.
+  const kids = await deps.pool.query<{
+    team: string;
+    name: string;
+    gender: string;
+    level: string;
+    season: string | null;
+    player: string;
+    first: string;
+    last: string;
+    grade: string;
+    number: string | null;
+    size: string | null;
+  }>(
+    `select t.id::text as team, t.name, t.gender, coalesce(t.season_level, t.level) as level, pp.name as season, p.registrant_id as player,
+            g.first_name as first, g.last_name as last, g.grade, un.number, un.size
+       from users u join season_players g on u.cell in (g.parent1_cell, g.parent2_cell)
        join team_players p on p.registrant_id = g.registrant_id join teams t on t.id = p.team_id
+       left join player_programs pp on pp.id = t.program_id
        left join team_uniforms un on un.team_id = p.team_id and un.registrant_id = p.registrant_id
-      where u.coach_id = $1
-      order by lower(p.first_name), t.grade_sort, lower(t.name)`,
-    [coachId],
+      where u.coach_id = $1 and (pp.ends_on is null or pp.ends_on >= $2::date)
+      order by lower(p.first_name), coalesce(pp.starts_on, pp.reg_opens) nulls first, t.grade_sort, lower(t.name)`,
+    [coachId, easternDate(deps.now())],
   );
   const ids = [...new Set(kids.rows.map((k) => k.team))];
   return {
@@ -56,19 +75,19 @@ export async function familyTeams(deps: D, coachId: string): Promise<{ verified:
     teams: await Promise.all(
       ids.map(async (id) => {
         const mine = kids.rows.filter((k) => k.team === id);
-        const theirs = mine.map((k) => ({ player: k.player, firstName: k.first, name: `${k.first} ${k.last}`, number: k.number, size: k.size }));
+        const theirs = mine.map((k) => ({ player: k.player, firstName: k.first, name: `${k.first} ${k.last}`, grade: k.grade, number: k.number, size: k.size }));
         const names = new Set(theirs.map((k) => k.name.trim().toLowerCase()));
         // Only their own players, and only ones against the rules (the other team isn't named when it's another organization's).
         const conflicts = (await teamDoubles(deps.pool, { thunderTeamId: id }, deps.now()))
           .filter((d) => !d.allowed && names.has(d.name.trim().toLowerCase()))
           .map((d) => ({ name: d.name, text: `${d.name} ${d.maybe ? "may also be" : "is also"} on ${d.other} in ${d.program}. ${ruleWhy(d.broken)}` }));
-        return { id, name: mine[0].name, gender: mine[0].gender, level: mine[0].level, kids: theirs, conflicts, ...(await teamDetails(deps, id, mine.map((k) => k.player))) };
+        return { id, name: mine[0].name, gender: mine[0].gender, level: mine[0].level, season: mine[0].season, kids: theirs, conflicts, ...(await teamDetails(deps, id, mine.map((k) => k.player))) };
       }),
     ),
   };
 }
 
-async function teamDetails(deps: D, id: string, players: string[]): Promise<Omit<FamilyTeam, "id" | "name" | "gender" | "level" | "kids" | "conflicts">> {
+async function teamDetails(deps: D, id: string, players: string[]): Promise<Omit<FamilyTeam, "id" | "name" | "gender" | "level" | "season" | "kids" | "conflicts">> {
   const ref = { org: "thunder", teamId: id };
   const [staff, roster, league, practices, own, scrims] = await Promise.all([
     deps.pool.query<{ role: string; name: string; cell: string }>(

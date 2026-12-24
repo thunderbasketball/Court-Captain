@@ -28,7 +28,7 @@ const MINE = `
        select t.id, 'thunder' as org, 'coach' as kind from scenic_teams t join team_staff s on s.team_id = t.thunder_team_id where s.coach_id = $1
        union
        select t.id, 'thunder', 'parent' from scenic_teams t join team_players p on p.team_id = t.thunder_team_id
-         join registrations g on g.registrant_id = p.registrant_id join users u on u.coach_id = $1 and u.active
+         join season_players g on g.registrant_id = p.registrant_id join users u on u.coach_id = $1 and u.active
         where u.cell in (g.parent1_cell, g.parent2_cell) and u.email is not null and lower(trim(u.email)) = lower(trim(coalesce(u.verified_email, '')))
           and exists (select 1 from org_features f where f.org = 'thunder' and f.feature = 'court-players')
        union
@@ -99,13 +99,21 @@ export async function teamOrgs(q: Pick<Queryable, "query">, teamIds: string[]): 
 // Team Manager, Team Parent), in Seasons that haven't ended, with the season's name and the League team it plays as
 // (when it plays in one: ⭐ My teams already lists that one under the League). Staff only for now: a parent opens a
 // Spring team once parent features read Spring rosters (SPEC §14).
-export type SeasonTeam = { id: string; name: string; gender: string; season: string; leagueTeam: string | null };
+// Parents too (Earl, Dec 24: Spring parents, part B): a team their player is on (their cell on the registration or the
+// Spring tryout sign-up, their email verified, while Thunder has CourtPlayers). `as`: Coach (team staff) or Parent.
+export type SeasonTeam = { id: string; name: string; gender: string; season: string; leagueTeam: string | null; as: "Coach" | "Parent" };
 export async function mySeasonTeams(q: Pick<Queryable, "query">, coachId: string, now: Date): Promise<SeasonTeam[]> {
   const r = await q.query<SeasonTeam>(
     `select t.id::text, t.name, t.gender, p.name as season,
-            (select st.id::text from scenic_teams st where st.thunder_team_id = t.id order by st.id desc limit 1) as "leagueTeam"
+            (select st.id::text from scenic_teams st where st.thunder_team_id = t.id order by st.id desc limit 1) as "leagueTeam",
+            case when exists (select 1 from team_staff s where s.team_id = t.id and s.coach_id = $1) then 'Coach' else 'Parent' end as as
        from teams t join player_programs p on p.id = t.program_id and p.kind = 'Season'
-      where exists (select 1 from team_staff s where s.team_id = t.id and s.coach_id = $1)
+      where (exists (select 1 from team_staff s where s.team_id = t.id and s.coach_id = $1)
+             or exists (select 1 from team_players tp join season_players g on g.registrant_id = tp.registrant_id
+                          join users u on u.coach_id = $1 and u.active
+                         where tp.team_id = t.id and u.cell in (g.parent1_cell, g.parent2_cell)
+                           and u.email is not null and lower(trim(u.email)) = lower(trim(coalesce(u.verified_email, '')))
+                           and exists (select 1 from org_features f where f.org = 'thunder' and f.feature = 'court-players')))
         and (p.ends_on is null or p.ends_on >= $2::date)
       order by p.starts_on nulls first, p.id, t.grade_sort, t.gender, t.name
       limit ${MAX}`,
