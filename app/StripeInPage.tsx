@@ -24,28 +24,34 @@ export default function StripeInPage({
   onCancel,
   amount,
   what,
+  saveCard,
 }: {
   pay: { clientSecret: string; account: string };
   onCancel: () => void;
   amount?: string; // "$35", shown above the form
   what?: string; // what it books: "Dec 19 2nd Game"
+  saveCard?: boolean; // Change card: Stripe's form saves a card, charging nothing (Earl, Dec 24)
 }) {
   const stripe = useMemo(() => stripeFor(pay.account), [pay.account]);
   return (
     <div className="space-y-2 rounded-xl p-2 ring-1 ring-[#635bff]/40">
       <div className="flex items-center justify-between px-1">
-        <p className="text-sm font-semibold">Pay {amount ?? ""} by card</p>
+        <p className="text-sm font-semibold">{saveCard ? "Save a new card" : `Pay ${amount ?? ""} by card`}</p>
         <button type="button" onClick={onCancel} className="rounded-full px-3 py-1 text-sm font-medium text-zinc-600 ring-1 ring-zinc-950/15 dark:text-zinc-300 dark:ring-white/20">
           Cancel
         </button>
       </div>
-      {what && <p className="px-1 text-base font-semibold">You&apos;re booking: {what}</p>}
+      {what && <p className="px-1 text-base font-semibold">{saveCard ? what : <>You&apos;re booking: {what}</>}</p>}
       <div className="overflow-hidden rounded-lg bg-white">
         <EmbeddedCheckoutProvider key={pay.clientSecret} stripe={stripe} options={{ clientSecret: pay.clientSecret }}>
           <EmbeddedCheckout />
         </EmbeddedCheckoutProvider>
       </div>
-      <p className="px-1 text-xs text-zinc-500">Nothing is added until the payment goes through. Cancel closes this without paying.</p>
+      <p className="px-1 text-xs text-zinc-500">
+        {saveCard
+          ? "Nothing is charged now. Cancel keeps your current card."
+          : "Nothing is added until the payment goes through. Cancel closes this without paying."}
+      </p>
     </div>
   );
 }

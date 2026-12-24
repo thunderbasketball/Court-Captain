@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { answerOffer } from "@/lib/roster-offers";
-import { startOfferPayment } from "@/lib/player-fees";
+import { startOfferPayment, type PayPlan } from "@/lib/player-fees";
+import { delayPayment } from "@/lib/fee-charges";
+import { startCardChange } from "@/lib/fee-cards";
 import { actionBase, stripeDeps } from "../stripe/deps";
 import { db } from "@/lib/db";
 import { addParent, savePlayer, type PlayerInput } from "@/lib/family-players";
@@ -100,7 +102,7 @@ export async function answerMyOffer(offerId: string, accept: boolean) {
 }
 
 // Pay a team's fee (Earl, Dec 22): in full, or the 1st of its payments. Opens Stripe's card form in the page.
-export async function payMyOffer(offerId: string, plan: "full" | "parts") {
+export async function payMyOffer(offerId: string, plan: PayPlan) {
   const viewer = await currentUser();
   if (!viewer) return LOGIN;
   if (viewer.actingBy) return { ok: false as const, message: VIEW_ONLY };
@@ -109,5 +111,33 @@ export async function payMyOffer(offerId: string, plan: "full" | "parts") {
   } catch (e) {
     console.error("Starting a fee payment failed:", e);
     return { ok: false as const, message: "Stripe couldn't open its card form. Please try again." };
+  }
+}
+
+// Change card on a payment plan (Earl, Dec 24): Stripe's form to save a new card; nothing charged. Checked in lib/fee-cards.
+export async function changeMyCard(offerId: string) {
+  const viewer = await currentUser();
+  if (!viewer) return LOGIN;
+  if (viewer.actingBy) return { ok: false as const, message: VIEW_ONLY };
+  try {
+    return await startCardChange(stripeDeps(), viewer, String(offerId), await actionBase());
+  } catch (e) {
+    console.error("Starting a card change failed:", e);
+    return { ok: false as const, message: "Stripe couldn't open its card form. Please try again." };
+  }
+}
+
+// Delay a plan's next payment once, up to 7 days (Earl, Dec 22). Checked again in lib/fee-charges.
+export async function delayMyPayment(paymentId: string, to: string) {
+  const viewer = await currentUser();
+  if (!viewer) return LOGIN;
+  if (viewer.actingBy) return { ok: false as const, message: VIEW_ONLY };
+  try {
+    const r = await delayPayment({ pool: db, now: () => new Date() }, viewer, String(paymentId), String(to));
+    if (r.ok) revalidatePath("/", "layout");
+    return r;
+  } catch (e) {
+    console.error("Delaying a payment failed:", e);
+    return { ok: false as const, message: "Something went wrong. Please try again." };
   }
 }

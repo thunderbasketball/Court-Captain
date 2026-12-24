@@ -39,6 +39,8 @@ import { GymToolIcons, GymToolPanels } from "./GymTools";
 import MembersCards, { type MemberCard } from "./MembersCards";
 import { OrgMetricsWithVisits, todoCounts } from "./OrgMetrics";
 import RegistrationsCard from "./RegistrationsCard";
+import FeePaymentsCard from "./FeePaymentsCard";
+import { feeCounts } from "@/lib/fee-charges";
 import FinancialsCard from "./FinancialsCard";
 import ProgramsCard, { programCount } from "./ProgramsCard";
 import SubCard from "./SubCard";
@@ -322,6 +324,7 @@ export async function homeCardList(
       ])
     ).rowCount;
   const teamsInCenters = centersOwn && centersShown && clubTeams && org !== "thunder";
+  const fees = org === "thunder" && teamsArea && has("player-registration") ? await feeCounts(db, now) : null;
   const practiceOn = has("practice") && practicesArea;
   const uniformsOn = has("uniforms") && uniformsArea;
   const hostsGames = has("hosting-available") && facilitiesArea; // its own gyms host other organizations' games
@@ -726,6 +729,19 @@ export async function homeCardList(
         : has("player-registration")
           ? [{ key: "registrations", title: "Registrations", body: <RegistrationsCard user={user} org={org} kind="players" /> }]
           : []),
+    // 💳 Fee payments (Earl, Dec 22): Spring team fees on payment plans, for Thunder's Directors of Programs, while any
+    // plan has payments to come. Red while any is declined or late.
+    ...(fees && fees.open > 0
+      ? [
+          {
+            key: "fee-payments",
+            title: "💳 Fee payments",
+            count: fees.problems ? `${fees.problems} failed or late` : undefined,
+            alert: fees.problems > 0,
+            body: <FeePaymentsCard user={user} />,
+          },
+        ]
+      : []),
     ...(practiceOn
       ? [
           {

@@ -83,7 +83,69 @@ export function stripeApi(): StripeApi | null {
         card: card ? `${title(card.brand ?? "card")} ending ${card.last4}${card.wallet ? ` · ${title(card.wallet.type)}` : ""}` : null,
         customer,
         paymentMethod,
+        expires: expiryOf(card),
       };
+    },
+    createCardSetup: async ({ account, customer, successUrl, ref }) => {
+      const c = await s.checkout.sessions.create(
+        {
+          mode: "setup",
+          ui_mode: "embedded_page",
+          return_url: successUrl,
+          customer,
+          currency: "usd",
+          allowed_payment_method_types: ["card"],
+          client_reference_id: ref,
+          metadata: { courtcaptain_card_change: ref },
+          setup_intent_data: { metadata: { courtcaptain_card_change: ref } },
+        },
+        { stripeAccount: account, idempotencyKey: `cc-card-${ref}` },
+      );
+      return { id: c.id, clientSecret: c.client_secret ?? undefined };
+    },
+    setupDetails: async ({ account, id }) => {
+      const c = await s.checkout.sessions.retrieve(id, { expand: ["setup_intent.payment_method"] }, { stripeAccount: account });
+      const si = c.setup_intent;
+      const customer = typeof c.customer === "string" ? c.customer : (c.customer?.id ?? null);
+      if (!si || typeof si === "string" || si.status !== "succeeded") return { done: false, customer, paymentMethod: null, card: null, expires: null };
+      const pm = si.payment_method;
+      if (!pm || typeof pm === "string") return { done: true, customer, paymentMethod: typeof pm === "string" ? pm : null, card: null, expires: null };
+      const card = pm.card;
+      const title = (t: string) => t.replace(/_/g, " ").replace(/\b\w/g, (x) => x.toUpperCase());
+      return {
+        done: true,
+        customer,
+        paymentMethod: pm.id,
+        card: card ? `${title(card.brand ?? "card")} ending ${card.last4}` : null,
+        expires: expiryOf(card),
+      };
+    },
+    chargeSaved: async ({ account, customer, paymentMethod, cents, ref, description, key }) => {
+      const title = (t: string) => t.replace(/_/g, " ").replace(/\b\w/g, (x) => x.toUpperCase());
+      try {
+        const pi = await s.paymentIntents.create(
+          {
+            amount: cents,
+            currency: "usd",
+            customer,
+            payment_method: paymentMethod,
+            off_session: true,
+            confirm: true,
+            description: description.slice(0, 250),
+            metadata: { courtcaptain_player_payment: ref },
+            expand: ["latest_charge"],
+          },
+          { stripeAccount: account, idempotencyKey: key },
+        );
+        if (pi.status !== "succeeded") return { ok: false, message: "The card needs the cardholder to approve it." };
+        const charge = pi.latest_charge;
+        const card = charge && typeof charge !== "string" ? charge.payment_method_details?.card : null;
+        return { ok: true, payment: pi.id, card: card ? `${title(card.brand ?? "card")} ending ${card.last4}` : null, expires: expiryOf(card) };
+      } catch (e) {
+        // Declined, expired, or the bank wants the cardholder (authentication_required): Stripe's reason, in words.
+        if (e instanceof Stripe.errors.StripeCardError) return { ok: false, message: (e.message || "The card was declined.").slice(0, 200) };
+        throw e;
+      }
     },
     refund: async ({ account, sessionId, cents, key }) => {
       const session = await s.checkout.sessions.retrieve(sessionId, {}, { stripeAccount: account });
@@ -92,6 +154,12 @@ export function stripeApi(): StripeApi | null {
       return (await s.refunds.create({ payment_intent: pi, amount: cents }, { stripeAccount: account, idempotencyKey: key })).id;
     },
   };
+}
+
+// A card's expiry month, "2027-01" (Stripe gives month and year; a card Stripe's updater renewed has its new date).
+function expiryOf(card: { exp_month?: number | null; exp_year?: number | null } | null | undefined): string | null {
+  if (!card?.exp_month || !card.exp_year) return null;
+  return `${card.exp_year}-${String(card.exp_month).padStart(2, "0")}`;
 }
 
 // A notice from Stripe (app/stripe/webhook), checked as really from Stripe with STRIPE_WEBHOOK_SECRET (from the Stripe

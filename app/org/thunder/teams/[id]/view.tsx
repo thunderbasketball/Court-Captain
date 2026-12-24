@@ -25,6 +25,7 @@ import { canEvaluate, listEvaluations } from "@/lib/evaluations";
 import { listRoster, rosterCandidates } from "@/lib/rosters";
 import { teamOffers } from "@/lib/roster-offers";
 import OfferPayButtons from "./OfferPayButtons";
+import { planLabels } from "@/lib/fee-charges";
 import { parentSlots } from "@/lib/player-parents";
 import PlayerParents from "../../players/PlayerParents";
 import { canUnlockUniforms, listUniforms, uniformsMissing } from "@/lib/uniforms";
@@ -180,6 +181,8 @@ async function TeamBody({
   const players = roster ?? [];
   // Spring offers (Earl, Dec 22): open and accepted, for its staff and Directors of Programs, apart from its roster.
   const offers = roster ? await teamOffers(db, String(team.id), new Date()) : [];
+  // Spring players on a payment plan (Earl, Dec 22): "Plan 2 of 4", or Late in red.
+  const plans = roster ? await planLabels(db, String(team.id), new Date()) : new Map<string, { label: string; late: boolean }>();
   const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
   const schoolYear = schoolYearOf(easternDate(new Date())); // for each player's grade eligibility
   const issue = rosterIssue(team.grades, players, schoolYear, gradeRules); // "1 Too old": the Players card's title turns red
@@ -362,6 +365,12 @@ async function TeamBody({
                 {gradeLabel(p.grade)}
                 {bornLabel(p.birthdate)}
                 {!p.registered && <span className="text-amber-700 dark:text-amber-400"> · not registered</span>}
+                {plans.get(p.registrantId) && (
+                  <span className={plans.get(p.registrantId)!.late ? "font-semibold text-red-600 dark:text-red-400" : "text-zinc-500"}>
+                    {" "}
+                    · {plans.get(p.registrantId)!.label}
+                  </span>
+                )}
               </>
             ),
             more: (

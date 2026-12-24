@@ -30,6 +30,31 @@ export const RELEASES: readonly Release[] = [
     title: "Spring rosters: each Season's own roster board, and team offers families accept",
     items: [
       {
+        key: "fee-card",
+        title: "💳 Change card, and a warning when your card expires first",
+        purpose: "For Thunder's families on a payment plan: keep the monthly payments going when a card is replaced or about to expire.",
+        how: [
+          "In 👪 My family → 🏀 Team offers, your payments show the saved card and its expiry date.",
+          "Tap Change card and enter the new card in Stripe's form. Nothing is charged now; the payments left go to the new card.",
+          "If the card expires before your last payment, you'll see a warning there, on your receipts and in each reminder email.",
+        ],
+        who: ["parent"],
+        needs: ["court-players"],
+      },
+      {
+        key: "fee-plans",
+        title: "📆 Payment plans: monthly charges, reminders, Delay and Pay the balance",
+        purpose: "For Thunder's families and Directors of Programs: a Spring team fee paid in parts takes care of itself, and the Director sees any that don't go through.",
+        how: [
+          "Parents: each later payment is charged to your saved card on its date. You get an email 3 days before; Delay payment in 👪 My family moves it up to 7 days, once per payment.",
+          "Pay the balance in 👪 My family any time to finish early.",
+          "Declined? We try the card again 3 days later, then 7 days after that. Each time you get an email, and Pay now in 👪 My family lets you pay with this card or another.",
+          "Directors of Programs: every declined charge emails you. Home → 💳 Fee payments lists Failed and Late payments first, then those due this week and Delayed, each with Cash, Check and Waive. The team's Roster shows Plan 2 of 4, or Late in red. Whether a late player stays on the team is your call.",
+        ],
+        who: ["director", "admin", "owner", "parent"],
+        needs: ["court-players"],
+      },
+      {
         key: "team-fees",
         title: "💳 Pay a Spring team's fee: in full or in monthly parts",
         purpose: "For Thunder's families and Directors of Programs: once a family accepts a Spring offer, they pay the team's fee by card and the player is on the roster.",
@@ -38,6 +63,7 @@ export const RELEASES: readonly Release[] = [
           "Pay by card, Apple Pay or Google Pay right on the page. Paying in parts saves the card; the rest are monthly from the first payment's day. A receipt is emailed.",
           "Once the first payment is made, the player is on the team's roster. Not paid in 4 days: the spot goes back to the Director.",
           "Directors: on a team's Roster card, an accepted player has Cash, Check and Waive to record the fee paid another way or waive it. Each Season fee's number of payments is on its Fees card (Payments).",
+          "Owners: the gear → Payments now speaks of families: the card fee is Families pay, or Added to the family's payment.",
         ],
         who: ["director", "admin", "owner", "parent"],
         needs: ["court-players"],

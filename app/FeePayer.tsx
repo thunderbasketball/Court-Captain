@@ -9,8 +9,18 @@ import { setStripeFeePayer } from "./stripe/actions";
 const money = (c: number) => `$${(c / 100).toFixed(2)}`;
 const EXAMPLE = 25000;
 
+// Who pays registration fees by card: families (CourtPlayers: player registration and team fees), teams (CourtEvents:
+// team registration), or both.
+export type Payers = "families" | "teams" | "both";
+const WHO: Record<Payers, { pay: string; added: string }> = {
+  families: { pay: "Families pay", added: "Added to the family's payment" },
+  teams: { pay: "Teams pay", added: "Added for the team" },
+  both: { pay: "Families and teams pay", added: "Added to their payment" },
+};
+
 // Payments → Card fee: who pays Stripe's 2.9% + 30¢ on each registration, with what a $250 fee comes to either way.
-export default function FeePayer({ org, payer: initial, by }: { org: string; payer: "org" | "team"; by: string | null }) {
+export default function FeePayer({ org, payer: initial, by, payers = "teams" }: { org: string; payer: "org" | "team"; by: string | null; payers?: Payers }) {
+  const who = WHO[payers];
   const router = useRouter();
   const [payer, setPayer] = useState(initial);
   const [msg, setMsg] = useState<string | null>(null);
@@ -21,12 +31,12 @@ export default function FeePayer({ org, payer: initial, by }: { org: string; pay
     {
       key: "org" as const,
       label: "Organization pays",
-      about: `Teams pay the price. You receive about ${money(kept)} of a ${money(EXAMPLE)} fee.`,
+      about: `${who.pay} the price. You receive about ${money(kept)} of a ${money(EXAMPLE)} fee.`,
     },
     {
       key: "team" as const,
-      label: "Added for the team",
-      about: `Teams pay ${money(EXAMPLE + added)} for a ${money(EXAMPLE)} fee (Card processing ${money(added)}). You receive the full ${money(EXAMPLE)}.`,
+      label: who.added,
+      about: `${who.pay} ${money(EXAMPLE + added)} for a ${money(EXAMPLE)} fee (Card processing ${money(added)}). You receive the full ${money(EXAMPLE)}.`,
     },
   ];
   const pick = (key: "org" | "team") =>

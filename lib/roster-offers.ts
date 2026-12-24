@@ -255,7 +255,23 @@ export type FamilyOffer = {
   feeCents: number | null;
   payments: number;
   payBy: string | null;
-  paid: { count: number; of: number; cents: number; waived: boolean; nextDue: string | null } | null;
+  paid: {
+    count: number;
+    of: number;
+    cents: number;
+    waived: boolean;
+    nextDue: string | null;
+    // Part 2 (Earl, Dec 22): the next payment to come (to delay it once, up to 7 days), any declined one (Pay now), and
+    // what's left in all (Pay the balance).
+    next: { id: string; cents: number; cardFee: number; dueOn: string; delayed: boolean } | null;
+    failed: { cents: number; cardFee: number; number: number; tries: number; nextTry: string | null } | null;
+    leftCents: number;
+    // Change card (Earl, Dec 24): the card the payments left are charged to, its last good day, and the plan's last
+    // payment date (a warning when the card expires first).
+    card: string | null;
+    cardExpires: string | null;
+    lastDue: string | null;
+  } | null;
 };
 
 // 👪 My family: offers for the parent's players (by their own login's cell): open ones first, then the newest.
@@ -273,7 +289,17 @@ export async function familyOffers(q: Q, viewer: SessionUser, now: Date): Promis
                                       'of', coalesce(max(pp.of_payments), 1),
                                       'cents', coalesce(sum(pp.cents) filter (where pp.status = 'paid'), 0),
                                       'waived', bool_or(pp.method = 'waived' and pp.status = 'paid'),
-                                      'nextDue', min(pp.due_on) filter (where pp.status in ('scheduled', 'failed')))
+                                      'nextDue', min(pp.due_on) filter (where pp.status in ('scheduled', 'failed')),
+                                      'leftCents', coalesce(sum(pp.cents) filter (where pp.status in ('scheduled', 'failed')), 0),
+                                      'card', (array_agg(pp.card order by pp.number) filter (where pp.status in ('scheduled', 'failed') and pp.card is not null))[1],
+                                      'cardExpires', to_char(min(pp.card_expires) filter (where pp.status in ('scheduled', 'failed')), 'YYYY-MM-DD'),
+                                      'lastDue', to_char(max(pp.due_on) filter (where pp.status in ('scheduled', 'failed')), 'YYYY-MM-DD'),
+                                      'next', (select json_build_object('id', n.id::text, 'cents', n.cents, 'cardFee', n.card_fee_cents,
+                                                                        'dueOn', to_char(n.due_on, 'YYYY-MM-DD'), 'delayed', n.delayed_from is not null)
+                                                 from player_payments n where n.offer_id = o.id and n.status = 'scheduled' order by n.due_on, n.number limit 1),
+                                      'failed', (select json_build_object('cents', f.cents, 'cardFee', f.card_fee_cents, 'number', f.number, 'tries', f.tries,
+                                                                          'nextTry', to_char(f.next_try_on, 'YYYY-MM-DD'))
+                                                   from player_payments f where f.offer_id = o.id and f.status = 'failed' order by f.number limit 1))
                from player_payments pp where pp.offer_id = o.id having count(*) filter (where pp.status = 'paid') > 0) as paid
        from roster_offers o join tryout_signups s on s.id = o.signup_id join teams t on t.id = o.team_id
       where $1::text is not null and ${PARENT_SQL.replace(/\$2/g, "$1")}
@@ -287,7 +313,9 @@ export async function familyOffers(q: Q, viewer: SessionUser, now: Date): Promis
       ...o,
       fee: money(o.feeCents),
       payBy: o.payBy ? new Date(o.payBy).toISOString() : null,
-      paid: o.paid ? { ...o.paid, count: Number(o.paid.count), cents: Number(o.paid.cents), waived: !!o.paid.waived } : null,
+      paid: o.paid
+        ? { ...o.paid, count: Number(o.paid.count), cents: Number(o.paid.cents), waived: !!o.paid.waived, leftCents: Number(o.paid.leftCents ?? 0) }
+        : null,
       offeredAt: new Date(o.offeredAt).toISOString(),
       expiresAt: new Date(o.expiresAt).toISOString(),
       answeredAt: o.answeredAt ? new Date(o.answeredAt).toISOString() : null,

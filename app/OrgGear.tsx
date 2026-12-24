@@ -86,7 +86,7 @@ export default async function OrgGear({ org, coachId, user }: { org: string; coa
       name={o.name}
       short={o.short}
       canRename={owner}
-      payments={pay ? { label: paymentsLabel(pay), card: <PaymentsCard org={org} status={pay} /> } : undefined}
+      payments={pay ? { label: paymentsLabel(pay), card: <PaymentsCard org={org} status={pay} payers={players && has.has("court-teams") ? "both" : players ? "families" : "teams"} /> } : undefined}
       deleteCard={deletable ? <OrgDelete org={org} name={o.name} teams={teamCount} /> : undefined}
       featureSettings={
         (

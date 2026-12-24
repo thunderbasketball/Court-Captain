@@ -3,11 +3,12 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { FamilyOffer } from "@/lib/roster-offers";
-import { payChoice } from "@/lib/fee-split";
+import { expiryWords, payChoice } from "@/lib/fee-split";
+import { cardFee as cardFeeOf } from "@/lib/stripe/card-fee";
 import { Alert, useConfirm } from "../client-ui";
 import StripeInPage, { payInPage } from "../StripeInPage";
 import { primaryBtn } from "../ui";
-import { answerMyOffer, payMyOffer } from "./actions";
+import { answerMyOffer, changeMyCard, delayMyPayment, payMyOffer } from "./actions";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -86,16 +87,14 @@ function OfferRow({ o, cardFee }: { o: FamilyOffer; cardFee: boolean | null }) {
         {o.status === "accepted" && o.paid
           ? o.paid.waived
             ? "On the team · fee waived"
-            : o.paid.count >= o.paid.of
+            : o.paid.leftCents === 0
               ? "On the team · paid"
               : `On the team · ${o.paid.count} of ${o.paid.of} payments made`
           : LABEL[o.status]}
         {o.status === "offered" ? ` · answer by ${when(o.expiresAt)}` : o.answeredAt ? ` · ${when(o.answeredAt)}${o.answeredBy ? ` by ${o.answeredBy}` : ""}` : ""}
       </p>
       {o.status === "accepted" && !o.paid && <Pay o={o} cardFee={cardFee} />}
-      {o.status === "accepted" && o.paid?.nextDue && (
-        <p className="text-sm text-zinc-500">Next payment {dateLabel(o.paid.nextDue)}, charged to the same card.</p>
-      )}
+      {o.status === "accepted" && o.paid && o.paid.leftCents > 0 && <Plan o={o} paid={o.paid} cardFee={cardFee} />}
       {error && <Alert tone="red">{error}</Alert>}
       {o.status === "offered" && (
         <div className="mt-2 flex gap-2">
@@ -169,6 +168,152 @@ function Pay({ o, cardFee }: { o: FamilyOffer; cardFee: boolean | null }) {
         </button>
       )}
       {c.parts && <p className="text-xs text-zinc-500">Paying in parts saves your card for the monthly payments.</p>}
+    </div>
+  );
+}
+
+const plusFee = (fee: number) => (fee ? ` + ${usd(fee)} card fee` : "");
+const addDays = (iso: string, n: number) => {
+  const t = new Date(`${iso}T12:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+};
+const todayEastern = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+
+// On a payment plan (Earl, Dec 22): a declined payment's Pay now, the next payment with Delay payment (once, up to 7
+// days), and Pay the balance (any time). Stripe's card form opens here for Pay now and the balance.
+function Plan({ o, paid, cardFee }: { o: FamilyOffer; paid: NonNullable<FamilyOffer["paid"]>; cardFee: boolean | null }) {
+  const router = useRouter();
+  const [form, setForm] = useState<{ clientSecret: string; account: string; amount: string; what: string; saveCard?: boolean } | null>(null);
+  const [delaying, setDelaying] = useState(false);
+  const [day, setDay] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+  const canCard = cardFee !== null && payInPage;
+  const balanceFee = cardFee ? cardFeeOf(paid.leftCents) : 0;
+  const open = (plan: "due" | "balance", amount: string, what: string) => {
+    setError(null);
+    start(async () => {
+      const r = await payMyOffer(o.id, plan);
+      if (!r.ok) return setError(r.message);
+      setForm({ clientSecret: r.clientSecret, account: r.account, amount, what });
+    });
+  };
+  const changeCard = () => {
+    setError(null);
+    start(async () => {
+      const r = await changeMyCard(o.id);
+      if (!r.ok) return setError(r.message);
+      setForm({ clientSecret: r.clientSecret, account: r.account, amount: "", what: `For ${o.team}: the payments left`, saveCard: true });
+    });
+  };
+  const delay = () => {
+    if (!paid.next || !day) return;
+    setError(null);
+    start(async () => {
+      const r = await delayMyPayment(paid.next!.id, day);
+      if (!r.ok) return setError(r.message);
+      setDelaying(false);
+      router.refresh();
+    });
+  };
+  if (form)
+    return (
+      <div className="mt-2">
+        <StripeInPage pay={form} amount={form.amount} what={form.what} saveCard={form.saveCard} onCancel={() => setForm(null)} />
+      </div>
+    );
+  const f = paid.failed;
+  // The card expires before the plan's last payment (Earl, Dec 24): warn, with Change card.
+  const expiresFirst = !!(paid.cardExpires && paid.lastDue && paid.cardExpires < paid.lastDue);
+  const n = paid.next;
+  const btn = "w-full rounded-full px-4 py-2 text-sm font-semibold ring-1 ring-zinc-950/15 dark:ring-white/20";
+  return (
+    <div className="mt-2 space-y-2">
+      {error && <Alert tone="red">{error}</Alert>}
+      {f && (
+        <div className="rounded-xl bg-red-50 p-2 text-sm ring-1 ring-red-200 dark:bg-red-500/10 dark:ring-red-500/30">
+          <p className="font-semibold text-red-700 dark:text-red-300">
+            Payment {f.number} of {paid.of} was declined: {usd(f.cents)}
+            {plusFee(f.cardFee)}
+          </p>
+          <p className="text-zinc-600 dark:text-zinc-300">
+            {f.nextTry ? `We'll try your card again on ${dateLabel(f.nextTry)}, or pay it now.` : "Please pay it now with this card or another."}
+          </p>
+          {canCard && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => open("due", usd(f.cents + f.cardFee), `${o.team} fee, payment ${f.number} of ${paid.of}`)}
+              className={`${primaryBtn} mt-2 w-full`}
+            >
+              Pay now: {usd(f.cents)}
+              {plusFee(f.cardFee)}
+            </button>
+          )}
+        </div>
+      )}
+      {n && (
+        <div className="text-sm text-zinc-600 dark:text-zinc-300">
+          <p>
+            Next payment {dateLabel(n.dueOn)}: {usd(n.cents)}
+            {plusFee(n.cardFee)}, charged to your saved card{n.delayed ? " (delayed)" : ""}.
+          </p>
+          {!n.delayed && n.dueOn > todayEastern() && !delaying && (
+            <button type="button" onClick={() => setDelaying(true)} className="mt-1 text-sm font-semibold text-blue-700 underline dark:text-blue-400">
+              Delay payment
+            </button>
+          )}
+          {delaying && (
+            <div className="mt-2 flex flex-wrap items-end gap-2">
+              <label className="flex-1">
+                <span className="block text-xs text-zinc-500">New date (up to 7 days later; once)</span>
+                <input
+                  type="date"
+                  min={addDays(n.dueOn, 1)}
+                  max={addDays(n.dueOn, 7)}
+                  value={day}
+                  onChange={(e) => setDay(e.target.value)}
+                  className="w-full rounded-lg px-2 py-1.5 ring-1 ring-zinc-950/15 dark:bg-zinc-800 dark:ring-white/20"
+                />
+              </label>
+              <button type="button" disabled={busy || !day} onClick={delay} className={primaryBtn}>
+                Save
+              </button>
+              <button type="button" onClick={() => setDelaying(false)} className="px-2 py-2 text-sm text-zinc-500">
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {(n || f) && (
+        <div className="text-sm text-zinc-600 dark:text-zinc-300">
+          {expiresFirst && (
+            <p className="mb-1 rounded-xl bg-amber-50 p-2 font-medium text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30">
+              Your {paid.card ?? "card"} expires {expiryWords(paid.cardExpires!)}, before your last payment on {dateLabel(paid.lastDue!)}. Change card to keep
+              the payments going.
+            </p>
+          )}
+          {paid.card && (
+            <p>
+              Saved card: {paid.card}
+              {paid.cardExpires ? ` · expires ${expiryWords(paid.cardExpires)}` : ""}
+            </p>
+          )}
+          {canCard && (
+            <button type="button" disabled={busy} onClick={changeCard} className="mt-1 text-sm font-semibold text-blue-700 underline dark:text-blue-400">
+              Change card
+            </button>
+          )}
+        </div>
+      )}
+      {canCard && (
+        <button type="button" disabled={busy} onClick={() => open("balance", usd(paid.leftCents + balanceFee), `${o.team} fee, the balance`)} className={btn}>
+          Pay the balance: {usd(paid.leftCents)}
+          {plusFee(balanceFee)}
+        </button>
+      )}
     </div>
   );
 }

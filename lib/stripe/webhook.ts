@@ -5,6 +5,7 @@
 import type { Pool } from "pg";
 import type { StripeApi } from "./connect";
 import { confirmPlayerPayment } from "../player-fees";
+import { confirmCardChange } from "../fee-cards";
 import type { Mail } from "../email";
 import { confirmPayment } from "./registration";
 
@@ -33,6 +34,12 @@ export async function handleStripeEvent(
   if (s.object === "checkout.session" && s.id && player) {
     const r = await confirmPlayerPayment(deps, player, s.id);
     return r.ok ? (r.paid ? "player fee paid" : "not paid yet") : `player fee: ${r.message}`;
+  }
+  // Change card on a payment plan (nothing charged): the payments left go to the new card.
+  const change = s.metadata?.courtcaptain_card_change;
+  if (s.object === "checkout.session" && s.id && change) {
+    const r = await confirmCardChange(deps, change, s.id);
+    return r.ok ? (r.done ? "card changed" : "card not saved yet") : `card change: ${r.message}`;
   }
   const ref = s.metadata?.courtcaptain_payment;
   if (s.object !== "checkout.session" || !s.id || !ref) return "not ours";

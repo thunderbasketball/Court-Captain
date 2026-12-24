@@ -30,11 +30,30 @@ export type StripeApi = {
   }): Promise<{ id: string; url: string; clientSecret?: string }>;
   checkoutPaid(p: { account: string; id: string }): Promise<boolean>;
   // A paid Checkout's reference: Stripe's payment id, and the card in words ("Visa ending 4242 · Apple Pay").
+  // `expires`: the card's expiry month ("2027-01"), when Stripe gives it.
   // `customer`, `paymentMethod`: the saved card, when the Checkout saved one (a player's payment plan).
   paymentDetails?(p: {
     account: string;
     id: string;
-  }): Promise<{ payment: string | null; card: string | null; customer?: string | null; paymentMethod?: string | null }>;
+  }): Promise<{ payment: string | null; card: string | null; customer?: string | null; paymentMethod?: string | null; expires?: string | null }>;
+  // Change card (a payment plan, Earl Dec 24): Stripe's form in the page that saves a new card for the customer on the
+  // organization's account, charging nothing; `ref`: our card change's id. Then what it saved (`done` false: not yet).
+  createCardSetup?(p: { account: string; customer: string; successUrl: string; ref: string }): Promise<{ id: string; clientSecret?: string }>;
+  setupDetails?(p: {
+    account: string;
+    id: string;
+  }): Promise<{ done: boolean; customer: string | null; paymentMethod: string | null; card: string | null; expires: string | null }>;
+  // Charges a saved card without the person there (a payment plan's monthly payment). `key`: the same try isn't charged
+  // twice. Declined (or Stripe needs the cardholder): ok false with Stripe's reason in words.
+  chargeSaved?(p: {
+    account: string;
+    customer: string;
+    paymentMethod: string;
+    cents: number;
+    ref: string;
+    description: string;
+    key: string;
+  }): Promise<{ ok: true; payment: string; card: string | null; expires?: string | null } | { ok: false; message: string }>;
   // Refunds part (or all) of a Checkout's payment on the organization's account; `key`: the same refund isn't made twice.
   refund(p: { account: string; sessionId: string; cents: number; key: string }): Promise<string>;
 };

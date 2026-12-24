@@ -27,3 +27,13 @@ export function payChoice(feeCents: number, payments: number, familyPaysCardFee 
   };
 }
 
+
+// A card's last good day from its expiry month ("2027-01" → "2027-01-31"); null when Stripe didn't give one.
+export function expiresOn(month: string | null | undefined): string | null {
+  if (!month || !/^\d{4}-\d{2}$/.test(month)) return null;
+  const [y, m] = month.split("-").map(Number);
+  if (m < 1 || m > 12) return null;
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+// "01/27" for a card's expiry day.
+export const expiryWords = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(2, 4)}`;

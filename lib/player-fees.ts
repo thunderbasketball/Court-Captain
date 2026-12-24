@@ -13,7 +13,7 @@ import { withTx, type Queryable } from "./sql";
 import type { StripeApi } from "./stripe/connect";
 import { cardFee } from "./stripe/card-fee";
 import { easternDate } from "./time";
-import { addMonths, splitCents } from "./fee-split";
+import { addMonths, expiresOn, expiryWords, splitCents } from "./fee-split";
 export { addMonths, payChoice, splitCents } from "./fee-split";
 
 type Deps = { pool: Pool; stripe: StripeApi | null; now: () => Date; send?: (m: Mail) => Promise<void>; appUrl?: string };
@@ -56,8 +56,15 @@ const OFFER_SQL = (where: string) => `
 const paidCount = async (q: Q, offerId: string) =>
   Number((await q.query<{ n: number }>("select count(*) as n from player_payments where offer_id = $1 and status = 'paid'", [offerId])).rows[0].n);
 
-// A parent on the player: open Stripe's card form for the fee in full, or the 1st of its payments. Returns the form's
-// clientSecret (Stripe's form in the page). `base`: this site's address, for Stripe to come back to.
+// What a parent pays with Stripe's form: the fee in full, the 1st of its payments, a declined payment (Pay now), or the
+// whole balance left (Pay the balance, any time).
+export type PayPlan = "full" | "parts" | "due" | "balance";
+const PLANS = new Set<unknown>(["full", "parts", "due", "balance"]);
+
+type Started = { id: string; account: string; name: string; cents: number; card: number; saveCard: boolean; email: string | null };
+
+// A parent on the player: open Stripe's card form. Returns the form's clientSecret (Stripe's form in the page).
+// `base`: this site's address, for Stripe to come back to.
 export async function startOfferPayment(
   deps: Deps,
   viewer: SessionUser,
@@ -65,46 +72,75 @@ export async function startOfferPayment(
   plan: unknown,
   base: string,
 ): Promise<Result<{ clientSecret: string; account: string }>> {
-  if (!isId(offerId) || (plan !== "full" && plan !== "parts")) return { ok: false, message: "That offer no longer exists." };
+  if (!isId(offerId) || !PLANS.has(plan)) return { ok: false, message: "That offer no longer exists." };
   if (!deps.stripe) return { ok: false, message: "Paying by card isn't set up yet. Ask the Director." };
   const stripe = deps.stripe;
-  const started = await withTx(deps.pool, async (q) => {
+  const started = await withTx(deps.pool, async (q): Promise<Started | string> => {
     const cell = await cellOf(q, viewer);
     const o = (await q.query<OfferRow>(OFFER_SQL(`o.id = $1 and ${PARENT_SQL}`), [offerId, cell ?? "", deps.now()])).rows[0];
     if (!o || !cell) return "That offer no longer exists.";
     await lockPlayer(q, o.registrant_id);
-    if (o.status !== "accepted") return "Accept the offer first; then pay the fee.";
-    if (!o.live) return "The 4 days to pay have passed, so the spot went back to the Director. Ask the Director about it.";
-    if (o.fee_cents === null || o.fee_cents <= 0) return "This team's fee isn't set yet. Ask the Director.";
-    if ((await paidCount(q, o.id)) > 0) return "The first payment is already made.";
     const to = await payee(q, stripe);
+    const email =
+      (await q.query<{ email: string | null }>("select coalesce(verified_email, email) as email from users where coach_id = $1", [viewer.coachId])).rows[0]
+        ?.email ?? null;
+    const label = (what: string) => `${o.team} · ${o.player} · ${what}`;
+    const pending = async (number: number, of: number, cents: number, card: number, kind: string) => {
+      await q.query("update player_payments set status = 'canceled' where offer_id = $1 and status = 'pending'", [o.id]);
+      return (
+        await q.query<{ id: string }>(
+          `insert into player_payments (offer_id, number, of_payments, cents, card_fee_cents, method, status, livemode, account_id, started_by, started_at, kind)
+           values ($1, $2, $3, $4, $5, 'card', 'pending', $6, $7, $8, $9, $10) returning id::text`,
+          [o.id, number, of, cents, card, stripe.live, to!.account_id, byOf(viewer), deps.now(), kind],
+        )
+      ).rows[0].id;
+    };
+    if (plan === "full" || plan === "parts") {
+      if (o.status !== "accepted") return "Accept the offer first; then pay the fee.";
+      if (!o.live) return "The 4 days to pay have passed, so the spot went back to the Director. Ask the Director about it.";
+      if (o.fee_cents === null || o.fee_cents <= 0) return "This team's fee isn't set yet. Ask the Director.";
+      if ((await paidCount(q, o.id)) > 0) return "The first payment is already made.";
+      if (!to) return "Paying by card isn't set up yet. Ask the Director.";
+      const n = plan === "full" ? 1 : o.payments;
+      if (plan === "parts" && n < 2) return "This fee is paid in full only.";
+      const cents = splitCents(o.fee_cents, n)[0];
+      const card = to.fee_payer === "team" ? cardFee(cents) : 0;
+      const id = await pending(1, n, cents, card, "first");
+      return { id, account: to.account_id, name: label(n === 1 ? "fee, paid in full" : `fee, payment 1 of ${n}`), cents, card, saveCard: n > 1, email };
+    }
+    // Pay now (a declined payment) or Pay the balance: after the 1st payment.
+    if (o.status !== "accepted" || (await paidCount(q, o.id)) === 0) return "Nothing is due on this offer.";
     if (!to) return "Paying by card isn't set up yet. Ask the Director.";
-    const n = plan === "full" ? 1 : o.payments;
-    if (plan === "parts" && n < 2) return "This fee is paid in full only.";
-    const cents = splitCents(o.fee_cents, n)[0];
+    const left = (
+      await q.query<{ number: number; of_payments: number; cents: number; card_fee_cents: number; status: string }>(
+        "select number, of_payments, cents, card_fee_cents, status from player_payments where offer_id = $1 and status in ('scheduled', 'failed') order by number",
+        [o.id],
+      )
+    ).rows;
+    if (plan === "due") {
+      const f = left.find((x) => x.status === "failed");
+      if (!f) return "No payment is past due.";
+      const id = await pending(f.number, f.of_payments, f.cents, f.card_fee_cents, "due");
+      // A new card here is saved for the payments after it.
+      return { id, account: to.account_id, name: label(`fee, payment ${f.number} of ${f.of_payments}`), cents: f.cents, card: f.card_fee_cents, saveCard: true, email };
+    }
+    if (!left.length) return "The fee is already paid.";
+    const cents = left.reduce((t, x) => t + x.cents, 0);
     const card = to.fee_payer === "team" ? cardFee(cents) : 0;
-    await q.query("update player_payments set status = 'canceled' where offer_id = $1 and status = 'pending'", [o.id]);
-    const r = await q.query<{ id: string }>(
-      `insert into player_payments (offer_id, number, of_payments, cents, card_fee_cents, method, status, livemode, account_id, started_by, started_at)
-       values ($1, 1, $2, $3, $4, 'card', 'pending', $5, $6, $7, $8) returning id::text`,
-      [o.id, n, cents, card, stripe.live, to.account_id, byOf(viewer), deps.now()],
-    );
-    const email = (await q.query<{ email: string | null }>("select coalesce(verified_email, email) as email from users where coach_id = $1", [viewer.coachId]))
-      .rows[0]?.email;
-    return { id: r.rows[0].id, account: to.account_id, o, n, cents, card, email: email ?? null };
+    const id = await pending(left[0].number, left[0].of_payments, cents, card, "balance");
+    return { id, account: to.account_id, name: label("fee, the balance"), cents, card, saveCard: false, email };
   });
   if (typeof started === "string") return { ok: false, message: started };
-  const { id, account, o, n, cents, card, email } = started;
+  const { id, account, name, cents, card, saveCard, email } = started;
   const url = base.replace(/\/+$/, "");
-  const what = n === 1 ? "fee, paid in full" : `fee, payment 1 of ${n}`;
   const c = await stripe.createCheckout({
     account,
-    lines: [{ name: `${o.team} · ${o.player} · ${what}`, cents }, ...(card ? [{ name: "Card fee", cents: card }] : [])],
+    lines: [{ name, cents }, ...(card ? [{ name: "Card fee", cents: card }] : [])],
     successUrl: `${url}/family/paid?pp=${id}&session_id={CHECKOUT_SESSION_ID}`,
     cancelUrl: `${url}/`,
     ref: id,
     embedded: true,
-    player: { saveCard: n > 1, email },
+    player: { saveCard, email },
   });
   await deps.pool.query("update player_payments set session_id = $2 where id = $1", [id, c.id]);
   if (!c.clientSecret) return { ok: false, message: "Stripe didn't open its card form. Try again." };
@@ -121,10 +157,54 @@ async function roster(q: Q, o: OfferRow, now: Date) {
   );
 }
 
-type Receipt = { to: string[]; player: string; team: string; cents: number; card: number; number: number; of: number; card_text: string | null; next: string | null };
+export type Receipt = {
+  to: string[];
+  player: string;
+  team: string;
+  what: string;
+  cents: number;
+  card: number;
+  card_text: string | null;
+  next: string | null;
+  warn?: string | null; // the saved card expires before the plan's last payment (expiryWarning)
+};
 
-// Back from Stripe (or Stripe's notice): asks Stripe whether this payment's Checkout is paid; if so, records it, lists
-// the plan's later payments (due monthly from today), puts the player on the roster and emails the receipt.
+// Change card and the expiring-card warning (Earl, Dec 24): when the card saved for a plan's payments left expires before
+// the last of them, what to tell the parent; else null. (Stripe's updater often renews a card by itself; a card it
+// renewed has its new date the next time it's charged.)
+export async function expiryWarning(q: Q, offerId: string): Promise<string | null> {
+  const r = await q.query<{ card: string | null; expires: string | null; last: string | null }>(
+    `select (array_agg(card order by number) filter (where card is not null))[1] as card, to_char(min(card_expires), 'YYYY-MM-DD') as expires,
+            to_char(max(due_on), 'YYYY-MM-DD') as last
+       from player_payments where offer_id = $1 and status in ('scheduled', 'failed')`,
+    [offerId],
+  );
+  const x = r.rows[0];
+  if (!x?.expires || !x.last || x.expires >= x.last) return null;
+  return `Your ${x.card ?? "saved card"} expires ${expiryWords(x.expires)}, before your last payment on ${dayWords(x.last)}. Tap Change card in 👪 My family to update it.`;
+}
+
+// The parents' emails on an offer.
+export async function offerEmails(q: Q, offerId: string): Promise<string[]> {
+  const r = await q.query<{ emails: string[] }>(
+    `select ${EMAILS_SQL} as emails from roster_offers o join tryout_signups s on s.id = o.signup_id where o.id = $1`,
+    [offerId],
+  );
+  return mailList(r.rows[0]?.emails ?? []);
+}
+// A plan's next payment still to be charged (its date), if any.
+export async function nextDue(q: Q, offerId: string): Promise<string | null> {
+  const r = await q.query<{ d: string | null }>(
+    "select to_char(min(due_on), 'YYYY-MM-DD') as d from player_payments where offer_id = $1 and status = 'scheduled'",
+    [offerId],
+  );
+  return r.rows[0]?.d ?? null;
+}
+export const payWhat = (number: number, of: number) => (of === 1 ? "Fee, paid in full" : `Payment ${number} of ${of}`);
+
+// Back from Stripe (or Stripe's notice): asks Stripe whether this payment's Checkout is paid; if so, records it, puts the
+// player on the roster and emails the receipt. The 1st payment lists the plan's later payments (monthly from today); a
+// declined payment paid now replaces it (and a new card is used for the rest); the balance ends the plan.
 export async function confirmPlayerPayment(deps: Deps, paymentId: unknown, sessionId: unknown): Promise<Result<{ paid: boolean }>> {
   if (!isId(paymentId) || !isSession(sessionId) || !deps.stripe) return { ok: false, message: "That payment wasn't found." };
   const stripe = deps.stripe;
@@ -138,10 +218,11 @@ export async function confirmPlayerPayment(deps: Deps, paymentId: unknown, sessi
   if (p.status === "paid") return { ok: true, paid: true };
   if (!(await stripe.checkoutPaid({ account: p.account_id, id: sessionId }))) return { ok: true, paid: false };
   const details = (await stripe.paymentDetails?.({ account: p.account_id, id: sessionId })) ?? { payment: null, card: null };
+  const expires = expiresOn(details.expires);
   const receipt = await withTx(deps.pool, async (q): Promise<Receipt | null> => {
     const pay = (
-      await q.query<{ offer_id: string; status: string; number: number; of_payments: number; cents: number; card_fee_cents: number }>(
-        "select offer_id::text, status, number, of_payments, cents, card_fee_cents from player_payments where id = $1 for update",
+      await q.query<{ offer_id: string; status: string; number: number; of_payments: number; cents: number; card_fee_cents: number; kind: string | null }>(
+        "select offer_id::text, status, number, of_payments, cents, card_fee_cents, kind from player_payments where id = $1 for update",
         [paymentId],
       )
     ).rows[0];
@@ -149,55 +230,60 @@ export async function confirmPlayerPayment(deps: Deps, paymentId: unknown, sessi
     const now = deps.now();
     const o = (await q.query<OfferRow>(OFFER_SQL("o.id = $1 and $2::text is not null"), [pay.offer_id, "", now])).rows[0];
     await lockPlayer(q, o.registrant_id);
+    if (pay.kind === "due") await q.query("update player_payments set status = 'canceled' where offer_id = $1 and number = $2 and status = 'failed'", [o.id, pay.number]);
+    if (pay.kind === "balance") await q.query("update player_payments set status = 'canceled' where offer_id = $1 and status in ('scheduled', 'failed')", [o.id]);
     await q.query(
-      `update player_payments set status = 'paid', paid_at = $2, payment_intent = $3, card = $4, customer = $5, payment_method = $6 where id = $1`,
-      [paymentId, now, details.payment, details.card, details.customer ?? null, details.paymentMethod ?? null],
+      `update player_payments set status = 'paid', paid_at = $2, payment_intent = $3, card = $4, customer = $5, payment_method = $6, card_expires = $7
+        where id = $1`,
+      [paymentId, now, details.payment, details.card, details.customer ?? null, details.paymentMethod ?? null, expires],
     );
+    // A new card from Pay now: the payments after it are charged to it.
+    if (pay.kind === "due" && details.customer && details.paymentMethod)
+      await q.query(
+        "update player_payments set customer = $2, payment_method = $3, card = $4, card_expires = $5 where offer_id = $1 and status in ('scheduled', 'failed')",
+        [o.id, details.customer, details.paymentMethod, details.card, expires],
+      );
     // Paid within its 4 days (or after, the money's in: the spot is theirs again).
     await q.query("update roster_offers set status = 'accepted' where id = $1 and status = 'unpaid'", [o.id]);
-    const split = splitCents(o.fee_cents ?? pay.cents, pay.of_payments);
-    const today = easternDate(now);
-    let next: string | null = null;
-    for (let k = 2; k <= pay.of_payments; k++) {
-      const due = addMonths(today, k - 1);
-      next ??= due;
-      await q.query(
-        `insert into player_payments (offer_id, number, of_payments, cents, card_fee_cents, method, status, due_on, livemode, account_id,
-                                      customer, payment_method, started_by, started_at)
-         select offer_id, $2, of_payments, $3, $4, 'card', 'scheduled', $5, livemode, account_id, customer, payment_method, started_by, $6
-           from player_payments where id = $1
-         on conflict do nothing`,
-        [paymentId, k, split[k - 1], pay.card_fee_cents ? cardFee(split[k - 1]) : 0, due, now],
-      );
+    if (pay.kind === "first" || pay.kind === null) {
+      const split = splitCents(o.fee_cents ?? pay.cents, pay.of_payments);
+      const today = easternDate(now);
+      for (let k = 2; k <= pay.of_payments; k++)
+        await q.query(
+          `insert into player_payments (offer_id, number, of_payments, cents, card_fee_cents, method, status, due_on, livemode, account_id,
+                                        customer, payment_method, card, card_expires, started_by, started_at)
+           select offer_id, $2, of_payments, $3, $4, 'card', 'scheduled', $5, livemode, account_id, customer, payment_method, card, card_expires,
+                  started_by, $6
+             from player_payments where id = $1
+           on conflict do nothing`,
+          [paymentId, k, split[k - 1], pay.card_fee_cents ? cardFee(split[k - 1]) : 0, addMonths(today, k - 1), now],
+        );
     }
     await roster(q, o, now);
-    const to = (
-      await q.query<{ emails: string[] }>(
-        `select ${EMAILS_SQL} as emails from roster_offers o join tryout_signups s on s.id = o.signup_id where o.id = $1`,
-        [o.id],
-      )
-    ).rows[0]?.emails;
     return {
-      to: mailList(to ?? []),
+      to: await offerEmails(q, o.id),
       player: o.player,
       team: o.team,
+      what: pay.kind === "balance" ? "The balance of the fee" : payWhat(pay.number, pay.of_payments),
       cents: pay.cents,
       card: pay.card_fee_cents,
-      number: pay.number,
-      of: pay.of_payments,
       card_text: details.card,
-      next,
+      next: await nextDue(q, o.id),
+      warn: await expiryWarning(q, o.id),
     };
   });
   if (receipt) await sendReceipt(deps, receipt);
   return { ok: true, paid: true };
 }
 
-async function sendReceipt(deps: Deps, r: Receipt) {
+export const dayWords = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+};
+
+export async function sendReceipt(deps: Pick<Deps, "send" | "appUrl">, r: Receipt) {
   if (!deps.send || !r.to.length) return;
   const url = (deps.appUrl || "http://localhost:3000").replace(/\/+$/, "");
-  const [y, m, d] = (r.next ?? "").split("-").map(Number);
-  const nextDay = r.next ? new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }) : null;
   try {
     await deps.send({
       to: r.to[0],
@@ -206,10 +292,11 @@ async function sendReceipt(deps: Deps, r: Receipt) {
       text: [
         `Thank you! ${r.player} is on ${r.team}.`,
         "",
-        `${r.of === 1 ? "Fee, paid in full" : `Payment ${r.number} of ${r.of}`}: ${money(r.cents)}`,
+        `${r.what}: ${money(r.cents)}`,
         ...(r.card ? [`Card fee: ${money(r.card)}`, `Total: ${money(r.cents + r.card)}`] : []),
         ...(r.card_text ? [`Paid with ${r.card_text}`] : []),
-        ...(nextDay ? ["", `Your next payment is charged to the same card on ${nextDay}, then monthly until it's paid.`] : []),
+        ...(r.next ? ["", `Your next payment is charged to the same card on ${dayWords(r.next)}, then monthly until it's paid.`] : []),
+        ...(r.warn ? ["", r.warn] : []),
         "",
         `See it in 👪 My family: ${url}/`,
         "",
