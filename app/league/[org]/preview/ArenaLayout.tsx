@@ -34,6 +34,7 @@ import TeamPage from "./TeamPage";
 import TeamGlance from "./Glance";
 import RulesLinks from "../../../RulesLinks";
 import type { LeagueRules } from "@/lib/league-rules";
+import type { SeasonTeam } from "@/lib/my-league-teams";
 import YourNext from "./YourNext";
 import {
   ROLE_NAME,
@@ -151,6 +152,7 @@ export default function ArenaLayout({
   parentNext,
   byRole,
   allTeams,
+  seasonTeams = [],
   events,
   eventHref,
   rules,
@@ -219,6 +221,7 @@ export default function ArenaLayout({
   coachNext: Record<string, ReactNode>;
   parentNext: Record<string, ReactNode>; // a Parent's At a Glance: each child's team's Next 10 days (built on the server)
   allTeams: AllTeams; // every League team of theirs (Coach, Parent) with its own organization: ⭐ My teams
+  seasonTeams?: SeasonTeam[]; // their Thunder teams in every season (team staff; Earl, Dec 24): ⭐ My teams, by season
   byRole: { coach: string[]; parent: string[] }; // the person's teams as a coach and as a parent (My teams opens each so) // Coach At a Glance: each coached team's Next 10 days (built on the server)
   filters: Partial<Record<View, ReactNode>>; // one filter per view, frozen on top while scrolling (Live, Boys, Girls)
 }) {
@@ -745,13 +748,19 @@ export default function ArenaLayout({
       el?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 80);
   };
+  // Their teams in other seasons: those not already listed under the League on screen, grouped by season (in order).
+  const shownIds = new Set(myTeams.map((t) => t.id));
+  const otherSeasons = [
+    ...seasonTeams
+      .filter((t) => !t.leagueTeam || !shownIds.has(t.leagueTeam))
+      .reduce((m, t) => m.set(t.season, [...(m.get(t.season) ?? []), t]), new Map<string, SeasonTeam[]>()),
+  ];
   const myMenu = (
     <div>
-      {/* The League on screen (Earl, Dec 24): every team here is in it, so a coach sees which season's teams these are. */}
-      <p className="mb-1 flex items-baseline gap-1.5 px-3 text-[11px] font-bold tracking-[0.2em] text-amber-400 uppercase">
-        <span className="shrink-0">⭐ My teams</span>
-        <span className="min-w-0 truncate tracking-normal text-white/50 normal-case">· {league.name}</span>
-      </p>
+      {/* By season (Earl, Dec 24): the League on screen's teams first, then their teams in other seasons (Spring),
+          each opening its team page, so a coach sees which season's team they're looking at. */}
+      <p className="mb-1 px-3 text-[11px] font-bold tracking-[0.2em] text-amber-400 uppercase">⭐ My teams</p>
+      <p className="mb-0.5 truncate px-3 text-[11px] font-semibold text-white/50">{league.name}</p>
       {myTeams.length ? (
         <div className="flex flex-col gap-0.5">
           {myTeams.map((t) => {
@@ -792,6 +801,25 @@ export default function ArenaLayout({
           Tap ☆ on any team to keep it here.
         </p>
       )}
+      {otherSeasons.map(([season, teams]) => (
+        <div key={season} className="mt-2">
+          <p className="mb-0.5 truncate px-3 text-[11px] font-semibold text-white/50">{season}</p>
+          <div className="flex flex-col gap-0.5">
+            {teams.map((t) => (
+              <Link
+                key={t.id}
+                href={`/org/thunder/teams/${t.id}`}
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-sm font-semibold text-white/85 transition hover:bg-white/10"
+              >
+                <span className={`size-2 shrink-0 rounded-full ${tint(t.gender).bar}`} aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{t.name}</span>
+                <span className="shrink-0 rounded-full bg-white/10 px-1.5 text-[9px] font-bold text-white/60 uppercase">Coach</span>
+                <span className="shrink-0 text-xs text-white/40">No games yet</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
   const shows = (k: Key) => panels[k] !== null && panels[k] !== undefined;

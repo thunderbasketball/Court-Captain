@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { myLeagueTeams, myLeagueTeamsByRole, teamOrgs } from "./my-league-teams";
+import { myLeagueTeams, myLeagueTeamsByRole, mySeasonTeams, teamOrgs } from "./my-league-teams";
 import { createTestDb } from "./testing/db";
 
 describe("My teams on an organization's main page (logged in)", () => {
@@ -71,5 +71,31 @@ describe("My teams on an organization's main page (logged in)", () => {
     expect(await myLeagueTeamsByRole(db.pool, "5550005", "thunder", NOW, false)).toEqual({ coach: [], parent: [t] });
     await db.pool.query("delete from org_features where org = 'thunder' and feature = 'court-players'");
     expect(await myLeagueTeamsByRole(db.pool, "5550005", "thunder", NOW, false)).toEqual({ coach: [], parent: [] });
+  });
+
+  it("⭐ My teams by season: the team staff's Thunder teams in Seasons not yet ended, with the League team each plays as", async () => {
+    await db.reset();
+    await db.pool.query("insert into users (coach_id, first_name, last_name, cell) values ('5550101', 'Earl', 'E', '4235550101'), ('5550102', 'Pat', 'P', '4235550102')");
+    const winter = await one("insert into player_programs (org, kind, name, reg_opens, created_by) values ('thunder', 'Season', 'Winter 26/27', '2026-09-01', 'x') returning id::text");
+    const spring = await one(
+      "insert into player_programs (org, kind, name, reg_opens, starts_on, ends_on, created_by) values ('thunder', 'Season', 'Spring 2027', '2026-12-31', '2027-03-01', '2027-07-25', 'x') returning id::text",
+    );
+    const fall = await one(
+      "insert into player_programs (org, kind, name, reg_opens, starts_on, ends_on, created_by) values ('thunder', 'Season', 'Fall 2026', '2026-06-01', '2026-08-01', '2026-11-01', 'x') returning id::text",
+    );
+    const team = (name: string, program: string) =>
+      one("insert into teams (name, gender, grades, grade_sort, level, created_by, program_id) values ($1, 'Girls', '{4}', 4, 'REC', 'x', $2) returning id::text", [name, program]);
+    const w = await team("4G Epps", winter!);
+    const s = await team("4G Epps", spring!);
+    const f = await team("4G Old", fall!);
+    const other = await team("5G Other", spring!);
+    for (const id of [w, s, f]) await db.pool.query("insert into team_staff (team_id, coach_id, role, added_by) values ($1, '5550101', 'HeadCoach', 't')", [id]);
+    await db.pool.query("insert into team_staff (team_id, coach_id, role, added_by) values ($1, '5550102', 'HeadCoach', 't')", [other]);
+    const league = await one("insert into scenic_teams (name, gender, grade_low, grade, level, coach_id, owner_coach_id, thunder_team_id, created_by, updated_by) values ('4G Thunder Epps', 'Girls', 4, 4, 'REC', '5550101', '5550101', $1, 't', 't') returning id::text", [w]);
+    expect(await mySeasonTeams(db.pool, "5550101", NOW)).toEqual([
+      { id: w, name: "4G Epps", gender: "Girls", season: "Winter 26/27", leagueTeam: league },
+      { id: s, name: "4G Epps", gender: "Girls", season: "Spring 2027", leagueTeam: null },
+    ]);
+    expect(await mySeasonTeams(db.pool, "5550199", NOW)).toEqual([]);
   });
 });

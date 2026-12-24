@@ -66,6 +66,7 @@ import type { StripTeam } from "./MyTeamsStrip";
 import { RoleMineProvider, type ViewRole } from "./mine";
 import {
   myLeagueTeamsByRole,
+  mySeasonTeams,
   orgLeagueTeams,
   teamOrgs,
 } from "@/lib/my-league-teams";
@@ -225,9 +226,10 @@ async function Preview({
     ...leagueRoles.parent,
   ]);
   const ofTeams = [...new Set(Object.values(homeOf))].sort();
-  const [orgs, officials] = await Promise.all([
+  const [orgs, officials, seasonTeams] = await Promise.all([
     myOrgs(user, ofTeams),
     officiatingOf(user.coachId),
+    mySeasonTeams(db, user.coachId, now),
   ]);
   const view = await viewRoles(
     user.coachId,
@@ -549,6 +551,7 @@ async function Preview({
             parentNext={extras?.[8].parent ?? {}}
             byRole={view.byRole}
             allTeams={{ ...view.leagueRoles, home: homeOf }}
+            seasonTeams={seasonTeams}
             events={leagues.map((l) => ({
               id: l.id,
               name: l.name,

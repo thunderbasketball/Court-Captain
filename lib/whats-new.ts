@@ -31,10 +31,11 @@ export const RELEASES: readonly Release[] = [
     items: [
       {
         key: "my-teams-season",
-        title: "⭐ My teams shows the season",
-        purpose: "For coaches, parents and Directors: see at a glance which season's teams you're looking at.",
+        title: "⭐ My teams by season, with your Spring teams",
+        purpose: "For coaches and team staff: see which season's team you're looking at, and find your Spring teams.",
         how: [
-          "Open the ☰ menu: ⭐ My teams now names the season beside it, for example ⭐ My teams · Winter (26/27).",
+          "Open the ☰ menu: ⭐ My teams lists your teams under each season's name, for example Winter (26/27), then Spring 2027.",
+          "Tap a Spring team to open its team page (roster, offers, staff, practices). It shows No games yet until it plays.",
           "The team you have open is the one in white; COACH or PARENT shows your part on each team.",
         ],
         who: ["coach", "parent", "director", "admin", "owner"],

@@ -94,3 +94,22 @@ export async function teamOrgs(q: Pick<Queryable, "query">, teamIds: string[]): 
   );
   return Object.fromEntries(r.rows.map((x) => [x.id, x.org]));
 }
+
+// ⭐ My teams in every season (Earl, Dec 24): the Thunder teams the person is on as team staff (Head or Assistant Coach,
+// Team Manager, Team Parent), in Seasons that haven't ended, with the season's name and the League team it plays as
+// (when it plays in one: ⭐ My teams already lists that one under the League). Staff only for now: a parent opens a
+// Spring team once parent features read Spring rosters (SPEC §14).
+export type SeasonTeam = { id: string; name: string; gender: string; season: string; leagueTeam: string | null };
+export async function mySeasonTeams(q: Pick<Queryable, "query">, coachId: string, now: Date): Promise<SeasonTeam[]> {
+  const r = await q.query<SeasonTeam>(
+    `select t.id::text, t.name, t.gender, p.name as season,
+            (select st.id::text from scenic_teams st where st.thunder_team_id = t.id order by st.id desc limit 1) as "leagueTeam"
+       from teams t join player_programs p on p.id = t.program_id and p.kind = 'Season'
+      where exists (select 1 from team_staff s where s.team_id = t.id and s.coach_id = $1)
+        and (p.ends_on is null or p.ends_on >= $2::date)
+      order by p.starts_on nulls first, p.id, t.grade_sort, t.gender, t.name
+      limit ${MAX}`,
+    [coachId, easternDate(now)],
+  );
+  return r.rows;
+}
