@@ -24,6 +24,24 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.12.1",
+    kind: "minor",
+    date: "2026-12-25",
+    title: "Your Stripe details",
+    items: [
+      {
+        key: "update-stripe-details",
+        title: "💳 Update Stripe details",
+        purpose: "For Owners: change the name families see on card statements and receipts, your bank label, or your bank account.",
+        how: [
+          "Open your organization's settings → 💳 Payments and tap Update Stripe details ↗.",
+          "In Stripe, pick your organization's account (its ending is shown on the card) at the top left, then Settings → Business → Business details for the statement descriptor, or Settings → Payouts for the bank label.",
+        ],
+        who: ["owner"],
+      },
+    ],
+  },
+  {
     version: "2.1.11.1",
     kind: "minor",
     date: "2026-12-25",

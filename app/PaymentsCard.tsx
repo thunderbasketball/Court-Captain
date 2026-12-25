@@ -59,7 +59,22 @@ export default function PaymentsCard({ org, status, payers = "teams" }: { org: s
         >
           Open Stripe ↗
         </a>
+        <a
+          href={status.live ? "https://dashboard.stripe.com/settings" : "https://dashboard.stripe.com/test/settings"}
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-thunder-blue dark:text-blue-400"
+        >
+          Update Stripe details ↗
+        </a>
       </div>
+      {/* Stripe won't let CourtCaptain open an "update" page for an account with its own full dashboard (checked Dec 25), so
+          this opens Stripe's settings: the organization picks its own account there. */}
+      <p className="text-xs text-zinc-500">
+        Name on card statements and receipts, bank label, or bank account: in Stripe, pick the account ending …
+        {status.account.slice(-6)} at the top left, then Settings → Business → Business details (Statement descriptor) or
+        Settings → Payouts.
+      </p>
     </div>
   );
 }
