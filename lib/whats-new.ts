@@ -52,9 +52,11 @@ export const RELEASES: readonly Release[] = [
           "A team's Uniforms card shows each player's last order in any season (\"Last ordered Nov 20, 2026: #9 YM\"), with Use to bring that number over to their Spring team.",
           "With a design date set, a player who hasn't ordered since (or never ordered) shows New design: needs to order, and Home → Uniforms lists how many on each team.",
           "The size list on the Uniforms card shows only the sizes you offer.",
-          "Coming next: parents answer Needs a uniform and the size in 👪 My family, and pay the Uniform fee by card.",
+          "Parents: 👪 My family → your player's team → 👕 Uniform shows their last order (date, number, size) and asks Needs a uniform? Pick a size, a number and an alternate (the team's taken numbers are listed), then tap Yes. Or tap No. A new design they haven't ordered since is pointed out.",
+          "Coaches and Directors: a parent's Yes counts like ticking Needs a uniform, with their size. A player with no number yet gets the one asked for, or the alternate if it's taken. The Uniforms card shows the answer under the player's name, with who and when, and the Roster shows 👕 parent: needs YM.",
+          "Coming next: parents pay the Uniform fee by card.",
         ],
-        who: ["admin", "owner", "director", "coach"],
+        who: ["admin", "owner", "director", "coach", "parent"],
         needs: ["uniforms"],
       },
       {

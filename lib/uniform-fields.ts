@@ -29,6 +29,13 @@ export type UniformRow = {
   everNumber: string | null;
   everSize: string | null;
   newDesign: boolean;
+  // A parent's answer in My family (CourtUniforms step 3): Needs a uniform? yes (with a size) or no, who and when.
+  parentAnswer: "yes" | "no" | null;
+  parentSize: string | null;
+  parentNumber: string | null; // the number they asked for, and an alternate in case it's taken
+  parentAlt: string | null;
+  parentBy: string | null;
+  parentAt: Date | null;
 };
 
 // Asked to order the new design, unless a new uniform is already on its way (Needs a uniform ticked, not sent yet).

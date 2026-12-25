@@ -14,6 +14,7 @@ import { scheduledGames, type ScheduledGame } from "./scenic-games";
 import { teamScrimmages, type TeamScrimmage } from "./scrimmages";
 import { upcomingOwnPractices, type OwnPractice } from "./team-practices";
 import { easternDate } from "./time";
+import { EVER_ORDER } from "./uniform-order";
 
 export type FamilyTeam = {
   id: string;
@@ -21,7 +22,7 @@ export type FamilyTeam = {
   gender: string;
   level: string;
   season: string | null; // its Season's name (Earl, Dec 24: Winter and Spring side by side)
-  kids: { player: string; firstName: string; name: string; grade: string; number: string | null; size: string | null }[]; // theirs on it
+  kids: { player: string; firstName: string; name: string; grade: string; number: string | null; size: string | null; uniform: KidUniform }[]; // theirs on it
   staff: { role: string; name: string; cell: string }[];
   roster: { name: string; number: string | null }[]; // "Ava L."
   games: ScheduledGame[]; // published
@@ -31,6 +32,21 @@ export type FamilyTeam = {
   scrims: TeamScrimmage[];
   rsvps: Record<string, Record<string, Rsvp>>;
   conflicts: { name: string; text: string }[]; // their player also on another roster in a League, against its rules (and why)
+};
+// Their player's uniform on the team (CourtUniforms step 3, Earl, Dec 24): their newest vendor order in any Season, whether
+// the organization's New uniform design is newer, whether one is ordered at registration or already asked for (not sent
+// yet), and the parent's own answer to "Needs a uniform?".
+export type KidUniform = {
+  lastOrder: { on: string; number: string | null; size: string | null } | null; // on: YYYY-MM-DD, Eastern
+  newDesign: boolean;
+  registered: boolean; // ordered at registration, not sent yet
+  asked: boolean; // a new uniform is asked for (by a coach or a parent), not sent yet
+  answer: "yes" | "no" | null;
+  answerSize: string | null;
+  answerNumber: string | null;
+  answerAlt: string | null;
+  answeredBy: string | null;
+  answeredAt: Date | null;
 };
 type D = Pick<Deps, "pool" | "now">;
 const ROLE: Record<string, string> = { HeadCoach: "Head Coach", AsstCoach: "Asst Coach", Manager: "Team Manager", TeamParent: "Team Parent" };
@@ -58,13 +74,34 @@ export async function familyTeams(deps: D, coachId: string): Promise<{ verified:
     grade: string;
     number: string | null;
     size: string | null;
+    ever_on: string | null;
+    ever_number: string | null;
+    ever_size: string | null;
+    new_design: boolean;
+    registered: boolean;
+    asked: boolean;
+    answer: "yes" | "no" | null;
+    answer_size: string | null;
+    answer_number: string | null;
+    answer_alt: string | null;
+    answered_by: string | null;
+    answered_at: Date | null;
   }>(
     `select t.id::text as team, t.name, t.gender, coalesce(t.season_level, t.level) as level, pp.name as season, p.registrant_id as player,
-            g.first_name as first, g.last_name as last, g.grade, un.number, un.size
+            g.first_name as first, g.last_name as last, g.grade, un.number, un.size,
+            to_char((eo.sent_at at time zone 'America/New_York')::date, 'YYYY-MM-DD') as ever_on, eo.number as ever_number, eo.size as ever_size,
+            (us.design_date is not null and (eo.sent_at is null or (eo.sent_at at time zone 'America/New_York')::date < us.design_date)) as new_design,
+            (coalesce(rg.uniform_needed, false) and eo.sent_at is null) as registered,
+            ((un.needs_uniform_at is not null or un.reorder_at is not null)
+              and (eo.sent_at is null or greatest(un.needs_uniform_at, un.reorder_at) > eo.sent_at)) as asked,
+            un.parent_answer as answer, un.parent_size as answer_size, un.parent_number as answer_number, un.parent_alt as answer_alt, un.parent_by as answered_by, un.parent_at as answered_at
        from users u join season_players g on u.cell in (g.parent1_cell, g.parent2_cell)
        join team_players p on p.registrant_id = g.registrant_id join teams t on t.id = p.team_id
        left join player_programs pp on pp.id = t.program_id
        left join team_uniforms un on un.team_id = p.team_id and un.registrant_id = p.registrant_id
+       left join registrations rg on rg.registrant_id = p.registrant_id
+       left join lateral (${EVER_ORDER}) eo on true
+       left join uniform_settings us on us.org = 'thunder'
       where u.coach_id = $1 and (pp.ends_on is null or pp.ends_on >= $2::date)
       order by lower(p.first_name), coalesce(pp.starts_on, pp.reg_opens) nulls first, t.grade_sort, lower(t.name)`,
     [coachId, easternDate(deps.now())],
@@ -75,7 +112,26 @@ export async function familyTeams(deps: D, coachId: string): Promise<{ verified:
     teams: await Promise.all(
       ids.map(async (id) => {
         const mine = kids.rows.filter((k) => k.team === id);
-        const theirs = mine.map((k) => ({ player: k.player, firstName: k.first, name: `${k.first} ${k.last}`, grade: k.grade, number: k.number, size: k.size }));
+        const theirs = mine.map((k) => ({
+          player: k.player,
+          firstName: k.first,
+          name: `${k.first} ${k.last}`,
+          grade: k.grade,
+          number: k.number,
+          size: k.size,
+          uniform: {
+            lastOrder: k.ever_on ? { on: k.ever_on, number: k.ever_number, size: k.ever_size } : null,
+            newDesign: k.new_design,
+            registered: k.registered,
+            asked: k.asked,
+            answer: k.answer,
+            answerSize: k.answer_size,
+            answerNumber: k.answer_number,
+            answerAlt: k.answer_alt,
+            answeredBy: k.answered_by,
+            answeredAt: k.answered_at,
+          },
+        }));
         const names = new Set(theirs.map((k) => k.name.trim().toLowerCase()));
         // Only their own players, and only ones against the rules (the other team isn't named when it's another organization's).
         const conflicts = (await teamDoubles(deps.pool, { thunderTeamId: id }, deps.now()))

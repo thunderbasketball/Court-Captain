@@ -2,7 +2,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
 import { addPlayers } from "./rosters";
 import { createTestDb } from "./testing/db";
+import { familyTeams } from "./family-team";
 import {
+  answerUniform,
   duplicateNumbers,
   canUnlockUniforms,
   isMissing,
@@ -304,5 +306,81 @@ describe("uniforms", () => {
     // Only the sizes offered.
     expect(await saveUniform(deps(), parent, springTeam, dee, { size: "AXL" })).toMatchObject({ ok: false, message: expect.stringContaining("isn't one of the sizes offered") });
     expect(await saveUniform(deps(), parent, springTeam, dee, { size: "YL" })).toMatchObject({ ok: true });
+  });
+
+  it("CourtUniforms step 3: a parent answers Needs a uniform? for their own player (sizes offered, Season open), seen by the coach", async () => {
+    const spring = (
+      await db.pool.query<{ id: string }>(
+        "insert into player_programs (org, kind, name, reg_opens, starts_on, created_by) values ('thunder', 'Season', 'Spring 2027', '2026-12-31', '2027-03-01', 'x') returning id::text",
+      )
+    ).rows[0].id;
+    const springTeam = (
+      await db.pool.query<{ id: string }>(
+        "insert into teams (name, gender, grades, grade_sort, level, created_by, program_id) values ('4G Spring', 'Girls', '{4}', 4, 'REC', 'x', $1) returning id::text",
+        [spring],
+      )
+    ).rows[0].id;
+    await db.pool.query("insert into team_staff (team_id, coach_id, role, added_by) values ($1, '5550001', 'TeamParent', 'x')", [springTeam]);
+    const dee = `tryout-${
+      (
+        await db.pool.query<{ id: string }>(
+          `insert into tryout_signups (program_id, first_name, last_name, gender, grade, birthdate, school, parent_name, parent_cell, parent_email)
+           values ($1, 'Dee', 'Ray', 'Girls', '4', '2016-06-01', 'School', 'Pat X', '4235550009', 'pat@x.com') returning id::text`,
+          [spring],
+        )
+      ).rows[0].id
+    }`;
+    await db.pool.query(
+      "insert into team_players (team_id, registrant_id, first_name, last_name, gender, grade, grade_sort, rostered_by, rostered_at) values ($1, $2, 'Dee', 'Ray', 'Girls', '4', 4, 'x', now())",
+      [springTeam, dee],
+    );
+    await db.pool.query("insert into users (coach_id, first_name, last_name, cell, email) values ('5550009', 'Pat', 'X', '4235550009', 'pat@x.com')");
+    await db.pool.query("insert into uniform_settings (org, sizes, set_by) values ('thunder', '{YM,YL}', 'x')");
+    const pat = person("5550009", "Pat");
+    const answer = (who: SessionUser, needs: boolean, size: string | null = null, number = "09", alt = "12") =>
+      answerUniform(deps(), who, springTeam, dee, needs, size, { number, alt });
+    // Eve already wears #9 on the team.
+    await db.pool.query(
+      "insert into team_players (team_id, registrant_id, first_name, last_name, gender, grade, grade_sort, rostered_by, rostered_at) values ($1, 'eve', 'Eve', 'Zz', 'Girls', '4', 4, 'x', now())",
+      [springTeam],
+    );
+    await db.pool.query("insert into team_uniforms (team_id, registrant_id, number, updated_by, updated_at) values ($1, 'eve', '9', 'x', now())", [springTeam]);
+
+    // Not their player, or their email isn't confirmed yet: refused.
+    expect(await answer(stranger, true, "YM")).toMatchObject({ ok: false, message: "That player isn't on this team." });
+    expect(await answer(pat, true, "YM")).toMatchObject({ ok: false, message: "That player isn't on this team." });
+    await db.pool.query("update users set verified_email = 'pat@x.com' where coach_id = '5550009'");
+    // A size that isn't offered, or none.
+    expect(await answer(pat, true, "AXL")).toMatchObject({ ok: false, message: "Pick a size from the list." });
+    expect(await answer(pat, true)).toMatchObject({ ok: false, message: "Pick a size." });
+    // A number and a different alternate are needed.
+    expect(await answer(pat, true, "YM", "", "12")).toMatchObject({ ok: false, message: "Pick a number, and an alternate in case it's taken." });
+    expect(await answer(pat, true, "YM", "100", "12")).toMatchObject({ ok: false, message: "A uniform number is 0 to 99." });
+    expect(await answer(pat, true, "YM", "07", "7")).toMatchObject({ ok: false, message: "The alternate needs to be a different number." });
+
+    // Yes, YM: asked for like a coach's tick, with their size; the coach sees who and when.
+    // #9 is taken (Eve), so Dee gets the alternate, #12.
+    expect(await answer(pat, true, "YM")).toEqual({ ok: true, by: "Pat X", number: "12" });
+    const row = async () => (await listUniforms(deps(), parent, springTeam))!.find((r) => r.registrantId === dee)!;
+    expect(await row()).toMatchObject({
+      ordered: true, neededBy: "Pat X", size: "YM", number: "12", askedSize: "YM", askedNumber: "12",
+      parentAnswer: "yes", parentSize: "YM", parentNumber: "9", parentAlt: "12", parentBy: "Pat X",
+    });
+    const fam = (await familyTeams(deps(), "5550009"))!;
+    expect(fam.teams.find((t) => t.id === springTeam)!.kids[0].uniform).toMatchObject({ answer: "yes", answerSize: "YM", answerNumber: "9", answerAlt: "12", asked: true, lastOrder: null, registered: false });
+
+    // No: takes back their own ask.
+    expect(await answer(pat, false)).toMatchObject({ ok: true });
+    expect(await row()).toMatchObject({ ordered: false, neededBy: null, size: null, parentAnswer: "no", parentSize: null });
+
+    // A coach's tick stays when the parent says No; the coach sees both.
+    expect(await setNeedsUniform(deps(), parent, springTeam, dee, true)).toMatchObject({ ok: true });
+    expect(await answer(pat, false)).toMatchObject({ ok: true });
+    expect(await row()).toMatchObject({ ordered: true, neededBy: "Tess X", parentAnswer: "no" });
+
+    // The Season ended: no more answers.
+    await db.pool.query("update player_programs set ends_on = '2027-05-01' where id = $1", [spring]);
+    const later = { pool: db.pool, now: () => new Date("2027-05-02T12:00:00Z") };
+    expect(await answerUniform(later, pat, springTeam, dee, true, "YL", { number: "5", alt: "6" })).toMatchObject({ ok: false, message: "That player isn't on this team." });
   });
 });

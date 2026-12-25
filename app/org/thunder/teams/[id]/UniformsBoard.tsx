@@ -144,6 +144,14 @@ export default function UniformsBoard({
                       Last ordered {orderedOn(r.everOrderedOn)}: {[r.everNumber && `#${r.everNumber}`, r.everSize].filter(Boolean).join(" ")}
                     </span>
                   )}
+                  {r.parentAnswer && (
+                    <span className="block text-xs text-zinc-500">
+                      👪 {r.parentBy}: {r.parentAnswer === "yes"
+                        ? `needs a uniform${r.parentSize ? `, ${r.parentSize}` : ""}${r.parentNumber ? `, #${r.parentNumber}` : ""}${r.parentAlt ? ` (or #${r.parentAlt})` : ""}`
+                        : "doesn't need one"}
+                      {r.parentAt && ` · ${new Date(r.parentAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })}`}
+                    </span>
+                  )}
                   {needsNewDesign(r) && (
                     <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
                       New design: needs to order

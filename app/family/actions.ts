@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { answerOffer } from "@/lib/roster-offers";
+import { answerUniform } from "@/lib/uniforms";
 import { startOfferPayment, type PayPlan } from "@/lib/player-fees";
 import { delayPayment } from "@/lib/fee-charges";
 import { startCardChange } from "@/lib/fee-cards";
@@ -97,6 +98,29 @@ export async function answerMyOffer(offerId: string, accept: boolean) {
     return r;
   } catch (e) {
     console.error("Answering an offer failed:", e);
+    return { ok: false as const, message: "Something went wrong. Please try again." };
+  }
+}
+
+// 👕 "Needs a uniform?" (CourtUniforms step 3, Earl, Dec 24): a parent answers for their player on a team. Whether it's their
+// player, the size offered and the Season are checked in lib/uniforms by the parent's own login.
+export async function answerMyUniform(
+  teamId: string,
+  player: string,
+  needs: boolean,
+  size: string | null,
+  number: string | null = null,
+  alt: string | null = null,
+) {
+  const viewer = await currentUser();
+  if (!viewer) return LOGIN;
+  if (viewer.actingBy) return { ok: false as const, message: VIEW_ONLY };
+  try {
+    const r = await answerUniform({ pool: db, now: () => new Date() }, viewer, String(teamId), String(player), needs === true, size, { number, alt });
+    if (r.ok) revalidatePath("/", "layout");
+    return r;
+  } catch (e) {
+    console.error("Answering about a uniform failed:", e);
     return { ok: false as const, message: "Something went wrong. Please try again." };
   }
 }

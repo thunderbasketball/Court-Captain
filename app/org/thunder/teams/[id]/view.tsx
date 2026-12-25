@@ -244,6 +244,8 @@ async function TeamBody({
   const uniformSizes = uniformSet?.sizes;
   // Each player's uniform number (with Uniforms), shown before their name on the Roster.
   const number = new Map((uniforms ?? []).flatMap((u) => (u.number ? [[u.registrantId, u.number] as const] : [])));
+  // A parent's "Needs a uniform? Yes" in My family (CourtUniforms step 3), shown on the Roster too.
+  const parentNeeds = new Map((uniforms ?? []).flatMap((u) => (u.parentAnswer === "yes" ? [[u.registrantId, u.parentSize] as const] : [])));
 
   const logo = await teamLogo(db, user, "thunder", String(team.id));
   return (
@@ -372,6 +374,9 @@ async function TeamBody({
                 {gradeLabel(p.grade)}
                 {bornLabel(p.birthdate)}
                 {!p.registered && <span className="text-amber-700 dark:text-amber-400"> · not registered</span>}
+                {parentNeeds.has(p.registrantId) && (
+                  <span className="text-zinc-500"> · 👕 parent: needs {parentNeeds.get(p.registrantId)}</span>
+                )}
                 {plans.get(p.registrantId) && (
                   <span className={plans.get(p.registrantId)!.late ? "font-semibold text-red-600 dark:text-red-400" : "text-zinc-500"}>
                     {" "}

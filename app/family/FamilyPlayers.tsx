@@ -7,11 +7,13 @@ import { familyTeams } from "@/lib/family-team";
 import { seasonWord } from "@/lib/contexts";
 import { formatCell } from "@/lib/phone";
 import { easternDate } from "@/lib/time";
+import { uniformSettings } from "@/lib/uniform-settings";
 import { TextIcon } from "../CardIcons";
 import { ChatToggle } from "../InlineToggle";
 import { ScheduleList } from "../LeagueGames";
 import NextSevenDays from "../NextSevenDays";
 import SubCard from "../SubCard";
+import UniformAnswer from "./UniformAnswer";
 import { JerseyNumber, PhoneLink, genderTint } from "../ui";
 
 // My dashboard's Your players: a card for each, tinted Boys blue or Girls pink. Once the parent's email is verified, their team is
@@ -33,6 +35,11 @@ export default async function FamilyPlayers({
     : null;
   const chat =
     !!f?.teams.length && (await hasFeature(db, "thunder", "team-chat"));
+  // CourtUniforms (Dec 24): the parent answers Needs a uniform? on each team, from the sizes offered.
+  const uni =
+    !!f?.teams.length && (await hasFeature(db, "thunder", "uniforms"))
+      ? await uniformSettings(db, "thunder")
+      : null;
   const today = easternDate(now);
   // Their players on a team who aren't in the list given (a Spring player from a tryout sign-up, not in TeamSnap; Earl,
   // Dec 24): a card each too.
@@ -94,6 +101,20 @@ export default async function FamilyPlayers({
                       </span>
                     )}
                   </p>
+                  {uni && (
+                    <UniformAnswer
+                      teamId={t.id}
+                      player={kid.player}
+                      firstName={kid.firstName}
+                      u={kid.uniform}
+                      sizes={uni.sizes}
+                      designDate={uni.designDate}
+                      current={kid.number}
+                      taken={[...new Set(t.roster.flatMap((r) => (r.number && r.number !== kid.number ? [r.number] : [])))].sort(
+                        (a, b) => Number(a) - Number(b) || a.localeCompare(b),
+                      )}
+                    />
+                  )}
                   {t.soon.length > 0 && (
                     <p className="text-sm font-medium text-amber-700 dark:text-amber-300">
                       {t.soon.join(" and ")} Schedule will be published soon.
