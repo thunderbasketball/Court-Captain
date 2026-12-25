@@ -27,6 +27,7 @@ export type StripeApi = {
     // A player's fee (Earl, Dec 22) rather than a League team's: its own reference key, and for a payment plan the card is
     // saved on the organization's account (a Stripe customer) to charge the later payments.
     player?: { saveCard: boolean; email?: string | null; statementSuffix?: string | null };
+    uniform?: boolean; // a player's Uniform fee (CourtUniforms, Dec 24): its own reference key
   }): Promise<{ id: string; url: string; clientSecret?: string }>;
   checkoutPaid(p: { account: string; id: string }): Promise<boolean>;
   // A paid Checkout's reference: Stripe's payment id, and the card in words ("Visa ending 4242 · Apple Pay").

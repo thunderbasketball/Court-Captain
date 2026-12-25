@@ -124,21 +124,22 @@ describe("uniforms", () => {
     expect(await saveUniform(deps(), parent, team, "r1", {})).toMatchObject({ ok: false });
   });
 
-  it("a coach ticks Needs a uniform; it's listed on Home to add to the TeamSnap order until marked Added", async () => {
+  it("the Director of Uniforms ticks Needs a uniform (coaches ask the parent instead); it's listed on Home to add to the TeamSnap order until marked Added", async () => {
     // Bea's family didn't order one: she needs only a number until her coach ticks the box.
     await saveUniform(deps(), parent, team, "r2", { number: "12" });
     expect(await uniformsMissing(deps(), team)).toBe(2); // Ava (no number) and Cy (no number or size)
     expect(await setNeedsUniform(deps(), stranger, team, "r2", true)).toMatchObject({ ok: false });
-    expect(await setNeedsUniform(deps(), parent, team, "r1", true)).toEqual({
+    expect(await setNeedsUniform(deps(), parent, team, "r2", true)).toMatchObject({ ok: false, message: /Ask the parent to order/ });
+    expect(await setNeedsUniform(deps(), director, team, "r1", true)).toEqual({
       ok: false,
       message: "Their family already ordered a uniform.",
     });
-    expect(await setNeedsUniform(deps(), parent, team, "r2", true)).toEqual({ ok: true, by: "Tess X" });
+    expect(await setNeedsUniform(deps(), director, team, "r2", true)).toEqual({ ok: true, by: "Earl X" });
     const bea = async () => (await listUniforms(deps(), parent, team))!.find((r) => r.registrantId === "r2")!;
     expect(await bea()).toMatchObject({
       ordered: true,
       registered: false,
-      neededBy: "Tess X",
+      neededBy: "Earl X",
       addedBy: null,
       number: "12",
       late: true,
@@ -150,7 +151,7 @@ describe("uniforms", () => {
     // Home: Directors of Programs only. Added needs a size first.
     expect(await uniformRequests(deps(), parent)).toBeNull();
     expect((await uniformRequests(deps(), director))!.map((r) => [r.firstName, r.team, r.size, r.neededBy])).toEqual([
-      ["Bea", "4G A", null, "Tess X"],
+      ["Bea", "4G A", null, "Earl X"],
     ]);
     expect(await markUniformAdded(deps(), director, team, "r2")).toMatchObject({ ok: false, message: /size first/ });
     await saveUniform(deps(), parent, team, "r2", { size: "YL" });
@@ -168,7 +169,7 @@ describe("uniforms", () => {
     expect(await bea()).toMatchObject({ ordered: false, neededBy: null, addedBy: null, size: null, number: "12" });
 
     // The sheet showing the order takes them off the list too.
-    await setNeedsUniform(deps(), parent, team, "r2", true);
+    await setNeedsUniform(deps(), director, team, "r2", true);
     await db.pool.query("update registrations set uniform_needed = true where registrant_id = 'r2'");
     expect(await uniformRequests(deps(), director)).toEqual([]);
     // The Uniform Fee added to a family that answered NO: ordered, marked ✱ (added after registration).
@@ -192,7 +193,7 @@ describe("uniforms", () => {
       [send.rows[0].id, team],
     );
     // A family who didn't order one can still be ticked Needs a uniform (lost or outgrown) though her number is locked.
-    expect(await setNeedsUniform(deps(), parent, team, "r2", true)).toMatchObject({ ok: true });
+    expect(await setNeedsUniform(deps(), director, team, "r2", true)).toMatchObject({ ok: true });
     expect(await setNeedsUniform(deps(), parent, team, "r2", false)).toMatchObject({ ok: true });
     const row = async (id: string) => (await listUniforms(deps(), parent, team))!.find((r) => r.registrantId === id)!;
     expect(await row("r1")).toMatchObject({ orderNo: "20261020", locked: true });
@@ -237,8 +238,8 @@ describe("uniforms", () => {
     );
     const ava = async () => (await listUniforms(deps(), parent, team))!.find((r) => r.registrantId === "r1")!;
     expect(await ava()).toMatchObject({ orderNo: "20261020", lastOrderNo: "20261020", reorderBy: null, locked: true });
-    expect(await setNeedsUniform(deps(), parent, team, "r1", true)).toEqual({ ok: true, by: "Tess X" });
-    expect(await ava()).toMatchObject({ orderNo: null, reorderBy: "Tess X", locked: false, size: "YM" });
+    expect(await setNeedsUniform(deps(), director, team, "r1", true)).toEqual({ ok: true, by: "Earl X" });
+    expect(await ava()).toMatchObject({ orderNo: null, reorderBy: "Earl X", locked: false, size: "YM" });
     expect(await saveUniform(deps(), parent, team, "r1", { size: "YL" })).toMatchObject({ ok: true });
     // Unticked: back on the order as it was once the size matches again.
     expect(await setNeedsUniform(deps(), parent, team, "r1", false)).toMatchObject({ ok: true });
@@ -301,7 +302,7 @@ describe("uniforms", () => {
     expect(counts.designDate).toBe("2026-11-01");
     expect(counts.teams.find((t) => t.id === springTeam)).toMatchObject({ name: "4G Spring", players: 2 });
     // Needs a uniform ticked for Dee: on its way, not counted.
-    expect(await setNeedsUniform(deps(), parent, springTeam, dee, true)).toMatchObject({ ok: true });
+    expect(await setNeedsUniform(deps(), director, springTeam, dee, true)).toMatchObject({ ok: true });
     expect((await newDesignByTeam(db.pool))!.teams.find((t) => t.id === springTeam)).toMatchObject({ players: 1 });
     // Only the sizes offered.
     expect(await saveUniform(deps(), parent, springTeam, dee, { size: "AXL" })).toMatchObject({ ok: false, message: expect.stringContaining("isn't one of the sizes offered") });
@@ -359,11 +360,12 @@ describe("uniforms", () => {
     expect(await answer(pat, true, "YM", "07", "7")).toMatchObject({ ok: false, message: "The alternate needs to be a different number." });
 
     // Yes, YM: asked for like a coach's tick, with their size; the coach sees who and when.
-    // #9 is taken (Eve), so Dee gets the alternate, #12.
-    expect(await answer(pat, true, "YM")).toEqual({ ok: true, by: "Pat X", number: "12" });
+    // No Uniform fee: Yes goes straight on the next order. #9 is taken (Eve), so the coach's Use hint is the alternate, #12;
+    // the coach assigns the number (nothing is filled in by itself).
+    expect(await answer(pat, true, "YM")).toEqual({ ok: true, by: "Pat X", pay: false });
     const row = async () => (await listUniforms(deps(), parent, springTeam))!.find((r) => r.registrantId === dee)!;
     expect(await row()).toMatchObject({
-      ordered: true, neededBy: "Pat X", size: "YM", number: "12", askedSize: "YM", askedNumber: "12",
+      ordered: true, neededBy: "Pat X", size: "YM", number: null, askedSize: "YM", askedNumber: "12", awaiting: false,
       parentAnswer: "yes", parentSize: "YM", parentNumber: "9", parentAlt: "12", parentBy: "Pat X",
     });
     const fam = (await familyTeams(deps(), "5550009"))!;
@@ -373,10 +375,10 @@ describe("uniforms", () => {
     expect(await answer(pat, false)).toMatchObject({ ok: true });
     expect(await row()).toMatchObject({ ordered: false, neededBy: null, size: null, parentAnswer: "no", parentSize: null });
 
-    // A coach's tick stays when the parent says No; the coach sees both.
-    expect(await setNeedsUniform(deps(), parent, springTeam, dee, true)).toMatchObject({ ok: true });
+    // The Director's tick stays when the parent says No; the coach sees both.
+    expect(await setNeedsUniform(deps(), director, springTeam, dee, true)).toMatchObject({ ok: true });
     expect(await answer(pat, false)).toMatchObject({ ok: true });
-    expect(await row()).toMatchObject({ ordered: true, neededBy: "Tess X", parentAnswer: "no" });
+    expect(await row()).toMatchObject({ ordered: true, neededBy: "Earl X", parentAnswer: "no" });
 
     // The Season ended: no more answers.
     await db.pool.query("update player_programs set ends_on = '2027-05-01' where id = $1", [spring]);

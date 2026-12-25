@@ -8,6 +8,8 @@ import { seasonWord } from "@/lib/contexts";
 import { formatCell } from "@/lib/phone";
 import { easternDate } from "@/lib/time";
 import { uniformSettings } from "@/lib/uniform-settings";
+import { familyPaysCardFee } from "@/lib/player-fees";
+import { stripeApi } from "@/lib/stripe/client";
 import { TextIcon } from "../CardIcons";
 import { ChatToggle } from "../InlineToggle";
 import { ScheduleList } from "../LeagueGames";
@@ -40,6 +42,8 @@ export default async function FamilyPlayers({
     !!f?.teams.length && (await hasFeature(db, "thunder", "uniforms"))
       ? await uniformSettings(db, "thunder")
       : null;
+  // Who pays the card fee on the Uniform fee (null: paying by card isn't set up).
+  const uniCard = uni?.feeCents ? await familyPaysCardFee(db, stripeApi()) : null;
   const today = easternDate(now);
   // Their players on a team who aren't in the list given (a Spring player from a tryout sign-up, not in TeamSnap; Earl,
   // Dec 24): a card each too.
@@ -109,6 +113,8 @@ export default async function FamilyPlayers({
                       u={kid.uniform}
                       sizes={uni.sizes}
                       designDate={uni.designDate}
+                      feeCents={uni.feeCents}
+                      familyCardFee={uniCard}
                       current={kid.number}
                       taken={[...new Set(t.roster.flatMap((r) => (r.number && r.number !== kid.number ? [r.number] : [])))].sort(
                         (a, b) => Number(a) - Number(b) || a.localeCompare(b),

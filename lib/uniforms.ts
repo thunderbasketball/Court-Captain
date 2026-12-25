@@ -8,7 +8,7 @@ import type { SessionUser } from "./auth/service";
 import { canSeeRoster } from "./rosters";
 import { withTx } from "./sql";
 import { SIZES, type UniformRow } from "./uniform-fields";
-import { EVER_ORDER, SENT_HERE } from "./uniform-order";
+import { AWAITING, EVER_ORDER, ON_ITS_WAY, SENT_HERE } from "./uniform-order";
 import { uniformSettings } from "./uniform-settings";
 import { hasArea, isOrgOwner, isThunderAdmin } from "./org-admin";
 import { hasFeature } from "./features";
@@ -117,6 +117,7 @@ export async function listUniforms(deps: Deps, viewer: SessionUser, teamId: stri
                                  where x.team_id = p.team_id and x.registrant_id <> p.registrant_id and x.number = u.parent_number)
                    then u.parent_alt else u.parent_number end end, g.uniform_number) as "askedNumber",
             u.parent_number as "parentNumber", u.parent_alt as "parentAlt",
+            ${AWAITING("u", "eo")} as awaiting, u.ask_parent_by as "askedParentBy", u.ask_parent_at as "askedParentAt",
             u.parent_answer as "parentAnswer", u.parent_size as "parentSize", u.parent_by as "parentBy", u.parent_at as "parentAt",
             u.number, u.size, u.updated_by as "updatedBy", u.updated_at as "updatedAt", o.order_no as "orderNo",
             coalesce(${LOCKED}, false) as locked, u.unlocked_by as "unlockedBy",
@@ -242,6 +243,10 @@ export async function setNeedsUniform(
   on: unknown,
 ): Promise<Result<{ by: string }>> {
   if (!isId(teamId) || !isRegistrant(registrantId)) return { ok: false, message: "That player isn't on this team." };
+  // CourtUniforms step 4 (Earl, Dec 24): parents order uniforms, paid first. A coach asks the parent to order
+  // (askParentToOrder); only the Director of Uniforms still orders one straight onto the next order.
+  if (on === true && !hasArea(viewer, "uniforms"))
+    return { ok: false, message: "Ask the parent to order instead: a uniform is ordered once it's paid." };
   return withTx(deps.pool, async (q) => {
     if (!(await canSeeRoster(q, viewer, teamId)))
       return { ok: false as const, message: "Only this team's staff can set uniforms." };
@@ -375,10 +380,78 @@ export async function newDesignByTeam(
   };
 }
 
-// A parent's "Needs a uniform?" for their player on a team (CourtUniforms step 3, Earl, Dec 24), in My family: Yes with a
-// size, or No. Only a parent on the player (their verified login's cell on the player's registration or tryout sign-up),
-// while the team's Season hasn't ended. Yes asks for one the same way a coach's tick does (a new one after an order); No
-// takes back only what this parent asked for (never a coach's tick, nor anything already on an order). Who and when are kept.
+// Puts a uniform on the next vendor order (CourtUniforms step 4: once it's paid, recorded as cash, check or waived, or free
+// with no Uniform fee): Needs a uniform, or a new one once they've been on an order, with the size while it can still change
+// (not locked, not added to the TeamSnap order). `q` holds the team's uniform lock (in a transaction).
+export async function applyOrder(q: Pick<Pool, "query">, teamId: string, registrantId: string, size: string | null, by: string, at: Date) {
+  const on = await lockState(q, teamId, registrantId);
+  if (!on) return false;
+  const added = (await q.query<{ added: string | null }>("select order_added_by as added from team_uniforms where team_id = $1 and registrant_id = $2", [teamId, registrantId]))
+    .rows[0]?.added;
+  const setSize = !!size && !on.locked && !added;
+  if (on.last_order_no)
+    await q.query(
+      `insert into team_uniforms (team_id, registrant_id, updated_by, updated_at, reorder_by, reorder_at, size)
+       values ($1, $2, $3, $4, $3, $4, $5)
+       on conflict (team_id, registrant_id) do update set
+         reorder_by = case when $6 then team_uniforms.reorder_by else excluded.reorder_by end,
+         reorder_at = case when $6 then team_uniforms.reorder_at else excluded.reorder_at end,
+         size = case when $7 then excluded.size else team_uniforms.size end,
+         updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+      [teamId, registrantId, by, at, size, on.reorder_pending, setSize],
+    );
+  else
+    await q.query(
+      `insert into team_uniforms (team_id, registrant_id, updated_by, updated_at, needs_uniform_by, needs_uniform_at, size)
+       values ($1, $2, $3, $4, $3, $4, $5)
+       on conflict (team_id, registrant_id) do update set
+         needs_uniform_by = coalesce(team_uniforms.needs_uniform_by, excluded.needs_uniform_by),
+         needs_uniform_at = coalesce(team_uniforms.needs_uniform_at, excluded.needs_uniform_at),
+         size = case when $6 then excluded.size else team_uniforms.size end,
+         updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+      [teamId, registrantId, by, at, size, setSize],
+    );
+  return true;
+}
+
+// Where a player's uniform stands on a team: a new one on its way (on the next order), the parent's order waiting for
+// payment, and whether a real payment (not free) put it on the order.
+export async function uniformState(q: Pick<Pool, "query">, teamId: string, registrantId: string) {
+  return (
+    await q.query<{ on_its_way: boolean; awaiting: boolean; paid: boolean; needs_by: string | null; reorder_by: string | null; added: string | null }>(
+      `select ${ON_ITS_WAY("u", "eo")} as on_its_way, ${AWAITING("u", "eo")} as awaiting,
+              exists (select 1 from uniform_payments x where x.team_id = p.team_id and x.registrant_id = p.registrant_id and x.status = 'paid'
+                        and x.method <> 'free' and x.paid_at >= coalesce(greatest(u.needs_uniform_at, u.reorder_at), 'epoch'::timestamptz)) as paid,
+              u.needs_uniform_by as needs_by, u.reorder_by, u.order_added_by as added
+         from team_players p
+         left join team_uniforms u on u.team_id = p.team_id and u.registrant_id = p.registrant_id
+         left join lateral (${EVER_ORDER}) eo on true
+        where p.team_id = $1 and p.registrant_id = $2`,
+      [teamId, registrantId],
+    )
+  ).rows[0] ?? null;
+}
+
+// A parent on the player (their verified login's cell on its registration or tryout sign-up), while the team's Season is open.
+export async function isParentOn(q: Pick<Pool, "query">, viewer: SessionUser, teamId: string, registrantId: string, now: Date) {
+  const r = await q.query(
+    `select 1 from team_players p
+       join season_players g on g.registrant_id = p.registrant_id
+       join users u on u.coach_id = $3 and u.active and u.cell in (g.parent1_cell, g.parent2_cell)
+            and u.email is not null and lower(trim(u.email)) = lower(trim(coalesce(u.verified_email, '')))
+       join teams t on t.id = p.team_id
+       left join player_programs pp on pp.id = t.program_id
+      where p.team_id = $1 and p.registrant_id = $2 and (pp.ends_on is null or pp.ends_on >= $4::date)
+      limit 1`,
+    [teamId, registrantId, viewer.coachId, easternDate(now)],
+  );
+  return r.rows.length > 0;
+}
+
+// A parent orders a uniform for their player on a team, in My family (CourtUniforms steps 3 and 4, Earl, Dec 24): Yes with a
+// size, a number and an alternate (the coach assigns numbers; these are their request), or No. With a Uniform fee it waits
+// for payment (`pay` true) and isn't ordered until it's paid; with none it goes on the next order. A new uniform already on
+// its way only takes their new size. No takes back only what isn't paid: their own free ask, or an order waiting for payment.
 export async function answerUniform(
   deps: Deps,
   viewer: SessionUser,
@@ -387,20 +460,19 @@ export async function answerUniform(
   needs: unknown,
   size: unknown,
   nums: { number?: unknown; alt?: unknown } = {},
-): Promise<Result<{ by: string; number: string | null }>> {
+): Promise<Result<{ by: string; pay: boolean }>> {
   const NOT_YOURS = "That player isn't on this team.";
   if (!isId(teamId) || !isRegistrant(registrantId) || typeof needs !== "boolean") return { ok: false, message: NOT_YOURS };
   if (!(await hasFeatureUniforms(deps.pool))) return { ok: false, message: "Uniforms aren't set up for this organization." };
+  const settings = await uniformSettings(deps.pool, "thunder");
   let pick: string | null = null;
-  if (needs) {
-    if (typeof size !== "string" || !size) return { ok: false, message: "Pick a size." };
-    if (!(await uniformSettings(deps.pool, "thunder")).sizes.includes(size)) return { ok: false, message: "Pick a size from the list." };
-    pick = size;
-  }
-  // With Yes: the number they'd like, and an alternate in case it's taken on the team ("07" is 7; "0" and "00" differ).
   let want: string | null = null;
   let alt: string | null = null;
   if (needs) {
+    if (typeof size !== "string" || !size) return { ok: false, message: "Pick a size." };
+    if (!settings.sizes.includes(size)) return { ok: false, message: "Pick a size from the list." };
+    pick = size;
+    // The number they'd like, and an alternate in case it's taken ("07" is 7; "0" and "00" differ).
     const n = (v: unknown) => (typeof v === "string" ? v.trim() : "");
     const [a, b] = [n(nums.number), n(nums.alt)];
     if (!a || !b) return { ok: false, message: "Pick a number, and an alternate in case it's taken." };
@@ -410,88 +482,37 @@ export async function answerUniform(
     if (want === alt) return { ok: false, message: "The alternate needs to be a different number." };
   }
   return withTx(deps.pool, async (q) => {
-    const mine = await q.query(
-      `select 1 from team_players p
-         join season_players g on g.registrant_id = p.registrant_id
-         join users u on u.coach_id = $3 and u.active and u.cell in (g.parent1_cell, g.parent2_cell)
-              and u.email is not null and lower(trim(u.email)) = lower(trim(coalesce(u.verified_email, '')))
-         join teams t on t.id = p.team_id
-         left join player_programs pp on pp.id = t.program_id
-        where p.team_id = $1 and p.registrant_id = $2 and (pp.ends_on is null or pp.ends_on >= $4::date)
-        limit 1`,
-      [teamId, registrantId, viewer.coachId, easternDate(deps.now())],
-    );
-    if (!mine.rows.length) return { ok: false as const, message: NOT_YOURS };
+    if (!(await isParentOn(q, viewer, teamId, registrantId, deps.now()))) return { ok: false as const, message: NOT_YOURS };
     await q.query("select pg_advisory_xact_lock(hashtext('uniform:' || $1))", [teamId]);
+    const st = await uniformState(q, teamId, registrantId);
     const on = await lockState(q, teamId, registrantId);
-    if (!on) return { ok: false as const, message: NOT_YOURS };
-    if (on.registered && !on.last_order_no)
-      return { ok: false as const, message: "You ordered a uniform at registration. To change it, ask your coach." };
+    if (!st || !on) return { ok: false as const, message: NOT_YOURS };
     const by = `${viewer.firstName} ${viewer.lastName}`;
     const at = deps.now();
-    const cur = (
-      await q.query<{ needs_by: string | null; added: string | null; reorder_by: string | null }>(
-        "select needs_uniform_by as needs_by, order_added_by as added, reorder_by from team_uniforms where team_id = $1 and registrant_id = $2",
-        [teamId, registrantId],
-      )
-    ).rows[0];
-    let got: string | null = null;
+    let pay = false;
+    // An order still waiting for payment is replaced by this answer.
+    await q.query("update uniform_payments set status = 'canceled' where team_id = $1 and registrant_id = $2 and status = 'pending'", [teamId, registrantId]);
     if (needs) {
-      // Their size goes on the uniform too while it can still change (not locked, not on an order yet).
-      const setSize = !on.locked && !cur?.added;
-      if (on.last_order_no)
-        // Already ordered once: a new one, in the next order (unless one is already asked for).
+      if (st.on_its_way) await applyOrder(q, teamId, registrantId, pick, by, at); // already on the next order: their size
+      else if (!settings.feeCents) {
+        await applyOrder(q, teamId, registrantId, pick, by, at);
         await q.query(
-          `insert into team_uniforms (team_id, registrant_id, updated_by, updated_at, reorder_by, reorder_at, size)
-           values ($1, $2, $3, $4, $3, $4, $5)
-           on conflict (team_id, registrant_id) do update set
-             reorder_by = case when $6 then team_uniforms.reorder_by else excluded.reorder_by end,
-             reorder_at = case when $6 then team_uniforms.reorder_at else excluded.reorder_at end,
-             size = case when $7 then excluded.size else team_uniforms.size end,
-             updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-          [teamId, registrantId, by, at, pick, on.reorder_pending, setSize],
+          `insert into uniform_payments (team_id, registrant_id, size, cents, method, status, started_by, started_at, paid_at)
+           values ($1, $2, $3, 0, 'free', 'paid', $4, $5, $5)`,
+          [teamId, registrantId, pick, by, at],
         );
-      else
-        await q.query(
-          `insert into team_uniforms (team_id, registrant_id, updated_by, updated_at, needs_uniform_by, needs_uniform_at, size)
-           values ($1, $2, $3, $4, $3, $4, $5)
-           on conflict (team_id, registrant_id) do update set
-             needs_uniform_by = coalesce(team_uniforms.needs_uniform_by, excluded.needs_uniform_by),
-             needs_uniform_at = coalesce(team_uniforms.needs_uniform_at, excluded.needs_uniform_at),
-             size = case when $6 then excluded.size else team_uniforms.size end,
-             updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-          [teamId, registrantId, by, at, pick, setSize],
-        );
-      // No number yet on this team (and it can still change): the one they asked for, or the alternate if it's taken.
-      if (setSize) {
-        const taken = new Set(
-          (
-            await q.query<{ number: string }>(
-              `select u.number from team_uniforms u join team_players p on p.team_id = u.team_id and p.registrant_id = u.registrant_id
-                where u.team_id = $1 and u.registrant_id <> $2 and u.number is not null`,
-              [teamId, registrantId],
-            )
-          ).rows.map((x) => x.number),
-        );
-        const free = [want!, alt!].find((x) => !taken.has(x));
-        if (free)
-          got = (
-            await q.query<{ number: string | null }>(
-              "update team_uniforms set number = coalesce(number, $3) where team_id = $1 and registrant_id = $2 returning number",
-              [teamId, registrantId, free],
-            )
-          ).rows[0]?.number ?? null;
-      }
-    } else if (cur) {
-      // No: take back only this parent's own ask that isn't on an order yet.
-      if (cur.needs_by === by && !on.last_order_no) {
-        if (cur.added) return { ok: false as const, message: `It's already on the order (added by ${cur.added}). Ask the Director of Programs.` };
+      } else pay = true;
+    } else if (st.on_its_way) {
+      if (st.paid) return { ok: false as const, message: "It's paid and goes on the next order. To change it, ask the Director of Programs." };
+      // Their own free ask, not on an order yet: taken back. A coach's or Director's stays.
+      if (st.needs_by === by && !on.last_order_no) {
+        if (st.added) return { ok: false as const, message: `It's already on the order (added by ${st.added}). Ask the Director of Programs.` };
         await q.query(
           `update team_uniforms set needs_uniform_by = null, needs_uniform_at = null, size = null, updated_by = $3, updated_at = $4
             where team_id = $1 and registrant_id = $2`,
           [teamId, registrantId, by, at],
         );
-      } else if (cur.reorder_by === by && on.reorder_pending)
+      } else if (st.reorder_by === by && on.reorder_pending)
         await q.query(
           "update team_uniforms set reorder_by = null, reorder_at = null, updated_by = $3, updated_at = $4 where team_id = $1 and registrant_id = $2",
           [teamId, registrantId, by, at],
@@ -505,7 +526,7 @@ export async function answerUniform(
          parent_number = excluded.parent_number, parent_alt = excluded.parent_alt`,
       [teamId, registrantId, by, at, needs ? "yes" : "no", pick, want, alt],
     );
-    return { ok: true as const, by, number: got };
+    return { ok: true as const, by, pay };
   });
 }
 

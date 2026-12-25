@@ -521,7 +521,7 @@ async function TeamBody({
                     <HowUniformsWork />
                   </div>
                 </div>
-                <UniformsBoard teamId={team.id} rows={who ? uniforms : uniforms.map((r) => ({ ...r, updatedBy: null }))} who={who} canUnlock={canUnlock} sizes={uniformSizes} />
+                <UniformsBoard teamId={team.id} rows={who ? uniforms : uniforms.map((r) => ({ ...r, updatedBy: null }))} who={who} canUnlock={canUnlock} sizes={uniformSizes} canOrder={hasArea(user, "uniforms")} />
               </>
             ),
           }

@@ -6,7 +6,7 @@ import { gradeLabel } from "@/lib/grades";
 import { SIZES, duplicateNumbers, isMissing, needsNewDesign, type UniformRow } from "@/lib/uniform-fields";
 import { Toast } from "../../../../client-ui";
 import { JerseyNumber } from "../../../../ui";
-import { saveUniform, setNeedsUniform, setUniformLock } from "../actions";
+import { askParentToOrder, recordUniformPayment, saveUniform, setNeedsUniform, setUniformLock } from "../actions";
 
 // "Nov 20, 2026" from YYYY-MM-DD.
 const orderedOn = (d: string | null) =>
@@ -25,12 +25,14 @@ export default function UniformsBoard({
   who,
   canUnlock,
   sizes = SIZES,
+  canOrder = false,
 }: {
   teamId: string;
   rows: UniformRow[];
   who: boolean;
   canUnlock: boolean;
   sizes?: readonly string[]; // the sizes the organization offers (gear → Feature Settings → CourtUniforms)
+  canOrder?: boolean; // a Director of Uniforms: orders one straight onto the next order, and records cash, check or waived
 }) {
   const router = useRouter();
   const [rows, setRows] = useState(initial);
@@ -89,6 +91,21 @@ export default function UniformsBoard({
       return setError(`${row.firstName} ${row.lastName}: ${r.message}`);
     }
     setRows((list) => list.map((x) => (x.registrantId === row.registrantId ? { ...x, neededBy: on ? r.by : null } : x)));
+    router.refresh();
+  }
+
+  // Ask the parent to order (they're emailed), or take it back.
+  async function askParent(row: UniformRow, on: boolean) {
+    const r = await askParentToOrder(teamId, row.registrantId, on);
+    if (!r.ok) return setError(`${row.firstName} ${row.lastName}: ${r.message}`);
+    setRows((list) => list.map((x) => (x.registrantId === row.registrantId ? { ...x, askedParentBy: on ? r.by : null } : x)));
+    router.refresh();
+  }
+
+  // A Director of Uniforms: the parent's order paid in cash or check, or waived; it goes on the next order.
+  async function record(row: UniformRow, method: "cash" | "check" | "waived") {
+    const r = await recordUniformPayment(teamId, row.registrantId, method);
+    if (!r.ok) return setError(`${row.firstName} ${row.lastName}: ${r.message}`);
     router.refresh();
   }
 
@@ -161,7 +178,9 @@ export default function UniformsBoard({
                 {(() => {
                   // Ordered at registration, or added to the TeamSnap order after their coach asked: ordered.
                   const waiting = !r.registered && !!r.neededBy && !r.addedBy;
-                  const [tone, text] = r.reorderBy
+                  const [tone, text] = r.awaiting
+                    ? ["bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300", "Parent ordered · waiting for payment"]
+                    : r.reorderBy
                     ? ["bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300", "Needs a new uniform · not ordered yet"]
                     : r.orderNo
                     ? ["bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300", `Ordered · #${r.orderNo}`]
@@ -210,7 +229,7 @@ export default function UniformsBoard({
                           </span>
                         )
                       )}
-                      {(r.lastOrderNo || !r.registered) && (
+                      {(r.lastOrderNo || !r.registered) && (canOrder || (r.lastOrderNo ? !!r.reorderBy : !!r.neededBy)) && (
                         <label className="flex items-center gap-2 text-sm">
                           Needs a uniform
                           <input
@@ -220,6 +239,30 @@ export default function UniformsBoard({
                             onChange={(e) => needs(r, e.target.checked)}
                           />
                         </label>
+                      )}
+                      {/* CourtUniforms step 4: parents order (paid first); the coach asks them to. */}
+                      {!r.awaiting && !(r.lastOrderNo ? r.reorderBy : r.neededBy) && (
+                        <button
+                          type="button"
+                          onClick={() => askParent(r, !r.askedParentBy)}
+                          className="text-xs font-semibold text-thunder-blue hover:underline dark:text-blue-400"
+                        >
+                          {r.askedParentBy ? "✓ Parent asked to order · Undo" : "Ask the parent to order"}
+                        </button>
+                      )}
+                      {r.awaiting && canOrder && (
+                        <span className="flex gap-2 text-xs">
+                          {(["cash", "check", "waived"] as const).map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => record(r, m)}
+                              className="rounded-full px-2 py-0.5 font-semibold ring-1 ring-zinc-950/15 dark:ring-white/20"
+                            >
+                              {m === "cash" ? "Cash" : m === "check" ? "Check" : "Waive"}
+                            </button>
+                          ))}
+                        </span>
                       )}
                       {r.lastOrderNo && r.reorderBy && (
                         <span className="text-xs text-zinc-400">By {r.reorderBy} · goes in the next order</span>

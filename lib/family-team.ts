@@ -14,7 +14,7 @@ import { scheduledGames, type ScheduledGame } from "./scenic-games";
 import { teamScrimmages, type TeamScrimmage } from "./scrimmages";
 import { upcomingOwnPractices, type OwnPractice } from "./team-practices";
 import { easternDate } from "./time";
-import { EVER_ORDER } from "./uniform-order";
+import { AWAITING, EVER_ORDER, ON_ITS_WAY } from "./uniform-order";
 
 export type FamilyTeam = {
   id: string;
@@ -43,6 +43,8 @@ export type KidUniform = {
   asked: boolean; // a new uniform is asked for (by a coach or a parent), not sent yet
   answer: "yes" | "no" | null;
   answerSize: string | null;
+  awaiting: boolean; // their order is waiting for payment (CourtUniforms step 4): not ordered until paid
+  coachAsked: string | null; // the coach who asked them to order one (until they answer)
   answerNumber: string | null;
   answerAlt: string | null;
   answeredBy: string | null;
@@ -82,6 +84,8 @@ export async function familyTeams(deps: D, coachId: string): Promise<{ verified:
     asked: boolean;
     answer: "yes" | "no" | null;
     answer_size: string | null;
+    awaiting: boolean;
+    coach_asked: string | null;
     answer_number: string | null;
     answer_alt: string | null;
     answered_by: string | null;
@@ -94,7 +98,10 @@ export async function familyTeams(deps: D, coachId: string): Promise<{ verified:
             (coalesce(rg.uniform_needed, false) and eo.sent_at is null) as registered,
             ((un.needs_uniform_at is not null or un.reorder_at is not null)
               and (eo.sent_at is null or greatest(un.needs_uniform_at, un.reorder_at) > eo.sent_at)) as asked,
-            un.parent_answer as answer, un.parent_size as answer_size, un.parent_number as answer_number, un.parent_alt as answer_alt, un.parent_by as answered_by, un.parent_at as answered_at
+            un.parent_answer as answer, un.parent_size as answer_size, ${AWAITING("un", "eo")} as awaiting,
+            case when un.ask_parent_at is not null and (un.parent_at is null or un.parent_at < un.ask_parent_at) and not coalesce(${ON_ITS_WAY("un", "eo")}, false)
+                 then un.ask_parent_by end as coach_asked,
+            un.parent_number as answer_number, un.parent_alt as answer_alt, un.parent_by as answered_by, un.parent_at as answered_at
        from users u join season_players g on u.cell in (g.parent1_cell, g.parent2_cell)
        join team_players p on p.registrant_id = g.registrant_id join teams t on t.id = p.team_id
        left join player_programs pp on pp.id = t.program_id
@@ -126,6 +133,8 @@ export async function familyTeams(deps: D, coachId: string): Promise<{ verified:
             asked: k.asked,
             answer: k.answer,
             answerSize: k.answer_size,
+            awaiting: k.awaiting,
+            coachAsked: k.coach_asked,
             answerNumber: k.answer_number,
             answerAlt: k.answer_alt,
             answeredBy: k.answered_by,

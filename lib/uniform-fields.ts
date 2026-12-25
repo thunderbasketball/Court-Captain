@@ -34,6 +34,9 @@ export type UniformRow = {
   parentSize: string | null;
   parentNumber: string | null; // the number they asked for, and an alternate in case it's taken
   parentAlt: string | null;
+  awaiting: boolean; // the parent's order is waiting for payment (CourtUniforms step 4): not ordered until paid
+  askedParentBy: string | null; // a coach asked the parent to order one
+  askedParentAt: Date | null;
   parentBy: string | null;
   parentAt: Date | null;
 };

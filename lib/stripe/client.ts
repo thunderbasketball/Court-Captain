@@ -37,8 +37,8 @@ export function stripeApi(): StripeApi | null {
           use_case: { type: "account_onboarding", account_onboarding: { refresh_url: refreshUrl, return_url: returnUrl } },
         })
       ).url,
-    createCheckout: async ({ account, lines, successUrl, cancelUrl, ref, embedded, player }) => {
-      const key = player ? "courtcaptain_player_payment" : "courtcaptain_payment";
+    createCheckout: async ({ account, lines, successUrl, cancelUrl, ref, embedded, player, uniform }) => {
+      const key = uniform ? "courtcaptain_uniform_payment" : player ? "courtcaptain_player_payment" : "courtcaptain_payment";
       const c = await s.checkout.sessions.create(
         {
           mode: "payment",
@@ -66,7 +66,7 @@ export function stripeApi(): StripeApi | null {
           ...(player?.saveCard ? { customer_creation: "always" as const } : {}),
           ...(player?.email ? { customer_email: player.email } : {}),
         },
-        { stripeAccount: account, idempotencyKey: `${player ? "cc-pp" : "cc-reg"}-${ref}${embedded ? "-in-page" : ""}` },
+        { stripeAccount: account, idempotencyKey: `${uniform ? "cc-up" : player ? "cc-pp" : "cc-reg"}-${ref}${embedded ? "-in-page" : ""}` },
       );
       return { id: c.id, url: c.url ?? "", clientSecret: c.client_secret ?? undefined };
     },

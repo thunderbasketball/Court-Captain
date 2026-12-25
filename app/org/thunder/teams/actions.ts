@@ -13,6 +13,7 @@ import { stripeApi } from "@/lib/stripe/client";
 import * as teams from "@/lib/teams";
 import * as thunderImport from "@/lib/thunder-team-import";
 import * as uniforms from "@/lib/uniforms";
+import * as uniformPay from "@/lib/uniform-payments";
 import type { CreateTeamInput, CreateTeamResult, UpdateTeamInput } from "@/lib/teams";
 
 const deps = { pool: db, now: () => new Date() };
@@ -105,6 +106,16 @@ export async function saveUniform(
 // on: the player needs a uniform though their family didn't order one (checked again in lib/uniforms).
 export async function setNeedsUniform(teamId: string, registrantId: string, on: boolean) {
   return guarded((u) => uniforms.setNeedsUniform(deps, u, String(teamId), String(registrantId), on === true), "uniforms");
+}
+
+// CourtUniforms step 4 (Earl, Dec 24): a coach asks the parent to order a uniform (they're emailed), or takes the ask back.
+export async function askParentToOrder(teamId: string, registrantId: string, on: boolean) {
+  return guarded((u) => uniformPay.askParentToOrder(offerDeps(), u, String(teamId), String(registrantId), on === true), "uniforms");
+}
+
+// A Director of Uniforms: a parent's order waiting for payment, paid in cash or check, or waived (checked in lib/uniform-payments).
+export async function recordUniformPayment(teamId: string, registrantId: string, method: "cash" | "check" | "waived") {
+  return guarded((u) => uniformPay.recordUniformPayment(deps, u, String(teamId), String(registrantId), method), "uniforms");
 }
 
 // Unlock a player's uniform info to change it (a team coach, Admin, Director of Programs or Owner), or Lock it again.

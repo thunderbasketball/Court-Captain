@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { answerOffer } from "@/lib/roster-offers";
 import { answerUniform } from "@/lib/uniforms";
+import { startUniformPayment } from "@/lib/uniform-payments";
 import { startOfferPayment, type PayPlan } from "@/lib/player-fees";
 import { delayPayment } from "@/lib/fee-charges";
 import { startCardChange } from "@/lib/fee-cards";
@@ -122,6 +123,20 @@ export async function answerMyUniform(
   } catch (e) {
     console.error("Answering about a uniform failed:", e);
     return { ok: false as const, message: "Something went wrong. Please try again." };
+  }
+}
+
+// Pay the Uniform fee for a parent's order (CourtUniforms step 4, Dec 24): opens Stripe's card form in the page. Checked in
+// lib/uniform-payments.
+export async function payMyUniform(teamId: string, player: string) {
+  const viewer = await currentUser();
+  if (!viewer) return LOGIN;
+  if (viewer.actingBy) return { ok: false as const, message: VIEW_ONLY };
+  try {
+    return await startUniformPayment(stripeDeps(), viewer, String(teamId), String(player), await actionBase());
+  } catch (e) {
+    console.error("Starting a uniform payment failed:", e);
+    return { ok: false as const, message: "Stripe couldn't open its card form. Please try again." };
   }
 }
 

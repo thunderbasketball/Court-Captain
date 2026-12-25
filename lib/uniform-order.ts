@@ -73,3 +73,11 @@ export async function bringUniform(q: Q, registrantId: string, teamId: string, b
     [teamId, registrantId],
   );
 }
+
+// A new uniform on its way for a team's player (u: team_uniforms, eo: EVER_ORDER): Needs a uniform, or a re-order, not sent
+// to the vendor since.
+export const ON_ITS_WAY = (u: string, eo: string) =>
+  `((${u}.needs_uniform_at is not null or ${u}.reorder_at is not null) and (${eo}.sent_at is null or greatest(${u}.needs_uniform_at, ${u}.reorder_at) > ${eo}.sent_at))`;
+// A parent's order waiting for payment (CourtUniforms step 4): they answered Yes, it isn't on its way, and nothing was sent since.
+export const AWAITING = (u: string, eo: string) =>
+  `coalesce(${u}.parent_answer = 'yes' and not ${ON_ITS_WAY(u, eo)} and (${eo}.sent_at is null or ${eo}.sent_at < ${u}.parent_at), false)`;

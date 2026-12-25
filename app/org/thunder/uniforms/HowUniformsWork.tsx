@@ -4,15 +4,15 @@ import SubCard from "../../../SubCard";
 const STEPS: { who: string; what: string }[] = [
   {
     who: "Parent registers",
-    what: "Needs a uniform: gives the size (and the number they'd like). Already has one: gives the number on it. Both show to the coach as “Parent asked”.",
+    what: "Winter (TeamSnap): gave the size and the number they'd like, shown to the coach as “Parent asked”.",
   },
   {
     who: "Coach verifies",
     what: "The coach decides each player's number, and sets the size for those ordering (Use, or fix it). A player who already has a uniform locks 🔒 once their number is saved.",
   },
   {
-    who: "Coach: Needs a uniform",
-    what: "Any player can be ticked: a family that didn't order one, or a player whose uniform was already ordered but is outgrown or lost (a new one goes in the next order). Coming: this emails the parent a link to give the size, with payment instructions.",
+    who: "Parent orders and pays",
+    what: "In 👪 My family: the size, the number they'd like and an alternate, then the Uniform fee by card. It's ordered once paid (also re-orders: outgrown or lost). A coach taps Ask the parent to order to email them. The Director of Uniforms can record Cash, Check or Waive.",
   },
   {
     who: "Director orders",
