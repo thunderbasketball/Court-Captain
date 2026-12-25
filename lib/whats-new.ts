@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.13.1",
+    kind: "minor",
+    date: "2026-12-25",
+    title: "A daily tryout summary",
+    items: [
+      {
+        key: "tryout-daily-summary",
+        title: "📬 A daily email of new tryout sign-ups",
+        purpose: "For Directors of Programs (Owners when there are none): see who signed up for tryouts, and which link brought them, without opening the app.",
+        how: [
+          "Each morning around 7 AM you get one email per Season: who signed up or withdrew in the last 24 hours (grade, Boys or Girls, and the link they came from), and how many are signed up now.",
+          "No sign-ups that day: no email. The full list stays in Programs → the Season → 📣 Tryout registration.",
+        ],
+        who: ["director", "owner"],
+        needs: ["court-players"],
+      },
+    ],
+  },
+  {
     version: "2.1.12.1",
     kind: "minor",
     date: "2026-12-25",
