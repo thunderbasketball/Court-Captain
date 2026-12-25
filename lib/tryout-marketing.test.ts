@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createTestDb } from "./testing/db";
-import { cleanSource, countClick, currentTryoutSeason, sourceCounts, tryoutFeed } from "./tryout-marketing";
+import { createTestDb, grant } from "./testing/db";
+import { cleanSource, countClick, currentTryoutSeason, signupSources, sourceCounts, tryoutFeed } from "./tryout-marketing";
 
 describe("tryout marketing", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -30,6 +30,20 @@ describe("tryout marketing", () => {
               ($1, 'Bea', 'Y', 'Girls', '5', '2015-05-01', 'School', 'Sam Y', '4235550006', 'sam@example.com', null)`,
       [prog],
     );
+  });
+
+  it("the tryout page's sources chart: staff only; active sign-ups, withdrawn and opens per link", async () => {
+    await db.pool.query("insert into users (coach_id, first_name, last_name, cell) values ('5550001', 'Dee', 'Rector', '4235550001'), ('5550002', 'Pat', 'Parent', '4235550002')");
+    await grant(db.pool, "5550001 thunder Director");
+    await countClick(db.pool, prog, "grok", now);
+    await countClick(db.pool, prog, "grok", now);
+    await db.pool.query("update tryout_signups set withdrawn_at = now() where first_name = 'Bea'");
+    expect(await signupSources(db.pool, { coachId: "5550002" }, prog)).toBeNull();
+    expect(await signupSources(db.pool, null, prog)).toBeNull();
+    expect(await signupSources(db.pool, { coachId: "5550001" }, prog)).toEqual([
+      { source: "grok", signups: 1, withdrawn: 0, opens: 2 },
+      { source: "direct", signups: 0, withdrawn: 1, opens: 0 },
+    ]);
   });
 
   it("a tracked link counts its opens per source, only for a Season with tryouts; odd sources aren't kept", async () => {

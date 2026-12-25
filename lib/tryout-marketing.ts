@@ -4,7 +4,8 @@
 //   links and ready-to-post text. Only what the public tryout page already shows: never a player or a family.
 // - The counts for its Directors of Programs: opens and sign-ups per source.
 import type { Pool } from "pg";
-import { orgHasArea } from "./org-admin";
+import { isOrgStaff, orgHasArea } from "./org-admin";
+import { isOrgSlug } from "./orgs";
 import type { Queryable } from "./sql";
 import { easternDate } from "./time";
 import { cleanSource, tryoutPage, tryoutWhen } from "./tryout-signup";
@@ -176,4 +177,23 @@ export async function deleteLinkNote(deps: NoteDeps, viewer: Viewer, input: { pr
   if (typeof input.id !== "string" || !/^\d{1,18}$/.test(input.id)) return { ok: false, message: "That note is gone." };
   await deps.pool.query("delete from tryout_link_notes where id = $1 and program_id = $2", [input.id, input.programId]);
   return { ok: true };
+}
+
+// Where tryout sign-ups come from (Earl, Dec 26), for the tryout page's chart: each tracked link word (or "direct") with
+// its active sign-ups, withdrawn ones and link opens, most sign-ups first. Only the organization's staff (Owners, Admins,
+// Directors); null for anyone else.
+export type SignupSource = { source: string; signups: number; withdrawn: number; opens: number };
+export async function signupSources(q: Pick<Queryable, "query">, viewer: { coachId: string } | null, programId: string): Promise<SignupSource[] | null> {
+  if (!viewer || !/^\d{1,18}$/.test(programId)) return null;
+  const org = (await q.query<{ org: string }>("select org from player_programs where id = $1 and tryouts", [programId])).rows[0]?.org;
+  if (!org || !isOrgSlug(org) || !(await isOrgStaff(q, viewer.coachId, org))) return null;
+  const r = await q.query<SignupSource>(
+    `select source, sum(signups)::int as signups, sum(withdrawn)::int as withdrawn, sum(opens)::int as opens from (
+       select source, 0 as signups, 0 as withdrawn, n as opens from tryout_link_clicks where program_id = $1
+       union all
+       select coalesce(source, 'direct'), (withdrawn_at is null)::int, (withdrawn_at is not null)::int, 0 from tryout_signups where program_id = $1
+     ) x group by source order by 2 desc, 4 desc, source`,
+    [programId],
+  );
+  return r.rows;
 }

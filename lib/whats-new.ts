@@ -24,6 +24,22 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.16.1",
+    kind: "minor",
+    date: "2026-12-26",
+    title: "Where tryout sign-ups come from",
+    items: [
+      {
+        key: "tryout-sources-chart",
+        title: "📈 A sign-ups-by-link chart on the tryout page",
+        purpose: "For Owners, Admins and Directors: see at a glance which links bring in tryout sign-ups (Facebook, X, email, the website…).",
+        how: ["Log in and open your tryout page: under the form, 📈 Where sign-ups come from shows a bar for each link with its sign-ups, plus withdrawn and link opens. Families don't see it."],
+        who: ["director", "admin", "owner"],
+        needs: ["court-players"],
+      },
+    ],
+  },
+  {
     version: "2.1.15.1",
     kind: "minor",
     date: "2026-12-26",

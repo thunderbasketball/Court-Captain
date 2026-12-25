@@ -15,6 +15,7 @@ import LoginFlow from "../../login/LoginFlow";
 import FamilyTryouts from "./FamilyTryouts";
 import InterestMapImage from "./InterestMap";
 import { mapCounts } from "@/lib/tryout-map";
+import { signupSources } from "@/lib/tryout-marketing";
 
 const SITE = process.env.APP_URL?.startsWith("https://")
   ? process.env.APP_URL
@@ -141,6 +142,9 @@ async function Tryouts({
         )}
       </div>
       <Suspense fallback={null}>
+        <SourceChart programId={p.programId} />
+      </Suspense>
+      <Suspense fallback={null}>
         <InterestMap programId={p.programId} />
       </Suspense>
       <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-white/60">
@@ -209,6 +213,45 @@ async function InterestMap({ programId }: { programId: string }) {
       </p>
       <InterestMapImage src={`/tryouts/${programId}/map.png`} />
       <p className="text-xs text-zinc-500">Each pin is a home town, not an address. No names are shown.</p>
+    </div>
+  );
+}
+
+// 📈 Where sign-ups come from (Earl, Dec 26): for the organization's staff only (checked on the server), each tracked link
+// word's sign-ups as a bar, most first, with withdrawn and link opens beside it.
+const SOURCE_NAMES: Record<string, string> = { direct: "Direct (no tracked link)", website: "Website", facebook: "Facebook", x: "X", email: "Email", grok: "Grok", instagram: "Instagram", flyer: "Flyer", text: "Text" };
+async function SourceChart({ programId }: { programId: string }) {
+  const rows = await signupSources(db, await currentUser(), programId);
+  if (!rows?.length) return null;
+  const total = rows.reduce((n, r) => n + r.signups, 0);
+  const most = Math.max(1, ...rows.map((r) => r.signups));
+  return (
+    <div className={`${card} mt-4 space-y-3 p-4`}>
+      <div>
+        <h2 className="font-bold">📈 Where sign-ups come from</h2>
+        <p className="text-xs text-zinc-500">Staff only. {total} sign-up{total === 1 ? "" : "s"}, by the link they came through.</p>
+      </div>
+      <ul className="space-y-2.5">
+        {rows.map((r) => {
+          const name = SOURCE_NAMES[r.source] ?? r.source;
+          const extra = [r.withdrawn ? `${r.withdrawn} withdrew` : "", r.opens ? `${r.opens} link open${r.opens === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
+          return (
+            <li key={r.source} title={`${name}: ${r.signups} sign-up${r.signups === 1 ? "" : "s"}${extra ? ` (${extra})` : ""}`}>
+              <div className="flex items-baseline justify-between gap-2 text-sm">
+                <span className="font-medium">{name}</span>
+                <span className="tabular-nums">
+                  <span className="font-semibold">{r.signups}</span>
+                  {extra && <span className="text-xs text-zinc-500"> · {extra}</span>}
+                </span>
+              </div>
+              <div className="mt-1 h-2.5 rounded-full bg-zinc-100 dark:bg-white/10">
+                <div className="h-2.5 rounded-full bg-thunder-blue" style={{ width: `${r.signups ? Math.max(2, (r.signups / most) * 100) : 0}%` }} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-xs text-zinc-500">Add links and where they were posted in Programs → the Season → 📣 Tryout registration → 📈 Marketing links and posts.</p>
     </div>
   );
 }
