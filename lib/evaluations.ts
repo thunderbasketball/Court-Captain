@@ -35,7 +35,7 @@ const TRIED = (id: string) =>
 // same gender, and one of the team's grades or one below.
 const ELIGIBLE = `
   select g.* from season_players g join teams t on t.id = $1
-  where g.gender = t.gender and g.program_id is not distinct from t.program_id
+  where g.gender = t.gender and g.program_id is not distinct from t.program_id and not g.withdrawn
     and exists (select 1 from unnest(t.grades) x where (case when x = 'K' then 0 else x::int end) in (g.grade_sort, g.grade_sort + 1))`;
 
 export type EvalCard = Fields & {

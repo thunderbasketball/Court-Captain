@@ -1,5 +1,7 @@
 "use client";
 
+import WithdrawTryout from "../../WithdrawTryout";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { FamilyPlayer } from "@/lib/family-players";
@@ -137,6 +139,9 @@ function PlayerCard({
             <p className="mt-1 text-sm font-semibold text-green-700 dark:text-green-400">
               ✓ Registered for tryouts: {p.tryout.dates.map(when).join(" and ")}
             </p>
+          )}
+          {p.tryout && !p.id.startsWith("reg-") && (
+            <WithdrawTryout first={p.first} programId={programId} playerId={p.id} team={p.tryout.team} offer={p.tryout.offer} />
           )}
         </div>
         <button

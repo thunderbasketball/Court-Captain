@@ -3,6 +3,8 @@
 import { createEvent } from "@/lib/events";
 import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
+import { sendMail } from "@/lib/email";
+import { withdrawSignup } from "@/lib/tryout-withdraw";
 import { addGymAtPlace } from "@/lib/places";
 import { deletePlayerProgram, savePlayerProgram, type PlayerProgramInput } from "@/lib/player-programs";
 
@@ -66,6 +68,19 @@ export async function addFacilityAt(org: string, placeId: string, session: strin
     return await addGymAtPlace({ pool: db, now: () => new Date() }, user, String(org), placeId, session);
   } catch (e) {
     console.error("Add facility failed:", e);
+    return { ok: false as const, message: "Something went wrong. Please try again." };
+  }
+}
+
+// A Director of Programs withdraws a player from a Season's tryouts (Dec 25; a parent who called or texted). Who may is
+// checked in lib/tryout-withdraw.
+export async function withdrawTryoutSignup(signupId: string) {
+  const viewer = await currentUser();
+  if (!viewer) return { ok: false as const, message: "Please log in again." };
+  try {
+    return await withdrawSignup({ pool: db, now: () => new Date(), send: sendMail }, viewer, String(signupId));
+  } catch (e) {
+    console.error("Tryout withdraw failed:", e);
     return { ok: false as const, message: "Something went wrong. Please try again." };
   }
 }

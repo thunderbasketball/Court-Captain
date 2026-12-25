@@ -3,6 +3,7 @@ import { tryoutSignups } from "@/lib/tryout-signup";
 import SubCard from "../SubCard";
 import TryoutShare from "./TryoutShare";
 import TryoutMarketing from "./TryoutMarketing";
+import WithdrawTryout from "../WithdrawTryout";
 import { SOURCES, sourceCounts, tryoutFeed } from "@/lib/tryout-marketing";
 
 const SITE = process.env.APP_URL?.startsWith("https://") ? process.env.APP_URL.replace(/\/$/, "") : "https://court-captain.com";
@@ -21,9 +22,11 @@ export default async function TryoutSignups({ programId, name }: { programId: st
     sourceCounts(db, programId),
     tryoutFeed(db, programId, new Date(), SITE, null),
   ]);
-  const coaches = list.filter((s) => s.coach !== "none").length;
+  const active = list.filter((s) => !s.withdrawn);
+  const withdrawn = list.length - active.length;
+  const coaches = active.filter((s) => s.coach !== "none").length;
   return (
-    <SubCard title="📣 Tryout registration" count={`${list.length} signed up${coaches ? ` · ${coaches} would coach` : ""}`}>
+    <SubCard title="📣 Tryout registration" count={`${active.length} signed up${coaches ? ` · ${coaches} would coach` : ""}${withdrawn ? ` · ${withdrawn} withdrawn` : ""}`}>
       <div className="space-y-3 text-sm">
         <p className="text-xs text-zinc-500">
           One free form for all of {name}&apos;s tryouts. Share it on social media: parents pick Boys or Girls and the grade, see their tryout time, and
@@ -34,15 +37,16 @@ export default async function TryoutSignups({ programId, name }: { programId: st
         {list.length > 0 && (
           <ul className="divide-y divide-zinc-100 rounded-lg ring-1 ring-zinc-950/10 dark:divide-white/5 dark:ring-white/10">
             {list.map((s) => (
-              <li key={s.id}>
+              <li key={s.id} className={s.withdrawn ? "opacity-60" : undefined}>
                 <details className="group">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
                     <span className="min-w-0">
-                      <span className="font-medium">{s.name}</span>{" "}
+                      <span className={`font-medium ${s.withdrawn ? "line-through" : ""}`}>{s.name}</span>{" "}
                       <span className="text-xs text-zinc-500">
                         · {s.gender} {gradeName(s.grade)}
                         {s.tryout && ` · ${when(s.tryout)}`}
                       </span>
+                      {s.withdrawn && <span className="ml-1 text-xs font-semibold text-red-700 dark:text-red-400">Withdrawn</span>}
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5 text-xs">
                       {s.medical && <span title="Medical notes">⚕️</span>}
@@ -97,7 +101,21 @@ export default async function TryoutSignups({ programId, name }: { programId: st
                     )}
                     <dt className="text-zinc-500">Signed up</dt>
                     <dd>{when(s.at)}</dd>
+                    {s.withdrawn && (
+                      <>
+                        <dt className="text-zinc-500">Withdrawn</dt>
+                        <dd className="font-semibold text-red-700 dark:text-red-400">
+                          {when(s.withdrawn)}
+                          {s.withdrawnBy && ` by ${s.withdrawnBy}`}
+                        </dd>
+                      </>
+                    )}
                   </dl>
+                  {!s.withdrawn && (
+                    <div className="px-3 pb-2">
+                      <WithdrawTryout first={s.name.split(" ")[0]} season={name} signupId={s.id} />
+                    </div>
+                  )}
                 </details>
               </li>
             ))}

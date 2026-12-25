@@ -9,6 +9,7 @@ import { normalizeCell } from "./phone";
 import { withTx, type Queryable } from "./sql";
 import { easternDate } from "./time";
 import { signUpForTryout, tryoutPage } from "./tryout-signup";
+import { tryoutStanding } from "./tryout-withdraw";
 import { PARENT_ROLES } from "./waivers";
 
 export type FamilyPlayer = {
@@ -28,7 +29,8 @@ export type FamilyPlayer = {
   role: string | null; // this parent's relationship
   otherParents: string[]; // other parents' cells on the player
   parents: { cell: string; role: string | null; name: string | null }[]; // the other parents, with their login's name
-  tryout: { grade: string; dates: string[] } | null; // registered for this Season's tryouts
+  // registered for this Season's tryouts; `team`: on a team through them (Ask to leave, not Withdraw); `offer`: an open offer
+  tryout: { grade: string; dates: string[]; team?: { id: string; name: string; asked: boolean } | null; offer?: boolean } | null;
 };
 export type Parent = { coachId: string; first: string; last: string; cell: string; email: string | null; verified: boolean };
 
@@ -145,12 +147,18 @@ export async function familyPlayers(q: Pick<Queryable, "query">, org: string, ce
            from tryout_signups s
            left join event_attendees a on a.registrant_id = 'tryout-' || s.id
            left join events e on e.id = a.event_id
-          where s.program_id = $1 and s.family_player_id is not null
+          where s.program_id = $1 and s.family_player_id is not null and s.withdrawn_at is null
           group by s.id`,
         [programId],
       )
     : { rows: [] };
-  const signed = new Map(tryouts.rows.map((t) => [t.pid, { grade: t.grade, dates: t.dates.map((d) => new Date(d).toISOString()) }]));
+  const standing = programId ? await tryoutStanding(q, programId, tryouts.rows.map((t) => t.pid)) : new Map();
+  const signed = new Map(
+    tryouts.rows.map((t) => [
+      t.pid,
+      { grade: t.grade, dates: t.dates.map((d) => new Date(d).toISOString()), team: standing.get(t.pid)?.team ?? null, offer: standing.get(t.pid)?.offer ?? false },
+    ]),
+  );
   return [
     ...mine.rows.map((p) => ({
       id: p.id,

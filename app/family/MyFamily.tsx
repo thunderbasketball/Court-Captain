@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import WithdrawTryout from "../WithdrawTryout";
 import type { FamilyPlayer } from "@/lib/family-players";
 import { PARENT_ROLES } from "@/lib/waivers";
 import { Alert } from "../client-ui";
@@ -160,6 +161,11 @@ function Player({
                   ✓ {tryouts.name} tryouts:
                 </span>{" "}
                 {p.tryout.dates.map(when).join(" and ")}
+                {!p.id.startsWith("reg-") && (
+                  <span className="mt-1 block">
+                    <WithdrawTryout first={p.first} season={tryouts.name} programId={tryouts.id} playerId={p.id} team={p.tryout.team} offer={p.tryout.offer} />
+                  </span>
+                )}
               </p>
             ) : (
               <Link

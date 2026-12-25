@@ -24,6 +24,49 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.9.1",
+    kind: "minor",
+    date: "2026-12-25",
+    title: "Withdraw from tryouts",
+    items: [
+      {
+        key: "tryout-withdraw-parents",
+        title: "↩️ Withdraw your player from tryouts",
+        purpose: "For parents: if your player won't try out after all, take them off the list yourself.",
+        how: [
+          "👪 My family (or the tryout form): under your player's tryout dates, tap Withdraw from tryouts, then Yes, withdraw.",
+          "They come off the check-in lists, and you get an email. Changed your mind? Register them again from the same form while tryouts are open.",
+          "Has a team offer? Tap Decline on it under 🏀 Team offers instead.",
+        ],
+        who: ["public", "parent"],
+        needs: ["court-players"],
+      },
+      {
+        key: "tryout-withdraw-directors",
+        title: "↩️ Withdraw a player for a family",
+        purpose: "For Directors of Programs: a parent who calls or texts to withdraw.",
+        how: [
+          "Home → Programs → the season → 📣 Tryout registration: open the player and tap Withdraw from tryouts.",
+          "Withdrawn players are greyed and crossed out at the bottom, with who and when, and counted apart. They're off the Spring roster board and can't be offered a spot; their evaluations stay.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-players"],
+      },
+      {
+        key: "ask-to-leave",
+        title: "↩️ Ask to leave the team",
+        purpose: "For parents whose player is already on a Spring team, and for their Director and Head Coach.",
+        how: [
+          "Parents: 👪 My family (or the tryout form): tap Ask to leave (team), add a reason if you like, then Send request.",
+          "The Directors of Programs and the team's Head Coach get an email, and the team's Roster shows ↩️ parent asked to leave, with the date and reason.",
+          "Directors: take the player off the team as usual, and refund on the Payments card if needed.",
+        ],
+        who: ["parent", "coach", "director", "admin", "owner"],
+        needs: ["court-players"],
+      },
+    ],
+  },
+  {
     version: "2.1.8.2",
     kind: "fix",
     date: "2026-12-25",

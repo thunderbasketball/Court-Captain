@@ -99,7 +99,7 @@ export async function rosterCandidates(deps: Deps, viewer: SessionUser, teamId: 
             array(select t2.name from team_players p2 join teams t2 on t2.id = p2.team_id
                   where p2.registrant_id = g.registrant_id order by t2.name) as "otherTeams"
      from season_players g join teams t on g.program_id is not distinct from t.program_id
-     where t.id = $1 and not exists (select 1 from team_players p where p.team_id = t.id and p.registrant_id = g.registrant_id)
+     where t.id = $1 and not g.withdrawn and not exists (select 1 from team_players p where p.team_id = t.id and p.registrant_id = g.registrant_id)
      order by g.grade_sort, lower(g.last_name), lower(g.first_name)`,
     [teamId],
   );
@@ -153,7 +153,7 @@ export async function addPlayers(
     if (!t.rows[0]) return { ok: false as const, message: "That team no longer exists." };
     // Only this Season's players (Spring: those signed up for its tryouts).
     const inSeason = await q.query<{ id: string }>(
-      "select registrant_id as id from season_players where registrant_id = any($1) and program_id::text is not distinct from $2",
+      "select registrant_id as id from season_players where registrant_id = any($1) and program_id::text is not distinct from $2 and not withdrawn",
       [list, t.rows[0].season],
     );
     if (inSeason.rows.length < list.length)
@@ -248,7 +248,7 @@ export async function rosterBoard(
       `select g.registrant_id as "registrantId", g.first_name as "firstName", g.last_name as "lastName", g.grade,
               nullif(trim(g.coach_request), '') as "coachRequest",
               ${TRIED_SQL("g.registrant_id")} as tried, ${INTERESTED_SQL("g.registrant_id")} as interested
-       from season_players g where g.gender = $1 and g.grade_sort in ($2, $2 - 1) and g.program_id::text is not distinct from $3
+       from season_players g where g.gender = $1 and g.grade_sort in ($2, $2 - 1) and g.program_id::text is not distinct from $3 and not g.withdrawn
          and not exists (select 1 from team_players p where p.registrant_id = g.registrant_id)
          and not exists (select 1 from roster_offers o where o.registrant_id = g.registrant_id and ${ACCEPTED_SQL("o", "$4")})
        order by g.grade_sort desc, lower(g.last_name), lower(g.first_name)`,
@@ -323,7 +323,7 @@ export async function allRosterBoards(deps: Deps, viewer: SessionUser, season?: 
       `select g.registrant_id as "registrantId", g.first_name as "firstName", g.last_name as "lastName", g.grade, g.gender,
               g.grade_sort as sort, nullif(trim(g.coach_request), '') as "coachRequest",
               ${TRIED_SQL("g.registrant_id")} as tried, ${INTERESTED_SQL("g.registrant_id")} as interested
-       from season_players g where g.gender in ('Boys', 'Girls') and g.grade_sort is not null and g.program_id::text is not distinct from $1
+       from season_players g where g.gender in ('Boys', 'Girls') and g.grade_sort is not null and g.program_id::text is not distinct from $1 and not g.withdrawn
          and not exists (select 1 from team_players p where p.registrant_id = g.registrant_id)
          and not exists (select 1 from roster_offers o where o.registrant_id = g.registrant_id and ${ACCEPTED_SQL("o", "$2")})
        order by lower(g.last_name), lower(g.first_name)`,
@@ -387,7 +387,7 @@ export async function movePlayer(
     const t = await q.query<{ season: string | null }>("select program_id::text as season from teams where id = $1", [teamId]);
     if (!t.rows[0]) return { ok: false as const, message: "That team no longer exists." };
     // A player of the team's Season only (Spring: signed up for its tryouts).
-    const g = await q.query("select 1 from season_players where registrant_id = $1 and program_id::text is not distinct from $2", [
+    const g = await q.query("select 1 from season_players where registrant_id = $1 and program_id::text is not distinct from $2 and not withdrawn", [
       registrantId,
       t.rows[0].season,
     ]);

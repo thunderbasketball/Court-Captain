@@ -10,6 +10,8 @@ import { delayPayment } from "@/lib/fee-charges";
 import { startCardChange } from "@/lib/fee-cards";
 import { actionBase, stripeDeps } from "../stripe/deps";
 import { db } from "@/lib/db";
+import { sendMail } from "@/lib/email";
+import { askToLeave, withdrawMyPlayer } from "@/lib/tryout-withdraw";
 import { addParent, savePlayer, type PlayerInput } from "@/lib/family-players";
 import { orgFeatureKeys } from "@/lib/features";
 import { isOrgSlug } from "@/lib/orgs";
@@ -177,6 +179,38 @@ export async function delayMyPayment(paymentId: string, to: string) {
     return r;
   } catch (e) {
     console.error("Delaying a payment failed:", e);
+    return { ok: false as const, message: "Something went wrong. Please try again." };
+  }
+}
+
+// Withdraw one of the parent's players from a Season's tryouts (Dec 25); whose player is checked in lib/tryout-withdraw.
+export async function askToLeaveTeam(programId: string, playerId: string, teamId: string, reason: string) {
+  const viewer = await currentUser();
+  if (!viewer) return { ok: false as const, message: "Please log in again." };
+  try {
+    const r = await askToLeave({ pool: db, now: () => new Date(), send: sendMail }, viewer, {
+      programId: String(programId),
+      playerId: String(playerId),
+      teamId: String(teamId),
+      reason: String(reason ?? ""),
+    });
+    if (r.ok) revalidatePath(`/tryouts/${String(programId)}`);
+    return r;
+  } catch (e) {
+    console.error("Ask to leave failed:", e);
+    return { ok: false as const, message: "Something went wrong. Please try again." };
+  }
+}
+
+export async function withdrawMyTryout(programId: string, playerId: string) {
+  const viewer = await currentUser();
+  if (!viewer) return { ok: false as const, message: "Please log in again." };
+  try {
+    const r = await withdrawMyPlayer({ pool: db, now: () => new Date(), send: sendMail }, viewer, String(programId), String(playerId));
+    if (r.ok) revalidatePath(`/tryouts/${String(programId)}`);
+    return r;
+  } catch (e) {
+    console.error("Tryout withdraw failed:", e);
     return { ok: false as const, message: "Something went wrong. Please try again." };
   }
 }

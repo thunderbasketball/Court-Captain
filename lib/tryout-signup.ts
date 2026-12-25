@@ -315,7 +315,7 @@ export async function signUpForTryout(
                 parent_email = $8, medical = $9, coach_interest = $10, updated_at = $11, first_name = $12, last_name = $13,
                 parent2_name = $14, parent2_cell = $15, parent2_email = $16, parent_first = $17, parent_last = $18,
                 parent_role = $19, street = $20, city = $21, state = $22, zip = $23, email_verified_at = $24,
-                family_player_id = coalesce($25, family_player_id) where id = $1`,
+                family_player_id = coalesce($25, family_player_id), withdrawn_at = null, withdrawn_by = null where id = $1`,
         [id, ...values, first, last, ...second, ...details],
       );
       if (was.rows[0].event)
@@ -424,6 +424,8 @@ export type TryoutSignup = {
   tryout: string | null; // ISO start of the tryout picked
   location: string | null;
   at: string;
+  withdrawn: string | null; // ISO, when withdrawn (Dec 25)
+  withdrawnBy: string | null; // who (their name)
 };
 export async function tryoutSignups(
   q: Pick<Queryable, "query">,
@@ -434,15 +436,17 @@ export async function tryoutSignups(
             s.school, s.parent_name as parent, s.parent_cell as cell, s.parent_email as email, s.parent_role as role,
             case when s.street is not null then s.street || ', ' || s.city || ', ' || s.state || ' ' || s.zip end as address,
             s.parent2_cell as parent2, s.medical, s.coach_interest as coach,
-            e.starts_at as tryout, e.location, coalesce(s.updated_at, s.created_at) as at
-       from tryout_signups s left join events e on e.id = s.event_id
+            e.starts_at as tryout, e.location, coalesce(s.updated_at, s.created_at) as at,
+            s.withdrawn_at as withdrawn, nullif(trim(coalesce(w.first_name, '') || ' ' || coalesce(w.last_name, '')), '') as "withdrawnBy"
+       from tryout_signups s left join events e on e.id = s.event_id left join users w on w.coach_id = s.withdrawn_by
       where s.program_id = $1
-      order by coalesce(s.updated_at, s.created_at) desc, s.id desc`,
+      order by s.withdrawn_at is not null, coalesce(s.updated_at, s.created_at) desc, s.id desc`,
     [programId],
   );
   return r.rows.map((x) => ({
     ...x,
     tryout: x.tryout ? new Date(x.tryout).toISOString() : null,
     at: new Date(x.at).toISOString(),
+    withdrawn: x.withdrawn ? new Date(x.withdrawn).toISOString() : null,
   }));
 }

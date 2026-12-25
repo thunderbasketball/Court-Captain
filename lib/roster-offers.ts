@@ -80,7 +80,7 @@ async function offerIn(q: PoolClient, deps: Deps, viewer: SessionUser, registran
     await q.query<{ first_name: string; last_name: string; signup: string; emails: string[] }>(
       `select g.first_name, g.last_name, s.id::text as signup, ${EMAILS_SQL} as emails
          from season_players g join tryout_signups s on 'tryout-' || s.id = g.registrant_id
-        where g.registrant_id = $1 and g.program_id::text is not distinct from $2`,
+        where g.registrant_id = $1 and g.program_id::text is not distinct from $2 and not g.withdrawn`,
       [registrantId, t.season],
     )
   ).rows[0];

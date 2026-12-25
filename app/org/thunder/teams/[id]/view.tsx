@@ -1,3 +1,4 @@
+import { leaveRequests } from "@/lib/tryout-withdraw";
 import type { TeamOnly } from "@/lib/team-parts";
 import PaidNotice from "../../../../PaidNotice";
 import { teamCart } from "../../../../cart/teamCart";
@@ -184,6 +185,8 @@ async function TeamBody({
   const offers = roster ? await teamOffers(db, String(team.id), new Date()) : [];
   // Spring players on a payment plan (Earl, Dec 22): "Plan 2 of 4", or Late in red.
   const plans = roster ? await planLabels(db, String(team.id), new Date()) : new Map<string, { label: string; late: boolean }>();
+  // Ask to leave (Earl, Dec 25): a parent asked for their Spring player to come off this team.
+  const leaving = roster ? await leaveRequests(db, String(team.id)) : new Map<string, { by: string; at: string; reason: string | null }>();
   // Refunds (Earl, Dec 24): each rostered player's fee payments, with Refund, for Thunder's Owners.
   const refunds =
     roster && !user.actingBy && (await isOrgOwner(db, user.coachId, "thunder")) ? ((await paidPayments(db, user, String(team.id))) ?? []) : [];
@@ -374,6 +377,13 @@ async function TeamBody({
                 {!p.registered && <span className="text-amber-700 dark:text-amber-400"> · not registered</span>}
                 {parentNeeds.has(p.registrantId) && (
                   <span className="text-zinc-500"> · 👕 parent: needs {parentNeeds.get(p.registrantId)}</span>
+                )}
+                {leaving.get(p.registrantId) && (
+                  <span className="font-semibold text-red-600 dark:text-red-400">
+                    {" "}
+                    · ↩️ parent asked to leave {shortDay(leaving.get(p.registrantId)!.at)}
+                    {leaving.get(p.registrantId)!.reason ? `: ${leaving.get(p.registrantId)!.reason}` : ""}
+                  </span>
                 )}
                 {plans.get(p.registrantId) && (
                   <span className={plans.get(p.registrantId)!.late ? "font-semibold text-red-600 dark:text-red-400" : "text-zinc-500"}>
