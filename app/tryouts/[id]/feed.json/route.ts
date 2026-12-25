@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { tryoutFeed } from "@/lib/tryout-marketing";
+import { currentTryoutSeason, tryoutFeed } from "@/lib/tryout-marketing";
 
 const SITE = process.env.APP_URL?.startsWith("https://") ? process.env.APP_URL.replace(/\/$/, "") : "https://court-captain.com";
 
@@ -9,7 +9,9 @@ const SITE = process.env.APP_URL?.startsWith("https://") ? process.env.APP_URL.r
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const from = new URL(req.url).searchParams.get("from");
-  const feed = await tryoutFeed(db, id, new Date(), SITE, from);
+  // /tryouts/thunder/feed.json: the organization's current tryouts, whichever Season they're in.
+  const season = await currentTryoutSeason(db, id, new Date());
+  const feed = season ? await tryoutFeed(db, season, new Date(), SITE, from) : null;
   if (!feed) return Response.json({ error: "No tryouts for this Season." }, { status: 404, headers: { "Access-Control-Allow-Origin": "*" } });
   return Response.json(feed, {
     headers: { "Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff" },

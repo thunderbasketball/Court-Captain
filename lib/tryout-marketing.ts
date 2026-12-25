@@ -85,6 +85,30 @@ export async function tryoutFeed(q: Pick<Queryable, "query">, programId: unknown
   };
 }
 
+// An organization's tryouts now (Earl, Dec 24: one link for every future tryout, e.g. tryout.thunderbball.org): its
+// Season with Tryouts whose next tryout open for sign-up is soonest; else its next Season with Tryouts still to start;
+// null when there's none. `key` is a Season id (returned as is when it's one) or an organization's slug.
+export async function currentTryoutSeason(q: Pick<Queryable, "query">, key: unknown, now: Date): Promise<string | null> {
+  if (typeof key !== "string") return null;
+  if (/^\d{1,18}$/.test(key)) return key;
+  if (!/^[a-z0-9-]{1,40}$/.test(key)) return null;
+  const today = easternDate(now);
+  const open = await q.query<{ id: string }>(
+    `select p.id::text from player_programs p join events e on e.program_id = p.id and e.kind = 'Tryouts'
+      where p.org = $1 and p.kind = 'Season' and p.tryouts and e.starts_at > $2
+        and (e.signup_opens is null or e.signup_opens <= $3::date) and (e.signup_closes is null or e.signup_closes >= $3::date)
+      order by e.starts_at, p.id limit 1`,
+    [key, now, today],
+  );
+  if (open.rows[0]) return open.rows[0].id;
+  const next = await q.query<{ id: string }>(
+    `select id::text from player_programs where org = $1 and kind = 'Season' and tryouts and (starts_on is null or starts_on >= $2::date)
+      order by starts_on nulls last, id limit 1`,
+    [key, today],
+  );
+  return next.rows[0]?.id ?? null;
+}
+
 export type SourceCount = { source: string; opens: number; signups: number };
 // Opens and sign-ups per source (Directors of Programs; the page checks who sees it), most sign-ups first.
 export async function sourceCounts(q: Pick<Queryable, "query">, programId: string): Promise<SourceCount[]> {

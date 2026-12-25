@@ -24,6 +24,27 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.6.1",
+    kind: "minor",
+    date: "2026-12-24",
+    title: "One tryout link for every season",
+    items: [
+      {
+        key: "tryout-link-every-season",
+        title: "🔗 One tryout link that always opens your next tryouts",
+        purpose: "For Directors of Programs and your marketing: a link (or your own web address, like tryout.thunderbball.org) that never needs changing.",
+        how: [
+          "court-captain.com/tryouts/thunder opens the tryouts open now, in whichever Season they're in; after they're over, the next Season with tryouts.",
+          "Tracked: court-captain.com/t/thunder/website (or /grok, /facebook…) counts in 📈 Marketing links and posts like the Season's own links.",
+          "For a bot: court-captain.com/tryouts/thunder/feed.json always lists the current tryouts.",
+          "Your own address: point it (forward it) to court-captain.com/t/thunder/website.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-players"],
+      },
+    ],
+  },
+  {
     version: "2.1.5.1",
     kind: "minor",
     date: "2026-12-22",

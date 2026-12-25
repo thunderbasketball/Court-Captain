@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { cleanSource, countClick, sourceCookie } from "@/lib/tryout-marketing";
+import { cleanSource, countClick, currentTryoutSeason, sourceCookie } from "@/lib/tryout-marketing";
 
 // A tracked tryout link (Earl, Dec 24; lib/tryout-marketing): /t/<season>/<source>, e.g. /t/12/grok. Counts the open,
-// remembers the source for 30 days on this phone (a new sign-up is tagged with it), and opens the Season's tryout page.
+// /t/<org>/<source> (e.g. /t/thunder/website) opens that organization's current tryouts. Remembers the source for 30 days on this phone (a new sign-up is tagged with it), and opens the Season's tryout page.
 export async function GET(req: Request, ctx: { params: Promise<{ id: string; source: string }> }) {
-  const { id, source } = await ctx.params;
+  const { id: key, source } = await ctx.params;
+  // /t/thunder/website: the organization's current tryouts (one link for every season).
+  const id = (await currentTryoutSeason(db, key, new Date()).catch(() => null)) ?? "";
+  if (!id) return NextResponse.redirect(new URL(/^[a-z0-9-]{1,40}$/.test(key) ? `/login/${key}` : "/", req.url));
   let ok = false;
   try {
     ok = await countClick(db, id, source, new Date());

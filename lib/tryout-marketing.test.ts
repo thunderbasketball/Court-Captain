@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb } from "./testing/db";
-import { cleanSource, countClick, sourceCounts, tryoutFeed } from "./tryout-marketing";
+import { cleanSource, countClick, currentTryoutSeason, sourceCounts, tryoutFeed } from "./tryout-marketing";
 
 describe("tryout marketing", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -58,5 +58,19 @@ describe("tryout marketing", () => {
     for (const secret of ["Ava", "Sam", "4235550006", "sam@example.com"]) expect(text).not.toContain(secret);
     expect((await tryoutFeed(db.pool, prog, now, "https://court-captain.com", null))!.signup_url).toBe(`https://court-captain.com/tryouts/${prog}`);
     expect(await tryoutFeed(db.pool, "999", now, "https://court-captain.com", null)).toBeNull();
+  });
+
+  it("one link for every season: an organization's current tryouts, then its next Season with tryouts", async () => {
+    expect(await currentTryoutSeason(db.pool, "thunder", now)).toBe(prog);
+    expect(await currentTryoutSeason(db.pool, prog, now)).toBe(prog); // a Season id stays as is
+    expect(await currentTryoutSeason(db.pool, "scenic-city", now)).toBeNull();
+    expect(await currentTryoutSeason(db.pool, "Bad Slug!", now)).toBeNull();
+    // After Spring's tryouts: the next Season with tryouts still to start.
+    const fall = (
+      await db.pool.query<{ id: string }>(
+        "insert into player_programs (org, kind, name, reg_opens, starts_on, created_by, tryouts) values ('thunder', 'Season', 'Fall 2027', '2027-06-01', '2027-08-01', 'x', true) returning id::text",
+      )
+    ).rows[0].id;
+    expect(await currentTryoutSeason(db.pool, "thunder", new Date("2027-04-01T12:00:00Z"))).toBe(fall);
   });
 });

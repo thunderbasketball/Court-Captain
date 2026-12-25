@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { currentTryoutSeason } from "@/lib/tryout-marketing";
 import { db } from "@/lib/db";
 import { tryoutPage } from "@/lib/tryout-signup";
 import Link from "next/link";
@@ -68,7 +69,14 @@ async function Tryouts({
 }: {
   params: PageProps<"/tryouts/[id]">["params"];
 }) {
-  const p = await tryoutPage(db, (await params).id, new Date());
+  const key = (await params).id;
+  // /tryouts/thunder: the organization's current tryouts (one link for every season).
+  if (!/^\d+$/.test(key)) {
+    const season = await currentTryoutSeason(db, key, new Date());
+    if (season) redirect(`/tryouts/${season}`);
+    notFound();
+  }
+  const p = await tryoutPage(db, key, new Date());
   if (!p) notFound();
   return (
     <>
