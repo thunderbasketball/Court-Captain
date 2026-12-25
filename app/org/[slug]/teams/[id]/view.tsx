@@ -493,7 +493,7 @@ async function TeamBody({
                       <BookPracticesPanel
                         org={slug}
                         teamId={t.id}
-                        choices={null}
+                        gyms={false}
                         own={{ locations: ownLocations, today }}
                         scheduleHref={null}
                       />

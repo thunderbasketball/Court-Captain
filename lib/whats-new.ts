@@ -30,6 +30,16 @@ export const RELEASES: readonly Release[] = [
     title: "Spring rosters: each Season's own roster board, and team offers families accept",
     items: [
       {
+        key: "book-practices-faster",
+        title: "📅 Pages with your teams load faster",
+        purpose: "For coaches and Directors: Home and team pages no longer read every gym's open times before they show.",
+        how: [
+          "Tap 📅 on a team's Practices card as before: its gyms' open times load right then (\"Loading open times…\" for a moment).",
+          "After you book, the open times update right there.",
+        ],
+        who: ["coach", "director", "admin", "owner"],
+      },
+      {
         key: "spring-parents-coaches",
         title: "👪 Spring players' parents on the team: contacts, Parent view and the Parents chat",
         purpose: "For Spring coaches and Directors: reach the families of the players on your Spring team, as you do in Winter.",

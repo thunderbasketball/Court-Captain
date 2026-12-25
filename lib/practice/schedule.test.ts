@@ -4,7 +4,7 @@ import { createTestDb } from "../testing/db";
 import { weekOf, zonedTime } from "../time";
 import { addGym, addSlots } from "./admin";
 import { bookSlot } from "./booking";
-import { upcomingForTeams, weekGrid } from "./schedule";
+import { canBookTeamPractices, teamGymChoices, upcomingForTeams, weekGrid } from "./schedule";
 
 const person = (coachId: string, isDirector = false): SessionUser => ({
   coachId,
@@ -122,5 +122,15 @@ describe("week grid", () => {
     expect(g.days.flatMap((d) => d.gyms.flatMap((x) => x.times.flatMap((t) => t.slots))).every((s) => !s.canBook && s.reason === "Team parents can view only.")).toBe(true);
     await expect(weekGrid(deps(), stranger, week, { teamId: team })).rejects.toThrow();
     await expect(weekGrid(deps(), head, week, "director")).rejects.toThrow();
+  });
+
+  it("📅 Book practices: the page asks only who may book; the open times are read when it opens, for staff only", async () => {
+    expect(await canBookTeamPractices(db.pool, head, team)).toBe(true);
+    expect(await canBookTeamPractices(db.pool, parent, team)).toBe(false);
+    expect(await canBookTeamPractices(db.pool, stranger, team)).toBe(false);
+    const c = await teamGymChoices(deps(), head, team);
+    expect(c?.canBookRole).toBe(true);
+    expect(c?.gyms.map((g) => g.gym)).toEqual(["Action Church"]);
+    expect(await teamGymChoices(deps(), stranger, team)).toBeNull();
   });
 });

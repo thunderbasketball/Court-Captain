@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import type { GymChoice } from "@/lib/practice/schedule";
-import { bookSlot } from "./org/thunder/practice/actions";
+import { bookSlot, loadGymChoices } from "./org/thunder/practice/actions";
 import { OwnPracticeAdd } from "./OwnPractices";
 import { Alert } from "./client-ui";
 import { BookIcon } from "./CardIcons";
@@ -41,18 +41,31 @@ const optionCls = (on: boolean) =>
 export function BookPracticesPanel({
   org,
   teamId,
-  choices,
+  gyms,
   own,
   scheduleHref,
 }: {
   org: string;
   teamId: string;
-  choices: { status: string; canBookRole: boolean; gyms: GymChoice[] } | null;
+  gyms: boolean; // the team books Thunder's gyms: their open times are read when this opens (Dec 24, speed)
   own: { locations: string[]; today: string } | null; // null: can't add own-gym practices
   scheduleHref: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState<string | null>(null);
+  // undefined: not read yet; null: couldn't be read. Read once, the first time this opens.
+  const [choices, setChoices] = useState<{ status: string; canBookRole: boolean; gyms: GymChoice[] } | null | undefined>(undefined);
+  useEffect(() => {
+    if (!open || !gyms || choices !== undefined) return;
+    let live = true;
+    loadGymChoices(teamId)
+      .then((c) => live && setChoices(c))
+      .catch(() => live && setChoices(null));
+    return () => {
+      live = false;
+    };
+  }, [open, gyms, teamId, choices]);
+  const loading = gyms && choices === undefined;
   useEffect(() => {
     const on = (e: Event) => {
       if ((e as CustomEvent).detail === teamId) setOpen((o) => !o);
@@ -64,6 +77,7 @@ export function BookPracticesPanel({
   const toggle = (k: string) => setPick((p) => (p === k ? null : k));
   return (
     <div className="space-y-2 border-t border-zinc-100 bg-zinc-50/60 px-4 py-3 dark:border-white/5 dark:bg-white/[0.02]">
+      {loading && <p className="text-sm text-zinc-500">Loading open times…</p>}
       {choices && <p className="text-sm text-amber-700 dark:text-amber-400">{choices.status}</p>}
       {choices?.gyms.map((g) => (
         <div key={g.gym}>
@@ -73,7 +87,7 @@ export function BookPracticesPanel({
               {g.open} open this week and next{g.bookable < g.open ? ` · ${g.bookable} you can book now` : ""}
             </span>
           </button>
-          {pick === g.gym && <GymTimes teamId={teamId} gym={g} />}
+          {pick === g.gym && <GymTimes teamId={teamId} gym={g} booked={() => loadGymChoices(teamId).then((c) => c && setChoices(c))} />}
         </div>
       ))}
       {choices && !choices.gyms.length && <p className="text-sm text-zinc-500">No open times at the team&apos;s gyms this week or next.</p>}
@@ -101,7 +115,7 @@ export function BookPracticesPanel({
 
 // A gym's open times, by day: each court that's open, with Book (or why it can't be booked). Booking asks "every week"
 // right here, then books with the same limits as the schedule.
-function GymTimes({ teamId, gym }: { teamId: string; gym: GymChoice }) {
+function GymTimes({ teamId, gym, booked }: { teamId: string; gym: GymChoice; booked: () => void }) {
   const router = useRouter();
   const [slot, setSlot] = useState<string | null>(null);
   const [everyWeek, setEveryWeek] = useState(false);
@@ -119,6 +133,7 @@ function GymTimes({ teamId, gym }: { teamId: string; gym: GymChoice }) {
       });
       setSlot(null);
       setEveryWeek(false);
+      booked(); // read the open times again (the booked court now shows as Your team)
       router.refresh();
     });
   return (

@@ -8,6 +8,7 @@ import * as admin from "@/lib/practice/admin";
 import type { BlackoutInput } from "@/lib/practice/admin";
 import * as booking from "@/lib/practice/booking";
 import * as texting from "@/lib/practice/texting";
+import { teamGymChoices } from "@/lib/practice/schedule";
 
 const deps = { pool: db, now: () => new Date() };
 
@@ -66,4 +67,13 @@ export async function practiceCoachList(input: { gym: unknown; from: unknown; to
   const refused = await featureRefusal("thunder", "practice");
   if (refused) return refused;
   return texting.practiceCoaches(deps, user, input);
+}
+
+// 📅 Book practices' open gym times, read when it's opened (Dec 24, speed), not on every page load. Read only, so it works
+// while viewing as someone; teamGymChoices checks the viewer is on the team (or a Director of Events) on the server.
+export async function loadGymChoices(teamId: string) {
+  const user = await currentUser();
+  if (!user) return null;
+  if (await featureRefusal("thunder", "practice")) return null;
+  return teamGymChoices({ pool: db, now: () => new Date() }, user, String(teamId));
 }

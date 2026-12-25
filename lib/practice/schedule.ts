@@ -294,6 +294,17 @@ export type GymChoice = {
   bookable: number;
   days: { iso: string; label: string; times: { label: string; slots: { id: string; court: string; canBook: boolean; reason: string | null; team: string | null; mine: boolean }[] }[] }[];
 };
+// Whether the viewer may book this team's practices (Head or Assistant Coach, Manager, or a Director of Events), in one
+// query, for a page that only needs the answer (Dec 24, speed): the gyms' open times are read when 📅 is opened.
+export async function canBookTeamPractices(pool: Deps["pool"], viewer: SessionUser, teamId: string): Promise<boolean> {
+  if (hasArea(viewer, "practices")) return true;
+  const r = await pool.query<{ n: number }>(
+    `select count(*)::int as n from team_staff where team_id = $1 and coach_id = $2 and role = any($3::text[])`,
+    [teamId, viewer.coachId, BOOKING_ROLES],
+  );
+  return r.rows[0].n > 0;
+}
+
 export async function teamGymChoices(
   deps: Deps,
   viewer: SessionUser,

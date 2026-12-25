@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import type { SessionUser } from "@/lib/auth/service";
 import { isOrgSlug } from "@/lib/orgs";
 import { seesWho } from "@/lib/org-admin";
-import { teamGymChoices, upcomingForTeam } from "@/lib/practice/schedule";
+import { canBookTeamPractices, upcomingForTeam } from "@/lib/practice/schedule";
 import { myPlayers, rsvpsFor, takesAttendance } from "@/lib/event-attendance";
 import { easternDate } from "@/lib/time";
 import { scheduledGames } from "@/lib/scenic-games";
@@ -123,12 +123,12 @@ async function practicesCard(
   deps: { pool: typeof db; now: () => Date },
 ): Promise<ReactNode> {
   if (!(await ownPracticesOn(db, ref.org))) return null;
-  const [canOwn, choices, who] = await Promise.all([
+  const [canOwn, bookRole, who] = await Promise.all([
     canChangeOwnPractices(db, user, ref),
-    thunderId ? teamGymChoices(deps, user, thunderId) : null,
+    thunderId ? canBookTeamPractices(db, user, thunderId) : false,
     seesWho(db, user, ref.org as Parameters<typeof seesWho>[2]),
   ]);
-  const canBook = !!choices?.canBookRole || canOwn;
+  const canBook = bookRole || canOwn;
   const locations = canOwn ? await ownPracticeLocations(deps, ref) : [];
   const today = easternDate(deps.now());
   return (
@@ -144,7 +144,7 @@ async function practicesCard(
         <BookPracticesPanel
           org={ref.org}
           teamId={ref.teamId}
-          choices={choices}
+          gyms={bookRole}
           own={canOwn ? { locations, today } : null}
           scheduleHref={null}
         />
@@ -155,7 +155,7 @@ async function practicesCard(
         booked={booked}
         own={own}
         canChange={canOwn}
-        canCancel={!!choices?.canBookRole}
+        canCancel={bookRole}
         locations={locations}
         today={today}
         who={who}

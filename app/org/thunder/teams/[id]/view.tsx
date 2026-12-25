@@ -16,7 +16,7 @@ import { gradesText } from "@/lib/event-names";
 import { gradeLabel } from "@/lib/grades";
 import { formatCell } from "@/lib/phone";
 import { currentContexts } from "@/lib/contexts-server";
-import { teamGymChoices, upcomingForTeam } from "@/lib/practice/schedule";
+import { upcomingForTeam } from "@/lib/practice/schedule";
 import { BookPracticesButton, BookPracticesPanel } from "../../../../BookPractices";
 import { canChangeOwnPractices, ownPracticeLocations, upcomingOwnPractices } from "@/lib/team-practices";
 import TeamPractices from "../../../../TeamPractices";
@@ -151,7 +151,6 @@ async function TeamBody({
     missingUniforms,
     plays,
     staffTakes,
-    gymChoices,
     sp,
   ] = await Promise.all([
     // Only the Director picks from the full user and volunteer lists; a head coach adds people by cell number.
@@ -177,7 +176,6 @@ async function TeamBody({
     // Its playbook (CourtPlaybook): its coaches and the Directors of Programs; null for anyone else.
     listPlays(deps, user, ref),
     takesAttendance(db, user, ref),
-    canBook ? teamGymChoices(deps, user, team.id) : null,
     searchParams,
   ]);
   const scrims = scrimsByTeam[team.id] ?? [];
@@ -538,7 +536,7 @@ async function TeamBody({
                 <BookPracticesPanel
                   org="thunder"
                   teamId={team.id}
-                  choices={gymChoices}
+                  gyms
                   own={canOwn ? { locations: ownLocations, today: easternDate(new Date()) } : null}
                   scheduleHref={null}
                 />
