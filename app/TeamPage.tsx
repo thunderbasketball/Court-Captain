@@ -106,6 +106,7 @@ export default function TeamPage(p: {
   cart?: { count: number; body: ReactNode } | null; // this person's cart for its organization (nothing in it: no card)
   register?: { title: string; count: number; body: ReactNode } | null; // Register Team: programs it can still enter (under its name)
   uniforms?: { count: number; alert: boolean; body: ReactNode } | null;
+  springEvents?: { count: number; body: ReactNode } | null; // CourtCredit: a Spring team's 🏆 Spring Events (Dec 25)
   practices?: { count: number; action?: ReactNode; body: ReactNode } | null;
   playbook?: { count: number; action?: ReactNode; body: ReactNode } | null; // CourtPlaybook: its coaches' plays
   footer?: ReactNode; // Delete team (in the team's card, under Edit team)
@@ -466,6 +467,12 @@ export default function TeamPage(p: {
       </div>
 
       <div className="space-y-4">
+      {/* 🏆 Spring Events (CourtCredit, Earl Dec 25): its selected events, players' availability and Select Events. */}
+      {p.springEvents && (
+        <CollapseCard title="🏆 Spring Events" count={p.springEvents.count} open>
+          {p.springEvents.body}
+        </CollapseCard>
+      )}
       {/* Current League (Earl, Dec 13): its League roster, its grade's standings and its games, in one card. */}
       <CollapseCard
         title={p.leagues?.length === 1 ? `Current League · ${p.leagues[0].name}` : "Current League"}

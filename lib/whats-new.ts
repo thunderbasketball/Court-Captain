@@ -24,6 +24,75 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.14.1",
+    kind: "minor",
+    date: "2026-12-25",
+    title: "CourtCredit: the tournament list",
+    items: [
+      {
+        key: "tournaments-list",
+        title: "🏆 Tournaments for your teams' schedules",
+        purpose: "For staff and coaches: one list of the tournaments your teams can play this Spring, with each one's level, grades and credits.",
+        how: [
+          "Home → Tournaments. Staff tap + to add one (dates, name, entry fee, location, level, Boys and Girls grades, website); credits are the entry fee ÷ 100.",
+          "Coaches tap + to suggest one: it waits for staff to tap Approve.",
+          "National teams can play National, Regional and Local events; Regional teams Regional and Local; Local teams Local. Picking events with your credits comes next.",
+        ],
+        who: ["coach", "director", "admin", "owner"],
+        needs: ["court-credit"],
+      },
+      {
+        key: "spring-events",
+        title: "🏆 Spring Events on each Spring team",
+        purpose: "For Head Coaches and Directors of Programs: pick your team's tournaments within its credits, and see who can go.",
+        how: [
+          "On your Spring team's page, open 🏆 Spring Events: your credits used and left, and your events with each player's ✅ or ❌.",
+          "Open Select Events: the events your team can play (its level or below, its gender at its grade). They're grouped by weekend, and the ones you pick stay in the list marked ✓ Selected (✕ takes one off). Tap Select, check the credits it uses and the other teams going, then tap Confirm. One event a day; a Friday event and a Saturday–Sunday one is fine.",
+          "Only the Head Coach selects. Once a Director marks an event Registered, only a Director can take it off.",
+          "Directors: on the Season (Programs → the Season), each fee level has Tournament credits (the default: Spring Local 12, Regional 22, National 38) and Registration dollars per credit (Local $30, Regional $25, National $20). Once registrations come in, tick Tournament credits from registration dollars: each team then gets its players' paid dollars ÷ its level's rate ÷ 10, shown under the credits line. You can also give one team its own number on its card. Directors can go over the credits and one level up.",
+        ],
+        who: ["coach", "director", "admin", "owner"],
+        needs: ["court-credit"],
+      },
+      {
+        key: "spring-events-parents",
+        title: "🏆 Can your player go?",
+        purpose: "For parents: tell the coach whether your player can go to each of the team's Spring events.",
+        how: ["You get an email when the team adds an event. In 👪 My family, under the team, tap ✅ Can go or ❌ Can't go for each event."],
+        who: ["parent"],
+        needs: ["court-credit"],
+      },
+      {
+        key: "card-buttons-new-view",
+        title: "➕ A card's buttons in the new view",
+        purpose: "For staff: the buttons on an organization card's title row (+ Add, 🔍 search, ⚙ settings) were missing in the new view.",
+        how: ["Open a card such as Tournaments or Uniforms: its buttons are at its top right."],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "advance-keeps-logo",
+        title: "🖼️ An advanced team keeps its logo",
+        purpose: "For Directors of Programs: a team advanced into the next Season (⤴ Advance) now brings its own logo along.",
+        how: ["⤴ Advance a team as before: its logo shows on the new Season's team right away."],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "team-page-faster",
+        title: "Team pages open faster",
+        purpose: "For coaches and Directors: opening a team (from ⭐ My teams or Teams) and picking Spring events take less waiting.",
+        how: ["Open your team as usual. Its cards load together instead of one after another, and Select → Confirm on Spring Events updates just that card."],
+        who: ["coach", "director", "admin", "owner"],
+      },
+      {
+        key: "spring-team-new-view",
+        title: "🏀 Spring team pages open in the new view",
+        purpose: "For coaches and staff: a Spring team (not in the League) opened the old team page.",
+        how: ["Tap your Spring team in ⭐ My teams, or Open the team page under Your teams in other seasons: its roster, offers and uniforms open right here."],
+        who: ["coach", "director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "2.1.13.1",
     kind: "minor",
     date: "2026-12-25",

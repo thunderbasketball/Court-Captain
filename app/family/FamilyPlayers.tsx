@@ -16,6 +16,8 @@ import { ScheduleList } from "../LeagueGames";
 import NextSevenDays from "../NextSevenDays";
 import SubCard from "../SubCard";
 import UniformAnswer from "./UniformAnswer";
+import FamilySpringEvents from "../tournaments/FamilySpringEvents";
+import { familyEvents, type FamilyEvent } from "@/lib/team-events";
 import { JerseyNumber, PhoneLink, genderTint } from "../ui";
 
 // My dashboard's Your players: a card for each, tinted Boys blue or Girls pink. Once the parent's email is verified, their team is
@@ -45,6 +47,10 @@ export default async function FamilyPlayers({
   // Who pays the card fee on the Uniform fee (null: paying by card isn't set up).
   const uniCard = uni?.feeCents ? await familyPaysCardFee(db, stripeApi()) : null;
   const today = easternDate(now);
+  // CourtCredit (Dec 25): each team's selected Spring Events, with this player's answer.
+  const eventsOf = new Map<string, FamilyEvent[]>();
+  for (const t of f?.teams ?? [])
+    for (const k of t.kids) eventsOf.set(`${t.id}:${k.player}`, await familyEvents(db, t.id, [{ player: k.player, firstName: k.firstName }]));
   // Their players on a team who aren't in the list given (a Spring player from a tryout sign-up, not in TeamSnap; Earl,
   // Dec 24): a card each too.
   const given = new Set(players.map((p) => p.name.trim().toLowerCase()));
@@ -121,6 +127,7 @@ export default async function FamilyPlayers({
                       )}
                     />
                   )}
+                  <FamilySpringEvents teamId={t.id} events={eventsOf.get(`${t.id}:${kid.player}`) ?? []} viewOnly={false} />
                   {t.soon.length > 0 && (
                     <p className="text-sm font-medium text-amber-700 dark:text-amber-300">
                       {t.soon.join(" and ")} Schedule will be published soon.

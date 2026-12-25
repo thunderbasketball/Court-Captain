@@ -173,6 +173,7 @@ describe("teams", () => {
       message: "Pick its level: REC, COMP.",
     });
 
+    await db.pool.query("insert into team_logos (team_key, logo, logo_type, updated_by) values ($1, '\\x89504e47', 'image/png', 'Coach')", [`t:${w.id}`]);
     const go = { from: w.id, season: spring, gender: "Girls", grades: ["4"], level: "Regional" };
     expect(await advanceTeam(deps(), { ...director, thunderAreas: [] }, go)).toMatchObject({ ok: false });
     expect(await advanceTeam(deps(), director, { ...go, level: "COMP" })).toEqual({ ok: false, message: "Pick its level: Local, Regional, National." });
@@ -186,6 +187,8 @@ describe("teams", () => {
       { coach_id: "9913694", role: "HeadCoach" },
     ]);
     expect((await db.pool.query("select count(*)::int as n from team_players where team_id = $1", [id])).rows[0].n).toBe(0);
+    // Its logo came with it.
+    expect((await db.pool.query("select logo_type, updated_by from team_logos where team_key = $1", [`t:${id}`])).rows).toEqual([{ logo_type: "image/png", updated_by: "Coach" }]);
     expect(await advanceTeam(deps(), director, go)).toEqual({ ok: false, message: `It's already advanced, as ${w.name}.` });
     // Without a League PI: 500; a new grade renames it.
     const w2 = (await createTeam(deps(), director, { ...base, grades: ["5"] })) as { id: string };

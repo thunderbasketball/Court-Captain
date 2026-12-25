@@ -561,6 +561,13 @@ export async function advanceTeam(deps: Deps, viewer: SessionUser, input: Advanc
          select $1, coach_id, role, $3, $4 from team_staff where team_id::text = $2 on conflict do nothing`,
         [id, from.id, now, by],
       );
+      // Its own logo comes with it (Earl, Dec 25).
+      await q.query(
+        `insert into team_logos (team_key, logo, logo_type, updated_by, updated_at)
+         select 't:' || $1, logo, logo_type, updated_by, updated_at from team_logos where team_key = 't:' || $2
+         on conflict (team_key) do nothing`,
+        [id, from.id],
+      );
       // Gender or grades changed: the name follows them, as on any team.
       const name =
         f.gender !== from.gender || f.grades.join() !== from.grades.join() ? await rename(q, id) : from.name;

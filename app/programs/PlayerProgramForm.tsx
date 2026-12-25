@@ -22,6 +22,7 @@ export type PlayerGeneral = {
   scrimmages: boolean;
   sessions: string;
   teamLevels: string; // a Season's team levels, comma separated
+  creditsFromDollars: boolean; // CourtCredit: teams' credits from registration dollars
   genders: string[]; // Boys and/or Girls
   boysGrades: string[]; // each gender's grades
   girlsGrades: string[];
@@ -92,6 +93,7 @@ export default function PlayerProgramForm({
           scrimmages: general.scrimmages,
           sessions: general.sessions,
           teamLevels: kind === "Season" ? general.teamLevels : undefined,
+          creditsFromDollars: kind === "Season" ? general.creditsFromDollars : undefined,
           genders,
           boysGrades,
           girlsGrades,

@@ -27,6 +27,12 @@ export const FEATURES = [
       "Uniforms for your rostered players: numbers and sizes, orders to your vendor, spares, a New uniform design date and a Uniform fee. Requires CourtPlayers; CourtCaptain staff turn it on.",
   },
   {
+    key: "court-credit",
+    name: "CourtCredit",
+    about:
+      "Your teams' tournament schedules: a list of tournaments (level, Boys and Girls grades, entry fee) that coaches pick from with the organization's credits (entry fee ÷ 100). Staff add tournaments; coaches suggest them for approval.",
+  },
+  {
     key: "court-teams", // stored under its first name, CourtTeams
     name: "CourtEvents",
     about:
@@ -107,11 +113,13 @@ export type Feature =
   | "playbook" // CourtPlaybook: each team's plays
   | "centers" // CourtCenters: the organization's Centers, each with its teams
   | "games" // CourtGames: other league games for an officials group
+  | "credits" // CourtCredit: tournaments for teams' schedules
   | "alerts";
 
 export const GIVES: Record<FeatureKey, Feature[]> = {
   "court-players": ["player-registration", "events", "team-building", "practice", "chat", "team-chat"],
   "court-uniforms": ["uniforms"], // its own feature since Dec 24 (285_court_uniforms.sql); needs CourtPlayers
+  "court-credit": ["credits"], // Dec 25 (294_court_credit_tournaments.sql)
   "court-teams": ["team-registration", "programs", "chat"],
   "court-practice": ["practice"],
   "court-officials": ["officials"],
@@ -154,7 +162,7 @@ export const NEEDS_FIRST = new Set<FeatureKey>(["court-uniforms"]);
 
 // Features that work for any organization today; the rest are built for Thunder or Scenic City so far, and a new
 // organization's sign-up records them as requested (SPEC.md section 14).
-export const READY_FOR_ANY_ORG = new Set<FeatureKey>(["court-sync", "court-club", "court-facilities", "court-officials", "court-playbook", "court-centers", "court-games", "alerts"]);
+export const READY_FOR_ANY_ORG = new Set<FeatureKey>(["court-sync", "court-club", "court-facilities", "court-officials", "court-playbook", "court-centers", "court-games", "court-credit", "alerts"]);
 
 // Keys stored before the CourtCaptain features were named (left in place for the live site until it gets this code;
 // ignored here). Delete those rows after pushing.

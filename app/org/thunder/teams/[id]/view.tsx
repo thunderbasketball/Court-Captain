@@ -47,6 +47,8 @@ import AppHeader from "../../../../AppHeader";
 import SubCard from "../../../../SubCard";
 import { PracticeContent } from "../../practice/content";
 import SharedTeamPage, { type TeamStaffRow } from "../../../../TeamPage";
+import SpringEventsCard from "../../../../tournaments/SpringEvents";
+import { springEvents } from "@/lib/team-events";
 import { teamLogo } from "@/lib/team-logos";
 import { Chip, EmailLink, PhoneLink } from "../../../../ui";
 import AvailablePlayers from "./AvailablePlayers";
@@ -83,18 +85,22 @@ export async function ThunderTeamView({
 }) {
   const user = await currentUser();
   if (!user) redirect(devBypass ? "/dev-login" : "/login");
+  const deps = { pool: db, now: () => new Date() };
+  const teamOf = getTeam(deps, user, id);
+  const contextsOf = currentContexts(user);
+  teamOf.catch(() => {});
+  contextsOf.catch(() => {});
   if (embedded) {
     if (!(await hasFeature(db, "thunder", "team-building"))) return null;
   } else await requireFeature("thunder", "team-building");
-  const deps = { pool: db, now: () => new Date() };
-  const team = await getTeam(deps, user, id);
+  const team = await teamOf;
   if (!team) {
     if (embedded) return null;
     notFound();
   }
   // Shown as the role the person switched to: a team chip shows the team as that role sees it,
   // even for the Director; otherwise the Director sees everything.
-  const { active } = await currentContexts(user);
+  const { active } = await contextsOf;
   const asDirector = hasArea(user, "teams") && !(active?.key === `team:${team.id}` && team.myRoles.length > 0);
   const body = <TeamBody user={user} team={team} asDirector={asDirector} searchParams={searchParams} embedded={embedded} only={only} />;
   if (embedded) return body;
@@ -134,6 +140,34 @@ async function TeamBody({
     .query<{ id: string }>("select id::text from scenic_teams where thunder_team_id = $1", [team.id])
     .then((r) => r.rows[0]?.id ?? null);
   const requestsOf = copyOf.then((copy) => teamRequests(deps, user, copy));
+  // Started now, beside everything else, and waited for where they're used (Earl, Dec 25: one after another was slow).
+  const soon = <T,>(p: Promise<T>) => {
+    p.catch(() => {}); // still throws where it's awaited
+    return p;
+  };
+  const tid = String(team.id);
+  const offersOf = soon(teamOffers(db, tid, new Date()));
+  const plansOf = soon(planLabels(db, tid, new Date()));
+  const leavingOf = soon(leaveRequests(db, tid));
+  const refundsOf = soon(
+    (user.actingBy ? Promise.resolve(false) : isOrgOwner(db, user.coachId, "thunder")).then(async (owner) => (owner ? ((await paidPayments(db, user, tid)) ?? []) : [])),
+  );
+  const leagueOf = soon(
+    copyOf.then(async (copy) => {
+      const list = await leagueRosters({ pool: db, now: () => new Date() }, user, copy); // locked at its 1st game in a League
+      const [diffs, regs] = await Promise.all([
+        list.length ? teamRosterDiffs(db, user, copy, new Date()) : [], // where the roster differs from its League roster
+        copy ? leaguePrograms(db, copy) : [], // what it's registered in
+      ]);
+      return { list, diffs, regs };
+    }),
+  );
+  const logoOf = soon(teamLogo(db, user, "thunder", tid));
+  const springOf = soon(springEvents({ pool: db, now: () => new Date() }, user, tid)); // CourtCredit: a Spring team's events
+  const blockOf = soon(canEditTeam ? deleteBlock(db, "thunder", tid, new Date()) : Promise.resolve(null));
+  const resetOf = soon(resetIds(db, user, "thunder", team.staff.map((s) => s.coachId)));
+  const cartOf = soon(embedded ? Promise.resolve(null) : teamCart(user, "thunder"));
+  const leaguesOf = soon(teamLeagues(db, "thunder", [tid], new Date()));
   // Everything below is read side by side (one after another made the page slow); each piece is explained where it's used.
   const [
     options,
@@ -182,14 +216,13 @@ async function TeamBody({
   const scrims = scrimsByTeam[team.id] ?? [];
   const players = roster ?? [];
   // Spring offers (Earl, Dec 22): open and accepted, for its staff and Directors of Programs, apart from its roster.
-  const offers = roster ? await teamOffers(db, String(team.id), new Date()) : [];
+  const offers = roster ? await offersOf : [];
   // Spring players on a payment plan (Earl, Dec 22): "Plan 2 of 4", or Late in red.
-  const plans = roster ? await planLabels(db, String(team.id), new Date()) : new Map<string, { label: string; late: boolean }>();
+  const plans = roster ? await plansOf : new Map<string, { label: string; late: boolean }>();
   // Ask to leave (Earl, Dec 25): a parent asked for their Spring player to come off this team.
-  const leaving = roster ? await leaveRequests(db, String(team.id)) : new Map<string, { by: string; at: string; reason: string | null }>();
+  const leaving = roster ? await leavingOf : new Map<string, { by: string; at: string; reason: string | null }>();
   // Refunds (Earl, Dec 24): each rostered player's fee payments, with Refund, for Thunder's Owners.
-  const refunds =
-    roster && !user.actingBy && (await isOrgOwner(db, user.coachId, "thunder")) ? ((await paidPayments(db, user, String(team.id))) ?? []) : [];
+  const refunds = roster ? await refundsOf : [];
   const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
   const schoolYear = schoolYearOf(easternDate(new Date())); // for each player's grade eligibility
   const issue = rosterIssue(team.grades, players, schoolYear, gradeRules); // "1 Too old": the Players card's title turns red
@@ -202,10 +235,7 @@ async function TeamBody({
     : allParentCells;
   const parentEmails = [...new Set(players.flatMap((p) => p.parents.flatMap((g) => (g.email ? [g.email.toLowerCase()] : []))))];
   const [copy, requests] = await Promise.all([copyOf, requestsOf]); // already loading beside the rest
-  const leagueRosterList = await leagueRosters({ pool: db, now: () => new Date() }, user, copy); // locked at its 1st game in a League
-  // Where the roster differs from its League roster (warned on the Roster card).
-  const rosterDiffs = leagueRosterList.length ? await teamRosterDiffs(db, user, copy, new Date()) : [];
-  const regs = copy ? await leaguePrograms(db, copy) : []; // what it's registered in
+  const { list: leagueRosterList, diffs: rosterDiffs, regs } = await leagueOf; // its League rosters, differences, registrations
   const published = games.filter((g) => g.published); // the Games card: only once its League's schedule is published
   // Owners and Admins: 👁 View as on the team's staff, even while on the team's own chip; who they may view is checked again
   // when they tap it. Players' parents: 👁 what that parent sees, for the team's coaches and the organization's directors.
@@ -248,7 +278,7 @@ async function TeamBody({
   // A parent's "Needs a uniform? Yes" in My family (CourtUniforms step 3), shown on the Roster too.
   const parentNeeds = new Map((uniforms ?? []).flatMap((u) => (u.parentAnswer === "yes" ? [[u.registrantId, u.parentSize] as const] : [])));
 
-  const logo = await teamLogo(db, user, "thunder", String(team.id));
+  const [logo, spring, block, resetList, cart, leaguesByTeam] = await Promise.all([logoOf, springOf, blockOf, resetOf, cartOf, leaguesOf]);
   return (
     <>
       {/* Back from paying: what was booked. */}
@@ -299,7 +329,7 @@ async function TeamBody({
                   name={team.name}
                   players={roster?.length ?? 0}
                   practices={practices.length}
-                  block={await deleteBlock(db, "thunder", String(team.id), new Date())}
+                  block={block!}
                 />
               }
             />
@@ -359,7 +389,7 @@ async function TeamBody({
               <StaffEdit org="thunder" teamId={team.id} coachId={s.coachId} role={s.role} first={s.first} last={s.last} cell={s.cell} email={s.email} />
             ),
           viewAs: admin,
-          reset: { org: "thunder", ids: [...(await resetIds(db, user, "thunder", team.staff.map((s) => s.coachId)))] },
+          reset: { org: "thunder", ids: [...resetList] },
           me: user.coachId,
         }}
         roster={{
@@ -481,7 +511,7 @@ async function TeamBody({
             </div>
           ),
         }}
-        cart={embedded ? null : await teamCart(user, "thunder")}
+        cart={cart}
         rosterDiffs={rosterDiffs}
         leagueRosters={
           copy && leagueRosterList.length
@@ -504,7 +534,7 @@ async function TeamBody({
             : null
         }
         gamesCount={published.length + scrims.length}
-        leagues={(await teamLeagues(db, "thunder", [String(team.id)], new Date()))[String(team.id)]}
+        leagues={leaguesByTeam[tid]}
         games={
           <>
             {published.length + scrims.length ? (
@@ -513,6 +543,12 @@ async function TeamBody({
             <p className="text-sm text-zinc-500">The game schedule shows here once it&apos;s published.</p>
           )}
           </>
+        }
+        springEvents={
+          spring && {
+            count: spring.selected.length,
+            body: <SpringEventsCard data={spring} viewOnly={!!user.actingBy} />,
+          }
         }
         uniforms={
           uniforms && {

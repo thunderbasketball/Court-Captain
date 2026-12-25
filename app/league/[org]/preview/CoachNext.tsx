@@ -2,7 +2,7 @@
 // scrimmages, practices), as its own organization keeps them: a Thunder team its booked and own-gym practices too, another
 // organization's team its own-gym practices, a solo team only its League games. Built on the server only for the teams
 // the server found they coach (lib/my-league-teams), with RSVPs and attendance on each item (Dec 21).
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { seasonWord } from "@/lib/contexts";
 import { db } from "@/lib/db";
@@ -31,7 +31,6 @@ export async function coachNext(
   const scenicIds = [...new Set([...coachIds, ...parentIds])];
   if (!scenicIds.length) return { coach: {}, parent: {} };
   const now = new Date();
-  const deps = { pool: db, now: () => now };
   const { rows } = await db.query<{
     id: string;
     thunder: string | null;
@@ -43,72 +42,92 @@ export async function coachNext(
       where t.id = any($1::bigint[])`,
     [scenicIds],
   );
-  const games = await scheduledGames(db, scenicIds);
+  // Speed (Earl, Dec 25: pages took 20–40 s): each team's Next 10 days streams in on its own, after the page shows.
+  const gamesP = scheduledGames(db, scenicIds);
+  gamesP.catch(() => {});
   const out: { coach: Record<string, ReactNode>; parent: Record<string, ReactNode> } = { coach: {}, parent: {} };
-  await Promise.all(
-    rows.map(async (r) => {
-      const ref = r.thunder
-        ? { org: "thunder", teamId: r.thunder }
-        : r.orgTeam && r.org
-          ? { org: r.org, teamId: r.orgTeam }
-          : null;
-      const [practices, own, scrims] = await Promise.all([
-        r.thunder ? upcomingForTeam(deps, r.thunder) : [],
-        ref ? upcomingOwnPractices(deps, ref, 12) : [],
-        ref
-          ? teamScrimmages(deps, ref.org, [ref.teamId]).then(
-              (x) => x[ref.teamId] ?? [],
-            )
-          : [],
-      ]);
-      const coach = coachIds.includes(r.id);
-      // RSVPs and attendance on each item (Earl, Dec 21: when logged in, on the Next 10 days items): its staff take
-      // attendance, a parent answers for their players; the same rules as the team's page (checked on the server).
-      const published = (games[r.id] ?? []).filter((g) => g.published);
-      const [staffTakes, mine] = ref
-        ? await Promise.all([takesAttendance(db, user, ref), myPlayers(db, user, ref)])
-        : [false, []];
-      const rsvps = ref
-        ? await rsvpsFor(
-            db,
-            ref,
-            [
-              ...practices.map((p) => ({ kind: "slot" as const, id: p.id })),
-              ...own.map((p) => ({ kind: "own" as const, id: p.id })),
-              ...published.map((g) => ({ kind: "game" as const, id: g.id })),
-              ...scrims.map((x) => ({ kind: "scrimmage" as const, id: x.id })),
-            ],
-            mine.map((p) => p.player),
-          )
-        : {};
-      const book =
-        coach && ref && isOrgSlug(ref.org)
-          ? await practicesCard(user, ref, r.thunder, practices, own, deps)
-          : null;
-      const next10 = (
-        <NextSevenDays
-          games={published}
-          practices={practices}
-          own={own}
-          scrims={scrims}
-          now={now}
-          team={ref ?? { org: "scenic-city", teamId: r.id }}
-          staff={staffTakes}
-          mine={mine}
-          rsvps={rsvps}
-        />
+  for (const r of rows) {
+    const coach = coachIds.includes(r.id);
+    if (coach)
+      out.coach[r.id] = (
+        <Suspense fallback={<Loading />}>
+          <TeamNext user={user} r={r} gamesP={gamesP} now={now} book />
+        </Suspense>
       );
-      if (coach)
-        out.coach[r.id] = (
-          <>
-            {next10}
-            {book && <div className="mt-3">{book}</div>}
-          </>
-        );
-      if (parentIds.includes(r.id)) out.parent[r.id] = next10;
-    }),
-  );
+    if (parentIds.includes(r.id))
+      out.parent[r.id] = (
+        <Suspense fallback={<Loading />}>
+          <TeamNext user={user} r={r} gamesP={gamesP} now={now} book={false} />
+        </Suspense>
+      );
+  }
   return out;
+}
+
+const Loading = () => <p className="px-1 py-2 text-sm text-zinc-500">Loading the next 10 days…</p>;
+
+// One team's Next 10 days (and, for its coach, its Practices card).
+async function TeamNext({
+  user,
+  r,
+  gamesP,
+  now,
+  book: withBook,
+}: {
+  user: SessionUser;
+  r: { id: string; thunder: string | null; orgTeam: string | null; org: string | null };
+  gamesP: ReturnType<typeof scheduledGames>;
+  now: Date;
+  book: boolean;
+}) {
+  const deps = { pool: db, now: () => now };
+  const ref = r.thunder
+    ? { org: "thunder", teamId: r.thunder }
+    : r.orgTeam && r.org
+      ? { org: r.org, teamId: r.orgTeam }
+      : null;
+  const [practices, own, scrims, games, [staffTakes, mine]] = await Promise.all([
+    r.thunder ? upcomingForTeam(deps, r.thunder) : [],
+    ref ? upcomingOwnPractices(deps, ref, 12) : [],
+    ref ? teamScrimmages(deps, ref.org, [ref.teamId]).then((x) => x[ref.teamId] ?? []) : [],
+    gamesP,
+    // RSVPs and attendance on each item (Earl, Dec 21): its staff take attendance, a parent answers for their players;
+    // the same rules as the team's page (checked on the server).
+    ref ? Promise.all([takesAttendance(db, user, ref), myPlayers(db, user, ref)]) : Promise.resolve([false, []] as const),
+  ]);
+  const published = (games[r.id] ?? []).filter((g) => g.published);
+  const [rsvps, book] = await Promise.all([
+    ref
+      ? rsvpsFor(
+          db,
+          ref,
+          [
+            ...practices.map((p) => ({ kind: "slot" as const, id: p.id })),
+            ...own.map((p) => ({ kind: "own" as const, id: p.id })),
+            ...published.map((g) => ({ kind: "game" as const, id: g.id })),
+            ...scrims.map((x) => ({ kind: "scrimmage" as const, id: x.id })),
+          ],
+          mine.map((p) => p.player),
+        )
+      : {},
+    withBook && ref && isOrgSlug(ref.org) ? practicesCard(user, ref, r.thunder, practices, own, deps) : null,
+  ]);
+  return (
+    <>
+      <NextSevenDays
+        games={published}
+        practices={practices}
+        own={own}
+        scrims={scrims}
+        now={now}
+        team={ref ?? { org: "scenic-city", teamId: r.id }}
+        staff={staffTakes}
+        mine={[...mine]}
+        rsvps={rsvps}
+      />
+      {book && <div className="mt-3">{book}</div>}
+    </>
+  );
 }
 
 // The coach's Practices card (Earl, Dec 9: book practices from the new site), the same as on the team's page: its coming
@@ -173,46 +192,54 @@ async function practicesCard(
 export async function seasonGlance(user: SessionUser, teams: { id: string; name: string; gender: string; season: string }[]): Promise<ReactNode> {
   if (!teams.length) return null;
   const now = new Date();
-  const deps = { pool: db, now: () => now };
-  const cards = await Promise.all(
-    teams.map(async (t) => {
-      const ref = { org: "thunder", teamId: t.id };
-      const [practices, own, scrims, staffTakes, mine] = await Promise.all([
-        upcomingForTeam(deps, t.id),
-        upcomingOwnPractices(deps, ref, 12),
-        teamScrimmages(deps, "thunder", [t.id]).then((x) => x[t.id] ?? []),
-        takesAttendance(db, user, ref),
-        myPlayers(db, user, ref),
-      ]);
-      const rsvps = await rsvpsFor(
-        db,
-        ref,
-        [
-          ...practices.map((p) => ({ kind: "slot" as const, id: p.id })),
-          ...own.map((p) => ({ kind: "own" as const, id: p.id })),
-          ...scrims.map((x) => ({ kind: "scrimmage" as const, id: x.id })),
-        ],
-        mine.map((p) => p.player),
-      );
-      const book = await practicesCard(user, ref, t.id, practices, own, deps);
-      const word = seasonWord(t.season);
-      return (
-        <SubCard key={t.id} title={`${t.name} · ${word}`} count={t.gender} open>
-          <div className="space-y-3 px-4 pb-4">
-            <NextSevenDays games={[]} practices={practices} own={own} scrims={scrims} now={now} team={ref} staff={staffTakes} mine={mine} rsvps={rsvps} />
-            {book}
-            <Link href={`/org/thunder/teams/${t.id}`} className="inline-block text-sm font-semibold text-thunder-blue hover:underline dark:text-blue-400">
-              Open the team page: roster, offers, uniforms ↗
-            </Link>
-          </div>
-        </SubCard>
-      );
-    }),
-  );
+  const cards = teams.map((t) => (
+    <SubCard key={t.id} title={`${t.name} · ${seasonWord(t.season)}`} count={t.gender} open>
+      <div className="space-y-3 px-4 pb-4">
+        <Suspense fallback={<Loading />}>
+          <SeasonTeamNext user={user} id={t.id} now={now} />
+        </Suspense>
+        <Link href={`/league/scenic-city/preview?as=thunder&manage=org-team-${t.id}`} className="inline-block text-sm font-semibold text-thunder-blue hover:underline dark:text-blue-400">
+          Open the team page: roster, offers, uniforms →
+        </Link>
+      </div>
+    </SubCard>
+  ));
   return (
     <section className="space-y-2">
       <h2 className="text-sm font-semibold text-zinc-500">Your teams in other seasons</h2>
       {cards}
     </section>
+  );
+}
+
+// A Season team's Next 10 days and Practices card, streamed in after the page shows.
+async function SeasonTeamNext({ user, id, now }: { user: SessionUser; id: string; now: Date }) {
+  const deps = { pool: db, now: () => now };
+  const ref = { org: "thunder", teamId: id };
+  const [practices, own, scrims, staffTakes, mine] = await Promise.all([
+    upcomingForTeam(deps, id),
+    upcomingOwnPractices(deps, ref, 12),
+    teamScrimmages(deps, "thunder", [id]).then((x) => x[id] ?? []),
+    takesAttendance(db, user, ref),
+    myPlayers(db, user, ref),
+  ]);
+  const [rsvps, book] = await Promise.all([
+    rsvpsFor(
+      db,
+      ref,
+      [
+        ...practices.map((p) => ({ kind: "slot" as const, id: p.id })),
+        ...own.map((p) => ({ kind: "own" as const, id: p.id })),
+        ...scrims.map((x) => ({ kind: "scrimmage" as const, id: x.id })),
+      ],
+      mine.map((p) => p.player),
+    ),
+    practicesCard(user, ref, id, practices, own, deps),
+  ]);
+  return (
+    <>
+      <NextSevenDays games={[]} practices={practices} own={own} scrims={scrims} now={now} team={ref} staff={staffTakes} mine={mine} rsvps={rsvps} />
+      {book}
+    </>
   );
 }

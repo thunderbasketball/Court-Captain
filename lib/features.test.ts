@@ -14,7 +14,7 @@ describe("organization features", () => {
   it("gives each organization its CourtCaptain features, and the abilities they bring", async () => {
     // CourtClub, CourtFacilities and Alerts come with every organization.
     expect([...(await orgFeatureKeys(db.pool, "thunder"))].sort()).toEqual(
-      ["alerts", "court-club", "court-facilities", "court-players", "court-sync", "court-uniforms"].sort(),
+      ["alerts", "court-club", "court-credit", "court-facilities", "court-players", "court-sync", "court-uniforms"].sort(),
     );
     // CourtScheduler became part of CourtEvents, its CourtSync Scheduler part CourtSync itself (110_feature_layout.sql).
     expect([...(await orgFeatureKeys(db.pool, "scenic-city"))].sort()).toEqual(
@@ -22,7 +22,7 @@ describe("organization features", () => {
     );
     // CourtPlayers brings practice (CourtPractice) and chat; CourtOfficials is its own feature now.
     expect([...(await orgFeatures(db.pool, "thunder"))].sort()).toEqual(
-      ["alerts", "chat", "events", "hosting-available", "player-registration", "practice", "team-building", "team-chat", "uniforms"].sort(),
+      ["alerts", "chat", "credits", "events", "hosting-available", "player-registration", "practice", "team-building", "team-chat", "uniforms"].sort(),
     );
     expect([...(await orgFeatures(db.pool, "scenic-city"))].sort()).toEqual(
       ["alerts", "chat", "hosting-partners", "programs", "team-building", "team-registration"].sort(),

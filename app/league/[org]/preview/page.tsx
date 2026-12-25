@@ -1,5 +1,5 @@
 import { isTeamPart, type TeamOnly, type TeamPart } from "@/lib/team-parts";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { OrgHeaderTools } from "../../../AppHeader";
 import AppPopups from "../../../AppPopups";
 import FamilyPlayers from "../../../family/FamilyPlayers";
@@ -276,6 +276,15 @@ async function Preview({
   const teampage = typeof sp.teampage === "string" && /^\d{1,12}(,\d{1,12}){0,19}$/.test(sp.teampage) ? sp.teampage : undefined;
   // Members' open inner cards (?sub=staff,officials): card keys only.
   const sub = typeof sp.sub === "string" && /^[a-z-]{1,30}(,[a-z-]{1,30}){0,9}$/.test(sp.sub) ? sp.sub : undefined;
+  // A Thunder team opened from ⭐ My teams (?manage=org-team-<id>; Earl, Dec 25: slow): its page starts now, beside
+  // everything else, instead of after the organization's cards are all worked out. Its page checks who may see it.
+  const teamOpen = !atLeague && view.viewing.slug === "thunder" && open ? /^org-team-(\d{1,12})$/.exec(open)?.[1] : undefined;
+  const teamViewP = teamOpen
+    ? ThunderTeamView({ id: teamOpen, embedded: true }).catch((e) => {
+        console.error("Team page failed:", e);
+        return null;
+      })
+    : null;
   // The organization's Home cards start now too (they waited for the Manage cards before; Earl, Dec 21: speed).
   const leagueOpen = atLeague && !!open?.startsWith("org-");
   const orgHomeP = !atLeague
@@ -508,7 +517,11 @@ async function Preview({
             }
             cameFrom={atLeague ? cameFrom : null}
             orgCard={
-              streamOrg
+              teamViewP ? (
+                <Suspense fallback={<p className="text-sm text-zinc-500">Loading the team…</p>}>
+                  <Shown p={teamViewP} />
+                </Suspense>
+              ) : streamOrg
                 ? open?.startsWith("org-") && (
                     <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
                       <FromOrgHome home={orgHomeSafe} pick="body" />
@@ -770,6 +783,7 @@ const LEAGUE_HOME_CARDS = new Set([
   "registrations",
   "schedule",
   "uniforms",
+  "tournaments",
   "centers",
   "playbook",
 ]);
@@ -787,6 +801,22 @@ async function orgHomeCards(
   if (!roles.length) return null;
   const { cards: all } = await homeCardList(user, slug, roles, { ...(teampage ? { teampage } : {}), ...(sub ? { sub } : {}) }, !!only, true, !only && !open?.startsWith("org-"));
   const cards = only ? all.filter((c) => only.has(c.key)) : all;
+  // A Thunder team that isn't in this League (a Spring team; Earl, Dec 25: it opened the old page): its whole page, opened
+  // from ⭐ My teams or the Coach view (?manage=org-team-<id>). Its page checks who may see it.
+  const thunderTeam = slug === "thunder" && open ? /^org-team-(\d{1,12})$/.exec(open)?.[1] : undefined;
+  if (thunderTeam) {
+    const t = (await db.query<{ name: string; season: string | null }>(
+      "select t.name, p.name as season from teams t left join player_programs p on p.id = t.program_id where t.id = $1",
+      [thunderTeam],
+    )).rows[0];
+    if (t)
+      cards.push({
+        key: `team-${thunderTeam}`,
+        title: `${t.name}${t.season ? ` · ${t.season}` : ""}`,
+        hidden: true,
+        body: <ThunderTeamView id={thunderTeam} embedded />,
+      } as (typeof cards)[number]);
+  }
   const skip = new Set(["home", "news", "support"]);
   return {
     list: cards
@@ -796,10 +826,18 @@ async function orgHomeCards(
         title: c.title,
         count: c.count ?? null,
         alert: !!c.alert,
+        ...("hidden" in c && c.hidden ? { hidden: true } : {}),
       })),
     glance: cards.find((c) => c.key === "home")?.body ?? null,
+    // The card's title-row buttons (+ Add, 🔍, ⚙; Earl, Dec 25: the + was missing here) go at its top right, above its body.
     body: open?.startsWith("org-")
-      ? (cards.find((c) => `org-${c.key}` === open)?.body ?? null)
+      ? ((c) =>
+          c?.action ? (
+            <div className="space-y-2">
+              <div className="flex justify-end">{c.action}</div>
+              {c.body}
+            </div>
+          ) : (c?.body ?? null))(cards.find((c) => `org-${c.key}` === open))
       : null,
   };
 }
@@ -1202,6 +1240,11 @@ async function FamilyCards({ coachId }: { coachId: string }) {
 
 // A part of the organization's Home, once it's read (streamed in after the page; Earl, Dec 21: speed): its At a Glance,
 // or the open card's body.
+// What a promise started early gives, once it's ready (inside a Suspense).
+async function Shown({ p }: { p: Promise<ReactNode> }) {
+  return <>{await p}</>;
+}
+
 async function FromOrgHome({
   home,
   pick,

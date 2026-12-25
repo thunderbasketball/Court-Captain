@@ -1,4 +1,6 @@
 import GameDaysCard from "./GameDaysCard";
+import TournamentsCard, { TOURNAMENT_ADD } from "./tournaments/TournamentsCard";
+import { pendingTournaments, tournamentRole } from "@/lib/tournaments";
 import TeamSeasons from "./org/thunder/teams/TeamSeasons";
 import { confirmNow } from "@/lib/confirm-clock";
 import { notFound, redirect } from "next/navigation";
@@ -328,6 +330,9 @@ export async function homeCardList(
   const fees = org === "thunder" && (teamsArea || owner) && has("player-registration") ? await feeCounts(db, now) : null;
   const practiceOn = has("practice") && practicesArea;
   const uniformsOn = has("uniforms") && uniformsArea;
+  // CourtCredit (Dec 25): the Tournaments card, for the organization's staff (and waiting suggestions to approve) and its coaches.
+  const tournamentsAs = has("credits") ? await tournamentRole(db, user, org) : null;
+  const tournamentsWaiting = tournamentsAs === "manage" ? await pendingTournaments(db, org) : 0;
   const hostsGames = has("hosting-available") && facilitiesArea; // its own gyms host other organizations' games
   const leagueFacilities = has("hosting-partners") && facilitiesArea; // a League: game days, courts and hosting organizations
   const ownGyms = has("practice") ? facilitiesArea || practicesArea : hostsGames;
@@ -786,6 +791,20 @@ export async function homeCardList(
               </span>
             ) : undefined,
             body: <UniformsContent embedded />,
+          },
+        ]
+      : []),
+    ...(tournamentsAs
+      ? [
+          {
+            key: "tournaments",
+            title: "Tournaments",
+            count: tournamentsWaiting || undefined,
+            alert: tournamentsWaiting > 0,
+            action: user.actingBy ? undefined : (
+              <AddIcon id={TOURNAMENT_ADD} label={tournamentsAs === "manage" ? "Add a tournament" : "Suggest a tournament"} />
+            ),
+            body: <TournamentsCard org={org} user={user} />,
           },
         ]
       : []),

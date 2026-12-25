@@ -48,6 +48,7 @@ export default function ProgramForm({
   const [scrimmages, setScrimmages] = useState(program?.scrimmages ?? true);
   const [sessions, setSessions] = useState(program?.sessions ?? "");
   // A Season's team levels (Earl, Dec 21): Winter REC, COMP; Spring Local, Regional, National.
+  const [creditsFromDollars, setCreditsFromDollars] = useState(program?.creditsFromDollars ?? false);
   const [teamLevels, setTeamLevels] = useState((program?.teamLevels ?? ["REC", "COMP"]).join(", "));
   // Its dates (player programs): the season's (typed in, or a Season's from a team program) and registration's.
   const blankDates = { seasonFrom: "", startsOn: "", endsOn: "", regOpens: "", regCloses: "" };
@@ -89,8 +90,8 @@ export default function ProgramForm({
   const [elimination, setElimination] = useState<string>("single");
   // Its fee levels (player programs): each its fee and the Boys and/or Girls grades it's for. The program's genders and
   // grades are all its levels together.
-  type Level = { name: string; fee: string; endsOn: string; payments: string; boysOn: boolean; girlsOn: boolean; boysGrades: string[]; girlsGrades: string[] };
-  const blankLevel = (): Level => ({ name: "", fee: "", endsOn: "", payments: "1", boysOn: true, girlsOn: true, boysGrades: [], girlsGrades: [] });
+  type Level = { name: string; fee: string; endsOn: string; payments: string; credits: string; perCredit: string; boysOn: boolean; girlsOn: boolean; boysGrades: string[]; girlsGrades: string[] };
+  const blankLevel = (): Level => ({ name: "", fee: "", endsOn: "", payments: "1", credits: "", perCredit: "", boysOn: true, girlsOn: true, boysGrades: [], girlsGrades: [] });
   const startLevels = (): Level[] =>
     program?.feeLevels?.length
       ? program.feeLevels.map((l) => ({
@@ -98,13 +99,15 @@ export default function ProgramForm({
           fee: l.fee,
           endsOn: l.endsOn || program.endsOn || "", // fees saved before they had their own: the program's
           payments: l.payments || "1",
+          credits: l.credits ?? "",
+          perCredit: l.perCredit ?? "",
           boysOn: l.boysGrades.length > 0,
           girlsOn: l.girlsGrades.length > 0,
           boysGrades: l.boysGrades,
           girlsGrades: l.girlsGrades,
         }))
       : program
-        ? [{ name: "", fee: "", endsOn: program.endsOn, payments: "1", boysOn: program.boysGrades.length > 0, girlsOn: program.girlsGrades.length > 0, boysGrades: program.boysGrades, girlsGrades: program.girlsGrades }]
+        ? [{ name: "", fee: "", endsOn: program.endsOn, payments: "1", credits: "", perCredit: "", boysOn: program.boysGrades.length > 0, girlsOn: program.girlsGrades.length > 0, boysGrades: program.boysGrades, girlsGrades: program.girlsGrades }]
         : [blankLevel()];
   const [levels, setLevels] = useState<Level[]>(startLevels);
   const setLevel = (i: number, v: Partial<Level>) => setLevels((l) => l.map((x, j) => (j === i ? { ...x, ...v } : x)));
@@ -212,6 +215,18 @@ export default function ProgramForm({
             />
             <span className="mt-1 block text-xs text-zinc-500">
               Each of its teams is one of these. A fee with the same name (Fees card) is that team&apos;s players&apos; fee.
+            </span>
+          </label>
+        )}
+        {kind === "Season" && (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5 h-5 w-5" checked={creditsFromDollars} onChange={(e) => setCreditsFromDollars(e.target.checked)} />
+            <span>
+              <span className="font-semibold">Tournament credits from registration dollars</span>
+              <span className="block text-xs text-zinc-500">
+                With CourtCredit. On: each team gets its players&apos; paid registration dollars ÷ its level&apos;s dollars per credit ÷ 10. Off: each
+                team gets its level&apos;s Tournament credits (use this until registrations come in).
+              </span>
             </span>
           </label>
         )}
@@ -346,6 +361,36 @@ export default function ProgramForm({
                       </span>
                     </label>
                   )}
+                  {kind === "Season" && (
+                    <label className="block">
+                      <span className={fieldLabel}>Tournament credits</span>
+                      <input
+                        inputMode="decimal"
+                        className={inputCls}
+                        value={l.credits}
+                        placeholder="15"
+                        onChange={(e) => setLevel(i, { credits: e.target.value })}
+                      />
+                      <span className="mt-1 block text-xs text-zinc-500">
+                        With CourtCredit: each team at this level gets this many credits for Spring Events until credits come from registration dollars (an event costs its entry fee ÷ 100). Blank = none.
+                      </span>
+                    </label>
+                  )}
+                  {kind === "Season" && (
+                    <label className="block">
+                      <span className={fieldLabel}>Registration dollars per credit</span>
+                      <input
+                        inputMode="decimal"
+                        className={inputCls}
+                        value={l.perCredit}
+                        placeholder="30"
+                        onChange={(e) => setLevel(i, { perCredit: e.target.value })}
+                      />
+                      <span className="mt-1 block text-xs text-zinc-500">
+                        With credits from registration dollars on: a team&apos;s paid dollars ÷ this ÷ 10 (Local $30, Regional $25, National $20).
+                      </span>
+                    </label>
+                  )}
                   {PROGRAM_GENDERS.map((g) => {
                     const girls = g === "Girls";
                     const on = girls ? l.girlsOn : l.boysOn;
@@ -415,11 +460,12 @@ export default function ProgramForm({
             scrimmages,
             sessions,
             teamLevels,
+            creditsFromDollars,
             genders,
             boysGrades,
             girlsGrades,
             dates: { ...dates, seasonFrom: follows ? dates.seasonFrom || sources[0]?.id || "" : "" },
-            feeLevels: levels.map((l) => ({ name: l.name, fee: l.fee, endsOn: l.endsOn, payments: l.payments, boysGrades: l.boysOn ? l.boysGrades : [], girlsGrades: l.girlsOn ? l.girlsGrades : [] })),
+            feeLevels: levels.map((l) => ({ name: l.name, fee: l.fee, endsOn: l.endsOn, payments: l.payments, credits: l.credits, perCredit: l.perCredit, boysGrades: l.boysOn ? l.boysGrades : [], girlsGrades: l.girlsOn ? l.girlsGrades : [] })),
           }}
         />
       ) : (

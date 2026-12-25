@@ -56,6 +56,7 @@ export type OrgCardItem = {
   title: string;
   count: ReactNode;
   alert: boolean;
+  hidden?: boolean; // opened from a link, not a menu button (a Spring team's page, Dec 25)
 };
 
 // Every League team of a person's, as Coach and as Parent, with the organization it belongs to (team id → slug).
@@ -813,7 +814,7 @@ export default function ArenaLayout({
             {teams.map((t) => (
               <Link
                 key={t.id}
-                href={t.as === "Coach" ? `/org/thunder/teams/${t.id}` : `/league/${org}/preview?as=thunder`}
+                href={t.as === "Coach" ? `/league/${org}/preview?as=thunder&manage=org-team-${t.id}` : `/league/${org}/preview?as=thunder`}
                 className="flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-sm font-semibold text-white/85 transition hover:bg-white/10"
               >
                 <span className={`size-2 shrink-0 rounded-full ${tint(t.gender).bar}`} aria-hidden />
@@ -947,7 +948,7 @@ export default function ArenaLayout({
   const adminLinks = staff && (
     <div className="space-y-2">
       {/* The organization picked (not the League; Earl, Dec 9): its Home's cards, each opening on the card on the right. */}
-      {orgCards.map((c) => (
+      {orgCards.filter((c) => !c.hidden).map((c) => (
         <button
           key={c.key}
           type="button"
