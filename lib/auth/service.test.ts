@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb, grant, testClock, testMailer, THUNDER_ROLES } from "../testing/db";
-import { hashPin } from "./crypto";
+import { hashPin, verifyPin } from "./crypto";
 import * as auth from "./service";
 import { MSG, type Deps, type Step } from "./service";
 
@@ -141,6 +141,23 @@ describe("create account", () => {
     await addUser({ pin: null, email: null, verified: false });
     expectError(await auth.sendStarterCode(deps, CELL, "evil@example.com"), MSG.parentEmail);
     expect(await auth.sendStarterCode(deps, CELL, "mom@example.com")).toMatchObject({ step: "starterCode" });
+  });
+
+  it("the website (Dec 24): name and email first, then the code and the PIN in one step", async () => {
+    const { pin1: _p1, pin2: _p2, ...noPin } = form;
+    void _p1;
+    void _p2;
+    expect(await auth.startSignup(deps, noPin)).toMatchObject({ step: "signupCode" });
+    const code = mail.lastCode();
+    // A PIN problem is caught before the code is checked, so it doesn't use up a try.
+    expectError(await auth.completeSignup(deps, CELL, code), MSG.badPin);
+    expectError(await auth.completeSignup(deps, CELL, code, "2468", "1357"), MSG.pinMismatch);
+    expectError(await auth.completeSignup(deps, CELL, code, "1234", "1234"), MSG.pinStarter);
+    expectError(await auth.completeSignup(deps, CELL, "000000", "2468", "2468"), /Wrong code. 4 tries left/);
+    expect(await userRow()).toBeUndefined();
+    expect(await auth.completeSignup(deps, CELL, code, "2468", "2468")).toEqual({ step: "done", message: MSG.requested });
+    const hash = (await db.pool.query<{ pin_hash: string }>("select pin_hash from users where cell = $1", [CELL])).rows[0].pin_hash;
+    expect(await verifyPin("2468", hash)).toBe(true);
   });
 
   it("emails a code and saves nothing until it checks out", async () => {

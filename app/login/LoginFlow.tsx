@@ -53,8 +53,6 @@ export default function LoginFlow({
       firstName: first,
       lastName: last,
       email,
-      pin1,
-      pin2,
       join,
       purpose: purpose || undefined,
       staffRole: staffRole || undefined,
@@ -234,12 +232,6 @@ export default function LoginFlow({
           <Field label="Email">
             <input className={input} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
-          <Field label="Choose a 4-digit PIN">
-            <PinInput value={pin1} onChange={setPin1} autoComplete="new-password" />
-          </Field>
-          <Field label="Type it again">
-            <PinInput value={pin2} onChange={setPin2} autoComplete="new-password" />
-          </Field>
           {!join && !family && (
             <fieldset className="space-y-3">
               <legend className="mb-2 text-sm font-medium">What brings you to Thunder?</legend>
@@ -319,10 +311,11 @@ export default function LoginFlow({
       body = (
         <Form
           title="Check your email"
-          intro={`We sent a code to ${screen.maskedEmail}. Not in your inbox? Check your Spam folder.`}
-          onSubmit={() => go(() => act.completeSignup(cell, code))}
+          intro={`We sent a 6-digit code to ${screen.maskedEmail}. Enter it and choose your PIN. Not in your inbox? Check your Spam folder.`}
+          onSubmit={() => go(() => act.completeSignup(cell, code, pin1, pin2))}
         >
           {codeField}
+          {newPinFields}
           <Submit busy={busy}>Create account</Submit>
           {resend(signup)}
         </Form>
@@ -459,8 +452,8 @@ export default function LoginFlow({
     verifyEmail: [3, 4, "Verify your email", "Type the email you check most, then tap Email me a code."],
     verifyCode: [4, 4, "Enter the code", `${check} Type it and tap Verify and log in. A green ✓ then shows by your name.`],
     resetCode: [2, 2, "New PIN", `${check} Type it, then choose a new 4-digit PIN twice.`],
-    signupCode: [3, 3, "Confirm email", `${check} Type it and tap Create account.`],
-    ...(staffOnly && !anyway ? {} : { create: [2, 3, "Create account", "Fill in your name, email and a 4-digit PIN, then tap Email me a code."] as [number, number, string, string] }),
+    signupCode: [3, 3, "Confirm email and choose a PIN", `${check} Type it, choose a 4-digit PIN, and tap Create account.`],
+    ...(staffOnly && !anyway ? {} : { create: [2, 3, "Create account", "Fill in your name and email, then tap Email me a code."] as [number, number, string, string] }),
   };
   const guide = GUIDES[screen.step];
 

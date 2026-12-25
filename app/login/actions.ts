@@ -49,8 +49,8 @@ export async function startSignup(form: {
   firstName: string;
   lastName: string;
   email: string;
-  pin1: string;
-  pin2: string;
+  pin1?: string; // the website asks for the PIN with the code (completeSignup)
+  pin2?: string;
   join?: string;
   purpose?: string;
   staffRole?: string;
@@ -66,8 +66,8 @@ export async function signupTeams(): Promise<{ id: string; name: string }[]> {
   const r = await deps.pool.query<{ id: string; name: string }>("select id::text, name from teams order by gender, grade_sort, name");
   return r.rows;
 }
-export async function completeSignup(cell: string, code: string) {
-  return run(() => auth.completeSignup(deps, cell, code));
+export async function completeSignup(cell: string, code: string, pin1?: string, pin2?: string) {
+  return run(() => auth.completeSignup(deps, cell, code, pin1, pin2));
 }
 
 export async function devLogin(cell: string, code: string) {

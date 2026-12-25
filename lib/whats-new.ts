@@ -24,6 +24,24 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.7.1",
+    kind: "minor",
+    date: "2026-12-25",
+    title: "Create account: the emailed code and your PIN on one screen",
+    items: [
+      {
+        key: "signup-code-and-pin",
+        title: "✉️ New accounts: name and email, then the code and your PIN together",
+        purpose: "For anyone making a new account (families on a tryout form, new coaches): one less screen, and the PIN is chosen once your email is confirmed.",
+        how: [
+          "Enter your cell, then your first name, last name and email, and tap Email me a code.",
+          "On the next screen, type the 6-digit code from the email, choose a 4-digit PIN, type it again, and tap Create account.",
+        ],
+        who: ["public", "parent", "coach", "staff"],
+      },
+    ],
+  },
+  {
     version: "2.1.6.2",
     kind: "fix",
     date: "2026-12-24",

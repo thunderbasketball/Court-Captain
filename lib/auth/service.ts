@@ -673,8 +673,8 @@ export async function startSignup(
     firstName: unknown;
     lastName: unknown;
     email: unknown;
-    pin1: unknown;
-    pin2: unknown;
+    pin1?: unknown;
+    pin2?: unknown;
     join?: unknown;
   } & JoinInput,
 ): Promise<Step> {
@@ -685,13 +685,16 @@ export async function startSignup(
   if (!firstName || !lastName) return err(MSG.badName);
   const email = cleanEmail(input.email);
   if (!email) return err(MSG.badEmail);
-  const pinError = newPinError(input.pin1, input.pin2);
+  // The PIN comes here (the phone app) or with the emailed code (the website since Dec 24: name and email, then the
+  // code and the PIN in one step). Left out here, completeSignup asks for it.
+  const pinLater = (input.pin1 === undefined || input.pin1 === "") && (input.pin2 === undefined || input.pin2 === "");
+  const pinError = pinLater ? null : newPinError(input.pin1, input.pin2);
   if (pinError) return err(pinError);
   const join = await joinTarget(deps.pool, input.join);
   // Thunder sign-ups say why they're joining; a join link (another organization) asks on its own page.
   const reason = join ? null : await cleanJoinReason(deps.pool, input);
   if (typeof reason === "string") return err(reason);
-  const pinHash = await hashPin(input.pin1 as string);
+  const pinHash = pinLater ? null : await hashPin(input.pin1 as string);
   return withTx(deps.pool, async (q) => {
     await lockCell(q, cell);
     const clash = await q.query("select 1 from users where cell = $1 or coach_id = $2", [cell, coachIdFromCell(cell)]);
@@ -703,20 +706,36 @@ export async function startSignup(
   });
 }
 
-export async function completeSignup(deps: Deps, cellInput: unknown, code: unknown): Promise<Step> {
+// The emailed code, and the PIN when it wasn't chosen with the name and email (checked before the code, so a PIN typo
+// doesn't use up a code try).
+export async function completeSignup(deps: Deps, cellInput: unknown, code: unknown, pin1?: unknown, pin2?: unknown): Promise<Step> {
   const cell = typeof cellInput === "string" ? normalizeCell(cellInput) : null;
   if (!cell) return err(MSG.badPhone);
+  const pinGiven = !((pin1 === undefined || pin1 === "") && (pin2 === undefined || pin2 === ""));
+  if (pinGiven) {
+    const pinError = newPinError(pin1, pin2);
+    if (pinError) return err(pinError);
+  }
+  const newHash = pinGiven ? await hashPin(pin1 as string) : null;
   return withTx(deps.pool, async (q) => {
     await lockCell(q, cell);
+    const pending = await q.query<{ payload: { pinHash?: string | null } }>(
+      "select payload from email_codes where cell = $1 and purpose = 'signup' and used_at is null and expires_at > $2 order by id desc limit 1",
+      [cell, deps.now()],
+    );
+    if (pending.rows[0] && !pending.rows[0].payload?.pinHash && !newHash) return err(MSG.badPin);
     const c = await checkCode(deps, q, cell, "signup", code);
     if (!c.ok) return c.step;
-    const { firstName, lastName, pinHash, join, reason } = c.row.payload as {
+    const p = c.row.payload as {
       firstName: string;
       lastName: string;
-      pinHash: string;
+      pinHash?: string | null;
       join?: string | null;
       reason?: JoinReason | null;
     };
+    const { firstName, lastName, join, reason } = p;
+    const pinHash = newHash ?? p.pinHash;
+    if (!pinHash) return err(MSG.badPin);
     const now = deps.now();
     const ins = await q.query(
       `insert into users (coach_id, first_name, last_name, active, pin_hash, cell, email, verified_email, created_at, updated_at)
