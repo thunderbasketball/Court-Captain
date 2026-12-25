@@ -24,7 +24,10 @@ export async function GET(req: NextRequest) {
     : contexts.find((c) => c.key === to);
   // No role there yet: home (the role used last, pending, or getting started).
   if (!target) return go("/");
-  const res = go(target.href);
+  // An organization's login (and the organization switcher) lands on Home, which opens the new view (Earl, Dec 25: it
+  // went straight to the Classic page), unless this visit is in the Classic view or the person is officials-only.
+  // A header chip (to=…) still opens its own page.
+  const res = go(org ? "/" : target.href);
   res.cookies.set(CONTEXT_COOKIE, target.key, {
     httpOnly: true,
     sameSite: "lax",

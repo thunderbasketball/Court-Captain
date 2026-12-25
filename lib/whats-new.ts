@@ -24,6 +24,21 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.8.2",
+    kind: "fix",
+    date: "2026-12-25",
+    title: "Logging in opens the new view",
+    items: [
+      {
+        key: "login-new-view",
+        title: "Logging in on your organization's page opens the new view",
+        purpose: "For everyone logging in at court-captain.com/login/thunder (or another organization's page): it opened the Classic page.",
+        how: ["Nothing to do: you land on the new view. ↩ Classic view in the ☰ menu still opens the Classic page for that visit."],
+        who: ["everyone"],
+      },
+    ],
+  },
+  {
     version: "2.1.8.1",
     kind: "minor",
     date: "2026-12-25",
