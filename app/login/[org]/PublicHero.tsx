@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Hero } from "@/lib/public-org";
 import OrgLogo from "../../OrgLogo";
@@ -42,6 +43,18 @@ export default function PublicHero({
         <div className="min-w-0 flex-1">
           <h1 className="text-3xl font-bold tracking-tight text-balance lg:text-5xl">{name}</h1>
           <p className="mt-2 text-base font-medium text-balance text-white/90 lg:text-lg">{hero.line}</p>
+          {/* Tryouts open (Earl, Dec 25): a big Register button right in the banner, not only in the ☰ menu. */}
+          {hero.actions
+            .filter((a) => a.key.startsWith("tryouts-"))
+            .map((a) => (
+              <Link
+                key={a.key}
+                href={a.href}
+                className="mt-4 inline-flex items-center gap-3 rounded-2xl bg-amber-400 px-6 py-3.5 text-lg font-black text-zinc-950 shadow-lg ring-2 ring-amber-200/60 hover:bg-amber-300 animate-[spotlight-in_0.3s_ease-out]"
+              >
+                {a.label} <span aria-hidden>→</span>
+              </Link>
+            ))}
           <p className="mt-2 flex items-center justify-center gap-1.5 text-xs font-medium text-white/75 sm:justify-start">
             Powered by
             <Image src="/brand/courtcaptain-192.png" alt="" width={192} height={128} className="h-4 w-auto" />

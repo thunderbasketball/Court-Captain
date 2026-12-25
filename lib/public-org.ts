@@ -159,7 +159,7 @@ export function heroFor(h: HeroInput): Hero {
   const line = open
     ? `${open.name} team registration is open through ${shortDate(open.regCloses)}.`
     : tryout
-      ? `${tryout.name} tryout registration is open. Sign up from the ☰ menu.`
+      ? `${tryout.name} tryout registration is open. It's free: register below.`
       : season
       ? `${season.name} registration is open through ${shortDate(season.regCloses!)}.`
       : current

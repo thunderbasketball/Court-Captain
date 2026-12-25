@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.8.1",
+    kind: "minor",
+    date: "2026-12-25",
+    title: "Tryouts stand out on your public page",
+    items: [
+      {
+        key: "tryouts-big-button",
+        title: "🏀 A big Register for tryouts button on your public page",
+        purpose: "For families visiting your organization's page: while tryouts take sign-ups, Register is the first thing they see.",
+        how: [
+          "Nothing to set up: while a Season's tryouts are open, the banner on your public page (court-captain.com/login/thunder) says so and shows a big gold Register button.",
+          "It goes away by itself when tryout sign-ups close. The ☰ menu still has it too.",
+        ],
+        who: ["public", "parent", "director", "admin", "owner"],
+        needs: ["court-players"],
+      },
+    ],
+  },
+  {
     version: "2.1.7.1",
     kind: "minor",
     date: "2026-12-25",

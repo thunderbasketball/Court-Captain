@@ -46,7 +46,7 @@ describe("the public page's banner", () => {
 
   it("open tryouts: the line says so and 🏀 Tryouts: Register comes first in the menu", () => {
     const h = heroFor({ ...base, tryouts: [{ id: "2", name: "Spring 2027" }], teams: 23, players: true });
-    expect(h.line).toBe("Spring 2027 tryout registration is open. Sign up from the ☰ menu.");
+    expect(h.line).toBe("Spring 2027 tryout registration is open. It's free: register below.");
     expect(h.actions[0]).toEqual({ key: "tryouts-2", label: "🏀 Spring 2027 Tryouts: Register", href: "/tryouts/2" });
   });
 
