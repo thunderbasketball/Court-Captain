@@ -17,6 +17,8 @@ export type TryoutChoice = {
   startsAt: string; // ISO
   location: string | null;
 };
+// A Season level a player can be interested in (Earl, Dec 25): its commitment, fee and grades, for the tryout form.
+export type TryoutLevel = { name: string; commitment: string | null; feeCents: number | null; payments: number; boysGrades: string[]; girlsGrades: string[] };
 export type TryoutPage = {
   programId: string;
   programName: string;
@@ -26,6 +28,7 @@ export type TryoutPage = {
   logo: string | null;
   color: string;
   tryouts: TryoutChoice[]; // open for sign-up today, soonest first
+  levels: TryoutLevel[]; // its team levels, in order
 };
 
 // A tracked link's source (lib/tryout-marketing): a short word, e.g. grok, facebook, church-flyer.
@@ -59,6 +62,19 @@ export const COACH_INTEREST = [
   { key: "assistant", label: "Yes, as an Assistant Coach" },
 ] as const;
 
+export async function seasonLevels(q: Pick<Queryable, "query">, programId: string): Promise<TryoutLevel[]> {
+  const r = await q.query<TryoutLevel>(
+    `select coalesce(name, 'Fee ' || position) as name, commitment, fee_cents as "feeCents", payments,
+            boys_grades as "boysGrades", girls_grades as "girlsGrades"
+       from program_fee_levels where program_id = $1 order by position`,
+    [programId],
+  );
+  return r.rows;
+}
+// The levels a player of this gender and grade can be on.
+export const levelsFor = (levels: TryoutLevel[], gender: string, grade: string) =>
+  levels.filter((l) => (gender === "Girls" ? l.girlsGrades : l.boysGrades).includes(grade));
+
 // A Season with Tryouts and its tryouts open for sign-up (null: no such Season, or it has no Tryouts).
 export async function tryoutPage(
   q: Pick<Queryable, "query">,
@@ -82,7 +98,9 @@ export async function tryoutPage(
       order by starts_at, id`,
     [prog.id, now, today],
   );
+  const levels = await seasonLevels(q, prog.id);
   return {
+    levels,
     programId: prog.id,
     programName: prog.name,
     org: o.slug,
@@ -113,6 +131,7 @@ export type TryoutSignupInput = {
   parentEmail: unknown;
   medical: unknown;
   coachInterest: unknown;
+  interestedLevels?: unknown; // the team levels they'd like (names); left out: kept (callers without the question)
   source?: unknown; // a tracked link's source (lib/tryout-marketing), kept on a new sign-up only
   parent2Cell?: unknown; // optional 2nd parent: only their cell (they verify their email and sign their own waivers at login)
   street: unknown; // the player's address
@@ -244,6 +263,14 @@ export async function signUpForTryout(
     COACH_INTEREST.find((c) => c.key === input.coachInterest)?.key ?? null;
   if (!interest)
     return { ok: false, message: "Tell us if you'd like to coach." };
+  // The teams they're interested in (Earl, Dec 25): at least one of the levels this player can be on, when given.
+  let interested: string[] | null = null;
+  if (input.interestedLevels !== undefined) {
+    const offered = levelsFor(await seasonLevels(deps.pool, page.programId), gender, grade).map((l) => l.name);
+    const picked = Array.isArray(input.interestedLevels) ? input.interestedLevels.filter((x): x is string => typeof x === "string") : [];
+    interested = offered.filter((n) => picked.includes(n));
+    if (offered.length && !interested.length) return { ok: false, message: "Pick the teams your player is interested in." };
+  }
   const p2cell =
     typeof input.parent2Cell === "string"
       ? input.parent2Cell.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "")
@@ -336,6 +363,7 @@ export async function signUpForTryout(
         )
       ).rows[0].id;
     }
+    if (interested) await q.query("update tryout_signups set interested_levels = $2 where id = $1", [id, interested]);
     // The waivers, as signed (a new row only for words not signed before for this player).
     for (const w of WAIVERS)
       await q.query(
@@ -421,6 +449,7 @@ export type TryoutSignup = {
   parent2: string | null; // the 2nd parent's cell
   medical: string | null;
   coach: "none" | "head" | "assistant";
+  interested: string[] | null; // the team levels they're interested in (Dec 25)
   tryout: string | null; // ISO start of the tryout picked
   location: string | null;
   at: string;
@@ -435,7 +464,7 @@ export async function tryoutSignups(
     `select s.id::text, s.first_name || ' ' || s.last_name as name, s.gender, s.grade, to_char(s.birthdate, 'YYYY-MM-DD') as birthdate,
             s.school, s.parent_name as parent, s.parent_cell as cell, s.parent_email as email, s.parent_role as role,
             case when s.street is not null then s.street || ', ' || s.city || ', ' || s.state || ' ' || s.zip end as address,
-            s.parent2_cell as parent2, s.medical, s.coach_interest as coach,
+            s.parent2_cell as parent2, s.medical, s.coach_interest as coach, s.interested_levels as interested,
             e.starts_at as tryout, e.location, coalesce(s.updated_at, s.created_at) as at,
             s.withdrawn_at as withdrawn, nullif(trim(coalesce(w.first_name, '') || ' ' || coalesce(w.last_name, '')), '') as "withdrawnBy"
        from tryout_signups s left join events e on e.id = s.event_id left join users w on w.coach_id = s.withdrawn_by

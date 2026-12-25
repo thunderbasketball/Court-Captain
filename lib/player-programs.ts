@@ -82,11 +82,11 @@ export async function programSettings(q: Pick<Queryable, "query">, programId: st
 
 // fee in dollars, "" for none; endsOn "" = the program's end; payments: how many it can be paid in (1 = in full only;
 // Spring team fees, Earl Dec 22).
-export type FeeLevel = { name: string; fee: string; endsOn?: string; boysGrades: string[]; girlsGrades: string[]; payments?: string; credits?: string; perCredit?: string };
+export type FeeLevel = { name: string; fee: string; endsOn?: string; boysGrades: string[]; girlsGrades: string[]; payments?: string; credits?: string; perCredit?: string; commitment?: string };
 
 // Fees from the form: 1 to 10, each with a name, a price (dollars, or none) and at least one grade (the same grade may
 // be in several fees: Local, Regional, National). A message when something's wrong.
-type CleanFee = { name: string; fee: number | null; endsOn: string | null; boys: string[]; girls: string[]; payments: number; credits: number | null; perCredit: number | null };
+type CleanFee = { name: string; fee: number | null; endsOn: string | null; boys: string[]; girls: string[]; payments: number; credits: number | null; perCredit: number | null; commitment: string | null };
 function cleanFeeLevels(v: unknown): CleanFee[] | string {
   if (!Array.isArray(v) || v.length < 1 || v.length > 10) return "Give 1 to 10 fee levels.";
   const out: CleanFee[] = [];
@@ -108,10 +108,14 @@ function cleanFeeLevels(v: unknown): CleanFee[] | string {
     // Its teams' tournament credits (CourtCredit, Dec 25): blank = none set.
     const cr = x?.credits === undefined || x?.credits === null ? "" : String(x.credits).trim();
     if (cr && (!/^\d{1,5}(\.\d{1,2})?$/.test(cr) || Number(cr) > 10000)) return `Fee ${i + 1}: tournament credits is a number, like 15 or 7.5.`;
+    // Its commitment (Earl, Dec 25): shown on the tryout form, where families pick the teams they're interested in.
+    const commitRaw = typeof x?.commitment === "string" ? x.commitment.trim().replace(/\s+\n/g, "\n") : "";
+    if (commitRaw.length > 1000) return `Fee ${i + 1}: keep the commitment under 1,000 characters.`;
+    const commitment = commitRaw ? (/^[=+\-@]/.test(commitRaw) ? `'${commitRaw}` : commitRaw) : null;
     // Its registration dollars per credit (Earl, Dec 25): with "credits from registration dollars" on. Blank = none.
     const pc = x?.perCredit === undefined || x?.perCredit === null ? "" : String(x.perCredit).trim().replace(/^\$/, "");
     if (pc && (!/^\d{1,5}(\.\d{1,2})?$/.test(pc) || Number(pc) <= 0 || Number(pc) > 10000)) return `Fee ${i + 1}: dollars per credit is an amount, like 30.`;
-    out.push({ name: name || `Fee ${i + 1}`, fee: raw ? Math.round(Number(raw) * 100) : null, endsOn, boys, girls, payments: Number(pays), credits: cr ? Number(cr) : null, perCredit: pc ? Number(pc) : null });
+    out.push({ name: name || `Fee ${i + 1}`, fee: raw ? Math.round(Number(raw) * 100) : null, endsOn, boys, girls, payments: Number(pays), credits: cr ? Number(cr) : null, perCredit: pc ? Number(pc) : null, commitment });
   }
   return out;
 }
@@ -157,7 +161,7 @@ export async function playerProgramFields(q: Pick<Queryable, "query">, org: stri
             coalesce((select json_agg(json_build_object('name', coalesce(l.name, 'Fee ' || l.position), 'fee', coalesce(to_char(l.fee_cents / 100.0, 'FM999999990.00'), ''),
                                                         'endsOn', coalesce(to_char(l.ends_on, 'YYYY-MM-DD'), ''),
                                                         'boysGrades', l.boys_grades, 'girlsGrades', l.girls_grades,
-                                                        'payments', l.payments::text, 'credits', coalesce(l.credits::float8::text, ''), 'perCredit', coalesce(l.dollars_per_credit::float8::text, '')) order by l.position)
+                                                        'payments', l.payments::text, 'credits', coalesce(l.credits::float8::text, ''), 'perCredit', coalesce(l.dollars_per_credit::float8::text, ''), 'commitment', coalesce(l.commitment, '')) order by l.position)
                         from program_fee_levels l where l.program_id = player_programs.id), '[]') as "feeLevels",
             ${d("tryout_reg_opens")} as "tryoutRegOpens", ${d("tryout_reg_closes")} as "tryoutRegCloses",
             credits_from_dollars as "creditsFromDollars"
@@ -299,9 +303,9 @@ export async function savePlayerProgram(
     await q.query("delete from program_fee_levels where program_id = $1", [pid]);
     for (const [i, l] of feeLevels.entries())
       await q.query(
-        `insert into program_fee_levels (program_id, position, name, fee_cents, ends_on, boys_grades, girls_grades, payments, set_by, set_at, credits, dollars_per_credit)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-        [pid, i + 1, l.name, l.fee, l.endsOn, l.boys, l.girls, l.payments, by(viewer), deps.now(), l.credits, l.perCredit],
+        `insert into program_fee_levels (program_id, position, name, fee_cents, ends_on, boys_grades, girls_grades, payments, set_by, set_at, credits, dollars_per_credit, commitment)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+        [pid, i + 1, l.name, l.fee, l.endsOn, l.boys, l.girls, l.payments, by(viewer), deps.now(), l.credits, l.perCredit, l.commitment],
       );
     await relinkTeamFees(q, pid); // the fees were replaced: each team's follows its level again
   };

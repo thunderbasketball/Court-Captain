@@ -38,6 +38,7 @@ export type FamilyPlayer = {
     team?: { id: string; name: string; asked: boolean } | null;
     offer?: boolean;
     coach?: string | null;
+    interested?: string[] | null; // the team levels they picked
     signed?: { waivers: string[]; name: string | null; player: string | null; at: string | null };
   } | null;
 };
@@ -163,8 +164,8 @@ export async function familyPlayers(q: Pick<Queryable, "query">, org: string, ce
       tryout: null,
     }));
   const tryouts = programId
-    ? await q.query<{ pid: string; grade: string; dates: string[]; coach: string | null; signed: { waiver: string; version: string; name: string; player: string | null; at: string }[] }>(
-        `select s.family_player_id::text as pid, s.grade, s.coach_interest as coach,
+    ? await q.query<{ pid: string; grade: string; dates: string[]; coach: string | null; interested: string[] | null; signed: { waiver: string; version: string; name: string; player: string | null; at: string }[] }>(
+        `select s.family_player_id::text as pid, s.grade, s.coach_interest as coach, s.interested_levels as interested,
                 coalesce((select json_agg(json_build_object('waiver', w.waiver, 'version', w.version, 'name', w.signed_name, 'player', w.player_name,
                                                             'at', w.signed_at) order by w.signed_at)
                             from tryout_waivers w where w.signup_id = s.id and w.signer_cell = $2), '[]') as signed,
@@ -187,6 +188,7 @@ export async function familyPlayers(q: Pick<Queryable, "query">, org: string, ce
         team: standing.get(t.pid)?.team ?? null,
         offer: standing.get(t.pid)?.offer ?? false,
         coach: t.coach,
+        interested: t.interested,
         signed: signedOf(t.signed),
       },
     ]),
@@ -350,6 +352,7 @@ export type RegisterInput = {
   playerId: unknown; // a family player's id (saved first with savePlayer)
   parent2Cell: unknown;
   coachInterest: unknown;
+  interestedLevels?: unknown; // the team levels they're interested in
   waivers: unknown;
   signature: unknown;
   playerSignature: unknown;
@@ -394,6 +397,7 @@ export async function registerPlayer(deps: Deps, viewer: SessionUser, input: Reg
       zip: p.zip,
       medical: p.medical ?? "",
       coachInterest: input.coachInterest,
+      interestedLevels: input.interestedLevels,
       waivers: input.waivers,
       signature: input.signature,
       playerSignature: input.playerSignature,

@@ -5,7 +5,7 @@ import WithdrawTryout from "../../WithdrawTryout";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { FamilyPlayer } from "@/lib/family-players";
-import type { TryoutChoice } from "@/lib/tryout-signup";
+import type { TryoutChoice, TryoutLevel } from "@/lib/tryout-signup";
 import { WAIVERS } from "@/lib/waivers";
 import { Alert } from "../../client-ui";
 import { inputCls, primaryBtn } from "../../ui";
@@ -40,6 +40,7 @@ export default function FamilyTryouts({
   programId,
   org,
   tryouts,
+  levels,
   orgName,
   parentFirst,
   players,
@@ -47,6 +48,7 @@ export default function FamilyTryouts({
   programId: string;
   org: string;
   tryouts: TryoutChoice[];
+  levels: TryoutLevel[];
   orgName: string;
   parentFirst: string;
   players: FamilyPlayer[];
@@ -84,6 +86,7 @@ export default function FamilyTryouts({
           programId={programId}
           org={org}
           tryouts={tryouts}
+          levels={levels}
           orgName={orgName}
         />
       ))}
@@ -101,12 +104,14 @@ function PlayerCard({
   programId,
   org,
   tryouts,
+  levels,
   orgName,
 }: {
   p: FamilyPlayer;
   programId: string;
   org: string;
   tryouts: TryoutChoice[];
+  levels: TryoutLevel[];
   orgName: string;
 }) {
   const [open, setOpen] = useState<"" | "edit" | "register">("");
@@ -169,6 +174,7 @@ function PlayerCard({
                 p={p}
                 programId={programId}
                 mine={mine}
+                levels={levels.filter((l) => (p.gender === "Girls" ? l.girlsGrades : l.boysGrades).includes(p.grade))}
                 orgName={orgName}
                 onDone={() => setOpen("")}
               />
@@ -199,12 +205,14 @@ function RegisterPanel({
   p,
   programId,
   mine,
+  levels,
   orgName,
   onDone,
 }: {
   p: FamilyPlayer;
   programId: string;
   mine: TryoutChoice[];
+  levels: TryoutLevel[]; // the team levels this player can be on
   orgName: string;
   onDone: () => void;
 }) {
@@ -216,6 +224,7 @@ function RegisterPanel({
     p.otherParents[0] ? fmtCell(p.otherParents[0]) : "",
   );
   const [agreed, setAgreed] = useState<string[]>(was?.waivers ?? []);
+  const [interested, setInterested] = useState<string[]>(p.tryout?.interested ?? []);
   const [signature, setSignature] = useState(was?.name ?? "");
   const [playerSignature, setPlayerSignature] = useState(was?.player ?? "");
   const [busy, setBusy] = useState(false);
@@ -263,8 +272,11 @@ function RegisterPanel({
           return setError(
             `Open and agree to: ${notYet.map((w) => w.title).join(", ")}.`,
           );
+        if (levels.length && !interested.length)
+          return setError("Pick the teams your player is interested in.");
         setBusy(true);
         const r = await registerFamilyPlayer({
+          interestedLevels: interested,
           programId,
           playerId: p.id,
           parent2Cell: parent2,
@@ -279,6 +291,47 @@ function RegisterPanel({
         router.refresh();
       }}
     >
+      {levels.length > 0 && (
+        <fieldset className="space-y-2">
+          <legend className={label}>Which teams is {p.first} interested in? Pick all that apply.</legend>
+          <p className="text-xs text-zinc-600 dark:text-zinc-300">
+            Teams are made by what each player can bring to the team, and we&apos;ll put each player in the right spot. We won&apos;t
+            place a player on a team, or in a role, the team doesn&apos;t need. Checking a level doesn&apos;t promise a spot.
+          </p>
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+            {p.first} is only considered for the levels you check. If a spot opens on a team at a level you didn&apos;t check (for
+            example Local), {p.first} won&apos;t be considered for it.
+          </p>
+          {levels.map((l) => {
+            const on = interested.includes(l.name);
+            return (
+              <label
+                key={l.name}
+                className={`flex cursor-pointer items-start gap-3 rounded-lg p-3 text-sm ring-1 ${on ? "bg-thunder-blue/5 ring-thunder-blue" : "bg-white ring-zinc-300 dark:bg-white/5 dark:ring-white/15"}`}
+              >
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-5 w-5 shrink-0"
+                  checked={on}
+                  onChange={(e) =>
+                    setInterested((was) => (e.target.checked ? [...was, l.name] : was.filter((x) => x !== l.name)))
+                  }
+                />
+                <span className="min-w-0">
+                  <span className="block font-semibold">{l.name}</span>
+                  {l.commitment && <span className="mt-0.5 block whitespace-pre-wrap text-zinc-700 dark:text-zinc-300">{l.commitment}</span>}
+                  {l.feeCents !== null && (
+                    <span className="mt-1 block text-xs text-zinc-500">
+                      Fee ${(l.feeCents / 100).toLocaleString("en-US")}
+                      {l.payments > 1 ? `, or ${l.payments} monthly payments` : ""}, if offered a spot
+                    </span>
+                  )}
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
       <label className={label}>
         Would a parent like to coach a team?
         <select

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addParent, familyPlayers, hasFamilyPlayers, registerPlayer, savePlayer } from "./family-players";
 import { createTestDb } from "./testing/db";
 import { WAIVERS } from "./waivers";
+import { tryoutSignups } from "./tryout-signup";
 
 describe("Family accounts: players and tryout registration", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -112,6 +113,23 @@ describe("Family accounts: players and tryout registration", () => {
     expect(list[0].tryout?.signed).toMatchObject({ name: sign.signature, player: sign.playerSignature });
     expect([...(list[0].tryout?.signed?.waivers ?? [])].sort()).toEqual(WAIVERS.map((w) => w.key).sort());
     expect(list[0].tryout?.coach).toBe(sign.coachInterest);
+  });
+
+  it("asks which teams they're interested in: at least one of the levels the player can be on, kept for Directors", async () => {
+    await db.pool.query(
+      `insert into program_fee_levels (program_id, position, name, fee_cents, boys_grades, girls_grades, payments, set_by, set_at, commitment)
+       values ($1, 1, 'Local', 35000, '{3,4}', '{3,4}', 3, 'x', now(), 'Close to home.'), ($1, 2, 'National', 75000, '{8,9}', '{8,9}', 5, 'x', now(), 'Travel.'),
+              ($1, 3, 'Regional', 55000, '{3,4}', '{3,4}', 4, 'x', now(), null)`,
+      [program],
+    );
+    const id = ((await savePlayer(deps(), pat, "thunder", kid)) as { id: string }).id;
+    const base = { programId: program, playerId: id, parent2Cell: "", ...sign };
+    expect(await registerPlayer(deps(), pat, { ...base, interestedLevels: [] })).toEqual({ ok: false, message: "Pick the teams your player is interested in." });
+    // National isn't for a 4th grader: only the levels they can be on are kept.
+    expect(await registerPlayer(deps(), pat, { ...base, interestedLevels: ["Regional", "National", "Local"] })).toMatchObject({ ok: true });
+    expect((await db.pool.query("select interested_levels from tryout_signups")).rows[0].interested_levels).toEqual(["Local", "Regional"]);
+    expect((await familyPlayers(db.pool, "thunder", "4235550101", program))[0].tryout?.interested).toEqual(["Local", "Regional"]);
+    expect((await tryoutSignups(db.pool, program))[0].interested).toEqual(["Local", "Regional"]);
   });
 
   it("+ Add a parent: only a parent on the player; the new parent sees them and counts as family", async () => {

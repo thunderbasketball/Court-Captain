@@ -50,6 +50,11 @@ export default async function TryoutSignups({ programId, name }: { programId: st
                       {s.withdrawn && <span className="ml-1 text-xs font-semibold text-red-700 dark:text-red-400">Withdrawn</span>}
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5 text-xs">
+                      {s.interested?.map((l) => (
+                        <span key={l} className="rounded-full bg-zinc-100 px-2 py-0.5 font-semibold text-zinc-700 dark:bg-white/10 dark:text-zinc-200">
+                          {l}
+                        </span>
+                      ))}
                       {s.medical && <span title="Medical notes">⚕️</span>}
                       {s.coach !== "none" && <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200">Coach</span>}
                     </span>
@@ -92,6 +97,12 @@ export default async function TryoutSignups({ programId, name }: { programId: st
                       <>
                         <dt className="text-zinc-500">Medical</dt>
                         <dd className="whitespace-pre-wrap">{s.medical}</dd>
+                      </>
+                    )}
+                    {s.interested && (
+                      <>
+                        <dt className="text-zinc-500">Interested in</dt>
+                        <dd className="font-semibold">{s.interested.length ? s.interested.join(", ") : "—"}</dd>
                       </>
                     )}
                     {s.coach !== "none" && (

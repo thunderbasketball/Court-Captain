@@ -24,6 +24,33 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.15.1",
+    kind: "minor",
+    date: "2026-12-26",
+    title: "Team commitments on the tryout form",
+    items: [
+      {
+        key: "tryout-interest-map",
+        title: "📍 A map of where tryout players are from",
+        purpose: "For families and anyone with the tryout link: see the towns players are coming from, blue pins for boys and pink for girls.",
+        how: ["Open the tryout page: under the form, 📍 Where our tryout players are from shows a pin on each home town, with how many. No names or addresses, only towns."],
+        who: ["public", "parent", "director", "admin", "owner"],
+        needs: ["court-players"],
+      },
+      {
+        key: "tryout-team-interest",
+        title: "📣 Families pick the teams they're interested in",
+        purpose: "For families signing up for tryouts, and Directors placing players: each team level's commitment is laid out, and families pick every level they'd like.",
+        how: [
+          "Families: on the tryout form, read each team level (where it plays, how far it travels, its fee) and check all that your player is interested in. Teams are made by what each player brings; we won't place a player on a team, or in a role, it doesn't need. A player is only considered for the levels you check.",
+          "Directors: each level's Commitment is on the Season (Programs → the Season → its fee levels). On 📣 Tryout registration, each player shows the levels they picked.",
+        ],
+        who: ["public", "parent", "director", "admin", "owner"],
+        needs: ["court-players"],
+      },
+    ],
+  },
+  {
     version: "2.1.14.1",
     kind: "minor",
     date: "2026-12-25",

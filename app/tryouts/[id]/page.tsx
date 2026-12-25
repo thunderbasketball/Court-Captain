@@ -13,6 +13,8 @@ import { currentUser } from "@/lib/auth/server";
 import { familyPlayers, parentOf } from "@/lib/family-players";
 import LoginFlow from "../../login/LoginFlow";
 import FamilyTryouts from "./FamilyTryouts";
+import InterestMapImage from "./InterestMap";
+import { mapCounts } from "@/lib/tryout-map";
 
 const SITE = process.env.APP_URL?.startsWith("https://")
   ? process.env.APP_URL
@@ -130,6 +132,7 @@ async function Tryouts({
             org={p.org}
             orgName={p.orgName}
             tryouts={p.tryouts}
+            levels={p.levels}
           />
         ) : (
           <p className="text-sm text-zinc-600 dark:text-zinc-300">
@@ -137,6 +140,9 @@ async function Tryouts({
           </p>
         )}
       </div>
+      <Suspense fallback={null}>
+        <InterestMap programId={p.programId} />
+      </Suspense>
       <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-white/60">
         Powered by{" "}
         <span className="font-semibold text-white">CourtCaptain</span>
@@ -150,11 +156,13 @@ async function Family({
   org,
   orgName,
   tryouts,
+  levels,
 }: {
   programId: string;
   org: string;
   orgName: string;
   tryouts: Parameters<typeof FamilyTryouts>[0]["tryouts"];
+  levels: Parameters<typeof FamilyTryouts>[0]["levels"];
 }) {
   const viewer = await currentUser();
   const parent = viewer ? await parentOf(db, viewer) : null;
@@ -178,9 +186,29 @@ async function Family({
       programId={programId}
       org={org}
       tryouts={tryouts}
+      levels={levels}
       orgName={orgName}
       parentFirst={parent.first}
       players={players}
     />
+  );
+}
+
+// 📍 Where our tryout players are from (Earl, Dec 26): pins on home towns only (blue Boys, pink Girls); no names.
+async function InterestMap({ programId }: { programId: string }) {
+  const c = await mapCounts(db, programId);
+  if (!c.towns) return null;
+  const players = c.boys + c.girls;
+  return (
+    <div className={`${card} mt-4 space-y-2 p-4`}>
+      <h2 className="font-bold">📍 Where our tryout players are from</h2>
+      <p className="text-sm text-zinc-600 dark:text-zinc-300">
+        {players} player{players === 1 ? "" : "s"} from {c.towns} town{c.towns === 1 ? "" : "s"} so far:{" "}
+        <span className="font-semibold text-blue-700 dark:text-blue-400">● {c.boys} boys</span> ·{" "}
+        <span className="font-semibold text-pink-700 dark:text-pink-400">● {c.girls} girls</span>
+      </p>
+      <InterestMapImage src={`/tryouts/${programId}/map.png`} />
+      <p className="text-xs text-zinc-500">Each pin is a home town, not an address. No names are shown.</p>
+    </div>
   );
 }
