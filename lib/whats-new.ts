@@ -24,6 +24,26 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.10.1",
+    kind: "minor",
+    date: "2026-12-25",
+    title: "Your own tryout link, with a word for each place",
+    items: [
+      {
+        key: "tryout-plain-link",
+        title: "📈 court-captain.com/t/thunder, plus /facebook, /x, /email…",
+        purpose: "For Directors of Programs: one short link for every season, and a word after it to see where sign-ups come from.",
+        how: [
+          "court-captain.com/t/thunder (or your own domain forwarded to it, like tryout.thunderbball.org) opens your current tryout form and counts as website.",
+          "Add any word after it, like /facebook, /x, /email or /flyer: each gets its own row in 📈 Marketing links and posts, with opens and sign-ups.",
+          "Forwarding your own domain? Forward it to court-captain.com/t/<your organization> with \"forward path\" on.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-players"],
+      },
+    ],
+  },
+  {
     version: "2.1.9.1",
     kind: "minor",
     date: "2026-12-25",
