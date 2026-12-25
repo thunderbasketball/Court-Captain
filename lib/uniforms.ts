@@ -8,7 +8,8 @@ import type { SessionUser } from "./auth/service";
 import { canSeeRoster } from "./rosters";
 import { withTx } from "./sql";
 import { SIZES, type UniformRow } from "./uniform-fields";
-import { SENT_HERE } from "./uniform-order";
+import { EVER_ORDER, SENT_HERE } from "./uniform-order";
+import { uniformSettings } from "./uniform-settings";
 import { hasArea, isOrgOwner, isThunderAdmin } from "./org-admin";
 
 export { SIZES, duplicateNumbers, isMissing, jerseyName, type UniformRow } from "./uniform-fields";
@@ -112,12 +113,17 @@ export async function listUniforms(deps: Deps, viewer: SessionUser, teamId: stri
             g.uniform_size as "askedSize", g.uniform_number as "askedNumber",
             u.number, u.size, u.updated_by as "updatedBy", u.updated_at as "updatedAt", o.order_no as "orderNo",
             coalesce(${LOCKED}, false) as locked, u.unlocked_by as "unlockedBy",
-            lo.order_no as "lastOrderNo", case when u.reorder_at > lo.sent_at then u.reorder_by end as "reorderBy"
+            lo.order_no as "lastOrderNo", case when u.reorder_at > lo.sent_at then u.reorder_by end as "reorderBy",
+            eo.order_no as "everOrderNo", to_char((eo.sent_at at time zone 'America/New_York')::date, 'YYYY-MM-DD') as "everOrderedOn",
+            eo.number as "everNumber", eo.size as "everSize",
+            (us.design_date is not null and (eo.sent_at is null or (eo.sent_at at time zone 'America/New_York')::date < us.design_date)) as "newDesign"
      from team_players p
      left join registrations g on g.registrant_id = p.registrant_id
      left join team_uniforms u on u.team_id = p.team_id and u.registrant_id = p.registrant_id
      left join lateral (${ORDER_OF}) o on true
      left join lateral (${LAST_ORDER}) lo on true
+     left join lateral (${EVER_ORDER}) eo on true
+     left join uniform_settings us on us.org = 'thunder'
      where p.team_id = $1
      order by lower(p.last_name), lower(p.first_name)`,
     [teamId],
@@ -159,6 +165,9 @@ export async function saveUniform(
     const s = changes.size;
     if (s !== null && s !== "" && !(typeof s === "string" && (SIZES as readonly string[]).includes(s)))
       return { ok: false, message: "Pick a size from the list." };
+    // Only the sizes the organization offers (gear → Feature Settings → CourtUniforms).
+    if (typeof s === "string" && s && !(await uniformSettings(deps.pool, "thunder")).sizes.includes(s))
+      return { ok: false, message: `${s} isn't one of the sizes offered. Pick another, or add it in the gear → Feature Settings → CourtUniforms.` };
     patch.size = s ? (s as string) : null;
   }
   if (!("number" in patch) && !("size" in patch)) return { ok: false, message: "Nothing to save." };
@@ -328,4 +337,33 @@ export async function markUniformAdded(deps: Deps, viewer: SessionUser, teamId: 
     ]);
     return { ok: true as const };
   });
+}
+
+// Players on a roster who haven't ordered since the New uniform design date (CourtUniforms, Dec 24), by team: their newest
+// order in any Season is before it, or they never ordered. Not counted: a new uniform already on its way (ordered at
+// registration, or Needs a uniform ticked). Null when no design date is set.
+export async function newDesignByTeam(
+  q: Pick<Pool, "query">,
+): Promise<{ designDate: string; teams: { id: string; name: string; players: number }[] } | null> {
+  const r = await q.query<{ design: string | null; id: string | null; name: string | null; players: number | null }>(
+    `with s as (select to_char(design_date, 'YYYY-MM-DD') as design, design_date from uniform_settings where org = 'thunder' and design_date is not null)
+     select s.design, x.id, x.name, x.players from s left join lateral (
+       select t.id::text, t.name, t.grade_sort, count(*)::int as players
+         from team_players p join teams t on t.id = p.team_id
+         left join registrations g on g.registrant_id = p.registrant_id
+         left join team_uniforms u on u.team_id = p.team_id and u.registrant_id = p.registrant_id
+         left join lateral (${EVER_ORDER}) eo on true
+        where (eo.sent_at is null or (eo.sent_at at time zone 'America/New_York')::date < s.design_date)
+          and not (coalesce(g.uniform_needed, false) and eo.sent_at is null)
+          and not ((u.needs_uniform_at is not null or u.reorder_at is not null)
+                   and (eo.sent_at is null or greatest(u.needs_uniform_at, u.reorder_at) > eo.sent_at))
+        group by t.id, t.name, t.grade_sort
+     ) x on true
+     order by x.grade_sort, lower(x.name)`,
+  );
+  if (!r.rows.length) return null;
+  return {
+    designDate: r.rows[0].design!,
+    teams: r.rows.flatMap((x) => (x.id ? [{ id: x.id, name: x.name!, players: x.players! }] : [])),
+  };
 }

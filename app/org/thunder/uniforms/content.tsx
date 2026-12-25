@@ -4,7 +4,7 @@ import { currentUser, devBypass } from "@/lib/auth/server";
 import { requireFeature } from "@/lib/features-server";
 import { hasFeature } from "@/lib/features";
 import { db } from "@/lib/db";
-import { SIZES, jerseyName, listUniformOrders, type UniformOrder } from "@/lib/uniforms";
+import { SIZES, jerseyName, listUniformOrders, newDesignByTeam, type UniformOrder } from "@/lib/uniforms";
 import AppHeader from "../../../AppHeader";
 import { GroupCard, PageTitle, genderTint } from "../../../ui";
 import { hasArea } from "@/lib/org-admin";
@@ -39,7 +39,7 @@ export async function UniformsContent({
     redirect("/");
   }
 
-  const [rows, vendor, past, gaps, dups] = await Promise.all([
+  const [rows, vendor, past, gaps, dups, design] = await Promise.all([
     listUniformOrders({ pool: db, now: () => new Date() }, user),
     vendorView({ pool: db }, user),
     pastOrders({ pool: db }, user),
@@ -56,7 +56,12 @@ export async function UniformsContent({
         group by t.id, t.name, t.grade_sort order by t.grade_sort, lower(t.name)`,
     ),
     orgDuplicates(db, "thunder"), // two players with one number
+    newDesignByTeam(db), // haven't ordered since the New uniform design date (CourtUniforms)
   ]);
+  const designOn = design
+    ? new Date(`${design.designDate}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
+    : "";
+  const designTotal = design?.teams.reduce((n, t) => n + t.players, 0) ?? 0;
   // The newest order each player went in, as sent (a player changed since then goes in the next order).
   // An order for a team they've left counts on their team now (lib/uniform-order).
   const sentIn = new Map<string, { orderNo: string; number: string | null; size: string | null; team: string | null }>();
@@ -95,6 +100,24 @@ export async function UniformsContent({
                 </li>
               ))}
             </ul>
+          </div>
+        )}
+        {design && designTotal > 0 && (
+          <div className="mb-4 space-y-1 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30">
+            <p className="font-semibold">
+              New design ({designOn}): {designTotal} {designTotal === 1 ? "player hasn't" : "players haven't"} ordered since
+            </p>
+            <ul className="space-y-0.5">
+              {design.teams.map((t) => (
+                <li key={t.id}>
+                  <Link href={`/org/thunder/teams/${t.id}?tab=uniforms`} className="font-medium underline">
+                    {t.name}
+                  </Link>
+                  : {t.players}
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs">On the team&apos;s Uniforms, tick Needs a uniform for each one ordering the new design.</p>
           </div>
         )}
         {gaps.rows.length > 0 && (

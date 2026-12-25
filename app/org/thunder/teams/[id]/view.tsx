@@ -31,6 +31,7 @@ import { PaidList } from "../../../../FeePaymentsCard";
 import { parentSlots } from "@/lib/player-parents";
 import PlayerParents from "../../players/PlayerParents";
 import { canUnlockUniforms, listUniforms, uniformsMissing } from "@/lib/uniforms";
+import { uniformSettings } from "@/lib/uniform-settings";
 import { listFormations, listPlays, orgLibrary } from "@/lib/playbook";
 import PlaybookCard from "../../../../PlaybookCard";
 import { playbookPanel } from "@/lib/play-kinds";
@@ -220,7 +221,7 @@ async function TeamBody({
     mayEvaluate
       ? listEvaluations(deps, user, team.id).then((l) => (l ?? []).filter((c) => c.registered && !c.rosteredOn.length))
       : null,
-    uniformsOn ? Promise.all([listUniforms(deps, user, team.id), canUnlockUniforms(db, user, team.id)]) : null,
+    uniformsOn ? Promise.all([listUniforms(deps, user, team.id), canUnlockUniforms(db, user, team.id), uniformSettings(db, "thunder")]) : null,
     plays ? orgLibrary(deps, user, "thunder", team.id) : null, // to copy from
     plays ? listFormations(deps, user, ref) : null, // its own Base Formations
     canOwn ? ownPracticeLocations(deps, ref) : [],
@@ -239,7 +240,8 @@ async function TeamBody({
     // Its staff (any role) and the Directors add a player's missing parent.
     asDirector || team.myRoles.length ? parentSlots(db, user, players.map((p) => p.registrantId)) : null,
   ]);
-  const [uniforms, canUnlock] = uniformsAndUnlock ?? [null, false];
+  const [uniforms, canUnlock, uniformSet] = uniformsAndUnlock ?? [null, false, null];
+  const uniformSizes = uniformSet?.sizes;
   // Each player's uniform number (with Uniforms), shown before their name on the Roster.
   const number = new Map((uniforms ?? []).flatMap((u) => (u.number ? [[u.registrantId, u.number] as const] : [])));
 
@@ -514,7 +516,7 @@ async function TeamBody({
                     <HowUniformsWork />
                   </div>
                 </div>
-                <UniformsBoard teamId={team.id} rows={who ? uniforms : uniforms.map((r) => ({ ...r, updatedBy: null }))} who={who} canUnlock={canUnlock} />
+                <UniformsBoard teamId={team.id} rows={who ? uniforms : uniforms.map((r) => ({ ...r, updatedBy: null }))} who={who} canUnlock={canUnlock} sizes={uniformSizes} />
               </>
             ),
           }

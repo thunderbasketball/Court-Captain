@@ -9,6 +9,7 @@ import {
   listUniformOrders,
   listUniforms,
   markUniformAdded,
+  newDesignByTeam,
   saveUniform,
   setNeedsUniform,
   setUniformLock,
@@ -241,5 +242,67 @@ describe("uniforms", () => {
     expect(await setNeedsUniform(deps(), parent, team, "r1", false)).toMatchObject({ ok: true });
     await saveUniform(deps(), director, team, "r1", { size: "YM" });
     expect(await ava()).toMatchObject({ orderNo: "20261020", reorderBy: null, locked: true });
+  });
+
+  it("CourtUniforms step 2: a Spring player's Winter order counts as their last; the design date asks who hasn't ordered since; only offered sizes", async () => {
+    await db.pool.query("update registrations set birthdate = '2016-05-01' where registrant_id = 'r1'");
+    const spring = (
+      await db.pool.query<{ id: string }>(
+        "insert into player_programs (org, kind, name, reg_opens, starts_on, created_by) values ('thunder', 'Season', 'Spring 2027', '2026-12-31', '2027-03-01', 'x') returning id::text",
+      )
+    ).rows[0].id;
+    const springTeam = (
+      await db.pool.query<{ id: string }>(
+        "insert into teams (name, gender, grades, grade_sort, level, created_by, program_id) values ('4G Spring', 'Girls', '{4}', 4, 'REC', 'x', $1) returning id::text",
+        [spring],
+      )
+    ).rows[0].id;
+    await db.pool.query("insert into team_staff (team_id, coach_id, role, added_by) values ($1, '5550001', 'TeamParent', 'x')", [springTeam]);
+    // Ava signed up for Spring (same name and birthdate, any case); Dee is new.
+    const signup = async (first: string, last: string, birth: string) =>
+      (
+        await db.pool.query<{ id: string }>(
+          `insert into tryout_signups (program_id, first_name, last_name, gender, grade, birthdate, school, parent_name, parent_cell, parent_email)
+           values ($1, $2, $3, 'Girls', '4', $4, 'School', 'P', '4235550009', 'p@x.com') returning id::text`,
+          [spring, first, last, birth],
+        )
+      ).rows[0].id;
+    const ava = `tryout-${await signup("ava", "ZED", "2016-05-01")}`;
+    const dee = `tryout-${await signup("Dee", "Ray", "2016-06-01")}`;
+    for (const [id, first, last] of [[ava, "Ava", "Zed"], [dee, "Dee", "Ray"]])
+      await db.pool.query(
+        "insert into team_players (team_id, registrant_id, first_name, last_name, gender, grade, grade_sort, rostered_by, rostered_at) values ($1, $2, $3, $4, 'Girls', '4', 4, 'x', now())",
+        [springTeam, id, first, last],
+      );
+    // Ava's Winter uniform went in an order on Oct 20.
+    const send = await db.pool.query<{ id: string }>(
+      `insert into uniform_vendor_sends (org, order_no, sent_to, players, everyone, sent_by, sent_at)
+       values ('thunder', '20261020', 'v@x.com', 1, false, 'Earl X', '2026-10-20T15:00:00Z') returning id::text`,
+    );
+    await db.pool.query(
+      "insert into uniform_vendor_sent (send_id, team_id, registrant_id, team, gender, name, number, size) values ($1, $2, 'r1', '4G A', 'Girls', 'ZED', '9', 'YM')",
+      [send.rows[0].id, team],
+    );
+    const rows = async () => (await listUniforms(deps(), parent, springTeam))!;
+    expect((await rows()).map((r) => [r.firstName, r.everOrderNo, r.everOrderedOn, r.everNumber, r.everSize, r.newDesign])).toEqual([
+      ["Dee", null, null, null, null, false],
+      ["Ava", "20261020", "2026-10-20", "9", "YM", false],
+    ]);
+    expect(await newDesignByTeam(db.pool)).toBeNull(); // no design date
+    // A new design on Aug 1: Ava's order is after it; Dee never ordered.
+    await db.pool.query("insert into uniform_settings (org, design_date, sizes, set_by) values ('thunder', '2026-08-01', '{YM,YL}', 'x')");
+    expect((await rows()).map((r) => [r.firstName, r.newDesign])).toEqual([["Dee", true], ["Ava", false]]);
+    // A new design on Nov 1: Ava's Oct 20 order is before it too.
+    await db.pool.query("update uniform_settings set design_date = '2026-11-01'");
+    expect((await rows()).map((r) => [r.firstName, r.newDesign])).toEqual([["Dee", true], ["Ava", true]]);
+    const counts = (await newDesignByTeam(db.pool))!;
+    expect(counts.designDate).toBe("2026-11-01");
+    expect(counts.teams.find((t) => t.id === springTeam)).toMatchObject({ name: "4G Spring", players: 2 });
+    // Needs a uniform ticked for Dee: on its way, not counted.
+    expect(await setNeedsUniform(deps(), parent, springTeam, dee, true)).toMatchObject({ ok: true });
+    expect((await newDesignByTeam(db.pool))!.teams.find((t) => t.id === springTeam)).toMatchObject({ players: 1 });
+    // Only the sizes offered.
+    expect(await saveUniform(deps(), parent, springTeam, dee, { size: "AXL" })).toMatchObject({ ok: false, message: expect.stringContaining("isn't one of the sizes offered") });
+    expect(await saveUniform(deps(), parent, springTeam, dee, { size: "YL" })).toMatchObject({ ok: true });
   });
 });

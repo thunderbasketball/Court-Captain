@@ -3,10 +3,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { gradeLabel } from "@/lib/grades";
-import { SIZES, duplicateNumbers, isMissing, type UniformRow } from "@/lib/uniform-fields";
+import { SIZES, duplicateNumbers, isMissing, needsNewDesign, type UniformRow } from "@/lib/uniform-fields";
 import { Toast } from "../../../../client-ui";
 import { JerseyNumber } from "../../../../ui";
 import { saveUniform, setNeedsUniform, setUniformLock } from "../actions";
+
+// "Nov 20, 2026" from YYYY-MM-DD.
+const orderedOn = (d: string | null) =>
+  d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "";
 
 const field =
   "rounded-lg border-0 bg-white px-2 py-1.5 text-base ring-1 ring-zinc-950/10 outline-none focus:ring-2 focus:ring-thunder-blue dark:bg-zinc-900 dark:ring-white/15";
@@ -20,11 +24,13 @@ export default function UniformsBoard({
   rows: initial,
   who,
   canUnlock,
+  sizes = SIZES,
 }: {
   teamId: string;
   rows: UniformRow[];
   who: boolean;
   canUnlock: boolean;
+  sizes?: readonly string[]; // the sizes the organization offers (gear → Feature Settings → CourtUniforms)
 }) {
   const router = useRouter();
   const [rows, setRows] = useState(initial);
@@ -133,6 +139,16 @@ export default function UniformsBoard({
                     {r.firstName} <span className="font-semibold">{r.lastName}</span>
                   </span>
                   <span className="block text-xs text-zinc-400">{gradeLabel(r.grade)}</span>
+                  {r.everOrderNo && r.everOrderNo !== r.orderNo && (
+                    <span className="block text-xs text-zinc-500">
+                      Last ordered {orderedOn(r.everOrderedOn)}: {[r.everNumber && `#${r.everNumber}`, r.everSize].filter(Boolean).join(" ")}
+                    </span>
+                  )}
+                  {needsNewDesign(r) && (
+                    <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                      New design: needs to order
+                    </span>
+                  )}
                 </span>
                 {(() => {
                   // Ordered at registration, or added to the TeamSnap order after their coach asked: ordered.
@@ -238,12 +254,25 @@ export default function UniformsBoard({
                     className={`${field} ${!r.size ? "ring-red-400" : ""}`}
                   >
                     <option value="">Size…</option>
-                    {SIZES.map((s) => (
+                    {[...sizes, ...(r.size && !sizes.includes(r.size) ? [r.size] : [])].map((s) => (
                       <option key={s} value={s}>
                         {s}
                       </option>
                     ))}
                   </select>
+                )}
+                {!canUse && !r.number && r.everNumber && r.everOrderNo !== r.orderNo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrafts((d) => ({ ...d, [r.registrantId]: r.everNumber! }));
+                      save(r, { number: r.everNumber, ...(r.ordered && !r.size && r.everSize && sizes.includes(r.everSize) ? { size: r.everSize } : {}) });
+                    }}
+                    className="text-xs font-medium text-thunder-blue hover:underline dark:text-blue-400"
+                  >
+                    Last order: #{r.everNumber}
+                    {r.ordered && r.everSize ? ` ${r.everSize}` : ""} · Use
+                  </button>
                 )}
                 {canUse && (
                   <button
@@ -251,7 +280,7 @@ export default function UniformsBoard({
                     onClick={() => {
                       const patch: { number?: string; size?: string } = {};
                       if (r.askedNumber && /^\d{1,2}$/.test(r.askedNumber)) patch.number = r.askedNumber;
-                      if (r.ordered && r.askedSize && (SIZES as readonly string[]).includes(r.askedSize))
+                      if (r.ordered && r.askedSize && sizes.includes(r.askedSize))
                         patch.size = r.askedSize;
                       if (!Object.keys(patch).length)
                         return setError(`${r.firstName}: the parent's request "${hint}" can't be used. Set it by hand.`);

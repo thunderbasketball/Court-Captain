@@ -22,7 +22,18 @@ export type UniformRow = {
   unlockedBy: string | null;
   lastOrderNo: string | null; // the newest vendor order they went in at all (Needs a uniform then asks for a new one)
   reorderBy: string | null; // ticked Needs a uniform after an order: a new one goes in the next order
+  // Their newest vendor order in any Season, on any team (CourtUniforms, Dec 24), and whether it's before the organization's
+  // New uniform design date (or they never ordered while there is one): they're asked to order the new design.
+  everOrderNo: string | null;
+  everOrderedOn: string | null; // YYYY-MM-DD, Eastern
+  everNumber: string | null;
+  everSize: string | null;
+  newDesign: boolean;
 };
+
+// Asked to order the new design, unless a new uniform is already on its way (Needs a uniform ticked, not sent yet).
+export const needsNewDesign = (r: Pick<UniformRow, "newDesign" | "ordered" | "orderNo" | "reorderBy" | "lastOrderNo">) =>
+  r.newDesign && !((r.ordered && !r.orderNo && !r.lastOrderNo) || r.reorderBy);
 
 // A player is missing something until they have a number, and a size if they ordered a uniform.
 export const isMissing = (r: Pick<UniformRow, "ordered" | "number" | "size">) => !r.number || (r.ordered && !r.size);

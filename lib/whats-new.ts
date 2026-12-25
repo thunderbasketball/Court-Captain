@@ -49,9 +49,12 @@ export const RELEASES: readonly Release[] = [
         how: [
           "Uniforms (numbers, sizes, vendor orders, spares) now come with CourtUniforms. It needs CourtPlayers, and CourtCaptain staff turn it on. Thunder has it, so nothing changes in how uniforms work.",
           "Gear → Feature Settings → CourtUniforms: set the New uniform design date, the Uniform fee and the sizes you offer, then Save. Who set them is recorded.",
-          "Coming next: players who haven't ordered since the design date are asked to order, and families pay the Uniform fee by card.",
+          "A team's Uniforms card shows each player's last order in any season (\"Last ordered Nov 20, 2026: #9 YM\"), with Use to bring that number over to their Spring team.",
+          "With a design date set, a player who hasn't ordered since (or never ordered) shows New design: needs to order, and Home → Uniforms lists how many on each team.",
+          "The size list on the Uniforms card shows only the sizes you offer.",
+          "Coming next: parents answer Needs a uniform and the size in 👪 My family, and pay the Uniform fee by card.",
         ],
-        who: ["admin", "owner"],
+        who: ["admin", "owner", "director", "coach"],
         needs: ["uniforms"],
       },
       {

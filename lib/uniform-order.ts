@@ -8,6 +8,22 @@ export const SENT_HERE = `(s.registrant_id = p.registrant_id and (s.team_id = p.
 
 type Q = Pick<PoolClient, "query">;
 
+// The same child in every Season (Earl, Dec 24: CourtUniforms step 2): their Winter registration and their Spring tryout
+// sign-up are different registrant ids; the same first and last name and birthdate make them one player. `expr` is SQL
+// for the registrant id (e.g. p.registrant_id).
+export const SAME_PLAYER = (expr: string) => `select ${expr} union
+  select y.registrant_id from season_players x join season_players y
+    on lower(trim(y.first_name)) = lower(trim(x.first_name)) and lower(trim(y.last_name)) = lower(trim(x.last_name))
+   and y.birthdate = x.birthdate
+  where x.registrant_id = ${expr} and x.birthdate is not null`;
+
+// The newest vendor order (not cancelled) this child went in, for any team in any Season, with the number and size sent.
+// Needs team_players p.
+export const EVER_ORDER = `select o.order_no, o.sent_at, s.number, s.size
+  from uniform_vendor_sent s join uniform_vendor_sends o on o.id = s.send_id
+  where o.cancelled_at is null and s.registrant_id in (${SAME_PLAYER("p.registrant_id")})
+  order by o.sent_at desc, o.id desc limit 1`;
+
 // Before a player leaves these teams (null: all but `keep`): their uniform there, newest first, to bring along.
 export async function uniformToBring(q: Q, registrantId: string, from: string | null, keep: string | null) {
   const r = await q.query<Record<string, unknown>>(
