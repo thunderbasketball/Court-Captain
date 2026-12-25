@@ -32,6 +32,7 @@ export type VendorRow = {
   number: string | null;
   size: string | null;
   program?: string | null; // the team's Program (Season), for a section per Program (Earl, Dec 24)
+  programId?: string | null; // its id (none: a team in no Program); each order is for one Program
 };
 export type VendorView = {
   email: string | null;
@@ -42,6 +43,7 @@ export type VendorView = {
   held: (VendorRow & { missing: string })[]; // not sent yet: missing a number or size, or a number another player on the team has
   sentPlayers: number; // already sent (still ordering)
   spares: PendingSpare[]; // waiting for the next order
+  programs: { key: string; name: string; ready: number; held: number }[]; // each Program with players, earliest first: an order is for one
   last: { orderNo: string; sentAt: Date; sentBy: string; counts: string; everyone: boolean; to: string } | null;
 };
 
@@ -52,7 +54,7 @@ async function orderRows(q: Pick<Pool, "query">): Promise<(VendorRow & { sent: b
   const shared = new Map((await orgDuplicates(q, ORG)).map((t) => [t.id, t.numbers])); // a number two players share: not ordered until it's fixed
   const r = await q.query<Omit<VendorRow, "name"> & { lastName: string; sent: boolean }>(
     `select t.id::text as "teamId", t.name as team, t.gender, p.registrant_id as "registrantId", p.last_name as "lastName",
-            u.number, u.size, (s.x is not null) as sent, pp.name as program
+            u.number, u.size, (s.x is not null) as sent, pp.name as program, t.program_id::text as "programId"
        from team_players p
        join teams t on t.id = p.team_id
        left join player_programs pp on pp.id = t.program_id
@@ -103,9 +105,18 @@ export async function vendorView(deps: Pick<Deps, "pool">, viewer: SessionUser):
     }),
     sentPlayers: rows.length - unsent.length,
     spares,
+    programs: [...new Map(rows.map((r) => [keyOf(r), r.program ?? "No season"])).entries()].map(([key, name]) => ({
+      key,
+      name,
+      ready: unsent.filter((r) => keyOf(r) === key && !missingOf(r)).length,
+      held: unsent.filter((r) => keyOf(r) === key && missingOf(r)).length,
+    })),
     last: l ? { orderNo: l.order_no, sentAt: l.sent_at, sentBy: l.sent_by, counts: orderCounts(l.players, l.pieces), everyone: l.everyone, to: l.sent_to } : null,
   };
 }
+// A Program's key: its id, or "none" for teams in no Program.
+const keyOf = (r: Pick<VendorRow, "programId">) => r.programId ?? "none";
+const isProgramKey = (v: unknown): v is string => typeof v === "string" && /^(\d{1,18}|none)$/.test(v);
 const strip = (r: VendorRow & { sent: boolean; dup: boolean }): VendorRow => {
   const { sent, dup, ...rest } = r;
   void [sent, dup];
@@ -123,6 +134,8 @@ export type PastOrder = {
   canCancel: boolean; // the newest order not cancelled
   spares: Spare[]; // the spares that went with it
   players: VendorRow[]; // as sent: GIRLS then BOYS, by team, then jersey number
+  program: string; // the Program it was for (an older order: its players' teams' Program)
+  programOrder: number; // earliest Program first
 };
 
 // Past orders, newest first, each with its players as they were sent (Directors of Programs).
@@ -139,9 +152,18 @@ export async function pastOrders(deps: Pick<Deps, "pool">, viewer: SessionUser):
       everyone: boolean;
       cancelled_by: string | null;
       cancelled_at: Date | null;
+      program: string;
+      program_start: string | null;
     }>(
-      `select id::text, order_no, sent_at, sent_by, sent_to, cc, everyone, cancelled_by, cancelled_at
-         from uniform_vendor_sends where org = $1 order by sent_at desc, id desc`,
+      `select o.id::text, o.order_no, o.sent_at, o.sent_by, o.sent_to, o.cc, o.everyone, o.cancelled_by, o.cancelled_at,
+              coalesce(pp.name, 'No season') as program, coalesce(pp.starts_on, pp.reg_opens) as program_start
+         from uniform_vendor_sends o
+         left join lateral (
+           select p.name, p.starts_on, p.reg_opens from player_programs p
+            where p.id = coalesce(o.program_id, (select t.program_id from uniform_vendor_sent s join teams t on t.id = s.team_id
+                                                  where s.send_id = o.id and t.program_id is not null limit 1))
+         ) pp on true
+        where o.org = $1 order by o.sent_at desc, o.id desc`,
       [ORG],
     ),
     deps.pool.query<VendorRow & { sendId: string }>(
@@ -161,6 +183,7 @@ export async function pastOrders(deps: Pick<Deps, "pool">, viewer: SessionUser):
     ),
   ]);
   const newest = sends.rows.find((o) => !o.cancelled_at)?.id;
+  const starts = [...new Set(sends.rows.map((o) => o.program_start ?? ""))].sort();
   return sends.rows.map((o) => ({
     orderNo: o.order_no,
     sentAt: o.sent_at,
@@ -174,6 +197,8 @@ export async function pastOrders(deps: Pick<Deps, "pool">, viewer: SessionUser):
     players: players.rows
       .filter((p) => p.sendId === o.id)
       .map((p) => ({ teamId: p.teamId, team: p.team, gender: p.gender, registrantId: p.registrantId, name: p.name, number: p.number, size: p.size })),
+    program: o.program,
+    programOrder: starts.indexOf(o.program_start ?? ""),
   }));
 }
 
@@ -211,6 +236,7 @@ export type OrderDraft = {
   filename: string;
   rows: VendorRow[];
   spares: PendingSpare[]; // waiting: they go with it
+  programId: string | null; // the Program it's for (none: teams in no Program)
 };
 
 // Who an order goes to (the vendor, its Cc and the sender), its number and date; or why it can't be sent.
@@ -245,13 +271,20 @@ async function draftOrder(
   viewer: SessionUser,
   everyone: boolean,
   now: Date,
+  program: string,
 ): Promise<{ ok: true; draft: OrderDraft } | { ok: false; message: string }> {
   const head = await orderHead(q, viewer, now);
   if (!head.ok) return head;
-  const rows = (await orderRows(q)).filter((r) => !missingOf(r) && (everyone || !r.sent)).map(strip);
+  // One Program's players only (Earl, Dec 24); spares waiting go with it.
+  const all = (await orderRows(q)).filter((r) => keyOf(r) === program);
+  const rows = all.filter((r) => !missingOf(r) && (everyone || !r.sent)).map(strip);
   const spares = await pendingSpares(q);
   if (!rows.length && !spares.length) return { ok: false, message: everyone ? "No uniforms to send yet." : "No new uniforms to send." };
   const { to, cc, senderCopied, orderNo, by, date } = head;
+  const programName =
+    program === "none"
+      ? null
+      : (all[0]?.program ?? (await q.query<{ name: string }>("select name from player_programs where id = $1 and org = $2", [program, ORG])).rows[0]?.name ?? null);
   return {
     ok: true,
     draft: {
@@ -259,11 +292,12 @@ async function draftOrder(
       cc,
       senderCopied,
       orderNo,
-      subject: `Thunder Basketball uniform order #${orderNo}: ${orderCounts(rows.length, spareCount(spares))}`,
-      text: orderText(rows, everyone, by, date, orderNo, spares),
+      subject: `Thunder Basketball uniform order #${orderNo}${programName ? ` (${programName})` : ""}: ${orderCounts(rows.length, spareCount(spares))}`,
+      text: orderText(rows, everyone, by, date, orderNo, spares, programName),
       filename: `Thunder uniform order ${orderNo}.csv`,
       rows,
       spares,
+      programId: program === "none" ? null : program,
     },
   };
 }
@@ -273,12 +307,14 @@ export async function previewVendorOrder(
   deps: Pick<Deps, "pool" | "now">,
   viewer: SessionUser,
   everyone: boolean,
-): Promise<Result<{ draft: Omit<OrderDraft, "rows" | "spares"> & { players: number } }>> {
+  program: unknown,
+): Promise<Result<{ draft: Omit<OrderDraft, "rows" | "spares" | "programId"> & { players: number } }>> {
   if (!may(viewer) || viewer.actingBy) return { ok: false, message: "Only a Director of Programs can send the uniform order." };
-  const d = await draftOrder(deps.pool, viewer, everyone, deps.now());
+  if (!isProgramKey(program)) return { ok: false, message: "Pick the Program this order is for." };
+  const d = await draftOrder(deps.pool, viewer, everyone, deps.now(), program);
   if (!d.ok) return d;
-  const { rows, spares, ...rest } = d.draft;
-  void spares;
+  const { rows, spares, programId, ...rest } = d.draft;
+  void [spares, programId];
   return { ok: true, draft: { ...rest, players: rows.length } };
 }
 
@@ -288,18 +324,20 @@ export async function sendToVendor(
   deps: Deps,
   viewer: SessionUser,
   everyone: boolean,
+  program: unknown,
 ): Promise<Result<{ players: number; orderNo: string; counts: string }>> {
   if (!may(viewer) || viewer.actingBy) return { ok: false, message: "Only a Director of Programs can send the uniform order." };
+  if (!isProgramKey(program)) return { ok: false, message: "Pick the Program this order is for." };
   return withTx(deps.pool, async (q) => {
     await q.query("select pg_advisory_xact_lock(hashtext('uniform-vendor:' || $1))", [ORG]);
     const now = deps.now();
-    const d = await draftOrder(q, viewer, everyone, now);
+    const d = await draftOrder(q, viewer, everyone, now, program);
     if (!d.ok) return d;
-    const { to, cc, orderNo, rows, spares } = d.draft;
+    const { to, cc, orderNo, rows, spares, programId } = d.draft;
     const send = await q.query<{ id: string }>(
-      `insert into uniform_vendor_sends (org, order_no, sent_to, cc, players, everyone, sent_by, sent_at, kind)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id::text`,
-      [ORG, orderNo, to, cc, rows.length, everyone, `${viewer.firstName} ${viewer.lastName}`, now, rows.length ? "players" : "spares"],
+      `insert into uniform_vendor_sends (org, order_no, sent_to, cc, players, everyone, sent_by, sent_at, kind, program_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id::text`,
+      [ORG, orderNo, to, cc, rows.length, everyone, `${viewer.firstName} ${viewer.lastName}`, now, rows.length ? "players" : "spares", programId],
     );
     await q.query("update uniform_vendor_spares set send_id = $1 where id = any($2::bigint[]) and send_id is null", [send.rows[0].id, spares.map((x) => x.id)]);
     await q.query(
@@ -383,11 +421,19 @@ const sections = (rows: VendorRow[]) => {
   );
 };
 
-export function orderText(rows: VendorRow[], everyone: boolean, by: string, date: string, orderNo: string, spares: Spare[] = []): string {
+export function orderText(
+  rows: VendorRow[],
+  everyone: boolean,
+  by: string,
+  date: string,
+  orderNo: string,
+  spares: Spare[] = [],
+  program: string | null = null,
+): string {
   const lines = [
     "Hi,",
     "",
-    `Here is Thunder Basketball's uniform order #${orderNo}: ${rows.length ? `${orderCounts(rows.length, 0, everyone ? "player" : "new player")} (team, last name, number, size)${spares.length ? ` and ${orderCounts(0, spareCount(spares))}` : ""}` : orderCounts(0, spareCount(spares))}.${spares.some((x) => x.item !== "shorts") ? " Spares have no names." : ""} The same list is attached as a spreadsheet.`,
+    `Here is Thunder Basketball's uniform order #${orderNo}${program ? ` for ${program}` : ""}: ${rows.length ? `${orderCounts(rows.length, 0, everyone ? "player" : "new player")} (team, last name, number, size)${spares.length ? ` and ${orderCounts(0, spareCount(spares))}` : ""}` : orderCounts(0, spareCount(spares))}.${spares.some((x) => x.item !== "shorts") ? " Spares have no names." : ""} The same list is attached as a spreadsheet.`,
   ];
   for (const s of sections(rows)) {
     lines.push("", s.label);

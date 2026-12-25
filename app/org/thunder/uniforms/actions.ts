@@ -32,12 +32,13 @@ export async function saveUniformVendor(email: string, cc: string) {
   return guarded((u) => vendor.saveVendor(deps, u, email, cc));
 }
 
-export async function emailUniformVendor(everyone: boolean) {
-  return guarded((u) => vendor.sendToVendor(deps, u, everyone));
+// One Program's order (Earl, Dec 24): `program` is its id, or "none" (checked again in lib/uniform-vendor).
+export async function emailUniformVendor(everyone: boolean, program: string) {
+  return guarded((u) => vendor.sendToVendor(deps, u, everyone, program));
 }
 
-export async function previewUniformOrder(everyone: boolean) {
-  return guarded((u) => vendor.previewVendorOrder(deps, u, everyone));
+export async function previewUniformOrder(everyone: boolean, program: string) {
+  return guarded((u) => vendor.previewVendorOrder(deps, u, everyone, program));
 }
 
 export async function addSparesToOrder(order: unknown) {

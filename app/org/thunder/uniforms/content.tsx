@@ -239,7 +239,11 @@ export async function UniformsContent({
                 </p>
               )}
               <WaitingSpares spares={vendor.spares} canEdit={!user.actingBy} />
-              <SendToVendor ready={vendor.ready.length} spares={spareCount(vendor.spares)} hasVendor={!!vendor.email} />
+              <SendToVendor
+                programs={vendor.programs /* earliest Program first, as the order rows are */}
+                spares={spareCount(vendor.spares)}
+                hasVendor={!!vendor.email}
+              />
             </section>
             <div className="mb-4">
               <HowUniformsWork />
@@ -247,8 +251,11 @@ export async function UniformsContent({
             {past && past.length > 0 && (
               <div className="mb-4">
                 <SubCard title="Past orders" count={past.length}>
-                  <div className="space-y-2">
-                    {past.map((o) => (
+                  <div className="space-y-3">
+                    {[...new Set([...past].sort((a, b) => a.programOrder - b.programOrder).map((o) => o.program))].map((name) => (
+                    <div key={name} className="space-y-2">
+                    <ProgramLabel name={name} />
+                    {past.filter((o) => o.program === name).map((o) => (
                       <SubCard
                         key={o.orderNo}
                         title={`#${o.orderNo}`}
@@ -271,14 +278,11 @@ export async function UniformsContent({
                             <CancelOrder orderNo={o.orderNo} to={o.to} />
                           </div>
                         )}
-                        {byProgram(o.players, (p) => p.teamId).map((g, _i, all) => (
-                          <div key={g.name}>
-                            {all.length > 1 && <ProgramLabel name={g.name} />}
-                            <OrderRows players={g.items} />
-                          </div>
-                        ))}
+                        {o.players.length > 0 && <OrderRows players={o.players} />}
                         {o.spares.length > 0 && <SpareRows rows={o.spares} />}
                       </SubCard>
+                    ))}
+                    </div>
                     ))}
                   </div>
                 </SubCard>

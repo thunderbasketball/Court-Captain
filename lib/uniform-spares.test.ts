@@ -89,17 +89,17 @@ describe("spares", () => {
 
   it("they go with the next order (alone if no players are new), once; cancelled, they wait again", async () => {
     await addSpares(deps(), earl, mix);
-    expect(await sendToVendor(deps(), earl, false)).toMatchObject({ ok: false }); // no vendor yet
+    expect(await sendToVendor(deps(), earl, false, "none")).toMatchObject({ ok: false }); // no vendor yet
     await saveVendor(deps(), earl, "v@example.com", "cc@example.com");
     expect((await vendorView(deps(), earl))!.spares).toHaveLength(6);
-    const p = await previewVendorOrder(deps(), earl, false);
+    const p = await previewVendorOrder(deps(), earl, false, "none");
     if (!p.ok) throw new Error(p.message);
     expect(p.draft).toMatchObject({ to: "v@example.com", orderNo: "20261125", subject: "Thunder Basketball uniform order #20261125: 9 spares" });
     expect(p.draft.text).toContain("SPARE UNIFORM SETS (2): jersey and shorts\n#00  AM\n#7  YS");
     expect(p.draft.text).toContain("SPARE SHORTS (5)\nYS  x 3\nAL  x 2");
     expect(sent).toEqual([]);
     fail = true;
-    await expect(sendToVendor(deps(), earl, false)).rejects.toThrow();
+    await expect(sendToVendor(deps(), earl, false, "none")).rejects.toThrow();
     expect([(await pastOrders(deps(), earl))!.length, (await pendingSpares(db.pool)).length]).toEqual([0, 6]);
     fail = false;
 
@@ -111,12 +111,12 @@ describe("spares", () => {
     );
     await db.pool.query("insert into team_players (team_id, registrant_id, first_name, last_name, gender, grade, grade_sort, rostered_by, rostered_at) select id, 'g1', 'Ava', 'Rogers', 'Girls', '3', 3, 'x', now() from teams");
     await db.pool.query("insert into team_uniforms (team_id, registrant_id, number, size, updated_by, updated_at) select id, 'g1', '2', 'YS', 'x', now() from teams");
-    expect(await sendToVendor(deps(), earl, false)).toEqual({ ok: true, players: 1, orderNo: "20261125", counts: "1 player and 9 spares" });
+    expect(await sendToVendor(deps(), earl, false, "none")).toEqual({ ok: true, players: 1, orderNo: "20261125", counts: "1 player and 9 spares" });
     expect(sent[0].subject).toBe("Thunder Basketball uniform order #20261125: 1 player and 9 spares");
     expect(sent[0].text).toContain("3G Lee  ROGERS  #2  YS");
     expect(sent[0].text).toContain("SPARE JERSEYS (1)\n#4  YL");
     expect(sent).toHaveLength(1);
-    expect(await sendToVendor(deps(), earl, false)).toMatchObject({ ok: false }); // nothing left to send
+    expect(await sendToVendor(deps(), earl, false, "none")).toMatchObject({ ok: false }); // nothing left to send
     expect((await vendorView(deps(), earl))!.last).toMatchObject({ orderNo: "20261125", counts: "1 player and 9 spares" });
     expect((await pastOrders(deps(), earl))!.map((o) => [o.orderNo, o.players.length, o.spares.length])).toEqual([["20261125", 1, 6]]);
 
@@ -126,10 +126,10 @@ describe("spares", () => {
     expect(sent.at(-1)?.text).toContain("uniform order #20261125 (1 player and 9 spares)");
     expect((await pendingSpares(db.pool)).map((r) => `${r.item} ${r.size} ${r.qty}`)).toEqual(["set AM 1", "set YS 1", "jersey YL 1", "shirt YM 1", "shorts YS 4", "shorts AL 2"]);
     expect((await pastOrders(deps(), earl))![0].spares).toHaveLength(6);
-    expect(await sendToVendor(deps(), earl, false)).toMatchObject({ ok: true, orderNo: "20261125-2", counts: "1 player and 10 spares" });
+    expect(await sendToVendor(deps(), earl, false, "none")).toMatchObject({ ok: true, orderNo: "20261125-2", counts: "1 player and 10 spares" });
     // Spares alone.
     await addSpares(deps(), earl, [{ item: "shorts", size: "YM", qty: 4 }]);
-    expect(await sendToVendor(deps(), earl, false)).toMatchObject({ ok: true, players: 0, counts: "4 spares" });
+    expect(await sendToVendor(deps(), earl, false, "none")).toMatchObject({ ok: true, players: 0, counts: "4 spares" });
     expect(sent.at(-1)!.text).not.toContain("names");
     expect((await vendorView(deps(), earl))!.last).toMatchObject({ counts: "4 spares" });
   }, 90_000);

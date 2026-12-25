@@ -68,7 +68,7 @@ export const RELEASES: readonly Release[] = [
           "Coaches: Ask the parent to order on the team's Uniforms card emails the parents and shows them a note in 👪 My family. The parent's order shows as Parent ordered · waiting for payment, then Needs a uniform once paid. The coach assigns numbers: the parent's request shows under the name, and Use fills in the free one (theirs or the alternate).",
           "Director of Uniforms: Cash, Check or Waive on an order waiting for payment puts it on the next order. Only the Director can still tick Needs a uniform to order one straight away.",
           "Uniform fees aren't refunded with a team fee. With no Uniform fee set, a parent's order goes straight on the next order.",
-          "Home → Uniforms is grouped by Program (Winter, Spring): each Program's teams with its size totals, and its part of New design, Still needed, Duplicate numbers, held back and past orders. The vendor email and spreadsheet get a section per Program (WINTER (26/27) · GIRLS) when an order has more than one.",
+          "Home → Uniforms is grouped by Program (Winter, Spring): each Program's teams with its size totals, and its part of New design, Still needed, Duplicate numbers, held back and past orders. Each vendor order is for one Program: Email the vendor has a button per Program (Email the vendor: Spring 2027 (3 new)), only that Program's players go in it, and past orders are listed under their Program.",
         ],
         who: ["admin", "owner", "director", "coach", "parent"],
         needs: ["uniforms"],

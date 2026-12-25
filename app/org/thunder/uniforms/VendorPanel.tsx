@@ -115,22 +115,32 @@ export function OrderPreview({
 
 // Email the vendor (the new players, and any spares waiting): first a preview of the email right here (To, Cc with the
 // sender copied, subject, the list and the attached spreadsheet), then Send or Cancel.
-export function SendToVendor({ ready, spares, hasVendor }: { ready: number; spares: number; hasVendor: boolean }) {
+// Email the vendor (Earl, Dec 24: each order is for one Program): a button for each Program with players, with its new
+// players (and any spares waiting, which go with it); Preview, then Send.
+export function SendToVendor({
+  programs,
+  spares,
+  hasVendor,
+}: {
+  programs: { key: string; name: string; ready: number; held: number }[];
+  spares: number;
+  hasVendor: boolean;
+}) {
   const router = useRouter();
-  const [preview, setPreview] = useState<{ everyone: boolean; draft: Draft } | null>(null);
+  const [preview, setPreview] = useState<{ everyone: boolean; program: string; draft: Draft } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, start] = useTransition();
-  const open = (everyone: boolean) =>
+  const open = (everyone: boolean, program: string) =>
     start(async () => {
       setMsg(null);
-      const r = await previewUniformOrder(everyone);
+      const r = await previewUniformOrder(everyone, program);
       if (!r.ok) return setMsg({ ok: false, text: r.message });
-      setPreview({ everyone, draft: r.draft });
+      setPreview({ everyone, program, draft: r.draft });
     });
   const send = () =>
     start(async () => {
       if (!preview) return;
-      const r = await emailUniformVendor(preview.everyone);
+      const r = await emailUniformVendor(preview.everyone, preview.program);
       setPreview(null);
       setMsg(r.ok ? { ok: true, text: `Order #${r.orderNo} sent: ${r.counts} ✓` } : { ok: false, text: r.message });
       if (r.ok) router.refresh();
@@ -141,15 +151,24 @@ export function SendToVendor({ ready, spares, hasVendor }: { ready: number; spar
       {preview ? (
         <OrderPreview draft={preview.draft} busy={busy} onSend={send} onCancel={() => setPreview(null)} />
       ) : (
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            disabled={(!ready && !spares) || busy}
-            onClick={() => open(false)}
-            className="rounded-full bg-thunder-blue px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
-          >
-            {busy ? "Loading…" : `Email the vendor${ready || spares ? ` (${[ready && `${ready} new`, spares && piecesLabel(spares)].filter(Boolean).join(" + ")})` : ""}`}
-          </button>
+        <div className="flex flex-col items-start gap-2">
+          {programs.length === 0 && <p className="text-sm text-zinc-500">No rostered player has ordered a uniform yet.</p>}
+          {programs.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              disabled={(!p.ready && !spares) || busy}
+              onClick={() => open(false, p.key)}
+              className="rounded-full bg-thunder-blue px-4 py-2 text-left text-sm font-semibold text-white disabled:opacity-40"
+            >
+              {busy
+                ? "Loading…"
+                : `Email the vendor: ${p.name}${p.ready || spares ? ` (${[p.ready && `${p.ready} new`, spares && piecesLabel(spares)].filter(Boolean).join(" + ")})` : ""}`}
+            </button>
+          ))}
+          {programs.length > 1 && spares > 0 && (
+            <p className="text-xs text-zinc-500">Spares waiting go with the next order you send, whichever Program it&apos;s for.</p>
+          )}
         </div>
       )}
       {msg && <p className={`text-sm ${msg.ok ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>{msg.text}</p>}
