@@ -18,7 +18,13 @@ const link = "text-blue-700 underline-offset-2 hover:underline disabled:opacity-
 // `next`: where to go once logged in (default: home).
 // `staffOnly`: an organization's login page (its name): a cell it doesn't know is told its Director sets up coaches
 // first, with "Not a coach? Create an account" below.
-export default function LoginFlow({ join, next = "/", staffOnly }: { join?: string; next?: string; staffOnly?: string } = {}) {
+// `family`: a page only families use (a tryout form, Dec 24): a new account is a family's, so it doesn't ask why.
+export default function LoginFlow({
+  join,
+  next = "/",
+  staffOnly,
+  family,
+}: { join?: string; next?: string; staffOnly?: string; family?: boolean } = {}) {
   const [screen, setScreen] = useState<Screen>({ step: "phone" });
   const [anyway, setAnyway] = useState(false); // not a coach: create an account here after all
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +41,7 @@ export default function LoginFlow({ join, next = "/", staffOnly }: { join?: stri
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   // Why they're joining Thunder (not on another organization's join link).
-  const [purpose, setPurpose] = useState<"" | "family" | "staff" | "other">("");
+  const [purpose, setPurpose] = useState<"" | "family" | "staff" | "other">(family ? "family" : "");
   const [staffRole, setStaffRole] = useState("");
   const [teamId, setTeamId] = useState("");
   const [teamText, setTeamText] = useState("");
@@ -234,7 +240,7 @@ export default function LoginFlow({ join, next = "/", staffOnly }: { join?: stri
           <Field label="Type it again">
             <PinInput value={pin2} onChange={setPin2} autoComplete="new-password" />
           </Field>
-          {!join && (
+          {!join && !family && (
             <fieldset className="space-y-3">
               <legend className="mb-2 text-sm font-medium">What brings you to Thunder?</legend>
               <div className="flex flex-wrap gap-2">

@@ -24,6 +24,22 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.6.2",
+    kind: "fix",
+    date: "2026-12-24",
+    title: "The tryout form no longer asks families why they're joining",
+    items: [
+      {
+        key: "tryout-signup-no-why",
+        title: "Creating a family account on a tryout form skips \"What brings you to Thunder?\"",
+        purpose: "For new families signing up for tryouts: the form already knows you're a family.",
+        how: ["Nothing to do: on a tryout form, Create account asks only your name, email and PIN, and your account is a family's right away."],
+        who: ["public", "parent"],
+        needs: ["court-players"],
+      },
+    ],
+  },
+  {
     version: "2.1.6.1",
     kind: "minor",
     date: "2026-12-24",

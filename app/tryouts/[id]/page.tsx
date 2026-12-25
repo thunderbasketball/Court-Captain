@@ -169,7 +169,7 @@ async function Family({
           account (your email gets a code to check it). Then add your children
           and register them for tryouts.
         </p>
-        <LoginFlow next={`/tryouts/${programId}`} />
+        <LoginFlow next={`/tryouts/${programId}`} family />
       </div>
     );
   const players = await familyPlayers(db, org, parent.cell, programId);
