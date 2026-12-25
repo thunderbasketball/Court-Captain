@@ -24,6 +24,48 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.11.1",
+    kind: "minor",
+    date: "2026-12-25",
+    title: "Change without starting over",
+    items: [
+      {
+        key: "tryout-update-keeps-signed",
+        title: "✍️ Updating a tryout registration keeps your signatures",
+        purpose: "For parents: change a detail without signing every waiver again.",
+        how: [
+          "On the tryout form, tap Edit on your registered player: your coaching answer, the waivers you agreed to and your typed names are already filled in.",
+          "Change only what you need, then tap Update registration. A waiver whose words changed since is the only one to agree to again.",
+        ],
+        who: ["public", "parent"],
+        needs: ["court-players"],
+      },
+      {
+        key: "uniform-change-until-sent",
+        title: "👕 Change the size or number until it's sent",
+        purpose: "For parents: ordered (and paid) but need a different size or number?",
+        how: [
+          "👪 My family → your player's team → 👕 Uniform: tap Change size or number, pick the new ones and tap Save changes. Nothing more to pay.",
+          "You can change it until the order goes to the uniform company. After that, Order another uniform starts a new order.",
+        ],
+        who: ["parent"],
+        needs: ["uniforms"],
+      },
+      {
+        key: "tryout-link-notes",
+        title: "📍 Note where each tryout link is posted",
+        purpose: "For Directors of Programs: remember where each link went, so the sign-up counts tell you what works.",
+        how: [
+          "Home → Programs → the season → 📣 Tryout registration → 📈 Marketing links and posts.",
+          "Under a link, tap + Where it's posted and type the place (like Chattanooga Hoops Parents group), then Save. ✕ takes a note off.",
+          "Posting somewhere new? + Add a link for another place: a short word (like church) and where it went.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-players"],
+      },
+    ],
+  },
+  {
     version: "2.1.10.1",
     kind: "minor",
     date: "2026-12-25",

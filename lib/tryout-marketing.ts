@@ -3,6 +3,8 @@
 // - A public feed (/tryouts/<season>/feed.json) of a Season's open tryouts: dates, times, gyms, grades, the sign-up
 //   links and ready-to-post text. Only what the public tryout page already shows: never a player or a family.
 // - The counts for its Directors of Programs: opens and sign-ups per source.
+import type { Pool } from "pg";
+import { orgHasArea } from "./org-admin";
 import type { Queryable } from "./sql";
 import { easternDate } from "./time";
 import { cleanSource, tryoutPage, tryoutWhen } from "./tryout-signup";
@@ -121,4 +123,57 @@ export async function sourceCounts(q: Pick<Queryable, "query">, programId: strin
     [programId],
   );
   return r.rows;
+}
+
+// Where each link was posted (Earl, Dec 25; tryout_link_notes, 293): notes on 📈 Marketing links and posts, newest first
+// per word, with who and when. For the Season's Directors of Programs (and Owners and Admins).
+export type LinkNote = { id: string; source: string; note: string; by: string; at: string };
+export async function linkNotes(q: Pick<Queryable, "query">, programId: string): Promise<LinkNote[]> {
+  const r = await q.query<{ id: string; source: string; note: string; by: string; at: Date }>(
+    `select n.id::text, n.source, n.note, coalesce(nullif(trim(coalesce(u.first_name, '') || ' ' || coalesce(u.last_name, '')), ''), n.added_by) as by, n.added_at as at
+       from tryout_link_notes n left join users u on u.coach_id = n.added_by
+      where n.program_id = $1 order by n.source, n.added_at desc, n.id desc`,
+    [programId],
+  );
+  return r.rows.map((x) => ({ ...x, at: new Date(x.at).toISOString() }));
+}
+
+type NoteDeps = { pool: Pool; now: () => Date };
+type Viewer = { coachId: string; actingBy?: unknown };
+type NoteResult = { ok: true } | { ok: false; message: string };
+async function mayNote(pool: Pool, viewer: Viewer, programId: unknown): Promise<string | null> {
+  if (viewer.actingBy) return "You're viewing the app as someone else, so nothing can be changed.";
+  if (typeof programId !== "string" || !/^\d{1,18}$/.test(programId)) return "That season is gone.";
+  const org = (await pool.query<{ org: string }>("select org from player_programs where id = $1 and tryouts", [programId])).rows[0]?.org;
+  if (!org) return "That season is gone.";
+  if (!(await orgHasArea(pool, viewer.coachId, org as Parameters<typeof orgHasArea>[2], "players", "practices")))
+    return "Only a Director of Programs can add notes here.";
+  return null;
+}
+
+export async function addLinkNote(deps: NoteDeps, viewer: Viewer, input: { programId: unknown; source: unknown; note: unknown }): Promise<NoteResult> {
+  const no = await mayNote(deps.pool, viewer, input.programId);
+  if (no) return { ok: false, message: no };
+  const source = typeof input.source === "string" ? cleanSource(input.source.trim().replace(/^\/+/, "")) : null;
+  if (!source || source === "direct") return { ok: false, message: "Use a short word for the link: letters, numbers or dashes (like facebook or church-flyer)." };
+  const note = typeof input.note === "string" ? input.note.trim().replace(/\s+/g, " ") : "";
+  if (!note) return { ok: false, message: "Say where you posted it." };
+  if (note.length > 200) return { ok: false, message: "Keep the note under 200 characters." };
+  if (/^[=+\-@]/.test(note)) return { ok: false, message: "A note can't start with = + - or @." };
+  await deps.pool.query("insert into tryout_link_notes (program_id, source, note, added_by, added_at) values ($1, $2, $3, $4, $5)", [
+    input.programId,
+    source,
+    note,
+    viewer.coachId,
+    deps.now(),
+  ]);
+  return { ok: true };
+}
+
+export async function deleteLinkNote(deps: NoteDeps, viewer: Viewer, input: { programId: unknown; id: unknown }): Promise<NoteResult> {
+  const no = await mayNote(deps.pool, viewer, input.programId);
+  if (no) return { ok: false, message: no };
+  if (typeof input.id !== "string" || !/^\d{1,18}$/.test(input.id)) return { ok: false, message: "That note is gone." };
+  await deps.pool.query("delete from tryout_link_notes where id = $1 and program_id = $2", [input.id, input.programId]);
+  return { ok: true };
 }

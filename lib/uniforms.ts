@@ -493,7 +493,11 @@ export async function answerUniform(
     // An order still waiting for payment is replaced by this answer.
     await q.query("update uniform_payments set status = 'canceled' where team_id = $1 and registrant_id = $2 and status = 'pending'", [teamId, registrantId]);
     if (needs) {
-      if (st.on_its_way) await applyOrder(q, teamId, registrantId, pick, by, at); // already on the next order: their size
+      if (st.on_its_way) {
+        // Already on the next order (not sent yet): they can still change the size and the number they'd like.
+        if (on.locked || st.added) return { ok: false as const, message: "It's already on the order. To change it, ask the Director of Programs." };
+        await applyOrder(q, teamId, registrantId, pick, by, at);
+      }
       else if (!settings.feeCents) {
         await applyOrder(q, teamId, registrantId, pick, by, at);
         await q.query(

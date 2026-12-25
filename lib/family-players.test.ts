@@ -108,6 +108,10 @@ describe("Family accounts: players and tryout registration", () => {
     expect(list[0].tryout?.dates).toHaveLength(2);
     expect(list[0].otherParents).toEqual(["4235550303"]); // the 2nd parent is on the player now
     expect((await db.pool.query("select count(*)::int as n from tryout_waivers")).rows[0].n).toBe(WAIVERS.length);
+    // Updating starts from what was signed: every waiver, the names typed and the coaching answer.
+    expect(list[0].tryout?.signed).toMatchObject({ name: sign.signature, player: sign.playerSignature });
+    expect([...(list[0].tryout?.signed?.waivers ?? [])].sort()).toEqual(WAIVERS.map((w) => w.key).sort());
+    expect(list[0].tryout?.coach).toBe(sign.coachInterest);
   });
 
   it("+ Add a parent: only a parent on the player; the new parent sees them and counts as family", async () => {

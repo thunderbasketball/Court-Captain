@@ -10,7 +10,7 @@ import { withTx, type Queryable } from "./sql";
 import { easternDate } from "./time";
 import { signUpForTryout, tryoutPage } from "./tryout-signup";
 import { tryoutStanding } from "./tryout-withdraw";
-import { PARENT_ROLES } from "./waivers";
+import { PARENT_ROLES, WAIVERS } from "./waivers";
 
 export type FamilyPlayer = {
   id: string; // a family player's id, or "reg-<registration id>" for a TeamSnap player not saved here yet
@@ -30,7 +30,16 @@ export type FamilyPlayer = {
   otherParents: string[]; // other parents' cells on the player
   parents: { cell: string; role: string | null; name: string | null }[]; // the other parents, with their login's name
   // registered for this Season's tryouts; `team`: on a team through them (Ask to leave, not Withdraw); `offer`: an open offer
-  tryout: { grade: string; dates: string[]; team?: { id: string; name: string; asked: boolean } | null; offer?: boolean } | null;
+  // `signed`: what this parent already agreed to and signed (current waiver words), and their coaching answer, so updating
+  // the registration starts from it instead of signing again.
+  tryout: {
+    grade: string;
+    dates: string[];
+    team?: { id: string; name: string; asked: boolean } | null;
+    offer?: boolean;
+    coach?: string | null;
+    signed?: { waivers: string[]; name: string | null; player: string | null; at: string | null };
+  } | null;
 };
 export type Parent = { coachId: string; first: string; last: string; cell: string; email: string | null; verified: boolean };
 
@@ -59,6 +68,19 @@ export async function parentOf(q: Pick<Queryable, "query">, viewer: SessionUser)
     cell: u.cell,
     email: u.verified_email ?? u.email,
     verified: !!u.verified_email && (!u.email || u.verified_email.toLowerCase() === u.email.toLowerCase()),
+  };
+}
+
+// What a parent signed on a sign-up: only waivers whose words haven't changed since (a new version is signed again);
+// the newest names they typed.
+function signedOf(rows: { waiver: string; version: string; name: string; player: string | null; at: string }[]) {
+  const now = rows.filter((r) => WAIVERS.some((w) => w.key === r.waiver && w.version === r.version));
+  const last = now[now.length - 1];
+  return {
+    waivers: [...new Set(now.map((r) => r.waiver))],
+    name: last?.name ?? null,
+    player: [...now].reverse().find((r) => r.player)?.player ?? null,
+    at: last ? new Date(last.at).toISOString() : null,
   };
 }
 
@@ -141,22 +163,32 @@ export async function familyPlayers(q: Pick<Queryable, "query">, org: string, ce
       tryout: null,
     }));
   const tryouts = programId
-    ? await q.query<{ pid: string; grade: string; dates: string[] }>(
-        `select s.family_player_id::text as pid, s.grade,
+    ? await q.query<{ pid: string; grade: string; dates: string[]; coach: string | null; signed: { waiver: string; version: string; name: string; player: string | null; at: string }[] }>(
+        `select s.family_player_id::text as pid, s.grade, s.coach_interest as coach,
+                coalesce((select json_agg(json_build_object('waiver', w.waiver, 'version', w.version, 'name', w.signed_name, 'player', w.player_name,
+                                                            'at', w.signed_at) order by w.signed_at)
+                            from tryout_waivers w where w.signup_id = s.id and w.signer_cell = $2), '[]') as signed,
                 coalesce(array_agg(e.starts_at::text order by e.starts_at) filter (where e.id is not null), '{}') as dates
            from tryout_signups s
            left join event_attendees a on a.registrant_id = 'tryout-' || s.id
            left join events e on e.id = a.event_id
           where s.program_id = $1 and s.family_player_id is not null and s.withdrawn_at is null
           group by s.id`,
-        [programId],
+        [programId, cell],
       )
     : { rows: [] };
   const standing = programId ? await tryoutStanding(q, programId, tryouts.rows.map((t) => t.pid)) : new Map();
   const signed = new Map(
     tryouts.rows.map((t) => [
       t.pid,
-      { grade: t.grade, dates: t.dates.map((d) => new Date(d).toISOString()), team: standing.get(t.pid)?.team ?? null, offer: standing.get(t.pid)?.offer ?? false },
+      {
+        grade: t.grade,
+        dates: t.dates.map((d) => new Date(d).toISOString()),
+        team: standing.get(t.pid)?.team ?? null,
+        offer: standing.get(t.pid)?.offer ?? false,
+        coach: t.coach,
+        signed: signedOf(t.signed),
+      },
     ]),
   );
   return [

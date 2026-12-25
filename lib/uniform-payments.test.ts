@@ -145,6 +145,11 @@ describe("paying for a uniform", () => {
     expect(await confirmUniformPayment(deps(), pay, "cs_test_u1")).toEqual({ ok: true, paid: true }); // once only
     expect(await row(dee)).toMatchObject({ awaiting: false, ordered: true, neededBy: "Pat X", size: "YM", number: null });
     expect((await listUniformOrders(deps(), director)).map((o) => o.registrantId)).toContain(dee);
+    // Paid and on the next order: they can still change the size and numbers (nothing more to pay) until it's sent.
+    expect(await answerUniform(deps(), pat, team, dee, true, "YL", { number: "3", alt: "4" })).toEqual({ ok: true, by: "Pat X", pay: false });
+    expect(await row(dee)).toMatchObject({ ordered: true, size: "YL", parentSize: "YL", parentNumber: "3", parentAlt: "4" });
+    expect((await db.pool.query("select count(*)::int as n from uniform_payments where status = 'pending'")).rows[0].n).toBe(0);
+    expect(await answerUniform(deps(), pat, team, dee, true, "YM", { number: "9", alt: "12" })).toMatchObject({ ok: true, pay: false });
     const receipts = mail.filter((m) => m.subject.startsWith("Receipt"));
     expect(receipts).toHaveLength(1);
     expect(receipts[0].text).toContain("Uniform fee: $65");

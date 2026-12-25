@@ -1,5 +1,6 @@
 "use server";
 
+import { addLinkNote, deleteLinkNote } from "@/lib/tryout-marketing";
 import { createEvent } from "@/lib/events";
 import { VIEW_ONLY, currentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
@@ -81,6 +82,29 @@ export async function withdrawTryoutSignup(signupId: string) {
     return await withdrawSignup({ pool: db, now: () => new Date(), send: sendMail }, viewer, String(signupId));
   } catch (e) {
     console.error("Tryout withdraw failed:", e);
+    return { ok: false as const, message: "Something went wrong. Please try again." };
+  }
+}
+
+// 📈 Marketing links and posts: a note on where a tracked link was posted, or taking one off (Earl, Dec 25).
+export async function addTryoutLinkNote(programId: string, source: string, note: string) {
+  const viewer = await currentUser();
+  if (!viewer) return { ok: false as const, message: "Please log in again." };
+  try {
+    return await addLinkNote({ pool: db, now: () => new Date() }, viewer, { programId: String(programId), source: String(source ?? ""), note: String(note ?? "") });
+  } catch (e) {
+    console.error("Link note failed:", e);
+    return { ok: false as const, message: "Something went wrong. Please try again." };
+  }
+}
+
+export async function deleteTryoutLinkNote(programId: string, id: string) {
+  const viewer = await currentUser();
+  if (!viewer) return { ok: false as const, message: "Please log in again." };
+  try {
+    return await deleteLinkNote({ pool: db, now: () => new Date() }, viewer, { programId: String(programId), id: String(id) });
+  } catch (e) {
+    console.error("Link note delete failed:", e);
     return { ok: false as const, message: "Something went wrong. Please try again." };
   }
 }

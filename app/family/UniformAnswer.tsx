@@ -45,7 +45,7 @@ export default function UniformAnswer({
   const [busy, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [size, setSize] = useState(u.answerSize ?? u.lastOrder?.size ?? "");
-  const [editing, setEditing] = useState(!u.answer || (u.answer === "yes" && !u.awaiting && !u.asked));
+  const [editing, setEditing] = useState(!u.answer);
   const [number, setNumber] = useState(u.answerNumber ?? current ?? u.lastOrder?.number ?? "");
   const [alt, setAlt] = useState(u.answerAlt ?? "");
   const [form, setForm] = useState<{ clientSecret: string; account: string } | null>(null);
@@ -96,10 +96,17 @@ export default function UniformAnswer({
           A new uniform design is out ({day(designDate)}). {firstName} hasn&apos;t ordered one since: answer Yes to order.
         </p>
       )}
-      {u.asked && (
-        <p className="text-zinc-600 dark:text-zinc-300">
-          A new uniform{u.answerSize ? ` (${u.answerSize})` : ""} is on the next order. The coach assigns the number.
-        </p>
+      {u.asked && !editing && (
+        <div className="space-y-1">
+          <p className="text-zinc-600 dark:text-zinc-300">
+            A new uniform{u.answer === "yes" && asked ? ` (${asked})` : u.answerSize ? ` (${u.answerSize})` : ""} is on the next order. The coach
+            assigns the number.
+          </p>
+          <button type="button" onClick={() => setEditing(true)} className="text-xs font-semibold text-blue-600 dark:text-blue-400">
+            Change size or number
+          </button>
+          <p className="text-xs text-zinc-500">You can change it until it&apos;s sent to the uniform company.</p>
+        </div>
       )}
       {form ? (
         <StripeInPage
@@ -127,7 +134,7 @@ export default function UniformAnswer({
             Change
           </button>
         </div>
-      ) : !editing && u.answer ? (
+      ) : !editing && u.asked ? null : !editing && u.answer ? (
         <p className="flex flex-wrap items-center justify-between gap-2">
           <span>
             Needs a uniform? <span className="font-semibold">{u.answer === "yes" ? `Yes, ${asked}` : "No"}</span>
@@ -138,12 +145,12 @@ export default function UniformAnswer({
             </span>
           </span>
           <button type="button" onClick={() => setEditing(true)} className="text-xs font-semibold text-blue-600 dark:text-blue-400">
-            Change
+            {u.answer === "yes" && u.lastOrder ? "Order another uniform" : "Change"}
           </button>
         </p>
       ) : (
         <div className="space-y-2">
-          <p className="font-medium">Does {firstName} need a uniform?</p>
+          <p className="font-medium">{u.asked ? `Change ${firstName}\u2019s size or number` : `Does ${firstName} need a uniform?`}</p>
           <label className="flex items-center gap-2">
             <span className="text-zinc-600 dark:text-zinc-300">Size</span>
             <select
@@ -184,18 +191,18 @@ export default function UniformAnswer({
           </p>
           <div className="flex gap-2">
             <button type="button" disabled={busy} onClick={() => send(true)} className={`${primaryBtn} flex-1`}>
-              {fee ? `Yes, order (${usd(fee)}${card ? ` + ${usd(card)} card fee` : ""})` : "Yes"}
+              {u.asked ? "Save changes" : fee ? `Yes, order (${usd(fee)}${card ? ` + ${usd(card)} card fee` : ""})` : "Yes"}
             </button>
             <button
               type="button"
               disabled={busy}
-              onClick={() => send(false)}
+              onClick={() => (u.asked ? setEditing(false) : send(false))}
               className="flex-1 rounded-full px-4 py-2 text-sm font-semibold ring-1 ring-zinc-950/15 dark:ring-white/20"
             >
-              No
+              {u.asked ? "Never mind" : "No"}
             </button>
           </div>
-          {fee > 0 && <p className="text-xs text-zinc-500">It&apos;s ordered once it&apos;s paid.</p>}
+          {fee > 0 && !u.asked && <p className="text-xs text-zinc-500">It&apos;s ordered once it&apos;s paid.</p>}
         </div>
       )}
       {error && <Alert tone="red">{error}</Alert>}

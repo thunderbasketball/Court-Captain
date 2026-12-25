@@ -209,13 +209,15 @@ function RegisterPanel({
   onDone: () => void;
 }) {
   const router = useRouter();
-  const [coach, setCoach] = useState("");
+  // Updating: start from what they already chose and signed (Earl, Dec 25); they change only what they need to.
+  const was = p.tryout?.signed;
+  const [coach, setCoach] = useState(p.tryout?.coach ?? "");
   const [parent2, setParent2] = useState(
     p.otherParents[0] ? fmtCell(p.otherParents[0]) : "",
   );
-  const [agreed, setAgreed] = useState<string[]>([]);
-  const [signature, setSignature] = useState("");
-  const [playerSignature, setPlayerSignature] = useState("");
+  const [agreed, setAgreed] = useState<string[]>(was?.waivers ?? []);
+  const [signature, setSignature] = useState(was?.name ?? "");
+  const [playerSignature, setPlayerSignature] = useState(was?.player ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<
@@ -329,6 +331,12 @@ function RegisterPanel({
       </label>
       <fieldset className="space-y-3">
         <legend className={label}>Waivers</legend>
+        {was?.at && was.waivers.length > 0 && (
+          <p className="text-sm text-green-700 dark:text-green-400">
+            ✓ Already signed by {was.name}, {new Date(was.at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })}. Nothing to sign again
+            {was.waivers.length < WAIVERS.length ? " except the ones not checked below" : ""}: change only what you need.
+          </p>
+        )}
         {(["player", "parent"] as const).map((kind) => (
           <div key={kind} className="space-y-2">
             <p className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
