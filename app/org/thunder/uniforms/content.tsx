@@ -4,7 +4,7 @@ import { currentUser, devBypass } from "@/lib/auth/server";
 import { requireFeature } from "@/lib/features-server";
 import { hasFeature } from "@/lib/features";
 import { db } from "@/lib/db";
-import { SIZES, jerseyName, listUniformOrders, newDesignByTeam, type UniformOrder } from "@/lib/uniforms";
+import { SIZES, jerseyName, listUniformOrders, newDesignByTeam, teamPrograms, type UniformOrder } from "@/lib/uniforms";
 import AppHeader from "../../../AppHeader";
 import { GroupCard, PageTitle, genderTint } from "../../../ui";
 import { hasArea } from "@/lib/org-admin";
@@ -39,7 +39,7 @@ export async function UniformsContent({
     redirect("/");
   }
 
-  const [rows, vendor, past, gaps, dups, design] = await Promise.all([
+  const [rows, vendor, past, gaps, dups, design, programs] = await Promise.all([
     listUniformOrders({ pool: db, now: () => new Date() }, user),
     vendorView({ pool: db }, user),
     pastOrders({ pool: db }, user),
@@ -57,7 +57,18 @@ export async function UniformsContent({
     ),
     orgDuplicates(db, "thunder"), // two players with one number
     newDesignByTeam(db), // haven't ordered since the New uniform design date (CourtUniforms)
+    teamPrograms(db), // each team's Program: every list is grouped by Program (Earl, Dec 24)
   ]);
+  // A list in sections by its teams' Program (Season), earliest first.
+  const byProgram = <T,>(list: T[], team: (x: T) => string) => {
+    const m = new Map<string, { name: string; order: number; items: T[] }>();
+    for (const x of list) {
+      const p = programs.get(team(x)) ?? { name: "No season", order: 0 };
+      const g = m.get(p.name) ?? m.set(p.name, { ...p, items: [] }).get(p.name)!;
+      g.items.push(x);
+    }
+    return [...m.values()].sort((a, b) => a.order - b.order);
+  };
   const designOn = design
     ? new Date(`${design.designDate}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
     : "";
@@ -77,10 +88,6 @@ export async function UniformsContent({
     if (!o) return "Not sent yet";
     return o.number === r.number && o.size === r.size ? `Order #${o.orderNo}${o.team ? ` (for ${o.team})` : ""}` : `Changed since order #${o.orderNo} · goes in the next order`;
   };
-  const teams = new Map<string, UniformOrder[]>();
-  for (const r of rows) teams.set(r.teamId, [...(teams.get(r.teamId) ?? []), r]);
-  const bySize = SIZES.map((s) => [s, rows.filter((r) => r.size === s).length] as const).filter(([, n]) => n > 0);
-  const noSize = rows.filter((r) => !r.size).length;
 
   return (
     <>
@@ -90,16 +97,21 @@ export async function UniformsContent({
         {dups.length > 0 && (
           <div className="mb-4 space-y-1 rounded-xl bg-red-50 p-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30">
             <p className="font-semibold">Duplicate numbers (two players on a team):</p>
-            <ul className="space-y-0.5">
-              {dups.map((d) => (
-                <li key={d.id}>
-                  <Link href={`/org/thunder/teams/${d.id}?tab=uniforms`} className="font-medium underline">
-                    {d.name}
-                  </Link>
-                  : {dupLabel(d.numbers)}
-                </li>
-              ))}
-            </ul>
+            {byProgram(dups, (d) => d.id).map((g) => (
+              <div key={g.name}>
+                <ProgramLabel name={g.name} />
+                <ul className="space-y-0.5">
+                  {g.items.map((d) => (
+                    <li key={d.id}>
+                      <Link href={`/org/thunder/teams/${d.id}?tab=uniforms`} className="font-medium underline">
+                        {d.name}
+                      </Link>
+                      : {dupLabel(d.numbers)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
         )}
         {design && designTotal > 0 && (
@@ -107,24 +119,32 @@ export async function UniformsContent({
             <p className="font-semibold">
               New design ({designOn}): {designTotal} {designTotal === 1 ? "player hasn't" : "players haven't"} ordered since
             </p>
-            <ul className="space-y-0.5">
-              {design.teams.map((t) => (
-                <li key={t.id}>
-                  <Link href={`/org/thunder/teams/${t.id}?tab=uniforms`} className="font-medium underline">
-                    {t.name}
-                  </Link>
-                  : {t.players}
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs">On the team&apos;s Uniforms, tick Needs a uniform for each one ordering the new design.</p>
+            {byProgram(design.teams, (t) => t.id).map((g) => (
+              <div key={g.name}>
+                <ProgramLabel name={`${g.name}: ${g.items.reduce((n, t) => n + t.players, 0)}`} />
+                <ul className="space-y-0.5">
+                  {g.items.map((t) => (
+                    <li key={t.id}>
+                      <Link href={`/org/thunder/teams/${t.id}?tab=uniforms`} className="font-medium underline">
+                        {t.name}
+                      </Link>
+                      : {t.players}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            <p className="text-xs">On the team&apos;s Uniforms, tap Ask the parent to order: parents order and pay in 👪 My family.</p>
           </div>
         )}
         {gaps.rows.length > 0 && (
           <div className="mb-4 space-y-1 rounded-xl bg-red-50 p-3 text-sm text-red-800 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30">
             <p className="font-semibold">Still needed (why this card is red):</p>
+            {byProgram(gaps.rows, (x) => x.id).map((pg) => (
+              <div key={pg.name}>
+                <ProgramLabel name={pg.name} />
             <ul className="space-y-0.5">
-              {gaps.rows.map((g) => (
+              {pg.items.map((g) => (
                 <li key={g.id}>
                   <Link href={`/org/thunder/teams/${g.id}`} className="font-medium underline">
                     {g.name}
@@ -139,6 +159,8 @@ export async function UniformsContent({
                 </li>
               ))}
             </ul>
+              </div>
+            ))}
             <p className="text-xs">Every player needs a number, even one who didn&apos;t order a new uniform. Set them on the team&apos;s Uniforms.</p>
           </div>
         )}
@@ -186,17 +208,28 @@ export async function UniformsContent({
               )}
               </div>
               <p className="text-zinc-600 dark:text-zinc-300">
-                {vendor.ready.length} new to send · {vendor.sentPlayers} already sent
+                {vendor.ready.length} new to send
+                {vendor.ready.length > 0 && byProgram(vendor.ready, (r) => r.teamId).length > 1 && (
+                  <span className="text-zinc-500"> ({byProgram(vendor.ready, (r) => r.teamId).map((g) => `${g.name} ${g.items.length}`).join(", ")})</span>
+                )}{" "}
+                · {vendor.sentPlayers} already sent
                 {vendor.held.length > 0 && <span className="text-amber-700 dark:text-amber-400"> · {vendor.held.length} held back</span>}
               </p>
               {vendor.held.length > 0 && (
-                <ul className="space-y-0.5 text-xs text-amber-700 dark:text-amber-400">
-                  {vendor.held.map((h) => (
-                    <li key={`${h.teamId}-${h.registrantId}`}>
-                      {h.team} · {h.name}: {h.missing}
-                    </li>
+                <div className="space-y-1">
+                  {byProgram(vendor.held, (h) => h.teamId).map((g) => (
+                    <div key={g.name}>
+                      <ProgramLabel name={g.name} />
+                      <ul className="space-y-0.5 text-xs text-amber-700 dark:text-amber-400">
+                        {g.items.map((h) => (
+                          <li key={`${h.teamId}-${h.registrantId}`}>
+                            {h.team} · {h.name}: {h.missing}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   ))}
-                </ul>
+                </div>
               )}
               {vendor.last && (
                 <p className="text-xs text-zinc-500">
@@ -238,7 +271,12 @@ export async function UniformsContent({
                             <CancelOrder orderNo={o.orderNo} to={o.to} />
                           </div>
                         )}
-                        {o.players.length > 0 && <OrderRows players={o.players} />}
+                        {byProgram(o.players, (p) => p.teamId).map((g, _i, all) => (
+                          <div key={g.name}>
+                            {all.length > 1 && <ProgramLabel name={g.name} />}
+                            <OrderRows players={g.items} />
+                          </div>
+                        ))}
                         {o.spares.length > 0 && <SpareRows rows={o.spares} />}
                       </SubCard>
                     ))}
@@ -248,48 +286,52 @@ export async function UniformsContent({
             )}
           </>
         )}
-        {rows.length > 0 && (
-          <p className="mb-4 flex flex-wrap gap-x-3 gap-y-1 text-sm tabular-nums text-zinc-600 dark:text-zinc-300">
-            {bySize.map(([s, n]) => (
-              <span key={s}>
-                <span className="font-semibold">{s}</span> {n}
-              </span>
-            ))}
-            {noSize > 0 && <span className="font-medium text-red-600 dark:text-red-400">No size yet {noSize}</span>}
-            {rows.some((r) => r.late) && (
-              <span className="text-zinc-500">
-                <span className="text-amber-600 dark:text-amber-400">✱</span> added after registration{" "}
-                {rows.filter((r) => r.late).length}
-              </span>
-            )}
-          </p>
-        )}
         {!rows.length && <p className="text-sm text-zinc-500">No rostered player has ordered a uniform yet.</p>}
-        <div className="space-y-3">
-          {[...teams].map(([teamId, list]) => (
-            <GroupCard key={teamId} title={list[0].team} count={list.length}>
-              {list.map((r) => (
-                <li key={r.registrantId} className="grid grid-cols-[1fr_3rem_3rem] items-center gap-2 px-4 py-2 text-sm">
-                  <span className="min-w-0 truncate font-semibold tracking-wide">
-                    {jerseyName(r.lastName)}
-                    {r.late && (
-                      <span title="Added after registration" className="ml-1 font-normal text-amber-600 dark:text-amber-400">
-                        ✱
-                      </span>
-                    )}
-                    {vendor && (
-                      <span className="block text-xs font-normal tracking-normal text-zinc-500">
-                        {orderLabel(r)}
-                      </span>
-                    )}
+        {byProgram(rows, (r) => r.teamId).map((g) => {
+          const teams = new Map<string, UniformOrder[]>();
+          for (const r of g.items) teams.set(r.teamId, [...(teams.get(r.teamId) ?? []), r]);
+          const bySize = SIZES.map((sz) => [sz, g.items.filter((r) => r.size === sz).length] as const).filter(([, n]) => n > 0);
+          const noSize = g.items.filter((r) => !r.size).length;
+          return (
+            <section key={g.name} className="mb-5 space-y-3">
+              <h3 className="text-sm font-bold">
+                {g.name} <span className="font-normal text-zinc-500">· {g.items.length} ordered</span>
+              </h3>
+              <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm tabular-nums text-zinc-600 dark:text-zinc-300">
+                {bySize.map(([sz, n]) => (
+                  <span key={sz}>
+                    <span className="font-semibold">{sz}</span> {n}
                   </span>
-                  <span className="text-right tabular-nums">{r.number ? `#${r.number}` : missing}</span>
-                  <span className="text-right">{r.size ?? missing}</span>
-                </li>
+                ))}
+                {noSize > 0 && <span className="font-medium text-red-600 dark:text-red-400">No size yet {noSize}</span>}
+                {g.items.some((r) => r.late) && (
+                  <span className="text-zinc-500">
+                    <span className="text-amber-600 dark:text-amber-400">✱</span> added after registration {g.items.filter((r) => r.late).length}
+                  </span>
+                )}
+              </p>
+              {[...teams].map(([teamId, list]) => (
+                <GroupCard key={teamId} title={list[0].team} count={list.length}>
+                  {list.map((r) => (
+                    <li key={r.registrantId} className="grid grid-cols-[1fr_3rem_3rem] items-center gap-2 px-4 py-2 text-sm">
+                      <span className="min-w-0 truncate font-semibold tracking-wide">
+                        {jerseyName(r.lastName)}
+                        {r.late && (
+                          <span title="Added after registration" className="ml-1 font-normal text-amber-600 dark:text-amber-400">
+                            ✱
+                          </span>
+                        )}
+                        {vendor && <span className="block text-xs font-normal tracking-normal text-zinc-500">{orderLabel(r)}</span>}
+                      </span>
+                      <span className="text-right tabular-nums">{r.number ? `#${r.number}` : missing}</span>
+                      <span className="text-right">{r.size ?? missing}</span>
+                    </li>
+                  ))}
+                </GroupCard>
               ))}
-            </GroupCard>
-          ))}
-        </div>
+            </section>
+          );
+        })}
       </PageFrame>
     </>
   );
@@ -343,4 +385,9 @@ function OrderRows({ players }: { players: VendorRow[] }) {
       })}
     </div>
   );
+}
+
+// A Program's name over its part of a list (Earl, Dec 24: Home → Uniforms grouped by Program).
+function ProgramLabel({ name }: { name: string }) {
+  return <p className="mt-1 text-xs font-semibold tracking-wide uppercase opacity-80">{name}</p>;
 }

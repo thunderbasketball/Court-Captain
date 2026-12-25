@@ -76,6 +76,7 @@ export default function GameDayView({
   byRole = { coach: [], parent: [] },
   allTeams,
   seasonTeams,
+  seasonGlance = null,
   events = [],
   eventHref = "",
   rules = [],
@@ -140,6 +141,7 @@ export default function GameDayView({
   parentNext?: Record<string, React.ReactNode>; // a Parent's At a Glance: each child's team's Next 10 days
   allTeams?: AllTeams; // every League team of theirs, Coach or Parent, with its own organization (⭐ My teams)
   seasonTeams?: SeasonTeam[]; // their Thunder teams in every season (team staff): ⭐ My teams, by season
+  seasonGlance?: React.ReactNode; // a coach's Season teams not in this League: their cards on At a Glance (built on the server)
   byRole?: { coach: string[]; parent: string[] }; // D: My teams opens each as Coach or Parent // D's Coach At a Glance: each coached team's Next 10 days (from the server)
 }) {
   const { next, last: before } = pickDays(league.schedule, today);
@@ -365,6 +367,7 @@ export default function GameDayView({
       byRole={byRole}
       allTeams={allTeams ?? { ...byRole, home: {} }}
       seasonTeams={seasonTeams}
+      seasonGlance={seasonGlance}
       events={events}
       eventHref={eventHref}
       rules={rules}

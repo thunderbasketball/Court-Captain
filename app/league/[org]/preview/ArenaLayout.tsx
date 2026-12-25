@@ -153,6 +153,7 @@ export default function ArenaLayout({
   byRole,
   allTeams,
   seasonTeams = [],
+  seasonGlance = null,
   events,
   eventHref,
   rules,
@@ -222,6 +223,7 @@ export default function ArenaLayout({
   parentNext: Record<string, ReactNode>; // a Parent's At a Glance: each child's team's Next 10 days (built on the server)
   allTeams: AllTeams; // every League team of theirs (Coach, Parent) with its own organization: ⭐ My teams
   seasonTeams?: SeasonTeam[]; // their Thunder teams in every season (team staff; Earl, Dec 24): ⭐ My teams, by season
+  seasonGlance?: ReactNode; // a coach's Season teams not in this League (Earl, Dec 24): their cards on At a Glance
   byRole: { coach: string[]; parent: string[] }; // the person's teams as a coach and as a parent (My teams opens each so) // Coach At a Glance: each coached team's Next 10 days (built on the server)
   filters: Partial<Record<View, ReactNode>>; // one filter per view, frozen on top while scrolling (Live, Boys, Girls)
 }) {
@@ -288,8 +290,11 @@ export default function ArenaLayout({
         {role === "official" && officiating}
         {/* 👪 Family view (Earl, Dec 21): a parent's own players first, each with their team (as My dashboard). */}
         {role === "parent" && family}
+        {/* A Spring-only coach's teams (Earl, Dec 24), and any other coached team of theirs in another Season. */}
+        {role === "coach" && seasonGlance}
         {(role !== "official" ||
-          byRole.coach.length + byRole.parent.length > 0) && (
+          byRole.coach.length + byRole.parent.length > 0) &&
+          !(role === "coach" && seasonGlance && byRole.coach.length + byRole.parent.length === 0) && (
           <TeamGlance
             org={org}
             programId={league.id}

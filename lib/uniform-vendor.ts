@@ -31,6 +31,7 @@ export type VendorRow = {
   name: string; // jersey name: "McMAHAN"
   number: string | null;
   size: string | null;
+  program?: string | null; // the team's Program (Season), for a section per Program (Earl, Dec 24)
 };
 export type VendorView = {
   email: string | null;
@@ -51,9 +52,10 @@ async function orderRows(q: Pick<Pool, "query">): Promise<(VendorRow & { sent: b
   const shared = new Map((await orgDuplicates(q, ORG)).map((t) => [t.id, t.numbers])); // a number two players share: not ordered until it's fixed
   const r = await q.query<Omit<VendorRow, "name"> & { lastName: string; sent: boolean }>(
     `select t.id::text as "teamId", t.name as team, t.gender, p.registrant_id as "registrantId", p.last_name as "lastName",
-            u.number, u.size, (s.x is not null) as sent
+            u.number, u.size, (s.x is not null) as sent, pp.name as program
        from team_players p
        join teams t on t.id = p.team_id
+       left join player_programs pp on pp.id = t.program_id
        left join registrations g on g.registrant_id = p.registrant_id
        left join team_uniforms u on u.team_id = p.team_id and u.registrant_id = p.registrant_id
        left join lateral (select 1 as x from uniform_vendor_sent s join uniform_vendor_sends o on o.id = s.send_id
@@ -61,7 +63,7 @@ async function orderRows(q: Pick<Pool, "query">): Promise<(VendorRow & { sent: b
                             and s.number = u.number and s.size = u.size
                             and (u.reorder_at is null or o.sent_at > u.reorder_at) limit 1) s on true
       where coalesce(g.uniform_needed, false) or u.needs_uniform_at is not null
-      order by (t.gender = 'Girls') desc, t.grade_sort, lower(t.name),
+      order by coalesce(pp.starts_on, pp.reg_opens) nulls first, pp.id nulls first, (t.gender = 'Girls') desc, t.grade_sort, lower(t.name),
                case when u.number ~ '^[0-9]+$' then u.number::int end nulls last, u.number, lower(p.last_name)`,
   );
   return r.rows.map(({ lastName, ...x }) => ({ ...x, name: jerseyName(lastName), dup: isDup(x.number, shared.get(x.teamId) ?? []) }));
@@ -368,8 +370,18 @@ export async function cancelOrder(deps: Deps, viewer: SessionUser, orderNo: unkn
   });
 }
 
-const sections = (rows: VendorRow[]) =>
-  ["Girls", "Boys"].map((g) => ({ label: g.toUpperCase(), rows: rows.filter((r) => r.gender === g) })).filter((s) => s.rows.length);
+// GIRLS then BOYS; with more than one Program in the order (Earl, Dec 24), each Program's own: WINTER (26/27) · GIRLS.
+const sections = (rows: VendorRow[]) => {
+  const programs = [...new Set(rows.map((r) => r.program ?? null))];
+  return programs.flatMap((p) =>
+    ["Girls", "Boys"]
+      .map((g) => ({
+        label: `${programs.length > 1 ? `${(p ?? "No season").toUpperCase()} · ` : ""}${g.toUpperCase()}`,
+        rows: rows.filter((r) => (r.program ?? null) === p && r.gender === g),
+      }))
+      .filter((s) => s.rows.length),
+  );
+};
 
 export function orderText(rows: VendorRow[], everyone: boolean, by: string, date: string, orderNo: string, spares: Spare[] = []): string {
   const lines = [

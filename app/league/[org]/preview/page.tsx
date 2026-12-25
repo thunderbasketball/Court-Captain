@@ -35,7 +35,7 @@ import { easternDate, localParts, zonedTime } from "@/lib/time";
 import GameDayView from "./GameDayView";
 import OwnerGlance from "./OwnerGlance";
 import OrgPublic from "./OrgPublic";
-import { coachNext } from "./CoachNext";
+import { coachNext, seasonGlance } from "./CoachNext";
 import GameDaysCard from "../../../GameDaysCard";
 import ProgramsCard from "../../../ProgramsCard";
 import {
@@ -221,15 +221,15 @@ async function Preview({
     now,
     true,
   );
-  const homeOf = await teamOrgs(db, [
-    ...leagueRoles.coach,
-    ...leagueRoles.parent,
+  const [homeOf, seasonTeams] = await Promise.all([
+    teamOrgs(db, [...leagueRoles.coach, ...leagueRoles.parent]),
+    mySeasonTeams(db, user.coachId, now),
   ]);
-  const ofTeams = [...new Set(Object.values(homeOf))].sort();
-  const [orgs, officials, seasonTeams] = await Promise.all([
+  // Their Thunder teams in a Season count too (Earl, Dec 24: a Spring-only coach lands on Thunder, as its Coach).
+  const ofTeams = [...new Set([...Object.values(homeOf), ...(seasonTeams.length ? ["thunder"] : [])])].sort();
+  const [orgs, officials] = await Promise.all([
     myOrgs(user, ofTeams),
     officiatingOf(user.coachId),
-    mySeasonTeams(db, user.coachId, now),
   ]);
   const view = await viewRoles(
     user.coachId,
@@ -242,7 +242,10 @@ async function Preview({
     leagueRoles,
     ofTeams,
     officials,
+    seasonTeams.some((t) => t.as === "Coach"),
   );
+  // A coach's Season teams that aren't this League's teams of theirs (Earl, Dec 24): their own cards on At a Glance.
+  const seasonCoach = seasonTeams.filter((t) => t.as === "Coach" && !(t.leagueTeam && view.byRole.coach.includes(t.leagueTeam)));
   const atLeague = view.viewing.slug === org;
   // Another organization picked (Earl, Dec 9): its logo and name head the page.
   const shown = (!atLeague && (await orgInfo(db, view.viewing.slug))) || o;
@@ -299,6 +302,7 @@ async function Preview({
         ]).then(([a, b]) => ({ ...a, ...b })),
         whoRoles(user.coachId),
         coachNext(user, view.byRole.coach, view.byRole.parent),
+        view.viewing.slug === "thunder" && view.roles.includes("coach") ? seasonGlance(user, seasonCoach) : Promise.resolve(null),
       ])
     : null;
   // A hosting site picked (?as=): only its 🏟️ Game Days; the League's Manage cards are the League's own.
@@ -552,6 +556,7 @@ async function Preview({
             who={`${user.firstName} ${user.lastName}`}
             whoRoles={extras?.[7] ?? []}
             coachNext={extras?.[8].coach ?? {}}
+            seasonGlance={extras?.[9] ?? null}
             parentNext={extras?.[8].parent ?? {}}
             byRole={view.byRole}
             allTeams={{ ...view.leagueRoles, home: homeOf }}
@@ -598,6 +603,7 @@ async function viewRoles(
   leagueRoles: { coach: string[]; parent: string[] },
   ofTeams: string[],
   officials: Officiating[],
+  seasonCoach = false, // staff on a Thunder team in a Season (Spring): Coach in Thunder even with no League team
 ): Promise<{
   roles: ViewRole[];
   byRole: { coach: string[]; parent: string[] };
@@ -652,7 +658,7 @@ async function viewRoles(
   // the League; the League's own: only its solo teams). ⭐ My teams still lists all of theirs (leagueRoles).
   const byRole = await myLeagueTeamsByRole(db, coachId, slug, now, false);
   const roles: ViewRole[] = viewing.role ? [viewing.role] : [];
-  if (byRole.coach.length) roles.push("coach");
+  if (byRole.coach.length || (slug === "thunder" && seasonCoach)) roles.push("coach");
   // An official of this officials group (Earl, Dec 21: Official view): their games and availability, as on its Home.
   if (refLevel(slug, officials)) roles.push("official");
   // A parent with registered players (Earl, Dec 21: every CourtPlayers parent, not only a League team's): Thunder keeps

@@ -3,6 +3,8 @@
 // organization's team its own-gym practices, a solo team only its League games. Built on the server only for the teams
 // the server found they coach (lib/my-league-teams), with RSVPs and attendance on each item (Dec 21).
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { seasonWord } from "@/lib/contexts";
 import { db } from "@/lib/db";
 import type { SessionUser } from "@/lib/auth/service";
 import { isOrgSlug } from "@/lib/orgs";
@@ -161,5 +163,56 @@ async function practicesCard(
         addHere={false}
       />
     </SubCard>
+  );
+}
+
+// A coach's Season teams not in this League (Earl, Dec 24: a Spring-only coach gets the Coach view): each Thunder team's
+// card on At a Glance, named by its Season, with its Next 10 days (booked and own-gym practices, scrimmages; RSVPs and
+// attendance) and the Practices card, as a League team's, and a link to its team page. Built on the server only for the
+// teams the server found they're staff on (mySeasonTeams).
+export async function seasonGlance(user: SessionUser, teams: { id: string; name: string; gender: string; season: string }[]): Promise<ReactNode> {
+  if (!teams.length) return null;
+  const now = new Date();
+  const deps = { pool: db, now: () => now };
+  const cards = await Promise.all(
+    teams.map(async (t) => {
+      const ref = { org: "thunder", teamId: t.id };
+      const [practices, own, scrims, staffTakes, mine] = await Promise.all([
+        upcomingForTeam(deps, t.id),
+        upcomingOwnPractices(deps, ref, 12),
+        teamScrimmages(deps, "thunder", [t.id]).then((x) => x[t.id] ?? []),
+        takesAttendance(db, user, ref),
+        myPlayers(db, user, ref),
+      ]);
+      const rsvps = await rsvpsFor(
+        db,
+        ref,
+        [
+          ...practices.map((p) => ({ kind: "slot" as const, id: p.id })),
+          ...own.map((p) => ({ kind: "own" as const, id: p.id })),
+          ...scrims.map((x) => ({ kind: "scrimmage" as const, id: x.id })),
+        ],
+        mine.map((p) => p.player),
+      );
+      const book = await practicesCard(user, ref, t.id, practices, own, deps);
+      const word = seasonWord(t.season);
+      return (
+        <SubCard key={t.id} title={`${t.name} · ${word}`} count={t.gender} open>
+          <div className="space-y-3 px-4 pb-4">
+            <NextSevenDays games={[]} practices={practices} own={own} scrims={scrims} now={now} team={ref} staff={staffTakes} mine={mine} rsvps={rsvps} />
+            {book}
+            <Link href={`/org/thunder/teams/${t.id}`} className="inline-block text-sm font-semibold text-thunder-blue hover:underline dark:text-blue-400">
+              Open the team page: roster, offers, uniforms ↗
+            </Link>
+          </div>
+        </SubCard>
+      );
+    }),
+  );
+  return (
+    <section className="space-y-2">
+      <h2 className="text-sm font-semibold text-zinc-500">Your teams in other seasons</h2>
+      {cards}
+    </section>
   );
 }

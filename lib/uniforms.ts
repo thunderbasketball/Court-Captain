@@ -533,3 +533,12 @@ export async function answerUniform(
 async function hasFeatureUniforms(q: Pick<Pool, "query">) {
   return hasFeature(q, "thunder", "uniforms");
 }
+
+// Each Thunder team's Program (Season), earliest first (Earl, Dec 24: Home → Uniforms grouped by Program). No Program: "No season".
+export async function teamPrograms(q: Pick<Pool, "query">): Promise<Map<string, { name: string; order: number }>> {
+  const r = await q.query<{ id: string; name: string | null; n: number }>(
+    `select t.id::text, pp.name, (dense_rank() over (order by coalesce(pp.starts_on, pp.reg_opens) nulls first, pp.id nulls first))::int as n
+       from teams t left join player_programs pp on pp.id = t.program_id`,
+  );
+  return new Map(r.rows.map((x) => [x.id, { name: x.name ?? "No season", order: x.n }]));
+}

@@ -43,6 +43,17 @@ export const RELEASES: readonly Release[] = [
         needs: ["court-players"],
       },
       {
+        key: "spring-coach-view",
+        title: "🏀 The Coach view shows your Spring teams",
+        purpose: "For coaches of a Spring team: see it on At a Glance, even if you don't coach a Winter team.",
+        how: [
+          "Open Thunder (☰ My orgs → Thunder) and pick Coach under See it as. At a Glance shows Your teams in other seasons: each Spring team, named by season (4G Epps · Spring).",
+          "Each shows its Next 10 days (practices, with RSVPs and attendance) and its 📅 Practices card to book practices, plus a link to the team page for the roster, offers and uniforms.",
+          "A coach with only a Spring team now gets the Coach view and lands on Thunder.",
+        ],
+        who: ["coach"],
+      },
+      {
         key: "court-uniforms",
         title: "👕 CourtUniforms: uniforms are their own feature, with a design date, a Uniform fee and sizes",
         purpose: "For Owners and Admins: keep uniform settings in one place, ready for families to order uniforms in the app.",
@@ -57,6 +68,7 @@ export const RELEASES: readonly Release[] = [
           "Coaches: Ask the parent to order on the team's Uniforms card emails the parents and shows them a note in 👪 My family. The parent's order shows as Parent ordered · waiting for payment, then Needs a uniform once paid. The coach assigns numbers: the parent's request shows under the name, and Use fills in the free one (theirs or the alternate).",
           "Director of Uniforms: Cash, Check or Waive on an order waiting for payment puts it on the next order. Only the Director can still tick Needs a uniform to order one straight away.",
           "Uniform fees aren't refunded with a team fee. With no Uniform fee set, a parent's order goes straight on the next order.",
+          "Home → Uniforms is grouped by Program (Winter, Spring): each Program's teams with its size totals, and its part of New design, Still needed, Duplicate numbers, held back and past orders. The vendor email and spreadsheet get a section per Program (WINTER (26/27) · GIRLS) when an order has more than one.",
         ],
         who: ["admin", "owner", "director", "coach", "parent"],
         needs: ["uniforms"],
