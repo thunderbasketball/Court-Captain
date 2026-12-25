@@ -1,0 +1,100 @@
+// Tryout marketing (Earl, Dec 24): for a marketing bot (Grok) or any post, flyer or text.
+// - Tracked links /t/<season>/<source>: each open is counted per day, and a new sign-up after it is tagged with the source.
+// - A public feed (/tryouts/<season>/feed.json) of a Season's open tryouts: dates, times, gyms, grades, the sign-up
+//   links and ready-to-post text. Only what the public tryout page already shows: never a player or a family.
+// - The counts for its Directors of Programs: opens and sign-ups per source.
+import type { Queryable } from "./sql";
+import { easternDate } from "./time";
+import { cleanSource, tryoutPage, tryoutWhen } from "./tryout-signup";
+export { cleanSource, SOURCE_RE } from "./tryout-signup";
+
+// The links shown ready to share; any other short word works too (/t/12/church-flyer).
+export const SOURCES = ["grok", "x", "facebook", "instagram", "text", "flyer"] as const;
+export const sourceCookie = (programId: string) => `cc_tryout_from_${programId}`;
+
+// A tracked link opened: counts it (only for a Season with Tryouts). Returns whether it's a real Season.
+export async function countClick(q: Pick<Queryable, "query">, programId: unknown, source: unknown, now: Date): Promise<boolean> {
+  const s = cleanSource(source);
+  if (typeof programId !== "string" || !/^\d{1,18}$/.test(programId)) return false;
+  const p = await q.query("select 1 from player_programs where id = $1 and kind = 'Season' and tryouts", [programId]);
+  if (!p.rowCount) return false;
+  if (s)
+    await q.query(
+      `insert into tryout_link_clicks (program_id, source, day, n) values ($1, $2, $3::date, 1)
+       on conflict (program_id, source, day) do update set n = tryout_link_clicks.n + 1`,
+      [programId, s, easternDate(now)],
+    );
+  return true;
+}
+
+const gradeWord = (g: string) => (g === "K" ? "K" : `${g}${g === "1" ? "st" : g === "2" ? "nd" : g === "3" ? "rd" : "th"}`);
+export const gradesText = (grades: string[]) => {
+  const sorted = [...grades].sort((a, b) => (a === "K" ? 0 : Number(a)) - (b === "K" ? 0 : Number(b)));
+  if (!sorted.length) return "all grades";
+  return sorted.length === 1 ? `${gradeWord(sorted[0])} grade` : `${gradeWord(sorted[0])}–${gradeWord(sorted[sorted.length - 1])} grade`;
+};
+const whoText = (genders: string[], grades: string[]) =>
+  `${genders.length === 1 ? genders[0] : "Boys and Girls"} ${gradesText(grades)}`;
+
+export type TryoutFeed = {
+  organization: string;
+  season: string;
+  price: string;
+  signup_url: string; // tagged with the source asked for (?from=…), else untagged
+  updated: string; // ISO
+  tryouts: { when: string; date: string; starts_at: string; who: string; genders: string[]; grades: string[]; location: string | null }[];
+  posts: string[]; // ready-to-post text, one per tryout, then one for the whole Season
+  note: string;
+};
+
+// The public feed for a Season with Tryouts (null: none). `site` is the app's address; `source` tags its links.
+export async function tryoutFeed(q: Pick<Queryable, "query">, programId: unknown, now: Date, site: string, source: unknown): Promise<TryoutFeed | null> {
+  const p = await tryoutPage(q, programId, now);
+  if (!p) return null;
+  const s = cleanSource(source);
+  const url = s ? `${site}/t/${p.programId}/${s}` : `${site}/tryouts/${p.programId}`;
+  const tryouts = p.tryouts.map((t) => ({
+    when: tryoutWhen(t.startsAt),
+    date: easternDate(new Date(t.startsAt)),
+    starts_at: t.startsAt,
+    who: whoText(t.genders, t.grades),
+    genders: t.genders,
+    grades: t.grades,
+    location: t.location,
+  }));
+  const posts = [
+    ...tryouts.map(
+      (t) =>
+        `🏀 ${p.orgName} ${p.programName} tryouts: ${t.who}, ${t.when}${t.location ? ` at ${t.location}` : ""}. Free. Register: ${url}`,
+    ),
+    ...(tryouts.length
+      ? [`🏀 ${p.orgName} ${p.programName} tryouts are coming up. Free for every player. Pick your player's grade to see their date: ${url}`]
+      : []),
+  ];
+  return {
+    organization: p.orgName,
+    season: p.programName,
+    price: "Free",
+    signup_url: url,
+    updated: now.toISOString(),
+    tryouts,
+    posts,
+    note: tryouts.length
+      ? "Times are Eastern. Post only these dates, times and places; they change here when the organization changes them."
+      : "Tryout registration isn't open right now. Don't post dates until tryouts are listed here.",
+  };
+}
+
+export type SourceCount = { source: string; opens: number; signups: number };
+// Opens and sign-ups per source (Directors of Programs; the page checks who sees it), most sign-ups first.
+export async function sourceCounts(q: Pick<Queryable, "query">, programId: string): Promise<SourceCount[]> {
+  const r = await q.query<SourceCount>(
+    `select source, coalesce(sum(opens), 0)::int as opens, coalesce(sum(signups), 0)::int as signups from (
+       select source, n as opens, 0 as signups from tryout_link_clicks where program_id = $1
+       union all
+       select coalesce(source, 'direct'), 0, 1 from tryout_signups where program_id = $1
+     ) x group by source order by signups desc, opens desc, source`,
+    [programId],
+  );
+  return r.rows;
+}

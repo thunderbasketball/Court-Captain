@@ -94,15 +94,15 @@ describe("Family accounts: players and tryout registration", () => {
       ok: false,
       message: "That player isn't on your account.",
     });
-    expect(await registerPlayer(deps(), pat, { programId: program, playerId: id, parent2Cell: "(423) 555-0303", ...sign })).toMatchObject({
+    expect(await registerPlayer(deps(), pat, { programId: program, playerId: id, parent2Cell: "(423) 555-0303", ...sign, source: "grok" })).toMatchObject({
       ok: true,
       dates: [expect.anything(), expect.anything()],
     });
     const s = await db.pool.query(
-      "select parent_name, parent_role, parent_email, street, family_player_id::text as fp, email_verified_at is not null as verified, parent2_cell from tryout_signups",
+      "select parent_name, parent_role, parent_email, street, family_player_id::text as fp, email_verified_at is not null as verified, parent2_cell, source from tryout_signups",
     );
     expect(s.rows).toEqual([
-      { parent_name: "Pat Ward", parent_role: "Mother", parent_email: "pat@example.com", street: "123 Main St.", fp: id, verified: true, parent2_cell: "4235550303" },
+      { parent_name: "Pat Ward", parent_role: "Mother", parent_email: "pat@example.com", street: "123 Main St.", fp: id, verified: true, parent2_cell: "4235550303", source: "grok" },
     ]);
     const list = await familyPlayers(db.pool, "thunder", "4235550101", program);
     expect(list[0].tryout?.dates).toHaveLength(2);

@@ -30,6 +30,19 @@ export const RELEASES: readonly Release[] = [
     title: "Spring rosters: each Season's own roster board, and team offers families accept",
     items: [
       {
+        key: "tryout-marketing",
+        title: "📈 Tryout marketing: tracked links, a feed for a marketing bot, and ready posts",
+        purpose: "For Directors of Programs: see which posts bring tryout sign-ups, and give a bot (Grok) the tryouts to post about.",
+        how: [
+          "Home → Programs → the season → 📣 Tryout registration → 📈 Marketing links and posts.",
+          "Copy a different link for each place you post (Grok, X, Facebook, Instagram, text, flyer). The table counts each one's opens and sign-ups.",
+          "Copy feed link and give it to the bot: it lists the open tryouts, the Grok sign-up link and ready posts, with no player or family details.",
+          "Ready posts: pick where it's going, then Copy.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-players"],
+      },
+      {
         key: "book-practices-faster",
         title: "📅 Pages with your teams load faster",
         purpose: "For coaches and Directors: Home and team pages no longer read every gym's open times before they show.",

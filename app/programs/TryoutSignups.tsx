@@ -2,6 +2,10 @@ import { db } from "@/lib/db";
 import { tryoutSignups } from "@/lib/tryout-signup";
 import SubCard from "../SubCard";
 import TryoutShare from "./TryoutShare";
+import TryoutMarketing from "./TryoutMarketing";
+import { SOURCES, sourceCounts, tryoutFeed } from "@/lib/tryout-marketing";
+
+const SITE = process.env.APP_URL?.startsWith("https://") ? process.env.APP_URL.replace(/\/$/, "") : "https://court-captain.com";
 
 const COACH = { none: "", head: "Would Head Coach", assistant: "Would Assistant Coach" } as const;
 const gradeName = (g: string) => (g === "K" ? "K" : `${g}${g === "1" ? "st" : g === "2" ? "nd" : g === "3" ? "rd" : "th"}`);
@@ -12,7 +16,11 @@ const cell = (c: string) => `(${c.slice(0, 3)}) ${c.slice(3, 6)}-${c.slice(6)}`;
 // A Season with Tryouts (its Directors of Programs): its public registration link to share, and who signed up, newest
 // first (each opens to the parent's contact, school, birthdate, medical notes and coaching interest).
 export default async function TryoutSignups({ programId, name }: { programId: string; name: string }) {
-  const list = await tryoutSignups(db, programId);
+  const [list, counts, feed] = await Promise.all([
+    tryoutSignups(db, programId),
+    sourceCounts(db, programId),
+    tryoutFeed(db, programId, new Date(), SITE, null),
+  ]);
   const coaches = list.filter((s) => s.coach !== "none").length;
   return (
     <SubCard title="📣 Tryout registration" count={`${list.length} signed up${coaches ? ` · ${coaches} would coach` : ""}`}>
@@ -22,6 +30,7 @@ export default async function TryoutSignups({ programId, name }: { programId: st
           register. Each sign-up goes on that tryout&apos;s check-in list.
         </p>
         <TryoutShare path={`/tryouts/${programId}`} title={`${name} Tryouts`} />
+        <TryoutMarketing programId={programId} sources={SOURCES} counts={counts} posts={feed?.posts ?? []} site={SITE} />
         {list.length > 0 && (
           <ul className="divide-y divide-zinc-100 rounded-lg ring-1 ring-zinc-950/10 dark:divide-white/5 dark:ring-white/10">
             {list.map((s) => (

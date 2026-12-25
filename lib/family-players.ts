@@ -313,6 +313,7 @@ export type RegisterInput = {
   waivers: unknown;
   signature: unknown;
   playerSignature: unknown;
+  source?: unknown; // a tracked link's source, from its cookie (set by the server, /t/<season>/<source>)
 };
 
 // Register one of the parent's players for a Season's tryouts (every tryout of their gender and grade): the sign-up and
@@ -334,6 +335,7 @@ export async function registerPlayer(deps: Deps, viewer: SessionUser, input: Reg
     deps,
     {
       programId: page.programId,
+      source: input.source,
       gender: p.gender,
       grade: p.grade,
       firstName: p.first,

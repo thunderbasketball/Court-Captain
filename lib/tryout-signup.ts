@@ -28,6 +28,14 @@ export type TryoutPage = {
   tryouts: TryoutChoice[]; // open for sign-up today, soonest first
 };
 
+// A tracked link's source (lib/tryout-marketing): a short word, e.g. grok, facebook, church-flyer.
+export const SOURCE_RE = /^[a-z0-9-]{1,24}$/;
+export const cleanSource = (v: unknown): string | null => {
+  if (typeof v !== "string") return null;
+  const s = v.trim().toLowerCase();
+  return SOURCE_RE.test(s) ? s : null;
+};
+
 const isId = (v: unknown): v is string =>
   typeof v === "string" && /^\d{1,18}$/.test(v);
 const GRADES = [
@@ -105,6 +113,7 @@ export type TryoutSignupInput = {
   parentEmail: unknown;
   medical: unknown;
   coachInterest: unknown;
+  source?: unknown; // a tracked link's source (lib/tryout-marketing), kept on a new sign-up only
   parent2Cell?: unknown; // optional 2nd parent: only their cell (they verify their email and sign their own waivers at login)
   street: unknown; // the player's address
   city: unknown;
@@ -320,10 +329,10 @@ export async function signUpForTryout(
         await q.query<{ id: string }>(
           `insert into tryout_signups (program_id, event_id, gender, grade, school, parent_name, parent_cell, parent_email, medical,
                                        coach_interest, created_at, first_name, last_name, birthdate, parent2_name, parent2_cell, parent2_email,
-                                       parent_first, parent_last, parent_role, street, city, state, zip, email_verified_at, family_player_id)
+                                       parent_first, parent_last, parent_role, street, city, state, zip, email_verified_at, family_player_id, source)
            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-                   $18, $19, $20, $21, $22, $23, $24, $25, $26) returning id::text`,
-          [page.programId, ...values, first, last, birth, ...second, ...details],
+                   $18, $19, $20, $21, $22, $23, $24, $25, $26, $27) returning id::text`,
+          [page.programId, ...values, first, last, birth, ...second, ...details, cleanSource(input.source)],
         )
       ).rows[0].id;
     }

@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { sourceCookie } from "@/lib/tryout-marketing";
 import { currentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import { sendMail } from "@/lib/email";
@@ -20,7 +22,8 @@ export async function registerFamilyPlayer(input: RegisterInput) {
     const r = await registerPlayer(
       { pool: db, now: () => new Date(), send: sendMail },
       viewer,
-      input ?? ({} as RegisterInput),
+      // The tracked link's source comes from its cookie only, never from the browser's input.
+      { ...(input ?? ({} as RegisterInput)), source: (await cookies()).get(sourceCookie(String(input?.programId)))?.value ?? null },
     );
     if (r.ok) revalidatePath(`/tryouts/${String(input.programId)}`);
     return r;
