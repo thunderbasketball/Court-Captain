@@ -24,6 +24,26 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.17.1",
+    kind: "minor",
+    date: "2026-12-26",
+    title: "Roster board: the levels each family checked",
+    items: [
+      {
+        key: "roster-board-levels",
+        title: "⚠ A warning before offering a spot at a level the family didn't check",
+        purpose: "For Directors of Programs: families were told a player is only considered for the team levels they check on the tryout form, so the roster board now shows those levels and asks before an offer at another level.",
+        how: [
+          "On the roster board, each Spring tryout player shows Checked: Local · Regional (the levels their family checked).",
+          "Drag or tap them onto a team at a level they didn't check: the board asks first. Tap OK to offer anyway, or Cancel.",
+          "A player already on or offered a team at a level they didn't check shows ⚠ Didn't check (level) in red.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-players"],
+      },
+    ],
+  },
+  {
     version: "2.1.16.1",
     kind: "minor",
     date: "2026-12-26",

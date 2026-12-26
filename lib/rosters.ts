@@ -212,6 +212,7 @@ export type BoardPlayer = {
   coachRequest: string | null;
   tried?: boolean | null; // a Spring tryout player: came to a tryout (✓ on its check-in); null: not a tryout player
   interested?: string[]; // the teams that marked them ⭐ Interested
+  levels?: string[] | null; // a Spring tryout player: the team levels the family checked on the form (Earl, Dec 26); null: not asked
   offer?: "offered" | "accepted" | null; // on a team's list: an offer, not (yet) its roster (Earl, Dec 22)
   offers?: PlayerOffer[]; // a Spring player's offers (Offered, Accepted, Declined, Expired…), newest first
 };
@@ -247,7 +248,7 @@ export async function rosterBoard(
     deps.pool.query<BoardPlayer>(
       `select g.registrant_id as "registrantId", g.first_name as "firstName", g.last_name as "lastName", g.grade,
               nullif(trim(g.coach_request), '') as "coachRequest",
-              ${TRIED_SQL("g.registrant_id")} as tried, ${INTERESTED_SQL("g.registrant_id")} as interested
+              ${TRIED_SQL("g.registrant_id")} as tried, ${INTERESTED_SQL("g.registrant_id")} as interested, ${LEVELS_SQL("g.registrant_id")} as levels
        from season_players g where g.gender = $1 and g.grade_sort in ($2, $2 - 1) and g.program_id::text is not distinct from $3 and not g.withdrawn
          and not exists (select 1 from team_players p where p.registrant_id = g.registrant_id)
          and not exists (select 1 from roster_offers o where o.registrant_id = g.registrant_id and ${ACCEPTED_SQL("o", "$4")})
@@ -271,11 +272,12 @@ export async function rosterBoard(
 const TEAM_LISTS = (where: string, at: string) => `
   select p.team_id::text as "teamId", p.registrant_id as "registrantId", p.first_name as "firstName", p.last_name as "lastName", p.grade,
          (select nullif(trim(g.coach_request), '') from season_players g where g.registrant_id = p.registrant_id) as "coachRequest",
-         ${TRIED_SQL("p.registrant_id")} as tried, ${INTERESTED_SQL("p.registrant_id")} as interested, null::text as offer
+         ${TRIED_SQL("p.registrant_id")} as tried, ${INTERESTED_SQL("p.registrant_id")} as interested, null::text as offer,
+         ${LEVELS_SQL("p.registrant_id")} as levels
     from team_players p join teams t on t.id = p.team_id where ${where}
   union all
   select o.team_id::text, o.registrant_id, s.first_name, s.last_name, s.grade, null::text,
-         ${TRIED_SQL("o.registrant_id")}, ${INTERESTED_SQL("o.registrant_id")}, o.status
+         ${TRIED_SQL("o.registrant_id")}, ${INTERESTED_SQL("o.registrant_id")}, o.status, s.interested_levels
     from roster_offers o join tryout_signups s on s.id = o.signup_id join teams t on t.id = o.team_id
    where ${where} and (${ACCEPTED_SQL("o", at)} or (o.status = 'offered' and o.expires_at > ${at}))
      and not exists (select 1 from team_players p where p.team_id = o.team_id and p.registrant_id = o.registrant_id)`;
@@ -286,6 +288,9 @@ const TRIED_SQL = (id: string) =>
 // The teams that marked the player ⭐ Interested (their ids are a Season's own, so these are that Season's teams).
 const INTERESTED_SQL = (id: string) =>
   `array(select t2.name from evaluations i join teams t2 on t2.id = i.team_id where i.registrant_id = ${id} and i.interested order by t2.name)`;
+// The levels the family checked on the tryout form (Earl, Dec 26: a player is only considered for those).
+const LEVELS_SQL = (id: string) =>
+  `(case when ${id} like 'tryout-%' then (select s.interested_levels from tryout_signups s where 'tryout-' || s.id = ${id}) end)`;
 const boardPlayer = (p: BoardPlayer): BoardPlayer => ({
   registrantId: p.registrantId,
   firstName: p.firstName,
@@ -294,6 +299,7 @@ const boardPlayer = (p: BoardPlayer): BoardPlayer => ({
   coachRequest: p.coachRequest,
   tried: p.tried ?? null,
   interested: p.interested ?? [],
+  levels: p.levels ?? null,
   offer: (p.offer as BoardPlayer["offer"]) ?? null,
 });
 
@@ -322,7 +328,7 @@ export async function allRosterBoards(deps: Deps, viewer: SessionUser, season?: 
     deps.pool.query<BoardPlayer & { gender: string; sort: number }>(
       `select g.registrant_id as "registrantId", g.first_name as "firstName", g.last_name as "lastName", g.grade, g.gender,
               g.grade_sort as sort, nullif(trim(g.coach_request), '') as "coachRequest",
-              ${TRIED_SQL("g.registrant_id")} as tried, ${INTERESTED_SQL("g.registrant_id")} as interested
+              ${TRIED_SQL("g.registrant_id")} as tried, ${INTERESTED_SQL("g.registrant_id")} as interested, ${LEVELS_SQL("g.registrant_id")} as levels
        from season_players g where g.gender in ('Boys', 'Girls') and g.grade_sort is not null and g.program_id::text is not distinct from $1 and not g.withdrawn
          and not exists (select 1 from team_players p where p.registrant_id = g.registrant_id)
          and not exists (select 1 from roster_offers o where o.registrant_id = g.registrant_id and ${ACCEPTED_SQL("o", "$2")})

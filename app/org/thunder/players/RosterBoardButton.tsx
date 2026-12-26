@@ -8,6 +8,7 @@ import type { BoardPlayer, RosterBoard } from "@/lib/rosters";
 import { Alert, CloseButton, Toast, dialogCls } from "../../../client-ui";
 import { loadRosterBoard, movePlayer } from "./actions";
 import { RosterZone, type Pick } from "./RosterZone";
+import { uncheckedLevel, uncheckedLevelAsk } from "@/lib/roster-levels";
 import { AddPlayersIcon, addIconBtn } from "../../../CardIcons";
 
 const FREE = "free";
@@ -37,6 +38,12 @@ export default function RosterBoardButton({ gender, grade, season }: { gender: "
   async function move({ id, from: fromZone }: Pick, to: string) {
     setPicked(null);
     if (!board || fromZone === to) return;
+    // A level the family didn't check on the tryout form (Earl, Dec 26): ask first.
+    if (to !== FREE) {
+      const who = [...board.unrostered, ...board.teams.flatMap((t) => t.players)].find((p) => p.registrantId === id);
+      const team = board.teams.find((t) => t.id === to);
+      if (who && team && uncheckedLevel(who.levels, team.level) && !window.confirm(uncheckedLevelAsk(who.firstName, team.level, who.levels!))) return;
+    }
     // A Spring tryout player (Earl, Dec 22): onto a team is an offer (they stay free until they accept); the server
     // decides, then the board reloads.
     if (id.startsWith("tryout-")) {

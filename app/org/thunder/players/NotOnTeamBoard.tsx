@@ -8,6 +8,7 @@ import type { BoardPlayer, GradeBoard } from "@/lib/rosters";
 import { Alert, CloseButton, Toast, dialogCls } from "../../../client-ui";
 import { loadAllRosterBoards, movePlayer } from "./actions";
 import { RosterZone, type Pick } from "./RosterZone";
+import { uncheckedLevel, uncheckedLevelAsk } from "@/lib/roster-levels";
 
 type Gender = "Boys" | "Girls";
 // A grade's "Not rostered" area.
@@ -37,6 +38,12 @@ export default function NotOnTeamBoard({ children }: { children: ReactNode }) {
   async function move({ id, from }: Pick, to: string) {
     setPicked(null);
     if (!boards || from === to) return;
+    // A level the family didn't check on the tryout form (Earl, Dec 26): ask first.
+    if (!isFree(to)) {
+      const who = boards.flatMap((b) => [...b.unrostered, ...b.teams.flatMap((t) => t.players)]).find((p) => p.registrantId === id);
+      const team = boards.flatMap((b) => b.teams).find((t) => t.id === to);
+      if (who && team && uncheckedLevel(who.levels, team.level) && !window.confirm(uncheckedLevelAsk(who.firstName, team.level, who.levels!))) return;
+    }
     // A Spring tryout player (Earl, Dec 22): onto a team is an offer; the server decides, then the board reloads.
     if (id.startsWith("tryout-")) {
       const r = await movePlayer(id, isFree(to) ? null : to, isFree(from) ? null : from);

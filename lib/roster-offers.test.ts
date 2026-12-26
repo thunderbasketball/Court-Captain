@@ -4,7 +4,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
 import type { Mail } from "./email";
-import { addPlayers, listRoster, movePlayer, removePlayer, rosterBoard } from "./rosters";
+import { addPlayers, allRosterBoards, listRoster, movePlayer, removePlayer, rosterBoard } from "./rosters";
+import { uncheckedLevel, uncheckedLevelAsk } from "./roster-levels";
 import { answerOffer, familyOffers, makeOffer, teamOffers } from "./roster-offers";
 import { createTestDb } from "./testing/db";
 
@@ -117,6 +118,25 @@ describe("roster offers", () => {
       ["4G B", "offered", null],
       ["4G A", "offered", "$350"],
     ]);
+  });
+
+  it("the board shows the levels the family checked, and which teams' levels they didn't", async () => {
+    // Not asked yet: nothing to warn about.
+    let board = (await rosterBoard(deps(), director, "Girls", "4", spring))!;
+    expect(board.unrostered).toMatchObject([{ registrantId: ava, levels: null }]);
+    await db.pool.query("update tryout_signups set interested_levels = '{Local}' where 'tryout-' || id = $1", [ava]);
+    await makeOffer(deps(), director, ava, a);
+    board = (await rosterBoard(deps(), director, "Girls", "4", spring))!;
+    expect(board.unrostered).toMatchObject([{ registrantId: ava, levels: ["Local"] }]);
+    const onA = board.teams.find((t) => t.id === a)!;
+    expect(onA.level).toBe("Regional");
+    expect(onA.players).toMatchObject([{ registrantId: ava, levels: ["Local"] }]);
+    expect(uncheckedLevel(["Local"], onA.level)).toBe(true);
+    expect(uncheckedLevel(["local", "Regional"], "Regional")).toBe(false);
+    expect(uncheckedLevel(null, "Regional")).toBe(false);
+    expect(uncheckedLevelAsk("Ava", "Regional", ["Local"])).toContain("didn't check Regional");
+    const all = (await allRosterBoards(deps(), director, spring))!;
+    expect(all.flatMap((g) => g.unrostered)).toMatchObject([{ registrantId: ava, levels: ["Local"] }]);
   });
 
   it("a parent on the player answers; the first answer counts; others can't", async () => {

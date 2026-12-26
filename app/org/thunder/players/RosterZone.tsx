@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { gradeLabel } from "@/lib/grades";
 import type { BoardPlayer } from "@/lib/rosters";
+import { uncheckedLevel } from "@/lib/roster-levels";
 
 // A picked player: who, and the area they were picked from (a team id, or a "Not rostered" area).
 export type Pick = { id: string; from: string };
@@ -138,6 +139,17 @@ export function RosterZone({
                   ★ {p.interested.join(", ")}
                 </span>
               )}
+              {/* The team levels the family checked on the tryout form (Earl, Dec 26); ⚠ on a team at another level. */}
+              {!!p.levels?.length &&
+                (!free && uncheckedLevel(p.levels, sub) ? (
+                  <span className={`block text-xs font-semibold ${on ? "text-white" : "text-red-700 dark:text-red-400"}`}>
+                    ⚠ Didn&apos;t check {sub} · checked {p.levels.join(", ")}
+                  </span>
+                ) : (
+                  <span className={`block text-xs font-normal ${on ? "text-white/80" : "text-zinc-500 dark:text-zinc-400"}`}>
+                    Checked: {p.levels.join(" · ")}
+                  </span>
+                ))}
               {p.coachRequest && (
                 <span className={`block text-xs font-normal ${on ? "text-white/80" : "text-zinc-500 dark:text-zinc-400"}`}>
                   Coach request: {p.coachRequest}
