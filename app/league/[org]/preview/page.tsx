@@ -832,12 +832,18 @@ async function orgHomeCards(
     // The card's title-row buttons (+ Add, 🔍, ⚙; Earl, Dec 25: the + was missing here) go at its top right, above its body.
     body: open?.startsWith("org-")
       ? ((c) =>
-          c?.action ? (
+          c ? (
             <div className="space-y-2">
-              <div className="flex justify-end">{c.action}</div>
+              {/* Its action, or the spot a card's own buttons go into (CardSlot: Programs' + New program, Teams' tools;
+                  Earl, Dec 26: Scenic City's + was missing). Empty: hidden. */}
+              {c.action ? (
+                <div className="flex justify-end">{c.action}</div>
+              ) : (
+                <div id={`card-slot-${c.key}`} className="flex items-center justify-end gap-2 empty:hidden" />
+              )}
               {c.body}
             </div>
-          ) : (c?.body ?? null))(cards.find((c) => `org-${c.key}` === open))
+          ) : null)(cards.find((c) => `org-${c.key}` === open))
       : null,
   };
 }

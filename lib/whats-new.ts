@@ -24,6 +24,21 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.17.2",
+    kind: "fix",
+    date: "2026-12-26",
+    title: "The + on Programs in the new view",
+    items: [
+      {
+        key: "new-view-card-buttons",
+        title: "Programs' + New program (and other cards' title-row buttons) show in the new view",
+        purpose: "For Owners and Directors: opening Programs in the new view had no + to add a program (a League, Circuit, Tournament or Shootout in Scenic City, or a Season in Thunder); it only showed in the Classic view.",
+        how: ["Open Programs from your organization's cards: the round + is at the top right, above the list. Tap it to add a program."],
+        who: ["director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "2.1.17.1",
     kind: "minor",
     date: "2026-12-26",
