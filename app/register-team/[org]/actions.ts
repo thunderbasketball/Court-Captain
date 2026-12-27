@@ -1,5 +1,6 @@
 "use server";
 
+import { regSourceCookie } from "@/lib/registration-links";
 import { currentUser } from "@/lib/auth/server";
 import { cookies } from "next/headers";
 import { deps, setSessionCookie } from "@/lib/auth/server";
@@ -67,9 +68,11 @@ export async function startTeamSignup(input: signup.TeamSignupInput, inPage = fa
   const me = loggedIn === true ? await sessionMe() : undefined;
   if (me === null) return { step: "error" as const, message: "Log in again, then try once more." };
   return run(async () => {
+    // The tracked link they came through (its cookie, set by /r/<event>/<source>), never the browser's say-so.
+    const source = (await cookies()).get(regSourceCookie(String(input?.programId)))?.value ?? null;
     const s = await signup.teamSignupStart(
       deps,
-      me ? { ...input, cell: me.cell } : input,
+      { ...(me ? { ...input, cell: me.cell } : input), source },
       { stripe: stripeApi(), base, inPage: inPage === true },
       me?.coachId,
     );

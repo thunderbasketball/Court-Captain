@@ -6,6 +6,7 @@ import { hasArea } from "./org-admin";
 import { teamsManagerOf } from "./org-teams";
 import { isProgramsDirector, programRegStatus } from "./scenic-programs";
 import { withTx, type Queryable } from "./sql";
+import { easternDate } from "./time";
 
 type Deps = { pool: Pool; now: () => Date };
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
@@ -69,6 +70,9 @@ export async function undoRegisterAll(
     if (!(await mayUndo(q, viewer, b.org, b.done_by_id)))
       return { ok: false as const, message: "Only whoever may register these teams can undo it." };
     if (b.undone_at) return { ok: false as const, message: "That Register all was already undone." };
+    // Once the program has started (its first day), there's no Undo (Earl, Dec 27): remove single teams instead.
+    const started = await q.query("select 1 from scenic_programs where id = $1 and starts_on <= $2::date", [b.program_id, easternDate(deps.now())]);
+    if (started.rowCount) return { ok: false as const, message: "This program has started, so Register ALL can't be undone. Withdraw single teams instead." };
     const status = await programRegStatus(q, b.program_id, deps.now());
     if (status !== "open" && !(await isProgramsDirector(q, viewer)))
       return { ok: false as const, message: "Registration is closed. Ask a Scenic City Director of Events." };

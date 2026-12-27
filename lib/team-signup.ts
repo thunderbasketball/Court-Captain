@@ -8,6 +8,7 @@
 // gender, its short name, the Head Coach's last name), or with an optional Alternate name in its place ("8B Bolts Epps"). The person verifies their email
 // with a code: a new cell chooses a PIN (their login); a cell with a login enters its PIN. Then the organization (with
 // CourtClub on), its teams, their staff and registrations are made all at once (or nothing is), and they're logged in.
+import { cleanSource, tagRegSource } from "./registration-links";
 import { eventLink } from "./event-link";
 import { hasFeature } from "./features";
 import { pickDiscount } from "./discount-rules";
@@ -72,6 +73,7 @@ export type TeamSignupInput = {
   // Each team: { gender, grade, head: "me" | { first, last, cell, email }, staff: [{ role, first, last, cell, email }],
   // choice (a League: { allSeason, days: [{ date, kind }] }) }
   teams: unknown;
+  source?: unknown; // the tracked link they came through (read from its cookie on the server; lib/registration-links)
 };
 
 export const MAX_SIGNUP_TEAMS = 20;
@@ -460,6 +462,7 @@ export async function teamSignupStart(deps: Deps, input: TeamSignupInput, pay?: 
       pinHash,
       existing: !!user,
       toCart: !!asCoach,
+      source: cleanSource(input.source),
     };
     if (user?.verified_email && user.verified_email.trim().toLowerCase() === email) return { step: "verified", payload };
     const fail = await issueCode(deps, q, cell, "team", email, payload as unknown as Record<string, unknown>);
@@ -479,6 +482,7 @@ type Payload = {
   pinHash: string | null;
   existing: boolean;
   toCart?: boolean; // started from their login: the new teams go in their cart, paid with the rest (Earl, Dec 27)
+  source?: string | null; // the tracked registration link they came through
 };
 
 // Step 3: the code. Makes the login (or confirms the email of the one there), the organization, its teams and their
@@ -608,6 +612,7 @@ async function registerAll(deps: Deps, q: PoolClient, cell: string, p: Payload, 
   }
   // Registration discounts: the teams in this one sign-up (the tier), the better one.
   await saveDiscount(q, p.programId, placedNow, pickDiscount(await discountRules(q, m.slug), placedNow.length));
+  await tagRegSource(q, p.programId, placedNow, p.source);
   const s = await startSession(deps, q, coachId);
   if (s.step !== "loggedIn") throw new Stop("Couldn't log in.");
   return { ...s, programId: p.programId, slug: m.slug, paymentId: null as string | null, coaches: m.coaches, back: undefined as string | undefined, inCart: undefined as string | undefined };

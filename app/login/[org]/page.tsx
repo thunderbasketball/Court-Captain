@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { logout } from "@/app/login/actions";
 import { notFound, redirect } from "next/navigation";
 import { currentUser, devBypass } from "@/lib/auth/server";
 import { db } from "@/lib/db";
@@ -159,9 +160,17 @@ async function OrgLogin({ params }: { params: PageProps<"/login/[org]">["params"
             </p>
           )}
           {user ? (
-            <p className="px-1 text-sm text-zinc-500">
-              Logged in as <span className="font-semibold text-zinc-800 dark:text-zinc-100">{user.firstName}</span>
-            </p>
+            <div className="flex items-center justify-between gap-2 px-1 text-sm text-zinc-500">
+              <p>
+                Logged in as <span className="font-semibold text-zinc-800 dark:text-zinc-100">{user.firstName}</span>
+              </p>
+              {/* Log out right here (Earl, Dec 27): the page shows the login again. */}
+              <form action={logout}>
+                <button type="submit" className="rounded-full px-3 py-1 text-xs font-semibold text-zinc-600 ring-1 ring-zinc-300 hover:bg-zinc-100 dark:text-zinc-300 dark:ring-white/20 dark:hover:bg-white/10">
+                  Log out
+                </button>
+              </form>
+            </div>
           ) : (
             <LoginPanel>
               {/* Thunder asks a new account why they're joining; any other organization's new account logs straight in. */}

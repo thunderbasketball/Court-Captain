@@ -24,6 +24,63 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.19.1",
+    kind: "minor",
+    date: "2026-12-27",
+    title: "Tracked team registration links",
+    items: [
+      {
+        key: "reg-link-tracking",
+        title: "See where team registrations come from",
+        purpose: "For Scenic City's Directors of Events: post a separate link for each place (website, Facebook, email…) and see how many people opened each one and how many new teams registered through it.",
+        how: [
+          "Home → Programs → open the event: under Team registration link, Tracked links lists /website, /facebook, /instagram, /x, /email, /text and /flyer. Tap one to copy that link, then post it in that place.",
+          "Any other short word works too: add it to the end of the link yourself (for example …/r/2027-SC-March-Shootout/church).",
+          "Below the links, each word shows its opens and how many new teams registered through it. A team already in the app that registers counts only as an open.",
+          "The link remembers its word on that phone for 30 days, so a team that registers a few days later still counts.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-teams"],
+      },
+      {
+        key: "event-not-open-banner",
+        title: "A clear notice when an event isn't open for registration",
+        purpose: "For anyone opening an event's registration link: if that event isn't open yet (or has closed), a bold notice names it and says when registration opens or closed, above the events that are open.",
+        how: ["Open an event's registration link before it opens or after it closes: the notice is at the top of the page."],
+        who: ["public", "coach", "staff", "director", "admin", "owner"],
+      },
+      {
+        key: "undo-before-start",
+        title: "Undo a Register ALL only before the event starts",
+        purpose: "For Directors registering teams: once an event's first day comes, its Register ALL line no longer offers Undo, so a whole season's teams can't be pulled out by mistake.",
+        how: ["Before the event starts, Undo works as before. After that, withdraw a single team from its registration instead."],
+        who: ["director", "admin", "owner"],
+        needs: ["has-teams"],
+      },
+      {
+        key: "new-teams-section",
+        title: "Registering NEW teams is set apart on an event's page",
+        purpose: "For anyone registering teams for an event: the bottom of the page is clearly only for teams not in the app yet; your existing teams are registered in the cards above.",
+        how: ["On an event's registration link, register your teams in the cards at the top. Only for a team that isn't on CourtCaptain yet, scroll to NEW · Teams not in the app yet and open Register a NEW Team."],
+        who: ["public", "coach", "staff", "director", "admin", "owner"],
+      },
+      {
+        key: "league-login-top",
+        title: "Log in is at the top of a League's page",
+        purpose: "For anyone visiting a League's page: Log in is easy to find, up with Register a team.",
+        how: ["On a League's page (for example Scenic City's), tap 🔐 Log in at the top right, by Register a team. Once logged in, Log out is at the bottom of the menu."],
+        who: ["public", "coach", "staff", "parent", "official", "director", "admin", "owner"],
+      },
+      {
+        key: "login-page-logout",
+        title: "Log out from an organization's login page",
+        purpose: "For anyone logged in: log out right from the organization's page.",
+        how: ["On an organization's login page (for example court-captain.com/login/thunder), tap Log out next to Logged in as."],
+        who: ["coach", "staff", "parent", "official", "director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "2.1.18.1",
     kind: "minor",
     date: "2026-12-26",

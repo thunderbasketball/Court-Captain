@@ -1,6 +1,7 @@
 import type { OrgProgram } from "@/lib/org-leagues";
 import { LastRegisterAll, RegisterAllButton } from "./leagues/LeagueButtons";
 import SubCard from "./SubCard";
+import { easternDate } from "@/lib/time";
 
 const day = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -39,7 +40,8 @@ export default function RegisterPrograms({
                     ? ` · opens ${day(p.regOpens)}`
                     : ` · ${p.registered}/${p.registered + p.unregistered} registered · until ${day(p.regCloses)}`}
                 </p>
-                {p.lastBatch && <LastRegisterAll batch={p.lastBatch} program={p.name} canUndo={!later} />}
+                {/* Undo only before the program starts (Earl, Dec 27). */}
+                {p.lastBatch && <LastRegisterAll batch={p.lastBatch} program={p.name} canUndo={!later && p.startsOn > easternDate(new Date())} />}
               </div>
               {!later && p.unregistered > 0 && (
                 <RegisterAllButton org={org} programId={p.id} program={p.name} count={p.unregistered} compact pick={pick} preselect={preselect} />

@@ -1,3 +1,4 @@
+import { regSourceCounts } from "./registration-links";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { hashPin } from "./auth/crypto";
 import { getSessionUser, type Deps, type SessionUser } from "./auth/service";
@@ -514,7 +515,8 @@ describe("Register (an organization's teams, no login yet)", () => {
     await db.pool.query(
       "insert into org_stripe (org, livemode, account_id, connected_by, charges_enabled, fee_payer) values ('scenic-city', false, 'acct_league', 'Dee X', true, 'team')",
     );
-    expect(await teamSignupStart(deps, form({ teams: [team(), second] }))).toMatchObject({ step: "code" });
+    // Came through the event's tracked website link (its cookie, read by the server action): the new teams are tagged.
+    expect(await teamSignupStart(deps, form({ teams: [team(), second], source: "website" }))).toMatchObject({ step: "code" });
     const done = await teamSignupComplete(deps, "4235550101", mail.lastCode(), { stripe, base: "https://app.test" });
     if (done.step !== "loggedIn") throw new Error(JSON.stringify(done));
     expect(done.pay).toMatch(/^https:\/\/checkout\.stripe\.test\/cs_test_\d+$/);
@@ -542,11 +544,12 @@ describe("Register (an organization's teams, no login yet)", () => {
       message: "Paid and registered 2 teams.",
       paidNow: { programId: prog, org: "hixson-hoops" }, // its invoice is emailed (once)
     });
-    const regs = await db.pool.query("select paid, paid_set_by from scenic_registrations");
+    const regs = await db.pool.query("select paid, paid_set_by, source from scenic_registrations");
     expect(regs.rows).toEqual([
-      { paid: true, paid_set_by: "Card (Stripe)" },
-      { paid: true, paid_set_by: "Card (Stripe)" },
+      { paid: true, paid_set_by: "Card (Stripe)", source: "website" },
+      { paid: true, paid_set_by: "Card (Stripe)", source: "website" },
     ]);
+    expect(await regSourceCounts(db.pool, prog)).toEqual([{ source: "website", opens: 0, teams: 2 }]);
     // Again (Stripe's notice and the way back both arrive): still once.
     expect(await confirmPayment(pdeps, id, `cs_test_${id}`)).toMatchObject({ ok: true, registered: true });
     expect((await db.pool.query("select count(*)::int n from scenic_registrations")).rows[0].n).toBe(2);

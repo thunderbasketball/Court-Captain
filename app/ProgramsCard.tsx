@@ -22,6 +22,7 @@ import NewProgramPanel from "./programs/NewProgramPanel";
 import NewSession from "./programs/NewSession";
 import TryoutSignups from "./programs/TryoutSignups";
 import TryoutShare from "./programs/TryoutShare";
+import RegLinkStats from "./programs/RegLinkStats";
 import { listEventTypes, staffChoices } from "@/lib/events";
 import { listGyms } from "@/lib/practice/schedule";
 import { tryoutSlots } from "@/lib/facilities";
@@ -430,6 +431,9 @@ export default async function ProgramsCard({
                           </span>
                         </p>
                         <TryoutShare path={eventLink(org, p)} title={p.name} text={`${p.name}: register your team here`} />
+                        <Suspense fallback={null}>
+                          <RegLinkStats event={{ id: p.id, name: p.name, startsOn: p.startsOn ?? null }} />
+                        </Suspense>
                       </div>
                     )}
                     <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>

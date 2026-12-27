@@ -1435,7 +1435,8 @@ export default function ArenaLayout({
                   </div>
                 )}
               </div>
-              {((register && !staff) ||
+              {(!loggedIn ||
+                (register && !staff) ||
                 (officials && !staff) ||
                 (staff && scheduler)) && (
                 /* A phone: a full-width row under the name (Earl, Dec 9: no big circle squeezing the name); wider: a column on the right. */
@@ -1456,6 +1457,17 @@ export default function ArenaLayout({
                     >
                       Register a team
                     </Link>
+                  )}
+                  {/* Logged out: Log in up here with Register a team (Earl, Dec 27); it opens on a card on the right. */}
+                  {!loggedIn && (
+                    <button
+                      type="button"
+                      aria-pressed={manage === "login"}
+                      onClick={() => openManage("login")}
+                      className="grid flex-1 place-items-center rounded-full sm:flex-none bg-white px-3 py-2 text-center text-[11px] font-bold whitespace-nowrap text-black shadow hover:bg-zinc-100 sm:text-xs"
+                    >
+                      🔐 Log in
+                    </button>
                   )}
                   {officials && !staff && (
                     <Link
@@ -1574,7 +1586,7 @@ export default function ArenaLayout({
                 )}
                 <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
                   {adminLinks}
-                  {login}
+                  {loggedIn && login /* logged out: Log in is up by Register a team (Earl, Dec 27) */}
                   {helpLinks}
                 </div>
               </nav>
@@ -1617,7 +1629,7 @@ export default function ArenaLayout({
               {!orgOnly && otherEvents(false)}
               <div className="space-y-2 border-t border-white/10 pt-4">
                 {adminLinks}
-                {login}
+                {loggedIn && login /* logged out: Log in is up by Register a team (Earl, Dec 27) */}
                 {helpLinks}
               </div>
             </nav>

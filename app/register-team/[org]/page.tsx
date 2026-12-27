@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { findRegEvent } from "@/lib/registration-links";
 import { RegisterTeamsCard } from "../../leagues/LeagueButtons";
 import NewTeamCard from "./NewTeamCard";
 import { signupMe } from "@/lib/team-signup";
@@ -69,6 +70,8 @@ async function RegisterTeam({
   // the page, so teams know what they're entering.
   const event = findEvent(programs, asked);
   const preset = event?.id;
+  // A link to an event that isn't open (Earl, Dec 27): named, with when it opens or closed, in a banner.
+  const closed = asked && !event ? await closedEvent(asked) : null;
   const user = await currentUser(); // logged in: no "Already registered? Log in"; the form starts from their login
   const me = user && !user.actingBy ? await signupMe(db, user.coachId) : null;
   const mine = await myTeamsToRegister(preset);
@@ -89,12 +92,18 @@ async function RegisterTeam({
           {event ? `${eventDates(event.startsOn, event.endsOn)} · ${o.name}` : o.name}
         </p>
         {event && <p className="text-xs text-zinc-500">Registration closes {eventDates(event.regCloses, event.regCloses)}</p>}
-        {asked && !event && (
-          <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
-            That event isn&apos;t open for registration right now. Here are the open ones.
-          </p>
-        )}
       </div>
+      {asked && !event && (
+        <div role="alert" className="mb-6 rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 text-center dark:border-amber-500/60 dark:bg-amber-500/10">
+          <p className="text-lg font-bold text-amber-900 dark:text-amber-200">
+            {closed ? `${closed.name}: registration isn't open` : "That event isn't open for registration"}
+          </p>
+          {closed?.when && <p className="mt-1 text-sm font-semibold text-amber-900 dark:text-amber-200">{closed.when}</p>}
+          <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">
+            {programs.length ? "These events are open now:" : "No events are open for registration right now."}
+          </p>
+        </div>
+      )}
       {/* Logged in and running an organization's teams (Earl, Dec 26): its teams for this event's dates, to register. */}
       {/* An event's own link: each organization's teams on a card that opens to them (Earl, Dec 27). */}
       {cart && (cart.count > 0 || cart.gone.length > 0) && (
@@ -129,7 +138,18 @@ async function RegisterTeam({
           <RegisterPrograms org={m.org} progs={m.progs} pick preselect={chosen} />
         </div>
       ))}
-      {mine.length > 0 && !event && <h2 className="mb-2 text-sm font-semibold text-zinc-500">A new team, not in the app yet?</h2>}
+      {/* The NEW teams part, set apart from your teams above (Earl, Dec 27). */}
+      {mine.length > 0 && (
+        <div className="mt-8 mb-3 border-t-2 border-dashed border-zinc-300 pt-5 dark:border-white/15">
+          <h2 className="text-lg font-bold">
+            <span className="mr-1.5 rounded-md bg-emerald-600 px-1.5 py-0.5 text-xs font-bold tracking-wide text-white uppercase align-middle">New</span>
+            Teams not in the app yet
+          </h2>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
+            Only for a team that isn&apos;t on CourtCaptain yet. Your existing teams are registered above.
+          </p>
+        </div>
+      )}
       {mine.length > 0 && event ? (
         <NewTeamCard>
           <TeamSignupForm
@@ -172,6 +192,23 @@ async function RegisterTeam({
 // The organizations whose teams the logged-in person registers (Thunder: a Director of Programs; another: its Admins
 // and Directors of Programs, checked by thunderPrograms and orgPrograms), each with the event linked (or every open
 // one) that has teams of theirs whose season is on then. Not logged in, or none: nothing.
+// The event a link names when it isn't open: its name, and when registration opens or closed.
+async function closedEvent(asked: string): Promise<{ name: string; when: string } | null> {
+  const p = await findRegEvent(db, asked).catch(() => null);
+  if (!p) return null;
+  const r = (
+    await db.query<{ opens: string | null; closes: string | null }>("select reg_opens::text as opens, reg_closes::text as closes from scenic_programs where id = $1", [p.id])
+  ).rows[0];
+  const today = easternDate(new Date());
+  const when =
+    r?.opens && r.opens > today
+      ? `Registration opens ${eventDates(r.opens, r.opens)}.`
+      : r?.closes && r.closes < today
+        ? `Registration closed ${eventDates(r.closes, r.closes)}.`
+        : "";
+  return { name: p.name, when };
+}
+
 async function myTeamsToRegister(preset: string | undefined) {
   const user = await currentUser();
   if (!user) return [];

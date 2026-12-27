@@ -6,14 +6,17 @@ import { useState, type ReactNode } from "react";
 export default function NewTeamCard({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <section className="rounded-2xl bg-white shadow-sm ring-1 ring-zinc-950/5 dark:bg-zinc-900 dark:ring-white/10">
+    <section className="rounded-2xl bg-white shadow-sm ring-2 ring-emerald-600/40 dark:bg-zinc-900 dark:ring-emerald-500/40">
       <button
         type="button"
         aria-expanded={open}
         className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
         onClick={() => setOpen(!open)}
       >
-        <span className="font-semibold">Register a NEW Team</span>
+        <span>
+          <span className="block font-semibold">Register a NEW Team</span>
+          <span className="block text-xs text-zinc-500">A team not in the app yet. Teams you already have: register them above.</span>
+        </span>
         <span aria-hidden className={`text-zinc-400 transition ${open ? "rotate-90" : ""}`}>
           ›
         </span>

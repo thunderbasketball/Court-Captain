@@ -322,6 +322,12 @@ describe("an organization's teams in Scenic City programs", () => {
     await db.pool.query("select set_role('9913694', 'scenic-city', 'Owner', true, 'test')"); // only Owners mark Paid
     expect(await setPaid(deps(), dee, pid, comets, true)).toMatchObject({ ok: true });
     expect(await undoRegisterAll(deps(), { ...jo, coachId: "5550003" }, batchId)).toMatchObject({ ok: false });
+    // Once the program has started, no Undo (Earl, Dec 27).
+    const startsOn = (await db.pool.query<{ d: string }>("select starts_on::text as d from scenic_programs where id = $1", [pid])).rows[0].d;
+    expect(await undoRegisterAll({ pool: db.pool, now: () => new Date(`${startsOn}T17:00:00Z`) }, jo, batchId)).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/has started/),
+    });
     expect(await undoRegisterAll(deps(), jo, batchId)).toEqual({ ok: true, removed: 2, kept: [expect.stringContaining("Comets")] });
     expect(await undoRegisterAll(deps(), jo, batchId)).toEqual({ ok: false, message: "That Register all was already undone." });
     expect((await orgPrograms(deps(), jo, org))!.programs).toMatchObject([

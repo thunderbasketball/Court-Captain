@@ -4,6 +4,7 @@
 // Stripe yet, it registers at once as before (paid outside the app). Every check runs on the server; amounts come from
 // the program's own prices, never from the browser. Stripe itself is passed in (`deps.stripe`), so tests use a fake.
 // One payment can cover several teams (the public Register form; Register ALL): one Checkout, a line per team.
+import { tagRegSource } from "../registration-links";
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "../auth/service";
 import { copyOf, partnerFor, registerOrgTeam, teamRegistrar } from "../org-leagues";
@@ -421,6 +422,11 @@ async function confirmOne(deps: Deps, paymentId: unknown, sessionId: unknown): P
             where program_id = $1 and team_id = $2`,
           [p.program_id, t.team_id, now, ("discount_percent" in t && t.discount_percent) || null, discountLabel ?? `${("discount_percent" in t && t.discount_percent) || 0}% off`],
         );
+    }
+    // A new team made now: tagged with the tracked link it came through (Earl, Dec 27).
+    if (p.signup_id) {
+      const src = (await q.query<{ s: string | null }>("select payload->>'source' as s from pending_signups where id = $1", [p.signup_id])).rows[0]?.s;
+      await tagRegSource(q, p.program_id, teams.map((t) => t.team_id).filter((x): x is string => !!x), src);
     }
     await q.query("update registration_payments set status = 'registered', registered_at = $2 where id = $1", [paymentId, now]);
     // Paid from a cart (or an invoice requested from one): its items leave it, and the invoice is paid.
