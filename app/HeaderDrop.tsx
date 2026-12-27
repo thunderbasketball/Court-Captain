@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 // A header button whose panel opens right under the header (no pop-up), the page's width: the gear, the 🔍 search.
 // Tap the button again or × to close (not a tap outside, so a half-filled form isn't lost). `children` gets close().
@@ -19,6 +19,25 @@ export default function HeaderDrop({
 }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  // Its scrolling part ends above the screen's bottom (and the new view's bottom bar), wherever the header sits, so the
+  // end of a long panel (Organization settings → Public page → Photos) can be reached (Earl, Dec 27).
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const fit = () => {
+      const el = box.current;
+      if (!el) return;
+      const top = Math.max(0, el.getBoundingClientRect().top);
+      el.style.maxHeight = `${Math.max(240, window.innerHeight - top - 112)}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    window.addEventListener("scroll", fit, { passive: true });
+    return () => {
+      window.removeEventListener("resize", fit);
+      window.removeEventListener("scroll", fit);
+    };
+  }, [open]);
   return (
     <>
       <button
@@ -46,7 +65,9 @@ export default function HeaderDrop({
                 ×
               </button>
             </div>
-            <div className="max-h-[75dvh] overflow-y-auto p-1">{children(close)}</div>
+            <div ref={box} className="max-h-[75dvh] overflow-y-auto overscroll-contain p-1 pb-4">
+              {children(close)}
+            </div>
           </div>
         </div>
       )}

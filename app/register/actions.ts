@@ -9,6 +9,7 @@ import { setOrgGradeRules } from "@/lib/grade-rules";
 import { createOrganization, renameOrg, setOrgAbbr, setOrgColor, setOrgDefaultAlt, setOrgLogo, type Logo } from "@/lib/org-signup";
 import { deleteOrganization } from "@/lib/org-delete";
 import { savePublicProfile } from "@/lib/public-profile";
+import { MAX_PHOTO_BYTES, addPhoto, movePhoto, removePhoto } from "@/lib/public-photos";
 
 const deps = { pool: db, now: () => new Date() };
 
@@ -185,4 +186,30 @@ export async function changePublicProfile(org: string, input: { tagline: string;
     console.error("Public page save failed:", e);
     return { ok: false as const, message: "Something went wrong. Please try again." };
   }
+}
+
+// Organization settings → Public page → Photos (Owners and Admins; checked in lib/public-photos).
+async function photoAction(run: (user: NonNullable<Awaited<ReturnType<typeof currentUser>>>) => Promise<{ ok: boolean; message?: string }>) {
+  const user = await currentUser();
+  if (!user) return { ok: false as const, message: "Please log in again." };
+  if (user.actingBy) return { ok: false as const, message: VIEW_ONLY };
+  try {
+    return await run(user);
+  } catch (e) {
+    console.error("Public page photo change failed:", e);
+    return { ok: false as const, message: "Something went wrong. Please try again." };
+  }
+}
+export async function addPublicPhoto(org: string, form: FormData) {
+  return photoAction(async (user) => {
+    const f = form.get("photo");
+    const bytes = f instanceof File && f.size <= MAX_PHOTO_BYTES * 2 ? new Uint8Array(await f.arrayBuffer()) : f instanceof File ? new Uint8Array(MAX_PHOTO_BYTES + 1) : null;
+    return addPhoto(deps, user, String(org), bytes);
+  });
+}
+export async function removePublicPhoto(org: string, id: string) {
+  return photoAction((user) => removePhoto(deps, user, String(org), String(id)));
+}
+export async function movePublicPhoto(org: string, id: string, dir: number) {
+  return photoAction((user) => movePhoto(deps, user, String(org), String(id), dir));
 }

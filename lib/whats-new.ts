@@ -24,6 +24,32 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.21.1",
+    kind: "minor",
+    date: "2026-12-27",
+    title: "Photos on your public page",
+    items: [
+      {
+        key: "public-photos",
+        title: "Add photos to your public page",
+        purpose: "For an organization's Owners and Admins: show visitors your teams and gyms with up to 6 photos, as a row to swipe on your public page's About card.",
+        how: [
+          "Tap the gear (Organization settings) → Public page → + Add a photo, and pick one from your phone or computer. It's made smaller first, so it loads fast.",
+          "Use ← and → on a photo to change the order, or ✕ to remove it.",
+          "Visitors see them at the top of 👋 About (your name), swiping across.",
+        ],
+        who: ["admin", "owner"],
+      },
+      {
+        key: "header-panel-fits",
+        title: "Long settings panels scroll to the end on a phone",
+        purpose: "For anyone using the gear or 🔍 on a phone: the panel now ends above the bottom bar, so its last parts (like Public page → Photos) can be reached.",
+        how: ["Open the gear and scroll inside the panel: it scrolls all the way to its end."],
+        who: ["coach", "staff", "director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "2.1.20.1",
     kind: "minor",
     date: "2026-12-27",

@@ -6,6 +6,7 @@ import { hasFeature } from "./features";
 import type { OrgSlug } from "./orgs";
 import { eventSlug } from "./event-link";
 import { getPublicProfile, LINK_KINDS, LINK_LABELS, type LinkKind } from "./public-profile";
+import { listPhotos } from "./public-photos";
 import { openPrograms } from "./team-signup";
 import { easternDate } from "./time";
 
@@ -14,12 +15,13 @@ export type PublicAbout = {
   about: string;
   links: { kind: LinkKind; label: string; href: string }[];
   register: { label: string; detail: string; href: string }[];
+  photos: string[]; // their links, in order (step 3)
 };
 
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 export async function publicAbout(q: Pick<Queryable, "query">, org: string, now: Date): Promise<PublicAbout | null> {
-  const [p, teamsOpen, tryouts] = await Promise.all([
+  const [p, teamsOpen, tryouts, photos] = await Promise.all([
     getPublicProfile(q, org),
     hasFeature(q, org as OrgSlug, "team-registration").then((on) => (on ? openPrograms(q, now) : [])),
     q.query<{ id: string; name: string; closes: string | null }>(
@@ -30,6 +32,7 @@ export async function publicAbout(q: Pick<Queryable, "query">, org: string, now:
         order by p.id, e.starts_at`,
       [org, now, easternDate(now)],
     ),
+    listPhotos(q, org),
   ]);
   const links = LINK_KINDS.filter((k) => p.links[k]).map((k) => ({
     kind: k,
@@ -48,6 +51,6 @@ export async function publicAbout(q: Pick<Queryable, "query">, org: string, now:
       href: `/r/${eventSlug(e.name, e.startsOn) || e.id}/public`,
     })),
   ];
-  if (!p.tagline && !p.about && !links.length && !register.length) return null;
-  return { tagline: p.tagline, about: p.about, links, register };
+  if (!p.tagline && !p.about && !links.length && !register.length && !photos.length) return null;
+  return { tagline: p.tagline, about: p.about, links, register, photos: photos.map((x) => x.src) };
 }

@@ -17,6 +17,8 @@ import { teamWarningSettings } from "@/lib/team-warnings";
 import SubCard from "./SubCard";
 import PublicProfileForm from "./PublicProfileForm";
 import { getPublicProfile } from "@/lib/public-profile";
+import { listPhotos } from "@/lib/public-photos";
+import PublicPhotosForm from "./PublicPhotosForm";
 import { clubActiveDays } from "@/lib/court-club";
 import ClubSettingsForm from "./warnings/ClubSettingsForm";
 import { isPlatformAdmin } from "@/lib/platform";
@@ -51,13 +53,14 @@ export default async function OrgGear({ org, coachId, user }: { org: string; coa
   const players = has.has("court-players"); // CourtPlayers: Grade requirements, and uniforms where they're kept
   // The team warnings sit in CourtPlayers' card when it has it, else CourtClub's (every organization).
   const teamFeature = players || has.has("court-club") ? FEATURES.find((f) => f.key === (players ? "court-players" : "court-club")) : undefined;
-  const [grades, w, clubDays, chatOn, uni, profile] = await Promise.all([
+  const [grades, w, clubDays, chatOn, uni, profile, photos] = await Promise.all([
     players ? orgGradeRules(db, org, now) : null,
     teamFeature ? teamWarningSettings(db, org) : null,
     clubActiveDays(db, org),
     hasFeature(db, org, "chat"),
     hasFeature(db, org, "uniforms").then((on) => (on ? uniformSettings(db, org) : null)), // CourtUniforms (with CourtPlayers)
     getPublicProfile(db, org),
+    listPhotos(db, org),
   ]);
   const chatSetting = CHAT_EMAILS && chatOn ? await chatEmailSetting(db, org) : null;
   // Payments: Owners connect the organization's own Stripe account (a Director viewing as someone never does).
@@ -93,6 +96,7 @@ export default async function OrgGear({ org, coachId, user }: { org: string; coa
       short={o.short}
       canRename={owner}
       publicPage={
+        <div className="space-y-6">
         <PublicProfileForm
           org={org}
           tagline={profile.tagline}
@@ -104,6 +108,8 @@ export default async function OrgGear({ org, coachId, user }: { org: string; coa
               : null
           }
         />
+        <PublicPhotosForm org={org} photos={photos} />
+        </div>
       }
       payments={pay ? { label: paymentsLabel(pay), card: <PaymentsCard org={org} status={pay} payers={players && has.has("court-teams") ? "both" : players ? "families" : "teams"} /> } : undefined}
       deleteCard={deletable ? <OrgDelete org={org} name={o.name} teams={teamCount} /> : undefined}

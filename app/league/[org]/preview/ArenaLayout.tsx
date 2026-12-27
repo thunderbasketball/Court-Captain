@@ -1275,7 +1275,8 @@ export default function ArenaLayout({
         )}
 
         {/* The old header's tools, top right above the banner (Earl, Dec 21); their panels open under this row. */}
-        {headerTools && <div className="relative z-30 mb-2">{headerTools}</div>}
+        {/* Above the sticky view bar (z-30), so the gear's and 🔍's panels open over it (Earl, Dec 27). */}
+        {headerTools && <div className="relative z-40 mb-2">{headerTools}</div>}
         {/* Scoreboard header: the League and its next Game Day; on a phone also Your next game and the search. */}
         <header className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-zinc-900 to-black p-4 ring-1 ring-white/10 sm:p-5">
           <div
@@ -1682,7 +1683,7 @@ export default function ArenaLayout({
               </button>
             )}
             {/* 👋 About us (Earl, Dec 27): for the public view, open for a visitor who follows no team, closed for followers. */}
-            {about && (about.about || about.register.length > 0) && !glanceOn && !team && !manage && (
+            {about && (about.about || about.register.length > 0 || about.photos.length > 0) && !glanceOn && !team && !manage && (
               <AboutCard about={about} name={orgName} startOpen={followed.length === 0} />
             )}
             {/* 🏆 Live standings and ⭐ League leaders on top (Earl, Dec 20: like the public page), the person's teams
@@ -1976,6 +1977,21 @@ function AboutCard({ about, name, startOpen }: { about: PublicAbout; name: strin
       </button>
       {shown && (
         <div className="space-y-4 px-5 pb-5">
+          {/* Photos: a row to swipe (step 3). */}
+          {about.photos.length > 0 && (
+            <div className="-mx-5 flex snap-x snap-mandatory gap-2 overflow-x-auto px-5 pb-1">
+              {about.photos.map((src, i) => (
+                // eslint-disable-next-line @next/next/no-img-element -- the organization's own uploaded photo
+                <img
+                  key={src}
+                  src={src}
+                  alt={`${name} photo ${i + 1}`}
+                  loading={i === 0 ? "eager" : "lazy"}
+                  className="aspect-[4/3] w-[80%] max-w-sm shrink-0 snap-start rounded-2xl object-cover ring-1 ring-zinc-950/10 sm:w-[45%]"
+                />
+              ))}
+            </div>
+          )}
           {about.about && <p className="text-sm leading-relaxed whitespace-pre-line text-zinc-700 dark:text-zinc-200">{about.about}</p>}
           {about.register.length > 0 && (
             <div className="space-y-2">

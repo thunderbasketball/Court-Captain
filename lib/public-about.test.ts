@@ -45,6 +45,7 @@ describe("the public page's About", () => {
         { kind: "email", label: "Email", href: "mailto:info@thunder.org" },
       ],
       register: [{ label: "Spring 2027 tryouts: register a player", detail: "Free sign-up", href: `/t/${prog}/public` }],
+      photos: [],
     });
     // Scenic City (team registration): each event open now, by its name link.
     await db.pool.query(
