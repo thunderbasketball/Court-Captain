@@ -51,6 +51,6 @@ export async function handleStripeEvent(
   const ref = s.metadata?.courtcaptain_payment;
   if (s.object !== "checkout.session" || !s.id || !ref) return "not ours";
   const r = await confirmPayment(deps, ref, s.id);
-  if (r.ok && r.paidNow) onPaid?.(r.paidNow);
+  if (r.ok && r.paidNow) for (const p of [r.paidNow, ...(r.paidAlso ?? [])]) onPaid?.(p);
   return r.ok ? (r.registered ? "registered" : "not paid yet") : `not registered: ${r.message}`;
 }

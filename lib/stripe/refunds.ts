@@ -49,8 +49,9 @@ export async function fillStripeRefs(deps: Pick<Deps, "pool" | "stripe">, viewer
   const stripe = deps.stripe;
   if (!stripe?.paymentDetails || !programIds.length || !(await isOrgOwner(deps.pool, viewer.coachId, LEAGUE))) return;
   const r = await deps.pool.query<{ id: string; account_id: string; session_id: string }>(
-    `select id::text, account_id, session_id from registration_payments
-      where org = $1 and livemode = $2 and program_id = any($3::bigint[]) and status in ('registered', 'failed') and session_id is not null and stripe_payment is null
+    `select id::text, account_id, coalesce(session_id, (select l.session_id from registration_payments l where l.id = registration_payments.checkout_of)) as session_id from registration_payments
+      where org = $1 and livemode = $2 and program_id = any($3::bigint[]) and status in ('registered', 'failed')
+        and coalesce(session_id, (select l.session_id from registration_payments l where l.id = registration_payments.checkout_of)) is not null and stripe_payment is null
       order by id desc limit 20`,
     [LEAGUE, stripe.live, programIds],
   );
@@ -158,7 +159,8 @@ export async function refundPayment(
   return withTx(deps.pool, async (q) => {
     const p = (
       await q.query<{ account_id: string; session_id: string | null; paid: number; status: string; program_id: string; livemode: boolean }>(
-        `select account_id, session_id, fee_cents + card_fee_cents as paid, status, program_id::text, livemode
+        // Paid with others in one checkout (a whole cart): refunded from that checkout's payment.
+        `select account_id, coalesce(session_id, (select l.session_id from registration_payments l where l.id = registration_payments.checkout_of)) as session_id, fee_cents + card_fee_cents as paid, status, program_id::text, livemode
            from registration_payments where id = $1 and org = $2 for update`,
         [paymentId, LEAGUE],
       )

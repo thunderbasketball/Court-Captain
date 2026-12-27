@@ -12,9 +12,13 @@ const day = (d: string) =>
 export default function RegisterPrograms({
   org,
   progs,
+  pick = false,
+  preselect,
 }: {
   org: string;
   progs: { league: string; leagueName: string; programs: OrgProgram[] };
+  pick?: boolean; // the event's link: pick the teams (none checked at first)
+  preselect?: string; // One team: the team picked on the form, checked at first
 }) {
   const open = progs.programs.filter((p) => p.status === "open").length;
   return (
@@ -38,7 +42,7 @@ export default function RegisterPrograms({
                 {p.lastBatch && <LastRegisterAll batch={p.lastBatch} program={p.name} canUndo={!later} />}
               </div>
               {!later && p.unregistered > 0 && (
-                <RegisterAllButton org={org} programId={p.id} program={p.name} count={p.unregistered} compact />
+                <RegisterAllButton org={org} programId={p.id} program={p.name} count={p.unregistered} compact pick={pick} preselect={preselect} />
               )}
             </li>
           );

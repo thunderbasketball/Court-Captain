@@ -373,7 +373,7 @@ export async function renameOrgTeam(q: PoolClient, org: string, teamId: string) 
 export async function addSignupTeam(
   q: Pick<Queryable, "query">,
   org: string,
-  t: { gender: Gender; low: number; grade: number; level: string; alt: string | null },
+  t: { gender: Gender; low: number; grade: number; level: string; alt: string | null; ownName?: string | null }, // ownName: one team, named as its organization
   staff: { coachId: string; lastName: string; role: "HeadCoach" | "AsstCoach" | "Manager" | "TeamParent" }[],
   byName: string,
   now: Date,
@@ -381,11 +381,11 @@ export async function addSignupTeam(
   await lockTeams(q, org);
   const head = staff.find((s) => s.role === "HeadCoach");
   const grades = [...new Set([t.low, t.grade])].map(gradeStr);
-  const name = await ruleName(q, org, t.gender, grades, head?.lastName ?? null, null, null, t.alt);
+  const name = t.ownName ?? (await ruleName(q, org, t.gender, grades, head?.lastName ?? null, null, null, t.alt));
   const r = await q.query<{ id: string }>(
-    `insert into org_teams (org, name, gender, grade_low, grade, level, created_by, created_at, alt_name)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id::text`,
-    [org, name, t.gender, t.low, t.grade, t.level, byName, now, t.alt],
+    `insert into org_teams (org, name, gender, grade_low, grade, level, created_by, created_at, alt_name, own_name)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id::text`,
+    [org, name, t.gender, t.low, t.grade, t.level, byName, now, t.ownName ? null : t.alt, !!t.ownName],
   );
   const id = r.rows[0].id;
   for (const s of staff) {

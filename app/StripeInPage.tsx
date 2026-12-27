@@ -4,7 +4,7 @@
 // being paid for, with Cancel. Paying takes the person to /stripe/paid, which adds or registers once Stripe says it's
 // paid (as with Stripe's own page). Cancel only closes the form: nothing is added. Needs Stripe's publishable key
 // (NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY, not a secret); without it, payments go to Stripe's own page as before.
-import { useMemo } from "react";
+import { useEffect, useId, useMemo, useSyncExternalStore } from "react";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
 
@@ -17,6 +17,19 @@ const loaded = new Map<string, Promise<Stripe | null>>();
 const stripeFor = (account: string) => {
   if (!loaded.has(account)) loaded.set(account, loadStripe(KEY, { stripeAccount: account }));
   return loaded.get(account)!;
+};
+
+// Stripe allows one card form on a page (Earl, Dec 27: a new team's form still open below, then Pick teams' Pay showed
+// an empty box). The newest one opened shows; an older one says it was closed, with its Cancel.
+let showing: string | null = null;
+const listeners = new Set<() => void>();
+const setShowing = (id: string | null) => {
+  showing = id;
+  for (const l of listeners) l();
+};
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
 };
 
 export default function StripeInPage({
@@ -33,6 +46,14 @@ export default function StripeInPage({
   saveCard?: boolean; // Change card: Stripe's form saves a card, charging nothing (Earl, Dec 24)
 }) {
   const stripe = useMemo(() => stripeFor(pay.account), [pay.account]);
+  const id = useId();
+  useEffect(() => {
+    setShowing(id); // opened: this one shows, any other closes
+    return () => {
+      if (showing === id) setShowing(null);
+    };
+  }, [id, pay.clientSecret]);
+  const current = useSyncExternalStore(subscribe, () => showing, () => null);
   return (
     <div className="space-y-2 rounded-xl p-2 ring-1 ring-[#635bff]/40">
       <div className="flex items-center justify-between px-1">
@@ -43,9 +64,16 @@ export default function StripeInPage({
       </div>
       {what && <p className="px-1 text-base font-semibold">{saveCard ? what : <>You&apos;re booking: {what}</>}</p>}
       <div className="overflow-hidden rounded-lg bg-white">
-        <EmbeddedCheckoutProvider key={pay.clientSecret} stripe={stripe} options={{ clientSecret: pay.clientSecret }}>
-          <EmbeddedCheckout />
-        </EmbeddedCheckoutProvider>
+        {current === id ? (
+          <EmbeddedCheckoutProvider key={pay.clientSecret} stripe={stripe} options={{ clientSecret: pay.clientSecret }}>
+            <EmbeddedCheckout />
+          </EmbeddedCheckoutProvider>
+        ) : current === null ? null : (
+          <p className="p-3 text-sm text-zinc-600">
+            {/* Before it opens (a blink), or after another one opened and closed: Cancel and start again. */}
+            Another payment opened on this page, so this one closed. Tap Cancel, then start it again if you still want it.
+          </p>
+        )}
       </div>
       <p className="px-1 text-xs text-zinc-500">
         {saveCard

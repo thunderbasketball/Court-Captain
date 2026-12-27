@@ -15,10 +15,9 @@ export async function GET(request: Request) {
     console.error("Payment check failed:", e);
     return goTo("/");
   }
-  if (r.ok && r.paidNow) {
-    const { programId, org } = r.paidNow;
-    after(() => sendInvoice(programId, org, siteOrigin(request))); // paid: its invoice, marked PAID
-  }
+  if (r.ok && r.paidNow)
+    for (const { programId, org } of [r.paidNow, ...(r.paidAlso ?? [])])
+      after(() => sendInvoice(programId, org, siteOrigin(request))); // paid: its invoice, marked PAID (each organization's)
   const page = r.teamPage ?? "/";
   const booked = r.ok && r.registered && r.booked ? `&booked=${encodeURIComponent(choiceCode(r.booked))}` : "";
   return goTo(`${page}${page.includes("?") ? "&" : "?"}paid=${!r.ok ? "failed" : r.registered ? "done" : "pending"}${booked}`);

@@ -18,6 +18,7 @@ import {
   type SingleKind,
 } from "@/lib/program-options";
 import { Alert } from "../../../client-ui";
+import { discounted } from "@/lib/discount-rules";
 
 const navyBtn =
   "w-full rounded-full bg-scenic-navy px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-scenic-navy";
@@ -39,6 +40,7 @@ export default function RegisterChoices({
   onChange,
   paid,
   initial,
+  discount = null,
 }: {
   options: ProgramOption[];
   gameDates: string[];
@@ -51,7 +53,9 @@ export default function RegisterChoices({
   paid?: boolean; // adding: whether what it already has is paid (shown beside it)
   onChange?: (choice: Choice) => void;
   initial?: Choice; // already picked (changing it)
+  discount?: { percent: number; label: string } | null; // this team's registration discount (prices shown after it)
 }) {
+  const cut = (c: number) => discounted(c, discount?.percent); // after the team's discount (checked again on the server)
   const had: Choice = entry ? { allSeason: entry.allSeason, days: entry.days } : { allSeason: false, days: [] };
   const [all, setAllState] = useState(initial?.allSeason ?? false);
   const [days, setDaysState] = useState<Choice["days"]>(initial?.days ?? []);
@@ -224,7 +228,7 @@ export default function RegisterChoices({
               <>
                 {/* Adding: what it already has (and whether that's paid) apart from what this addition costs now. */}
                 <p className="mt-1 text-zinc-600 dark:text-zinc-300">
-                  Already registered: {entry.allSeason ? "ALL Season" : entryLine(entry)} · {money(entry.feeCents)}
+                  Already registered: {entry.allSeason ? "ALL Season" : entryLine(entry)} · {money(cut(entry.feeCents))}
                   {paid !== undefined && (
                     <span className={paid ? "font-medium text-emerald-700 dark:text-emerald-400" : "font-medium text-amber-700 dark:text-amber-400"}>
                       {paid ? " · Paid" : " · Unpaid"}
@@ -232,12 +236,15 @@ export default function RegisterChoices({
                   )}
                 </p>
                 <p className="mt-1 font-semibold">
-                  To pay now: {money(plan.newFeeCents)}
-                  <span className="font-normal text-zinc-500"> (new total {money(plan.result.feeCents)})</span>
+                  To pay now: {money(cut(plan.newFeeCents))}
+                  <span className="font-normal text-zinc-500"> (new total {money(cut(plan.result.feeCents))})</span>
                 </p>
               </>
             ) : (
-              <p className="mt-1 font-semibold">Fee: {money(plan.newFeeCents)}</p>
+              <p className="mt-1 font-semibold">
+                Fee: {money(cut(plan.newFeeCents))}
+                {discount && plan.newFeeCents > 0 && <span className="font-normal text-emerald-700 dark:text-emerald-400"> ({discount.label})</span>}
+              </p>
             )}
           </div>
         ))}
@@ -258,7 +265,7 @@ export default function RegisterChoices({
         {busy
           ? "Saving…"
           : cart && !nothing && !("error" in plan) && plan.newFeeCents > 0
-            ? `Pay ${money(plan.newFeeCents)} now · ${words}`
+            ? `Pay ${money(cut(plan.newFeeCents))} now · ${words}`
             : nothing
               ? "Pick a date first"
               : (saveLabel ?? (entry ? "Add to registration" : "Register"))}

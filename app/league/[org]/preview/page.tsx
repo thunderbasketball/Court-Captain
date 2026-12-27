@@ -784,6 +784,7 @@ const LEAGUE_HOME_CARDS = new Set([
   "schedule",
   "uniforms",
   "tournaments",
+  "discounts",
   "centers",
   "playbook",
 ]);

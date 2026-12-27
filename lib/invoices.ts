@@ -4,6 +4,7 @@
 // balance due. Built from the registrations as they are now (so marking Paid, paying, or a team withdrawing updates it).
 // Emailed to the organization's Owners on registering (PAID, or PAY LATER with a link), shown on its own page (Print /
 // Save as PDF), and an organization with a balance due pays it by card from its Home (lib/stripe: kind 'invoice').
+import { discounted } from "./discount-rules";
 import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { isOrgOwner } from "./org-admin";
@@ -76,9 +77,11 @@ export async function buildInvoice(q: Pick<Queryable, "query">, programId: strin
     due: string;
     later: boolean;
     paid_cents: number | null;
+    discount_percent: number | null;
+    discount_label: string | null;
   }>(
     `select r.team_id::text, st.name as team, d.gender, d.grade_low as low, d.grade_high as high, g.grade, g.level, o.name as pool,
-            r.paid, r.paid_set_by, r.pay_later_at is not null as later, r.paid_cents,
+            r.paid, r.paid_set_by, r.pay_later_at is not null as later, r.paid_cents, r.discount_percent, r.discount_label,
             coalesce(r.pay_later_due, ((case when r.paid_set_by like '%(dates added)' then r.paid_set_at else r.registered_at end)
                at time zone 'America/New_York')::date + ${PAY_LATER_DAYS})::text as due
        from scenic_registrations r join scenic_teams st on st.id = r.team_id
@@ -97,6 +100,11 @@ export async function buildInvoice(q: Pick<Queryable, "query">, programId: strin
       const e = (await leagueEntry(q, programId, t.team_id, org, t.level)).entry;
       cents = e?.feeCents ?? 0;
       what = e?.allSeason ? "ALL Season" : e ? e.days.map((x) => day(x.date)).join(", ") || "Game Days" : "League";
+    }
+    // Its registration discount (lib/registration-discounts), on the whole of its fee.
+    if (t.discount_percent && cents > 0) {
+      cents = discounted(cents, t.discount_percent);
+      what = `${what} (${t.discount_label ?? `${t.discount_percent}% off`})`;
     }
     lines.push({
       teamId: t.team_id,

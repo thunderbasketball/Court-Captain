@@ -3,6 +3,8 @@
 // unregistered ones at once. Each team gets a copy in Scenic City (under the organization's partner record, made on its
 // first registration; read-only there), placed in the smallest pool of its matching grade group, like any Scenic City
 // team. Programs are Scenic City's (the only league so far).
+import { pickDiscount } from "./discount-rules";
+import { discountRules, saveDiscount, storedDiscount } from "./registration-discounts";
 import { noteWho } from "./league-activity";
 import { dropEmptyGames } from "./sit-out-games";
 import type { Pool } from "pg";
@@ -137,6 +139,7 @@ export type TeamProgram = {
   endsOn: string;
   regCloses: string;
   feeCents: number | null;
+  discount: { percent: number; label: string } | null; // its registration discount (prices shown after it)
   status: RegStatus;
   fits: boolean; // has a grade group for this team's gender, grade and level (and REC is open to it)
   recClosed: boolean; // REC here is limited to organizations Scenic City picked, not this one
@@ -254,6 +257,12 @@ export async function teamPrograms(
       r.rows.map(async (p) => [p.id, p.kind === "League" ? await leagueEntry(deps.pool, p.id, copy ?? null, org, level) : null] as const),
     ),
   );
+  // Registration discounts: a new registration on its own gets the organization's Discount Group; a registered team keeps
+  // what it got (lib/registration-discounts).
+  const group = pickDiscount(await discountRules(deps.pool, org), 1);
+  const kept = new Map(
+    await Promise.all(r.rows.filter((p) => p.pool && copy).map(async (p) => [p.id, await storedDiscount(deps.pool, p.id, copy!)] as const)),
+  );
   return {
     league,
     canRegister: !!manager,
@@ -269,6 +278,7 @@ export async function teamPrograms(
       endsOn: p.endsOn,
       regCloses: p.regCloses,
       feeCents: p.feeCents,
+      discount: p.pool ? (kept.get(p.id) ?? null) : group,
       status: regOpen(today, p.regOpens, p.regCloses),
       fits: p.fits && !p.recClosed,
       recClosed: p.recClosed,
@@ -311,8 +321,12 @@ export async function registerOrgTeam(
     ]);
     if (!t.rowCount) return { ok: false as const, message: "That team no longer exists (or is archived)." };
     const copy = await copyOf(q, orgTeamId, await partnerFor(q, o, by(viewer)), by(viewer), deps.now());
+    const fresh = !(await q.query("select 1 from scenic_registrations where program_id = $1 and team_id = $2", [programId, copy])).rowCount;
     const placed = await saveChoice(q, programId, copy, choice, by(viewer), deps.now());
-    return "error" in placed ? { ok: false as const, message: placed.error } : { ok: true as const, ...placed };
+    if ("error" in placed) return { ok: false as const, message: placed.error };
+    // A new registration on its own (Pay later): its organization's Discount Group stays with it (its invoice uses it).
+    if (fresh) await saveDiscount(q, programId, [copy], pickDiscount(await discountRules(q, o), 1));
+    return { ok: true as const, ...placed };
   });
 }
 

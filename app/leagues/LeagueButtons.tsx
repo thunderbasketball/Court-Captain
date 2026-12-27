@@ -1,19 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { registerAll, registerTeam, setDayOff, undoRegisterAll, withdrawTeam } from "./actions";
 import { registerAllScenicTeams } from "../org/scenic-city/actions";
 import { PopUp, Toast, useConfirm } from "../client-ui";
 import RegisterChoices from "../org/scenic-city/programs/RegisterChoices";
 import StripeInPage, { payInPage } from "../StripeInPage";
-import { addCartItem, addCartItems } from "../cart/actions";
+import { addCartItem, addCartItems, myCartedTeams } from "../cart/actions";
 import { addLabel, addable, closedReason, optionsFor, pickedLine, planChoice, shortDate, type Choice, type ChoiceResult, type ProgramOption } from "@/lib/program-options";
 import type { BatchResult, BatchTeam } from "@/lib/scenic-programs";
 import type { LastBatch } from "@/lib/register-batches";
 import TeamsIncluded from "../TeamsIncluded";
 import StepGuide from "../StepGuide";
 import { cardFee } from "@/lib/stripe/card-fee";
+import { discounted, pickDiscount } from "@/lib/discount-rules";
 
 const money = (c: number) => `$${(c / 100).toFixed(2)}`;
 
@@ -28,20 +29,24 @@ export function RegisterAllButton({
   program,
   count,
   compact = false,
+  pick = false,
+  preselect,
 }: {
   org: string;
   programId: string;
   program: string;
   count: number;
   compact?: boolean; // just "Register ALL", beside the program's line (Home's Register ALL Teams)
+  pick?: boolean; // the event's link (Earl, Dec 26): "Pick teams", none checked at first, every grade open
+  preselect?: string; // One team (Earl, Dec 27): this team checked at first
 }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [done, setDone] = useState<(BatchResult & { at: number }) | null>(null);
   return (
     <div className={compact && !msg && !done ? "shrink-0" : "w-full space-y-2 sm:w-auto"}>
       <PopUp
-        label={compact ? "Register ALL" : `Register ALL unregistered (${count})`}
-        title={`Register ALL in ${program}`}
+        label={pick ? "Pick teams" : compact ? "Register ALL" : `Register ALL unregistered (${count})`}
+        title={pick ? `Register teams in ${program}` : `Register ALL in ${program}`}
         className={`${btn} bg-thunder-blue text-white`}
       >
         {(close) => (
@@ -49,6 +54,8 @@ export function RegisterAllButton({
             org={org}
             programId={programId}
             program={program}
+            pick={pick}
+            preselect={preselect}
             close={close}
             done={(r) => {
               setDone({ ...r, at: Date.now() });
@@ -92,26 +99,124 @@ export function RegisterAllButton({
 // check box takes all its teams in or out, expand it to uncheck single teams to leave out this time). A League: each team
 // starts as ALL Season (or must pick its dates when that's closed) and can change to its own dates and 2nd Games; the checked
 // ones can be changed together. Then Register (and pay) the checked ones, or put them in the cart.
+// The event's page (Earl, Dec 27): "Register <organization> Teams", a card that opens straight to its teams with their
+// checkboxes (grouped by grade and gender), then Register. Opens only when tapped (`open`: already open).
+export function RegisterTeamsCard({
+  org,
+  name,
+  programId,
+  program,
+  preselect,
+  open: startOpen = false,
+  add,
+  teamsKey,
+}: {
+  org: string;
+  name: string;
+  programId: string;
+  program: string;
+  preselect?: string;
+  open?: boolean;
+  add?: ReactNode; // its staff: + Add a team (the usual form), right in the card (Earl, Dec 27)
+  teamsKey?: string; // changes when a team is added: the list loads again with it
+}) {
+  const [open, setOpen] = useState(startOpen);
+  const [adding, setAdding] = useState(false);
+  const [round, setRound] = useState(0); // a fresh list after registering (or adding a team)
+  // A team added (the page reloads with a new teamsKey): close the form and load the list again.
+  const [seenKey, setSeenKey] = useState(teamsKey);
+  if (teamsKey !== seenKey) {
+    setSeenKey(teamsKey);
+    setAdding(false);
+    setOpen(true);
+    setRound((n) => n + 1);
+  }
+  const [msg, setMsg] = useState<string | null>(null);
+  const [done, setDone] = useState<BatchResult | null>(null);
+  return (
+    <section className="rounded-2xl bg-white shadow-sm ring-1 ring-zinc-950/5 dark:bg-zinc-900 dark:ring-white/10">
+      <div className="flex items-center gap-2 px-5 py-4">
+        <button type="button" aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setOpen(!open)}>
+          <span className="font-semibold">Register {name} Teams</span>
+          <span aria-hidden className={`text-zinc-400 transition ${open ? "rotate-90" : ""}`}>
+            ›
+          </span>
+        </button>
+      </div>
+      {open && adding && (
+        <div className="space-y-2 px-5 pb-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold">Add new team</p>
+            <button
+              type="button"
+              onClick={() => setAdding(false)}
+              className="rounded-full px-3 py-1 text-sm font-medium text-zinc-600 ring-1 ring-zinc-950/10 dark:text-zinc-300 dark:ring-white/15"
+            >
+              ← Back to teams
+            </button>
+          </div>
+          {add}
+        </div>
+      )}
+      {open && !adding && (
+        <div className="space-y-3 px-5 pb-5">
+          {msg && <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">{msg}</p>}
+          {done?.teams.map((t) => (
+            <p key={t.id} className="text-xs text-emerald-700 dark:text-emerald-400">
+              ✓ {t.name}: {t.division}
+            </p>
+          ))}
+          <RegisterAllPreview
+            key={round}
+            org={org}
+            programId={programId}
+            program={program}
+            pick
+            preselect={preselect}
+            close={() => setRound((n) => n + 1)}
+            done={(r) => {
+              setDone(r);
+              setMsg(`${r.registered.length} registered in ${program}.`);
+            }}
+            say={setMsg}
+            onAdd={add ? () => setAdding(true) : undefined}
+            cartOnly
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
 function RegisterAllPreview({
   org,
   programId,
   program,
+  pick = false,
+  preselect,
   close,
   done,
   say,
+  onAdd,
+  cartOnly = false,
 }: {
   org: string;
   programId: string;
   program: string;
+  pick?: boolean;
+  preselect?: string;
   close: () => void;
   done: (r: BatchResult) => void;
   say: (message: string) => void;
+  onAdd?: () => void; // + Add a team, at the left of Cancel and Register (Earl, Dec 27)
+  cartOnly?: boolean; // an event's page: only Add to cart; it's all paid from the cart there (Earl, Dec 27)
 }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [plan, setPlan] = useState<BatchResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [left, setLeft] = useState<Set<string>>(new Set()); // unchecked: left out
+  const [carted, setCarted] = useState<string[]>([]); // already in their cart: not listed
   const [open, setOpen] = useState<Set<string>>(new Set()); // grade groups expanded (all collapsed at first)
   const [paying, setPaying] = useState<{ clientSecret: string; account: string } | null>(null);
   const [choices, setChoices] = useState<Record<string, Choice>>({}); // changed from what each starts as
@@ -120,10 +225,19 @@ function RegisterAllPreview({
     org === "scenic-city" ? registerAllScenicTeams(programId, preview, only, picks) : registerAll(org, programId, preview, only, mode, payInPage, picks);
   useEffect(() => {
     let live = true;
-    call(true).then((r) => {
+    Promise.all([call(true), org === "scenic-city" ? Promise.resolve([] as string[]) : myCartedTeams(programId, org)]).then(([full, inCart]) => {
       if (!live) return;
-      if (r.ok) setPlan(r);
-      else setErr(r.message);
+      // Already in their cart: left off the list (named above it), so it can't go in twice (Earl, Dec 27).
+      const r = full.ok && inCart.length ? { ...full, teams: full.teams.filter((t) => !inCart.includes(t.id)) } : full;
+      if (full.ok && inCart.length) setCarted(full.teams.filter((t) => inCart.includes(t.id)).map((t) => t.name));
+      if (r.ok) {
+        setPlan(r);
+        // Picking: nothing checked yet, every grade open to tick the teams wanted.
+        if (pick) {
+          setLeft(new Set(r.teams.map((t) => t.id).filter((id) => id !== preselect)));
+          setOpen(new Set(groupByGrade(r.teams).map((g) => g.label)));
+        }
+      } else setErr(r.message);
     });
     return () => {
       live = false;
@@ -141,18 +255,24 @@ function RegisterAllPreview({
   const NONE: Choice = { allSeason: false, days: [] };
   // Its price, and why it can't register as picked (checked again on the server).
   const costOf = (t: BatchTeam): { cents: number; problem: string | null } => {
-    if (!terms) return { cents: t.cents ?? 0, problem: null };
+    if (!terms) return { cents: t.fullCents ?? t.cents ?? 0, problem: null }; // its price before any discount
     const c = choiceOf(t);
     if (!c) return { cents: 0, problem: "Pick its dates." };
     const p = planChoice(optionsOf(t), terms.gameDates, NONE, c);
     if ("error" in p) return { cents: 0, problem: p.error };
     return { cents: p.newFeeCents, problem: closedReason(optionsOf(t), terms.gameDates, NONE, c, terms.today) };
   };
-  const sub = picked.reduce((n, t) => n + costOf(t).cents, 0);
+  const full = picked.reduce((n, t) => n + costOf(t).cents, 0);
+  // Registration discounts for the teams left checked (the better of the team-count tier and the group; the server works
+  // it out again on registering).
+  const discount = pickDiscount(plan.discountRules, picked.filter((t) => costOf(t).cents > 0).length);
+  const saved = discount ? picked.reduce((n, t) => n + costOf(t).cents - discounted(costOf(t).cents, discount.percent), 0) : 0;
+  const sub = full - saved;
   const problems = picked.filter((t) => costOf(t).problem).length;
   const changed = Object.fromEntries(picked.flatMap((t) => (choiceOf(t) && terms ? [[t.id, choiceOf(t)!] as const] : [])));
   const comp = picked.filter((t) => t.level !== "REC");
-  const cartable = !!terms && sub > 0 && org !== "thunder" && org !== "scenic-city";
+  const cartable = sub > 0 && org !== "scenic-city"; // any organization (Thunder too), any event (Earl, Dec 27)
+  const toCart = cartOnly && cartable; // only Add to cart: paid from the cart
   const setChoice = (ids: string[], c: Choice) =>
     setChoices((s) => ({
       ...s,
@@ -191,11 +311,11 @@ function RegisterAllPreview({
   return (
     <div className="space-y-3 text-sm">
       {plan.teams.length > 0 && (
-        <StepGuide name="register-all" step={1} total={plan.payer ? 2 : 1} title="Pick your teams">
-          Every team that can register is checked. Uncheck any to leave out{terms ? ", change what a COMP team registers for (REC teams are ALL Season; they can sit out dates in Schedule requests)" : ""}, then tap Register
-          {cartable ? " (or Add to cart)" : ""} at the bottom.
-          {plan.payer ? ` Pay${payLaterOk ? " now" : ""} opens Stripe's secure card page (step 2).` : ""}
-          {payLaterOk && plan.payer ? " Pay later registers them now and emails the invoice." : ""}
+        <StepGuide name="register-all" step={1} total={plan.payer && !toCart ? 2 : 1} title="Pick your teams">
+          {pick ? "Check each team that will play" : "Every team that can register is checked. Uncheck any to leave out"}{terms ? ", change what a COMP team registers for (REC teams are ALL Season; they can sit out dates in Schedule requests)" : ""}, then tap{" "}
+          {toCart ? "Add to cart at the bottom. Pay for everything from Your cart." : <>Register{cartable ? " (or Add to cart)" : ""} at the bottom.</>}
+          {plan.payer && !toCart ? ` Pay${payLaterOk ? " now" : ""} opens Stripe's secure card page (step 2).` : ""}
+          {payLaterOk && plan.payer && !toCart ? " Pay later registers them now and emails the invoice." : ""}
         </StepGuide>
       )}
       {plan.teams.length ? (
@@ -203,11 +323,19 @@ function RegisterAllPreview({
           <span className="font-semibold">
             {plan.teams.length} team{plan.teams.length === 1 ? "" : "s"}
           </span>{" "}
-          can be registered in {program}. Uncheck a grade, or tap it to uncheck single teams, to leave them out this
-          time. Nothing is registered until you tap Register.
+          can be registered in {program}.{" "}
+          {pick
+            ? "Check the teams you want to register (or a grade's box for all its teams)."
+            : "Uncheck a grade, or tap it to uncheck single teams, to leave them out this time."}{" "}
+          {toCart ? "Nothing is registered until it's paid from your cart." : "Nothing is registered until you tap Register."}
         </p>
       ) : (
-        <p>No teams can be registered.</p>
+        <p>{carted.length ? "No other teams can be registered." : "No teams can be registered."}</p>
+      )}
+      {carted.length > 0 && (
+        <p className="text-xs text-zinc-500">
+          Already in your cart (pay for {carted.length === 1 ? "it" : "them"} there): {carted.join(", ")}.
+        </p>
       )}
       {/* The checked COMP teams together: the same picks for all of them. */}
       {terms && comp.length > 1 && (
@@ -294,7 +422,8 @@ function RegisterAllPreview({
                   <ul className="divide-y divide-zinc-100 dark:divide-white/5">
                     {g.teams.map((t) => (
                       <li key={t.id}>
-                        <label className={`flex cursor-pointer items-start gap-3 py-2 pr-3 pl-9 ${left.has(t.id) ? "opacity-50" : ""}`}>
+                        {/* Register ALL: an unchecked team is left out (dimmed, struck through). Picking: just a checkbox. */}
+                        <label className={`flex cursor-pointer items-start gap-3 py-2 pr-3 pl-9 ${!pick && left.has(t.id) ? "opacity-50" : ""}`}>
                           <input
                             type="checkbox"
                             className="mt-0.5 size-4 shrink-0 accent-thunder-blue"
@@ -302,8 +431,8 @@ function RegisterAllPreview({
                             onChange={() => flip(t.id)}
                           />
                           <span className="min-w-0">
-                            <span className={`block font-medium ${left.has(t.id) ? "line-through" : ""}`}>{t.name}</span>
-                            <span className="block text-xs text-zinc-500">{left.has(t.id) ? "Left out this time" : t.division}</span>
+                            <span className={`block font-medium ${!pick && left.has(t.id) ? "line-through" : ""}`}>{t.name}</span>
+                            <span className="block text-xs text-zinc-500">{!pick && left.has(t.id) ? "Left out this time" : t.division}</span>
                             {!terms && !same && <span className="mt-1 block">{dates(t)}</span>}
                           </span>
                         </label>
@@ -353,8 +482,18 @@ function RegisterAllPreview({
           ))}
         </div>
       )}
+      {saved > 0 && discount && (
+        <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
+          {money(full)} for {picked.length} team{picked.length === 1 ? "" : "s"} · <strong>{discount.label}</strong>: −{money(saved)}
+        </p>
+      )}
       {/* Paid by card first: the checked teams' total (with the card fee when it's added for the team). */}
-      {plan.payer && picked.length > 0 && (
+      {toCart && picked.length > 0 && (
+        <p className="rounded-xl bg-indigo-50 px-3 py-2 text-sm text-indigo-900 dark:bg-indigo-500/10 dark:text-indigo-200">
+          <strong>{money(sub)}</strong> for {picked.length} team{picked.length === 1 ? "" : "s"} goes in your cart. Pay for it there; the teams are registered once it&apos;s paid.
+        </p>
+      )}
+      {plan.payer && !toCart && picked.length > 0 && (
         <p className="rounded-xl bg-indigo-50 px-3 py-2 text-sm text-indigo-900 dark:bg-indigo-500/10 dark:text-indigo-200">
           {payLaterOk ? "Pay " : "You'll pay "}
           <strong>{money(payTotal)}</strong> by card {payLaterOk ? "now" : "next"}
@@ -364,7 +503,7 @@ function RegisterAllPreview({
         </p>
       )}
       {/* No card payment now (Pay later, or the League isn't taking cards): the fees, and an invoice is emailed. */}
-      {!plan.payer && picked.length > 0 && sub > 0 && (
+      {!plan.payer && !toCart && picked.length > 0 && sub > 0 && (
         <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
           Fees: <strong>{money(sub)}</strong> ({picked.length} team{picked.length === 1 ? "" : "s"}). The teams register now and you&apos;ll get an
           invoice by email to pay later (check Spam if you don&apos;t see it; it&apos;s also under Invoices on your Home).
@@ -378,11 +517,23 @@ function RegisterAllPreview({
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-2">
+        {onAdd && (
+          <button
+            type="button"
+            onClick={onAdd}
+            className="mr-auto flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold text-thunder-blue ring-1 ring-thunder-blue/40"
+          >
+            <span aria-hidden className="flex size-5 items-center justify-center rounded-full bg-thunder-blue text-white">
+              +
+            </span>
+            Add new team
+          </button>
+        )}
         {cartable && (
           <button
             type="button"
             disabled={busy || !picked.length || problems > 0}
-            className="rounded-full px-3.5 py-1.5 text-sm font-semibold text-thunder-blue ring-1 ring-thunder-blue/40 disabled:opacity-50 dark:text-blue-400"
+            className={`rounded-full px-3.5 py-1.5 text-sm font-semibold disabled:opacity-50 ${toCart ? "order-last bg-thunder-blue text-white" : "text-thunder-blue ring-1 ring-thunder-blue/40 dark:text-blue-400"}`}
             onClick={() =>
               start(async () => {
                 const r = await addCartItems(programId, org, picked.map((t) => ({ id: t.id, choice: choiceOf(t) })));
@@ -401,7 +552,7 @@ function RegisterAllPreview({
         <button type="button" onClick={close} className="rounded-full px-3.5 py-1.5 text-sm font-medium text-zinc-600 ring-1 ring-zinc-950/10 dark:text-zinc-300 dark:ring-white/15">
           Cancel
         </button>
-        {plan.teams.length > 0 && payLaterOk && plan.payer && (
+        {plan.teams.length > 0 && payLaterOk && plan.payer && !toCart && (
           // A Pay later organization: register now and pay later (its invoice says PAY LATER).
           <button
             type="button"
@@ -420,7 +571,7 @@ function RegisterAllPreview({
             Register {picked.length} · Pay later
           </button>
         )}
-        {plan.teams.length > 0 && (
+        {plan.teams.length > 0 && !toCart && (
           <button
             type="button"
             disabled={busy || !picked.length || problems > 0}
@@ -639,6 +790,7 @@ export function RegisterLeagueButton({
   entry,
   paid,
   noCart = false,
+  discount = null,
 }: {
   org: string;
   teamId: string;
@@ -650,6 +802,7 @@ export function RegisterLeagueButton({
   entry: (Choice & ChoiceResult) | null;
   paid?: boolean; // what it already has is paid (shown when adding)
   noCart?: boolean; // in someone else's cart already: pay now only
+  discount?: { percent: number; label: string } | null; // its registration discount (lib/org-leagues teamPrograms)
 }) {
   const router = useRouter();
   const [msg, setMsg] = useState<string | null>(null);
@@ -732,6 +885,7 @@ export function RegisterLeagueButton({
               today={today}
               entry={entry}
               paid={paid}
+              discount={discount}
               save={async (choice) => {
                 const r = await registerTeam(org, teamId, programId, choice, undefined, payInPage);
                 if (!r.ok) return r;

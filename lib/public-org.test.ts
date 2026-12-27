@@ -30,7 +30,7 @@ describe("the public page's banner", () => {
       { value: 8, label: "divisions" },
       { value: 6, label: "organizations" },
     ]);
-    expect(h.actions.map((a) => a.href)).toEqual(["/register-team/scenic-city?program=7", "#programs", "#officials"]);
+    expect(h.actions.map((a) => a.href)).toEqual(["/register-team/scenic-city?program=2026-Winter", "#programs", "#officials"]);
     expect(daysUntil("2027-03-13", "2027-03-15")).toBe(2);
   });
 

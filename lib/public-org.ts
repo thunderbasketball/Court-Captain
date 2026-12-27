@@ -2,6 +2,7 @@
 // buttons and season numbers, the Leagues its gyms host, its gyms, and the coming games played at them. The same for every
 // organization: what shows comes from what it has, never from which one it is. No login, so public details only: team
 // names, counts, gyms and published games; no people.
+import { eventLink } from "./event-link";
 import { directionsUrl } from "./directions";
 import { shortDate } from "./program-options";
 import { publicPrograms, type PublicLeagueSummary } from "./public-league";
@@ -189,7 +190,7 @@ export function heroFor(h: HeroInput): Hero {
   const actions: HeroAction[] = [
     // 🏀 Tryouts first while they take sign-ups (Earl, Dec 21): the Season's public tryout form.
     ...(h.tryouts ?? []).map((t) => ({ key: `tryouts-${t.id}`, label: `🏀 ${t.name} Tryouts: Register`, href: `/tryouts/${t.id}` })),
-    ...(open ? [{ key: "register", label: "Register a new team", href: `/register-team/${h.org}?program=${open.id}`, program: open.id }] : []),
+    ...(open ? [{ key: "register", label: "Register a new team", href: eventLink(h.org, open), program: open.id }] : []),
     ...(h.players ? [{ key: "parents", label: "Find my player's team", href: "#parents" }] : []),
     ...(h.openable ? [{ key: "programs", label: "Teams & standings", href: "#programs" }] : []),
     ...(h.teams ? [{ key: "teams", label: "Our teams", href: "#teams" }] : []),

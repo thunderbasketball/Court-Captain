@@ -37,6 +37,8 @@ import { easternDate } from "./time";
 import { refreshRules, rulesText, saveRulesText, type RefreshResult } from "./rules-doc";
 import { scheduledGames, type ScheduledGame } from "./scenic-games";
 import { isScheduled, SCHEDULED_REFUSAL } from "./team-guards";
+import { pickDiscount, type Discount, type DiscountRules } from "./discount-rules";
+import { applyDiscount, discountRules, saveDiscount } from "./registration-discounts";
 
 export { REG_OPTIONS, type ProgramOption, type RegOptionKind } from "./program-options";
 
@@ -1322,7 +1324,8 @@ export type BatchTeam = {
   division: string;
   dates: string[];
   bracket: boolean;
-  cents?: number;
+  cents?: number; // after its discount
+  fullCents?: number; // before it
   choice: Choice | null;
 };
 export type BatchResult = {
@@ -1334,12 +1337,18 @@ export type BatchResult = {
   terms?: { options: ProgramOption[]; gameDates: string[]; today: string } | null;
   payer?: "org" | "team" | null; // paid by card first (who pays the card fee); null: registers at once
   paymentId?: string; // paid by card: the payment to open Checkout for (the teams register once it's paid)
+  discount?: (Discount & { savedCents: number }) | null; // the checkout's discount (lib/registration-discounts)
+  discountRules?: DiscountRules; // its rules, so the confirmation can work out the discount for the teams left checked
 };
 
 // Register all paid by card: who pays the card fee, and how the payment is recorded (lib/stripe/registration).
 export type BatchPay = {
   feePayer: "org" | "team";
-  record: (q: PoolClient, teams: { teamId: string; orgTeamId: string | null; choice: unknown; cents: number }[]) => Promise<string>;
+  record: (
+    q: PoolClient,
+    teams: { teamId: string; orgTeamId: string | null; choice: unknown; cents: number; fullCents?: number; discountPercent?: number | null }[],
+    discount: Discount | null,
+  ) => Promise<string>;
 };
 
 // A Register all that can't go ahead (returned as its message).
@@ -1423,15 +1432,34 @@ export async function registerBatch(
       cents,
     });
   }
-  const paying = !!b.pay && toPay.some((t) => t.cents > 0);
-  const result: BatchResult = { registered, skipped, teams: out, batchId: null, payer: paying ? b.pay!.feePayer : null, terms: terms && terms.options.length ? { ...terms, today } : null };
+  // Registration discounts: the teams paid in this one checkout, and the organization's Discount Group; the better one.
+  const rules = await discountRules(q, b.org);
+  const priced = applyDiscount(toPay, pickDiscount(rules, toPay.filter((t) => t.cents > 0).length));
+  const pricedOf = new Map(priced.lines.map((l) => [l.teamId, l]));
+  for (const t of out) {
+    const l = pricedOf.get(copies.find((c) => c.id === t.id)?.copy ?? "");
+    if (l) Object.assign(t, { cents: l.cents, fullCents: l.fullCents });
+  }
+  const paying = !!b.pay && priced.lines.some((t) => t.cents > 0);
+  const result: BatchResult = {
+    registered,
+    skipped,
+    teams: out,
+    batchId: null,
+    payer: paying ? b.pay!.feePayer : null,
+    terms: terms && terms.options.length ? { ...terms, today } : null,
+    discount: priced.discount,
+    discountRules: rules,
+  };
   if (b.preview) throw new PreviewDone(result);
   if (!ids.length) return result;
   if (paying) {
     // Paid by card first: nothing registered now; one payment for all, and they register once Stripe says it's paid.
     await q.query("rollback to savepoint batch_pay");
-    return { ...result, paymentId: await b.pay!.record(q, toPay) };
+    return { ...result, paymentId: await b.pay!.record(q, priced.lines, priced.discount) };
   }
+  // Registered now (Pay later, or nothing to pay): the discount stays with each registration (its invoice uses it).
+  await saveDiscount(q, b.programId, priced.lines.filter((l) => l.discountPercent).map((l) => l.teamId), priced.discount);
   const batch = await q.query<{ id: string }>(
     `insert into scenic_register_batches (program_id, org, teams, done_by, done_by_id, done_at)
      values ($1, $2, $3, $4, $5, $6) returning id::text`,

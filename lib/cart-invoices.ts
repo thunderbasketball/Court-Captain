@@ -17,6 +17,8 @@ import { withTx, type Queryable } from "./sql";
 import type { StripeApi } from "./stripe/connect";
 import { owed, payee } from "./stripe/registration";
 import { cardFee } from "./stripe/card-fee";
+import { discountCheckout, discountRules, saveDiscount } from "./registration-discounts";
+import { pickDiscount } from "./discount-rules";
 
 type Deps = { pool: Pool; now: () => Date };
 type PayDeps = Deps & { stripe: StripeApi | null };
@@ -94,8 +96,9 @@ export type RequestedInvoice = {
   due: string;
   state: "PENDING" | "PAID" | "CLOSED"; // closed: cancelled, or not paid by its due date
   paidBy: string | null;
-  lines: { team: string; level: string; what: string; adding: boolean; cents: number; problem: string | null }[]; // while PENDING
+  lines: { team: string; level: string; what: string; adding: boolean; cents: number; problem: string | null }[]; // while PENDING; after any discount
   cents: number;
+  discount: { label: string; savedCents: number } | null; // its registration discount, for the new teams
   cardCents: number; // the card fee added for the team when paid by card
   canPay: boolean; // by card
   canMarkPaid: boolean; // the League's Owners
@@ -110,8 +113,10 @@ async function may(q: Pick<Queryable, "query">, viewer: SessionUser, h: Head) {
 async function build(q: Pick<Queryable, "query">, stripe: StripeApi | null, viewer: SessionUser, now: Date, h: Head): Promise<RequestedInvoice | null> {
   const m = await may(q, viewer, h);
   if (!m.see) return null;
-  const lines: RequestedInvoice["lines"] = [];
+  let lines: RequestedInvoice["lines"] = [];
+  let discount: RequestedInvoice["discount"] = null;
   if (!h.paid_at && !h.cancelled_by) {
+    const ids: (string | null)[] = [];
     const r = await q.query<ClaimRow & { org_team_id: string | null; team_id: string | null }>(
       `select c.coach_id, u.first_name as first, u.last_name as last, c.program_id::text, c.org_team_id::text, c.team_id::text, c.choice, c.adding, c.added_at,
               c.invoice_id::text, i.due_on::text
@@ -125,7 +130,12 @@ async function build(q: Pick<Queryable, "query">, stripe: StripeApi | null, view
       if (!team || !s) continue;
       const p = await priced(q, now, { programId: h.program_id, choice: s.choice, team, registered: s.registered });
       lines.push({ team: team.name, level: team.level, what: p.what, adding: s.registered, cents: p.cents, problem: p.problem });
+      ids.push(team.teamId);
     }
+    // Registration discounts, as in the cart (lib/registration-discounts).
+    const d = await discountCheckout(q, h.program_id, h.team_org, lines.map((l, i) => ({ ...l, registered: l.adding, teamId: ids[i] })));
+    lines = d.lines.map((l) => ({ team: l.team, level: l.level, what: l.what, adding: l.adding, cents: l.cents, problem: l.problem }));
+    discount = d.discount && { label: d.discount.label, savedCents: d.discount.savedCents };
     lines.sort((a, b) => a.team.localeCompare(b.team, undefined, { numeric: true }));
   }
   const state = h.paid_at ? "PAID" : lines.length ? "PENDING" : "CLOSED";
@@ -145,6 +155,7 @@ async function build(q: Pick<Queryable, "query">, stripe: StripeApi | null, view
     paidBy: h.paid_by,
     lines,
     cents,
+    discount,
     cardCents: to?.fee_payer === "team" ? cardFee(cents) : 0,
     canPay: !!to && !lines.some((l) => l.problem),
     canMarkPaid: m.league && state === "PENDING",
@@ -195,6 +206,7 @@ export async function markRequestedPaid(deps: Deps, viewer: SessionUser, id: unk
       const status = await programRegStatus(q, h.program_id, deps.now());
       if (!status) throw new Stop("That program no longer exists.");
       const who = by(viewer);
+      const fresh: string[] = []; // new registrations with a fee (they get the invoice's discount)
       for (const x of items) {
         if (!x.registered && status !== "open") throw new Stop(`${x.team.name}: registration isn't open.`);
         const p = await priced(q, deps.now(), { programId: h.program_id, choice: x.row.choice, team: x.team, registered: x.registered });
@@ -202,6 +214,7 @@ export async function markRequestedPaid(deps: Deps, viewer: SessionUser, id: unk
         const teamId = x.team.orgTeamId ? await copyOf(q, x.team.orgTeamId, await partnerFor(q, x.team.org as never, who), who, deps.now()) : x.team.teamId!;
         const cost = await owed(q, h.program_id, teamId, x.row.choice ?? undefined, who, deps.now()); // registers it
         if ("error" in cost) throw new Stop(`${x.team.name}: ${cost.error}`);
+        if (cost.fresh && cost.cents > 0) fresh.push(teamId);
         if (x.registered)
           // More for a team already in: a paid one stays paid; one that still owes has this much of its fee paid.
           await q.query("update scenic_registrations set paid_cents = coalesce(paid_cents, 0) + $3 where program_id = $1 and team_id = $2 and not paid", [h.program_id, teamId, cost.cents]);
@@ -213,6 +226,8 @@ export async function markRequestedPaid(deps: Deps, viewer: SessionUser, id: unk
             deps.now(),
           ]);
       }
+      // The invoice's discount stays with its new registrations (as shown on it; lib/registration-discounts).
+      await saveDiscount(q, h.program_id, fresh, pickDiscount(await discountRules(q, h.team_org), fresh.length));
       await q.query("delete from cart_items where id = any($1::bigint[])", [items.map((x) => x.row.id)]);
       await q.query("update cart_invoices set paid_by = $2, paid_at = $3 where id = $1", [id, who, deps.now()]);
       return { programId: h.program_id, org: h.team_org, registered: items.length };
@@ -262,6 +277,7 @@ export async function requestedInvoiceEmail(deps: PayDeps, viewer: SessionUser, 
     "",
     ...inv.lines.map((l) => `${l.team}\n  ${l.adding ? "Adding: " : ""}${l.what}: ${money(l.cents)}`),
     "",
+    ...(inv.discount ? [`${inv.discount.label} (included): -${money(inv.discount.savedCents)}`] : []),
     `Total due: ${money(inv.cents)}`,
     ...(inv.cardCents ? [`Paid by card: ${money(inv.cents + inv.cardCents)} (with card processing)`] : []),
     "",

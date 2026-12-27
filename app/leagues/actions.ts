@@ -65,7 +65,7 @@ export async function registerAll(org: string, programId: string, preview?: bool
     }
     const pay: BatchPay | null = to && {
       feePayer: to.fee_payer,
-      record: (q, teams) => insertPayment(q, to, { programId, teamOrg: org, teams, startedBy, now: new Date() }),
+      record: (q, teams, discount) => insertPayment(q, to, { programId, teamOrg: org, teams, startedBy, now: new Date(), discount }),
     };
     const r =
       org === "thunder"

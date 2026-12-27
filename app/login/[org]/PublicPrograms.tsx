@@ -1,5 +1,6 @@
 "use client";
 
+import { eventLink } from "@/lib/event-link";
 import { useState, useTransition } from "react";
 import type { PublicDay, PublicGroup } from "@/lib/public-league";
 import type { LeagueGym } from "@/lib/league-gyms";
@@ -19,6 +20,7 @@ export type ProgramCard = {
   status: string; // "Register by Feb 14", "Starts Dec 5", "Under way · ends Feb 28", "Ended Feb 28"
   logo: string | null;
   recLimited: boolean;
+  startsOn?: string | null; // for its registration link by name
   register: boolean; // Register button (registration open and Team Registrations on)
   org?: string; // another organization's program (its teams are in it): read there, no ☆, with a link to its page
   openable: boolean; // taps open its Teams (and a League's Schedule); a player program (season) just shows
@@ -106,7 +108,7 @@ function Program({ org, p, initial }: { org: string; p: ProgramCard; initial: Lo
         {p.register && (
           // One form for an organization's teams (one or more), this event already picked.
           <Link
-            href={`/register-team/${org}?program=${p.id}`}
+            href={eventLink(org, { id: p.id, name: p.name, startsOn: p.startsOn })}
             className="shrink-0 rounded-full bg-thunder-blue px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-thunder-blue/90"
           >
             Register new team

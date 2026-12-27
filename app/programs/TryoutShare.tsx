@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 
-// The Season's tryout registration link: Share (the phone's share sheet: Facebook, Instagram, Messages…), Copy, Open.
-export default function TryoutShare({ path, title }: { path: string; title: string }) {
+// A registration link (a Season's tryouts; a Scenic City event's team registration, Earl, Dec 26): Share (the phone's
+// share sheet: Facebook, Instagram, Messages…), Copy, Open. `text`: what the share says before the link.
+export default function TryoutShare({ path, title, text }: { path: string; title: string; text?: string }) {
   const [copied, setCopied] = useState(false);
   const url = () => new URL(path, window.location.origin).toString();
   const btn = "rounded-full px-3 py-1 text-xs font-semibold ring-1 text-thunder-blue ring-thunder-blue/30 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10";
@@ -15,7 +16,7 @@ export default function TryoutShare({ path, title }: { path: string; title: stri
         onClick={async () => {
           if (navigator.share) {
             try {
-              await navigator.share({ title, text: `${title}: register here (free)`, url: url() });
+              await navigator.share({ title, text: text ?? `${title}: register here (free)`, url: url() });
             } catch {
               // closed without sharing
             }

@@ -96,6 +96,12 @@ async function Invoice({ params }: Params) {
                   ))}
                 </tbody>
               </table>
+              {inv.discount && (
+                <p className="ml-auto flex w-full max-w-xs justify-between text-sm text-emerald-700 dark:text-emerald-400">
+                  <span>{inv.discount.label} (included)</span>
+                  <span className="tabular-nums">−{money(inv.discount.savedCents)}</span>
+                </p>
+              )}
               <p className="ml-auto flex w-full max-w-xs justify-between border-t border-zinc-200 pt-3 text-base font-bold dark:border-white/10">
                 <span>Total due</span>
                 <span className="tabular-nums">{money(inv.cents)}</span>

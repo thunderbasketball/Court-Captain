@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
-import { addManyToCart, addToCart, clearCart, getCart, inCarts, payCart, programCarts, registerPayLater, removeFromCart } from "./cart";
+import { addManyToCart, addToCart, clearCart, getCart, inCarts, payCart, payWholeCart, programCarts, registerPayLater, removeFromCart } from "./cart";
 import { cancelRequested, markRequestedPaid, payRequested, pendingInvoices, requestInvoice, requestedInvoice, requestedInvoiceEmail } from "./cart-invoices";
 import { buildInvoice, pastDueInvoices } from "./invoices";
 import { registerAllOrgTeams, registerOrgTeam, teamPrograms } from "./org-leagues";
@@ -10,6 +10,7 @@ import { createOrgTeam, removeOrgTeamCoach } from "./org-teams";
 import { addDivision, savePriceGroup, saveProgram, saveProgramDates, tagOrgs, programPriceGroups } from "./scenic-programs";
 import type { StripeApi } from "./stripe/connect";
 import { confirmPayment, insertPayment, openCheckout, registerOrPay, type PayTeam } from "./stripe/registration";
+import { refundPayment } from "./stripe/refunds";
 import { createTestDb, grant } from "./testing/db";
 
 const person = (coachId: string, firstName: string): SessionUser =>
@@ -124,6 +125,94 @@ describe("the shopping cart", () => {
     expect(await regOf(a)).toMatchObject({ paid: true });
     expect(await regOf(b)).toMatchObject({ paid: true });
     expect(await cart(jo)).toEqual({ groups: [], count: 0, gone: [] }); // gone quietly: they paid for it themselves
+  });
+
+  it("the whole cart in one card payment: two organizations and two events, one checkout, each registered once it's paid", async () => {
+    await db.pool.query("update org_stripe set fee_payer = 'team'");
+    const shoot = (
+      (await saveProgram(deps(), dee, null, {
+        kind: "Tournament", name: "March Shootout", startsOn: "2027-03-13", endsOn: "2027-03-14", regOpens: "2026-10-01", regCloses: "2027-03-08", fee: "125",
+      })) as { id: string }
+    ).id;
+    await addDivision(deps(), dee, shoot, { gender: "Boys", from: 3, to: 4, levels: ["COMP"] });
+    await createOrganization(deps(), jo, { name: "Ridge Hoops", short: "Ridge", kind: "Organization", color: "#0f766e", features: ["court-club"] }, null);
+    const a = await team();
+    const b = ((await createOrgTeam(deps(), jo, "ridge-hoops", { gender: "Boys", grades: ["4"], level: "COMP" })) as { id: string }).id;
+    expect(await add(jo, a, ALL)).toMatchObject({ ok: true });
+    expect(await addToCart(deps(), jo, shoot, { org: "ridge-hoops", orgTeamId: b }, null)).toMatchObject({ ok: true });
+    expect((await getCart(deps(), jo)).groups).toHaveLength(2);
+    expect(await payWholeCart(deps(), ann, BASE)).toMatchObject({ ok: false }); // Ann's own cart is empty
+
+    const r = await payWholeCart(deps(), jo, BASE, true);
+    expect(r).toMatchObject({ ok: true, payInPage: { account: "acct_league" }, registered: [] });
+    // One checkout: a line per team (event: team), and the card fee once, on the whole $375.
+    expect(s.checkouts).toHaveLength(1);
+    const lines = s.checkouts[0].lines;
+    expect(lines.filter((l) => l.name !== "Card processing").map((l) => l.cents).sort()).toEqual([12500, 25000]);
+    expect(lines.filter((l) => l.name === "Card processing")).toHaveLength(1);
+    expect(lines.map((l) => l.name).some((n) => n.startsWith("March Shootout:"))).toBe(true);
+    const pays = (await db.pool.query("select id::text, checkout_of::text, team_org, card_fee_cents, session_id from registration_payments order by id")).rows;
+    expect(pays).toHaveLength(2);
+    expect(pays[1].checkout_of).toBe(pays[0].id);
+    expect(pays[1].card_fee_cents).toBe(0);
+    expect(pays[0].card_fee_cents).toBeGreaterThan(0);
+    expect(pays[0].session_id).toBe(s.checkouts[0].id); // the checkout on the first; the other reaches it by checkout_of
+    expect(pays[1].session_id).toBeNull();
+    expect(await regOf(a)).toBeNull();
+
+    const sid = s.checkouts[0].id;
+    expect(await confirmPayment(deps(), pays[0].id, sid)).toMatchObject({ registered: false });
+    s.paid.add(sid);
+    const done = await confirmPayment(deps(), pays[0].id, sid);
+    expect(done).toMatchObject({ ok: true, registered: true, message: "Paid and registered everything in your cart." });
+    expect([done.ok && done.paidNow, ...(done.ok ? (done.paidAlso ?? []) : [])].map((x) => x && x.org).sort()).toEqual([org, "ridge-hoops"].sort());
+    expect(await regOf(a)).toMatchObject({ paid: true });
+    expect((await db.pool.query("select count(*)::int as n from registration_payments where status = 'registered'")).rows[0].n).toBe(2);
+    expect(await getCart(deps(), jo)).toEqual({ groups: [], count: 0, gone: [] });
+    // Again (Stripe's notice too): nothing twice.
+    expect(await confirmPayment(deps(), pays[0].id, sid)).toMatchObject({ ok: true, registered: true });
+    expect((await db.pool.query("select count(*)::int as n from scenic_registrations where paid")).rows[0].n).toBe(2);
+    // The second organization's payment refunds from that one checkout.
+    const refunds: { sessionId: string; cents: number }[] = [];
+    (s.api as unknown as { refund: unknown }).refund = async (x: { sessionId: string; cents: number }) => (refunds.push(x), "re_test_1");
+    await grant(db.pool, "9913694 scenic-city Owner");
+    expect(await refundPayment(deps(), dee, pays[1].id, 12500)).toMatchObject({ ok: true, left: 0 });
+    expect(refunds).toEqual([expect.objectContaining({ sessionId: sid, cents: 12500 })]);
+  });
+
+  it("registration discounts: the cart's new teams together get the tier, Stripe's lines say it, and dates added later keep it", async () => {
+    await db.pool.query("insert into registration_discount_tiers (org, min_teams, percent, set_by) values ('scenic-city', 2, 10, 'Dee X')");
+    const [a, b] = [await team(), await team("3")];
+    await add(jo, a, ALL);
+    expect((await cart(jo)).groups[0]).toMatchObject({ cents: 25000, discount: null }); // one team: no tier yet
+    await add(jo, b, day("2026-12-05", "2026-12-12"));
+    const g = (await cart(jo)).groups[0];
+    expect(g).toMatchObject({ cents: 22500 + 6300, discount: { label: "2+ teams: 10% off", savedCents: 3200 } });
+    expect(g.lines.map((l) => [l.fullCents, l.cents]).sort()).toEqual([
+      [25000, 22500],
+      [7000, 6300],
+    ]);
+    await payCart(deps(), jo, org, pid, BASE);
+    expect(s.checkouts[0].lines.map((l) => [l.cents, l.name.endsWith("(2+ teams: 10% off)")]).sort()).toEqual([
+      [22500, true],
+      [6300, true],
+    ]);
+    s.paid.add(s.checkouts[0].id);
+    expect(await confirmPayment(deps(), s.checkouts[0].id.replace("cs_test_", ""), s.checkouts[0].id)).toMatchObject({ ok: true, registered: true });
+    expect((await buildInvoice(db.pool, pid, org))!.lines.map((l) => l.cents).sort()).toEqual([22500, 6300].sort());
+    // Its Register shows the price after the discount it got; adding a date later gets the same 10% off ($35 → $31.50).
+    expect((await teamPrograms(deps(), jo, org, b))!.programs[0].discount).toEqual({ percent: 10, label: "2+ teams: 10% off" });
+    await add(jo, b, day("2026-12-19"));
+    expect((await cart(jo)).groups[0]).toMatchObject({ cents: 3150, discount: null, lines: [{ adding: true, fullCents: 3500, cents: 3150 }] });
+  });
+
+  it("a Discount Group: shown on a team's Register, and one cart team gets it", async () => {
+    const g = await db.pool.query<{ id: string }>("insert into discount_groups (org, name, percent, set_by) values ('scenic-city', 'Partners', 20, 'Dee X') returning id::text");
+    await db.pool.query("insert into discount_group_members (group_id, org, member_org, added_by) values ($1, 'scenic-city', $2, 'Dee X')", [g.rows[0].id, org]);
+    const a = await team();
+    expect((await teamPrograms(deps(), jo, org, a))!.programs[0].discount).toEqual({ percent: 20, label: "Partners: 20% off" });
+    await add(jo, a, ALL);
+    expect((await cart(jo)).groups[0]).toMatchObject({ cents: 20000, discount: { label: "Partners: 20% off", savedCents: 5000 } });
   });
 
   it("registered by someone else first: it comes out of the cart by itself, saying so; a payment never starts on a stale cart", async () => {

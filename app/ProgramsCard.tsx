@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { eventLink } from "@/lib/event-link";
 import Link from "next/link";
 import type { SessionUser } from "@/lib/auth/service";
 import { db } from "@/lib/db";
@@ -20,6 +21,7 @@ import SubCard from "./SubCard";
 import NewProgramPanel from "./programs/NewProgramPanel";
 import NewSession from "./programs/NewSession";
 import TryoutSignups from "./programs/TryoutSignups";
+import TryoutShare from "./programs/TryoutShare";
 import { listEventTypes, staffChoices } from "@/lib/events";
 import { listGyms } from "@/lib/practice/schedule";
 import { tryoutSlots } from "@/lib/facilities";
@@ -417,6 +419,19 @@ export default async function ProgramsCard({
                   </>
                 ) : org === "scenic-city" ? (
                   <div className="space-y-3">
+                    {/* Its team registration link, for its Directors of Events to share (Earl, Dec 26). */}
+                    {leagueGear && (
+                      <div className="space-y-1">
+                        <p className="text-xs font-semibold text-zinc-500">
+                          Team registration link
+                          <span className="font-normal">
+                            {" "}
+                            · open {date(p.regOpens)} – {p.regCloses ? date(p.regCloses) : "the season's end"}
+                          </span>
+                        </p>
+                        <TryoutShare path={eventLink(org, p)} title={p.name} text={`${p.name}: register your team here`} />
+                      </div>
+                    )}
                     <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
                       <ProgramContent
                         params={Promise.resolve({ id: p.id })}

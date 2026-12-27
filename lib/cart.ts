@@ -7,11 +7,13 @@
 // days, it comes out. The League's Owners see what's in everyone's carts for a program, and may register one now to be paid
 // later (due the day before its first Game Day), case by case. Rights, rules and prices
 // are checked on the server when the cart is shown and again when it's paid; nothing is taken from the browser.
+import { applyDiscount, discountCheckout, discountRules, saveDiscount } from "./registration-discounts";
+import { pickDiscount } from "./discount-rules";
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
 import { mayNotAddDates } from "./league-dates";
 import { copyOf, partnerFor, teamRegistrar } from "./org-leagues";
-import { isOrgOwner } from "./org-admin";
+import { hasArea, isOrgOwner } from "./org-admin";
 import { orgName } from "./org-registry";
 import { cleanChoice, closedReason, entryLine, optionLastDay, pickedLine, planChoice, type Choice } from "./program-options";
 import { leagueEntry, owesMore, payLater, programRegStatus } from "./scenic-programs";
@@ -76,6 +78,8 @@ const registration = async (q: Pick<Queryable, "query">, programId: string, team
 // Why this person may not put this in the cart or pay for it (null: they may). First registration: whoever manages the
 // organization's teams. Adding to one: those, its coaches (a COMP team's) and the League's directors.
 async function mayNot(q: Pick<Queryable, "query">, viewer: SessionUser, t: Found, registered: boolean): Promise<string | null> {
+  // A Thunder team (its League copy): Thunder's Directors of Programs register it, as with Register ALL (Earl, Dec 27).
+  if (t.org === "thunder" && !t.orgTeamId && hasArea(viewer, "teams")) return null;
   const who = t.orgTeamId ? await teamRegistrar(q, viewer, t.org, t.orgTeamId) : null;
   if (who?.manager) return null;
   if (!registered)
@@ -91,6 +95,7 @@ export async function addToCart(
   programId: unknown,
   team: { org?: unknown; orgTeamId?: unknown; teamId?: unknown },
   choice: unknown,
+  once = false, // checked in a list (Pick teams): one already in their cart isn't added again (Earl, Dec 27)
 ): Promise<Result<{ replaced: boolean }>> {
   if (!isId(programId)) return { ok: false, message: "Pick a program." };
   const picked = choice === undefined || choice === null ? null : cleanChoice(choice);
@@ -118,6 +123,15 @@ export async function addToCart(
     const n = await q.query<{ n: number }>("select count(*)::int as n from cart_items where coach_id = $1 and removed_at is null", [viewer.coachId]);
     if (n.rows[0].n >= MAX_ITEMS) return { ok: false as const, message: "Your cart is full: pay for it or take something out first." };
     const col = t.orgTeamId ? "org_team_id" : "team_id";
+    if (
+      once &&
+      (await q.query(`select 1 from cart_items where coach_id = $1 and program_id = $2 and ${col} = $3 and removed_at is null and invoice_id is null`, [
+        viewer.coachId,
+        programId,
+        t.orgTeamId ?? t.teamId,
+      ])).rowCount
+    )
+      return { ok: false as const, message: `${t.name} is already in your cart.` };
     const old = await q.query(`delete from cart_items where coach_id = $1 and program_id = $2 and ${col} = $3 and removed_at is null and invoice_id is null`, [
       viewer.coachId,
       programId,
@@ -131,12 +145,36 @@ export async function addToCart(
   });
 }
 
+// The teams of an organization already in this person's cart for a program, as Pick teams lists them (an organization's
+// own team ids; Thunder's: its team ids, through their League copies): left off the list there.
+export async function cartedTeams(q: Pick<Queryable, "query">, viewer: SessionUser, programId: unknown, org: unknown): Promise<string[]> {
+  if (!isId(programId) || typeof org !== "string" || !org) return [];
+  const r = await q.query<{ id: string }>(
+    org === "thunder"
+      ? `select st.thunder_team_id::text as id from cart_items c join scenic_teams st on st.id = c.team_id
+          where c.coach_id = $1 and c.program_id = $2 and c.team_org = $3 and c.removed_at is null and c.invoice_id is null and st.thunder_team_id is not null`
+      : `select c.org_team_id::text as id from cart_items c
+          where c.coach_id = $1 and c.program_id = $2 and c.team_org = $3 and c.removed_at is null and c.invoice_id is null and c.org_team_id is not null`,
+    [viewer.coachId, programId, org],
+  );
+  return r.rows.map((x) => x.id);
+}
+
 // Take everything out of their own cart (one organization's teams, as its card shows them). Requested invoices stay.
+// `org` null: every organization's (the whole cart, as an event's page shows it).
 export async function clearCart(deps: Deps, viewer: SessionUser, org: unknown): Promise<Result<{ removed: number }>> {
-  if (typeof org !== "string" || !org) return { ok: false, message: "That isn't in your cart." };
+  if (org !== null && (typeof org !== "string" || !org)) return { ok: false, message: "That isn't in your cart." };
   return withTx(deps.pool, async (q) => {
     await q.query("select pg_advisory_xact_lock(hashtext('cart:' || $1))", [viewer.coachId]);
-    const r = await q.query("delete from cart_items where coach_id = $1 and team_org = $2 and removed_at is null and invoice_id is null", [viewer.coachId, org]);
+    // New teams waiting to be paid: the whole cart's, or that one.
+    const held = typeof org === "string" ? PENDING.exec(org) : null;
+    const h = await q.query("delete from pending_signups where coach_id = $1 and made_at is null and ($2::bigint is null or id = $2) and ($3 or $2::bigint is not null)", [
+      viewer.coachId,
+      held?.[1] ?? null,
+      org === null,
+    ]);
+    if (held) return { ok: true as const, removed: h.rowCount ?? 0 };
+    const r = await q.query("delete from cart_items where coach_id = $1 and ($2::text is null or team_org = $2) and removed_at is null and invoice_id is null", [viewer.coachId, org]);
     return { ok: true as const, removed: r.rowCount ?? 0 };
   });
 }
@@ -154,7 +192,7 @@ export async function addManyToCart(
   let added = 0;
   const refused: string[] = [];
   for (const x of items as { id?: unknown; choice?: unknown }[]) {
-    const r = await addToCart(deps, viewer, programId, { org, orgTeamId: x?.id }, x?.choice);
+    const r = await addToCart(deps, viewer, programId, { org, orgTeamId: x?.id }, x?.choice, true);
     if (r.ok) {
       added++;
       continue;
@@ -243,6 +281,12 @@ export async function inCarts(q: Pick<Queryable, "query">, now: Date, viewer: Se
 
 // Take one out (only the person's own), or dismiss a note about one that came out by itself.
 export async function removeFromCart(deps: Deps, viewer: SessionUser, id: unknown): Promise<Result> {
+  // A new team waiting to be paid (any of its lines): all of it comes out; nothing was made.
+  const held = typeof id === "string" ? /^s(\d{1,18})(-\d+)?$/.exec(id) : null;
+  if (held) {
+    await deps.pool.query("delete from pending_signups where id = $1 and coach_id = $2 and made_at is null", [held[1], viewer.coachId]);
+    return { ok: true };
+  }
   if (!isId(id)) return { ok: false, message: "That isn't in your cart." };
   // (An item on a requested invoice comes off by cancelling the invoice.)
   await deps.pool.query("delete from cart_items where id = $1 and coach_id = $2 and (invoice_id is null or removed_at is not null)", [id, viewer.coachId]);
@@ -299,7 +343,8 @@ type Row = {
 };
 
 // until: the day it comes out by itself (YYYY-MM-DD).
-export type CartLine = { id: string; team: string; level: string; what: string; adding: boolean; cents: number; problem: string | null; until: string };
+// cents: after its discount (fullCents: before; lib/registration-discounts).
+export type CartLine = { id: string; team: string; level: string; what: string; adding: boolean; cents: number; fullCents: number; problem: string | null; until: string };
 export type CartGroup = {
   org: string;
   orgName: string;
@@ -308,6 +353,7 @@ export type CartGroup = {
   lines: CartLine[];
   cents: number; // what can be paid for
   cardCents: number; // the card fee added for the team when paid by card
+  discount: { label: string; savedCents: number } | null; // its registration discount, for the new teams
   payLater: boolean; // may register now and pay its invoice later
   invoice: { due: string; ok: boolean; why: string | null }; // Request an invoice: pay by when, and why it can't be asked for
 };
@@ -316,12 +362,79 @@ export type Cart = { groups: CartGroup[]; count: number; gone: { id: string; why
 // The person's cart as it stands: what came out by itself is taken out first (`gone` says why), then each item priced.
 // `org`: only that organization's teams (its Home); left out: all of it.
 export async function getCart(deps: PayDeps, viewer: SessionUser, org?: string): Promise<Cart> {
+  const base = await getItemsCart(deps, viewer, org);
+  if (org) return base;
+  const held = await pendingGroups(deps, viewer);
+  return { groups: [...base.groups, ...held.groups], count: base.count + held.count, gone: [...base.gone, ...held.gone] };
+}
+
+// A held new team (pending_signups) as a cart group: `org` and each line's id are "s<its id>" (Earl, Dec 27).
+export const PENDING = /^s(\d{1,18})$/;
+async function pendingGroups(deps: PayDeps, viewer: SessionUser): Promise<Cart> {
+  const r = await deps.pool.query<{
+    id: string;
+    program_id: string;
+    program: string;
+    org_name: string;
+    lines: { name: string; choice: Choice | null; cents: number; fullCents: number | null; discountPercent: number | null }[];
+    discount_label: string | null;
+    expires_at: Date;
+    expired: boolean;
+    level: string;
+  }>(
+    `select s.id::text, s.program_id::text, p.name as program, s.org_name, s.lines, s.discount_label, s.expires_at, s.expires_at <= $2 as expired,
+            coalesce(s.payload #>> '{teams,0,level}', '') as level
+       from pending_signups s join scenic_programs p on p.id = s.program_id
+      where s.coach_id = $1 and s.made_at is null order by s.created_at, s.id`,
+    [viewer.coachId, deps.now()],
+  );
+  const to = await payee(deps.pool, deps.stripe);
+  const groups: CartGroup[] = [];
+  const gone: { id: string; why: string }[] = [];
+  let count = 0;
+  for (const s of r.rows) {
+    if (s.expired) {
+      gone.push({ id: `s${s.id}`, why: `${s.org_name} wasn't paid for in ${CART_DAYS} days, so nothing was made and its name is free again.` });
+      continue;
+    }
+    const lines: CartLine[] = s.lines.map((l, i) => ({
+      id: `s${s.id}${s.lines.length > 1 ? `-${i}` : ""}`,
+      team: l.name,
+      level: s.level,
+      what: l.choice ? pickedLine(l.choice) : "New team",
+      adding: false,
+      cents: l.cents,
+      fullCents: l.fullCents ?? l.cents,
+      problem: null,
+      until: easternDate(s.expires_at),
+    }));
+    const cents = lines.reduce((n, l) => n + l.cents, 0);
+    const saved = lines.reduce((n, l) => n + l.fullCents - l.cents, 0);
+    groups.push({
+      org: `s${s.id}`,
+      orgName: `${s.org_name} (new: made once it's paid)`,
+      programId: s.program_id,
+      program: s.program,
+      lines,
+      cents,
+      cardCents: to?.fee_payer === "team" ? cardFee(cents) : 0,
+      discount: saved > 0 && s.discount_label ? { label: s.discount_label, savedCents: saved } : null,
+      payLater: false,
+      invoice: { due: "", ok: false, why: "A new team pays by card." },
+    });
+    count += lines.length;
+  }
+  return { groups, count, gone };
+}
+
+async function getItemsCart(deps: PayDeps, viewer: SessionUser, org?: string): Promise<Cart> {
   if (!(await deps.pool.query("select 1 from cart_items where coach_id = $1 limit 1", [viewer.coachId])).rowCount) return { groups: [], count: 0, gone: [] };
   return withTx(deps.pool, async (q) => {
     const items = await tidy(q, deps.now(), viewer);
     const shown = items.filter((x) => !x.row.invoice_id && (!org || x.row.team_org === org));
     const to = await payee(q, deps.stripe);
     const groups = new Map<string, CartGroup>();
+    const teamOf = new Map<string, string | null>(); // each line's League team
     for (const { row, team, registered } of shown) {
       const key = `${row.team_org} ${row.program_id}`;
       let g = groups.get(key);
@@ -334,16 +447,22 @@ export async function getCart(deps: PayDeps, viewer: SessionUser, org?: string):
           lines: [],
           cents: 0,
           cardCents: 0,
+          discount: null,
           payLater: await payLater(q, row.program_id, row.team_org),
           invoice: { due: "", ok: false, why: null },
         };
         groups.set(key, g);
       }
       const p = await priced(q, deps.now(), { programId: row.program_id, choice: row.choice, team, registered });
-      g.lines.push({ id: row.id, team: team.name, level: team.level, what: p.what, adding: registered, cents: p.cents, problem: p.problem, until: untilDay(row.added_at) });
-      if (!p.problem) g.cents += p.cents;
+      g.lines.push({ id: row.id, team: team.name, level: team.level, what: p.what, adding: registered, cents: p.cents, fullCents: p.cents, problem: p.problem, until: untilDay(row.added_at) });
+      teamOf.set(row.id, team.teamId);
     }
     for (const g of groups.values()) {
+      // Registration discounts: the group's new teams together (tier or the organization's group); added dates keep theirs.
+      const d = await discountCheckout(q, g.programId, g.org, g.lines.map((l) => ({ ...l, registered: l.adding, teamId: teamOf.get(l.id) ?? null })));
+      g.lines = d.lines.map((l) => ({ id: l.id, team: l.team, level: l.level, what: l.what, adding: l.adding, cents: l.cents, fullCents: l.fullCents, problem: l.problem, until: l.until }));
+      g.cents = g.lines.reduce((n, l) => n + (l.problem ? 0 : l.cents), 0);
+      g.discount = d.discount && { label: d.discount.label, savedCents: d.discount.savedCents };
       g.invoice = await invoiceable(q, deps.now(), shown.filter((x) => x.row.team_org === g.org && x.row.program_id === g.programId));
       g.lines.sort((a, b) => a.team.localeCompare(b.team, undefined, { numeric: true }));
       g.cardCents = to?.fee_payer === "team" ? cardFee(g.cents) : 0;
@@ -473,6 +592,8 @@ export async function payCart(
   inPage = false,
 ): Promise<PayCartResult> {
   if (!isId(programId) || typeof org !== "string" || !org) return { ok: false, message: "That isn't in your cart." };
+  const held = PENDING.exec(org);
+  if (held) return payPending(deps, viewer, held[1], base, inPage);
   return payItems(deps, viewer, viewer, { org, programId, invoiceId: null }, base, mode, inPage, `/org/${encodeURIComponent(org)}?open=invoices&paid=cancelled`);
 }
 
@@ -489,7 +610,7 @@ export async function payItems(
 ): Promise<PayCartResult> {
   const { org, programId, invoiceId } = what;
   const to = await payee(deps.pool, deps.stripe);
-  let done: { registered: number } | { choose: { cents: number; card: number } } | { paymentId: string } | { stale: true };
+  let done: Prepared | { stale: true };
   try {
     done = await withTx(deps.pool, async (q) => {
       const before = (await q.query<{ n: number }>("select count(*)::int as n from cart_items where coach_id = $1 and removed_at is null", [owner.coachId])).rows[0].n;
@@ -497,6 +618,34 @@ export async function payItems(
       if (all.length !== before) return { stale: true as const }; // something came out: kept, and shown before paying
       const items = all.filter((x) => x.row.team_org === org && x.row.program_id === programId && x.row.invoice_id === invoiceId);
       if (!items.length) throw new Stop("Nothing to pay for here.");
+      return prepareGroup(q, deps, viewer, items, what, mode, to);
+    });
+  } catch (e) {
+    if (e instanceof Stop) return { ok: false, message: e.message };
+    throw e;
+  }
+  if ("stale" in done) return { ok: false, message: "Your cart changed (a team was registered or is gone). Check it and try again." };
+  if ("choose" in done || "registered" in done) return { ok: true, ...done };
+  // The items stay in the cart until Stripe says it's paid (confirmPayment takes them out): Cancel keeps them.
+  if (inPage) return { ok: true, payInPage: await openCheckoutInPage(deps, done.paymentId, base) };
+  return { ok: true, pay: await openCheckout(deps, done.paymentId, base, cancelPage) };
+}
+
+type Prepared = { registered: number } | { choose: { cents: number; card: number } } | { paymentId: string };
+
+// One organization's items in one program, ready to pay (in the caller's transaction): each team's League copy, what each
+// costs after its discount, and the payment waiting on Stripe; or registered now (nothing to pay, or Pay later), or the
+// Pay later question.
+async function prepareGroup(
+  q: PoolClient,
+  deps: PayDeps,
+  viewer: SessionUser,
+  items: Item[],
+  what: { org: string; programId: string; invoiceId: string | null },
+  mode: unknown,
+  to: Awaited<ReturnType<typeof payee>>,
+): Promise<Prepared> {
+      const { org, programId, invoiceId } = what;
       const status = await programRegStatus(q, programId, deps.now());
       if (!status) throw new Stop("That program no longer exists.");
       const later = !invoiceId && (await payLater(q, programId, org));
@@ -511,6 +660,7 @@ export async function payItems(
             : item.team.teamId!,
         });
       const wasPaid = new Map<string, boolean>();
+      const fresh = new Set<string>(); // new registrations (not adding dates)
       await q.query("savepoint cart");
       for (const { item, teamId } of teams) {
         if (!item.registered && status !== "open") throw new Stop(`${item.team.name}: registration isn't open.`);
@@ -520,8 +670,16 @@ export async function payItems(
         if (r.rows[0]) wasPaid.set(teamId, r.rows[0].paid);
         const cost = await owed(q, programId, teamId, item.row.choice ?? undefined, by(viewer), deps.now());
         if ("error" in cost) throw new Stop(`${item.team.name}: ${cost.error}`);
+        if (cost.fresh) fresh.add(teamId);
         payable.push({ teamId, orgTeamId: item.team.orgTeamId, choice: item.row.choice ?? undefined, cents: cost.cents });
       }
+      // Registration discounts: the new teams together (tier or the organization's group); added dates already keep the
+      // discount their registration got (owed).
+      const newOnes = payable.filter((t) => fresh.has(t.teamId) && t.cents > 0);
+      const disc = pickDiscount(await discountRules(q, org), newOnes.length);
+      const cut = applyDiscount(newOnes, disc);
+      const after = new Map(cut.lines.map((l) => [l.teamId, l]));
+      for (const [i, t] of payable.entries()) payable[i] = after.get(t.teamId) ?? t;
       const total = payable.reduce((n, t) => n + t.cents, 0);
       const clear = async () => {
         await q.query("delete from cart_items where id = any($1::bigint[])", [items.map((x) => x.row.id)]);
@@ -530,6 +688,7 @@ export async function payItems(
       const registerNow = async () => {
         // Already saved above (owed runs it). More owed on a paid registration: unpaid until the rest is paid.
         for (const t of payable) if (wasPaid.get(t.teamId) && t.cents > 0) await owesMore(q, programId, t.teamId, t.cents, by(viewer), deps.now());
+        await saveDiscount(q, programId, cut.lines.filter((l) => l.discountPercent).map((l) => l.teamId), cut.discount);
         await clear();
         return { registered: payable.length };
       };
@@ -538,19 +697,97 @@ export async function payItems(
       if (!to) throw new Stop(NO_CARDS); // stays in the cart until it can be paid
       await q.query("rollback to savepoint cart");
       if (later && mode !== "card") return { choose: { cents: total, card: to.fee_payer === "team" ? cardFee(total) : 0 } };
-      const paymentId = await insertPayment(q, to, { programId, teamOrg: org, teams: payable, startedBy: by(viewer), now: deps.now() });
+      const paymentId = await insertPayment(q, to, { programId, teamOrg: org, teams: payable, startedBy: by(viewer), now: deps.now(), discount: cut.discount });
       await q.query("update registration_payments set cart_items = $2, cart_invoice_id = $3 where id = $1", [paymentId, items.map((x) => x.row.id), invoiceId]);
       return { paymentId };
+}
+
+// A held new team's payment (priced again; made once it's paid), in the caller's transaction.
+async function heldPayment(q: PoolClient, now: Date, viewer: SessionUser, id: string, to: NonNullable<Awaited<ReturnType<typeof payee>>>): Promise<string> {
+  const { repricePending } = await import("./team-signup");
+  let p;
+  try {
+    p = await repricePending(q, id, viewer.coachId, now);
+  } catch (e) {
+    if (e instanceof Error && e.constructor.name === "Stop") throw new Stop(e.message);
+    throw e;
+  }
+  const paymentId = await insertPayment(q, to, { programId: p.programId, teamOrg: null, teams: p.teams, startedBy: p.startedBy, now, discount: p.discount });
+  await q.query("update registration_payments set signup_id = $2 where id = $1", [paymentId, id]);
+  return paymentId;
+}
+
+// Pay for one held new team (its own Pay in the cart).
+async function payPending(deps: PayDeps, viewer: SessionUser, id: string, base: string, inPage: boolean): Promise<PayCartResult> {
+  const to = await payee(deps.pool, deps.stripe);
+  if (!to) return { ok: false, message: NO_CARDS };
+  let paymentId: string;
+  try {
+    paymentId = await withTx(deps.pool, (q) => heldPayment(q, deps.now(), viewer, id, to));
+  } catch (e) {
+    if (e instanceof Stop) return { ok: false, message: e.message };
+    throw e;
+  }
+  if (inPage) return { ok: true, payInPage: await openCheckoutInPage(deps, paymentId, base) };
+  return { ok: true, pay: await openCheckout(deps, paymentId, base, "/?paid=cancelled") };
+}
+
+export type PayAllResult =
+  | { ok: true; pay?: string; payInPage?: InPage; registered: { programId: string; org: string }[] }
+  | { ok: false; message: string };
+
+// Pay for the whole cart at once (Earl, Dec 27): every organization's teams in every event, in one card payment. Each
+// organization and event still gets its own payment (its discount, invoice and refunds as before), linked to the first,
+// which holds Stripe's checkout and the card fee on the whole total. A group with nothing to pay registers now.
+export async function payWholeCart(deps: PayDeps, viewer: SessionUser, base: string, inPage = false): Promise<PayAllResult> {
+  const to = await payee(deps.pool, deps.stripe);
+  if (!to) return { ok: false, message: NO_CARDS };
+  let done: { stale: true } | { lead: string | null; registered: { programId: string; org: string }[] };
+  try {
+    done = await withTx(deps.pool, async (q) => {
+      await q.query("select pg_advisory_xact_lock(hashtext('cart:' || $1))", [viewer.coachId]);
+      const before = (await q.query<{ n: number }>("select count(*)::int as n from cart_items where coach_id = $1 and removed_at is null", [viewer.coachId])).rows[0].n;
+      const all = await tidy(q, deps.now(), viewer);
+      if (all.length !== before) return { stale: true as const };
+      const held = (
+        await q.query<{ id: string }>("select id::text from pending_signups where coach_id = $1 and made_at is null and expires_at > $2 order by id", [viewer.coachId, deps.now()])
+      ).rows;
+      const groups = new Map<string, Item[]>();
+      for (const x of all.filter((i) => !i.row.invoice_id)) {
+        const k = `${x.row.team_org} ${x.row.program_id}`;
+        groups.set(k, [...(groups.get(k) ?? []), x]);
+      }
+      if (!groups.size && !held.length) throw new Stop("Your cart is empty.");
+      const payments: string[] = [];
+      const registered: { programId: string; org: string }[] = [];
+      for (const h of held) payments.push(await heldPayment(q, deps.now(), viewer, h.id, to));
+      for (const items of groups.values()) {
+        const what = { org: items[0].row.team_org, programId: items[0].row.program_id, invoiceId: null };
+        const r = await prepareGroup(q, deps, viewer, items, what, "card", to);
+        if ("paymentId" in r) payments.push(r.paymentId);
+        else if ("registered" in r) registered.push({ programId: what.programId, org: what.org });
+      }
+      const [lead, ...rest] = payments;
+      if (lead && rest.length) {
+        await q.query("update registration_payments set checkout_of = $1 where id = any($2::bigint[])", [lead, rest]);
+        // The card fee once, on the whole total (on the first payment).
+        const sum = (await q.query<{ n: number }>("select coalesce(sum(fee_cents), 0)::int as n from registration_payments where id = any($1::bigint[])", [payments])).rows[0].n;
+        await q.query("update registration_payments set card_fee_cents = case when id = $1 then $3 else 0 end where id = any($2::bigint[])", [
+          lead,
+          payments,
+          to.fee_payer === "team" ? cardFee(sum) : 0,
+        ]);
+      }
+      return { lead: lead ?? null, registered };
     });
   } catch (e) {
     if (e instanceof Stop) return { ok: false, message: e.message };
     throw e;
   }
   if ("stale" in done) return { ok: false, message: "Your cart changed (a team was registered or is gone). Check it and try again." };
-  if ("choose" in done || "registered" in done) return { ok: true, ...done };
-  // The items stay in the cart until Stripe says it's paid (confirmPayment takes them out): Cancel keeps them.
-  if (inPage) return { ok: true, payInPage: await openCheckoutInPage(deps, done.paymentId, base) };
-  return { ok: true, pay: await openCheckout(deps, done.paymentId, base, cancelPage) };
+  if (!done.lead) return { ok: true, registered: done.registered };
+  if (inPage) return { ok: true, payInPage: await openCheckoutInPage(deps, done.lead, base), registered: done.registered };
+  return { ok: true, pay: await openCheckout(deps, done.lead, base, "/?paid=cancelled"), registered: done.registered };
 }
 
 // ---- The League's side (its Owners): what's in everyone's carts for a program ----
@@ -656,6 +893,8 @@ export async function registerPayLater(deps: Deps, viewer: SessionUser, itemId: 
       const due = await payLaterDue(q, now, c.program_id, s.choice);
       const cost = await owed(q, c.program_id, teamId, s.choice ?? undefined, by(viewer), now); // registers it
       if ("error" in cost) throw new Stop(cost.error);
+      // A new registration on its own: its organization's Discount Group stays with it (its invoice uses it).
+      if (cost.fresh && cost.cents > 0) await saveDiscount(q, c.program_id, [teamId], pickDiscount(await discountRules(q, team.org), 1));
       if (was?.paid && cost.cents > 0) await owesMore(q, c.program_id, teamId, cost.cents, by(viewer), now);
       if (cost.cents > 0)
         // (Owing for something earlier already: that date stays if it's sooner.)

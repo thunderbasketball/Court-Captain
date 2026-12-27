@@ -514,4 +514,98 @@ describe("paying to register", () => {
     expect((await invoiceEmail(db.pool, pid, org, "https://app.test"))!.subject).toContain("PAID");
     expect(await payInvoice(deps, jo, pid, org, BASE)).toEqual({ ok: false, message: "Nothing is due on this invoice." });
   });
+
+  // Registration discounts (Earl, Dec 26, 2026; lib/registration-discounts): the teams in one checkout, or the paying
+  // organization's Discount Group; the better one, kept on each registration for its invoice.
+  const tier = (n: number, pct: number) =>
+    db.pool.query("insert into registration_discount_tiers (org, min_teams, percent, set_by) values ('scenic-city', $1, $2, 'Dee X')", [n, pct]);
+  const inGroup = async (name: string, pct: number) => {
+    const g = await db.pool.query<{ id: string }>("insert into discount_groups (org, name, percent, set_by) values ('scenic-city', $1, $2, 'Dee X') returning id::text", [name, pct]);
+    await db.pool.query("insert into discount_group_members (group_id, org, member_org, added_by) values ($1, 'scenic-city', $2, 'Dee X')", [g.rows[0].id, org]);
+  };
+
+  it("discount math: the best tier reached or the group, whichever is more; whole cents", async () => {
+    const { pickDiscount, discounted } = await import("../discount-rules");
+    const rules = { tiers: [{ minTeams: 3, percent: 10 }, { minTeams: 5, percent: 15 }], group: null };
+    expect(pickDiscount(rules, 2)).toBeNull();
+    expect(pickDiscount(rules, 3)).toEqual({ percent: 10, label: "3+ teams: 10% off" });
+    expect(pickDiscount(rules, 7)).toEqual({ percent: 15, label: "5+ teams: 15% off" });
+    expect(pickDiscount({ ...rules, group: { name: "Partners", percent: 12 } }, 3)).toEqual({ percent: 12, label: "Partners: 12% off" });
+    expect(pickDiscount({ ...rules, group: { name: "Partners", percent: 12 } }, 5)).toEqual({ percent: 15, label: "5+ teams: 15% off" });
+    expect(pickDiscount({ tiers: [], group: { name: "Partners", percent: 20 } }, 1)).toEqual({ percent: 20, label: "Partners: 20% off" });
+    expect(discounted(12500, 15)).toBe(10625);
+    expect(discounted(7500, 33)).toBe(5025);
+    expect(discounted(7500, null)).toBe(7500);
+  });
+
+  it("Register ALL: a team-count tier lowers each team's price, Stripe's lines say why, the card fee is on the lower total", async () => {
+    const s = fakeStripe();
+    const deps = { pool: db.pool, stripe: s.api, now: () => now };
+    await db.pool.query(
+      "insert into org_stripe (org, livemode, account_id, connected_by, charges_enabled, fee_payer) values ('scenic-city', false, 'acct_league', 'Dee X', true, 'team')",
+    );
+    await tier(2, 10);
+    await tier(3, 20);
+    const [t1, t2] = [await team(), await team()];
+    const to = (await payee(db.pool, s.api))!;
+    const pay = {
+      feePayer: to.fee_payer,
+      record: (q: import("pg").PoolClient, teams: Parameters<typeof insertPayment>[2]["teams"], discount: Parameters<typeof insertPayment>[2]["discount"]) =>
+        insertPayment(q, to, { programId: pid, teamOrg: org, teams, startedBy: "Jo X", now, discount }),
+    };
+    const plan = await registerAllOrgTeams(deps, jo, org, pid, true, undefined, pay);
+    expect(plan).toMatchObject({
+      ok: true,
+      teams: [{ cents: 13500, fullCents: 15000 }, { cents: 13500, fullCents: 15000 }],
+      discount: { percent: 10, label: "2+ teams: 10% off", savedCents: 3000 },
+      discountRules: { tiers: [{ minTeams: 2, percent: 10 }, { minTeams: 3, percent: 20 }], group: null },
+    });
+    // Only one team checked: no tier reached, full price.
+    const one = await registerAllOrgTeams(deps, jo, org, pid, false, [t1], pay);
+    if (!one.ok || !one.paymentId) throw new Error(JSON.stringify(one));
+    expect(one.discount).toBeNull();
+    await openCheckout(deps, one.paymentId, BASE, "/x");
+    expect(s.checkouts[0].lines.map((l) => l.cents)).toEqual([15000, cardFee(15000)]);
+    // Both: 10% off each, said on Stripe's lines; the card fee on $270.
+    const r = await registerAllOrgTeams(deps, jo, org, pid, false, [t1, t2], pay);
+    if (!r.ok || !r.paymentId) throw new Error(JSON.stringify(r));
+    const url = await openCheckout(deps, r.paymentId, BASE, "/x");
+    expect(s.checkouts[1].lines).toEqual([
+      { name: "Winter League 2027: 4B East Ridge TBD 1, ALL Season (2+ teams: 10% off)", cents: 13500 },
+      { name: "Winter League 2027: 4B East Ridge TBD 2, ALL Season (2+ teams: 10% off)", cents: 13500 },
+      { name: "Card processing", cents: cardFee(27000) },
+    ]);
+    const cs = url.split("/").at(-1)!;
+    s.paid.add(cs);
+    expect(await confirmPayment(deps, r.paymentId, cs)).toMatchObject({ ok: true, registered: true });
+    // Kept on each registration: the invoice shows the lower price, paid.
+    const inv = await buildInvoice(db.pool, pid, org);
+    expect(inv?.lines.map((l) => [l.cents, l.paid, l.what])).toEqual([
+      [13500, true, "ALL Season (2+ teams: 10% off)"],
+      [13500, true, "ALL Season (2+ teams: 10% off)"],
+    ]);
+  });
+
+  it("a Discount Group: one team gets its percent; with a tier too, the better one only; Pay later keeps it for the invoice", async () => {
+    const s = fakeStripe();
+    const deps = { pool: db.pool, stripe: s.api, now: () => now };
+    await db.pool.query(
+      "insert into org_stripe (org, livemode, account_id, connected_by, charges_enabled) values ('scenic-city', false, 'acct_league', 'Dee X', true)",
+    );
+    await inGroup("Partners", 20);
+    await tier(2, 25);
+    const t1 = await team();
+    expect(await registerOrPay(deps, jo, org, t1, pid, ALL, BASE)).toMatchObject({ ok: true, pay: expect.any(String) });
+    expect(s.checkouts[0].lines).toEqual([{ name: "Winter League 2027: 4B East Ridge TBD, ALL Season (Partners: 20% off)", cents: 12000 }]);
+    // Two teams: the tier's 25% beats the group's 20% (never both).
+    const [a, b] = [await team(), await team()];
+    const plan = await registerAllOrgTeams(deps, jo, org, pid, true, [a, b], null);
+    expect(plan).toMatchObject({ ok: true, discount: { percent: 25, label: "2+ teams: 25% off" }, teams: [{ cents: 11250 }, { cents: 11250 }] });
+    // Registered now (no card payment): kept on the registration, so the invoice is $120.
+    const c = await team();
+    expect(await registerOrgTeam(deps, jo, org, c, pid, ALL)).toMatchObject({ ok: true });
+    const inv = await buildInvoice(db.pool, pid, org);
+    expect(inv?.lines).toEqual([expect.objectContaining({ cents: 12000, paid: false, what: "ALL Season (Partners: 20% off)" })]);
+  });
 });
+

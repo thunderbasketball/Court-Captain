@@ -1,5 +1,6 @@
 import GameDaysCard from "./GameDaysCard";
 import TournamentsCard, { TOURNAMENT_ADD } from "./tournaments/TournamentsCard";
+import DiscountsCard from "./discounts/DiscountsCard";
 import { pendingTournaments, tournamentRole } from "@/lib/tournaments";
 import TeamSeasons from "./org/thunder/teams/TeamSeasons";
 import { confirmNow } from "@/lib/confirm-clock";
@@ -725,6 +726,11 @@ export async function homeCardList(
     // transfers), with each program's Invoices and In carts. Its Owners only (checked again in lib/financials).
     ...(owner && has("programs")
       ? [{ key: "financials", title: "Financials", body: <FinancialsCard user={user} org={org} openRegistrations={sp.open === "financials"} /> }]
+      : []),
+    // Discounts (Earl, Dec 26): team-count tiers and Discount Groups for team registrations. Owners and Directors of
+    // Programs of an organization with Programs (checked again in lib/registration-discounts).
+    ...((owner || programsArea) && has("programs")
+      ? [{ key: "discounts", title: "Discounts", body: <DiscountsCard org={org} user={user} /> }]
       : []),
     // Registrations, several views: CourtEvents (Scenic City's programs) every registered team; CourtPlayers every
     // registered player. Its Owners only for now (checked again in lib/registrations-list).

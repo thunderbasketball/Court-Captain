@@ -6,7 +6,8 @@ import { money, shortDate as day } from "@/lib/program-options";
 import type { Cart, CartGroup } from "@/lib/cart";
 import { Toast } from "../client-ui";
 import StripeInPage, { payInPage } from "../StripeInPage";
-import { clearCartItems, payCartGroup, removeCartItem, requestCartInvoice } from "./actions";
+import { clearCartItems, payCartGroup, payWholeCartNow, removeCartItem, requestCartInvoice } from "./actions";
+import { cardFee } from "@/lib/stripe/card-fee";
 
 // A person's cart (Home's Invoices and Cart card; a team's page): what they picked, by program, each with Remove, its
 // total, and Pay. Nothing is registered until it's paid (a Pay later organization may register now and owe it). Teams
@@ -21,16 +22,19 @@ export default function CartList({ cart, canPay }: { cart: Cart; canPay: boolean
           ))}
         </ul>
       )}
-      {canPay && cart.count > 0 && <RemoveAll org={cart.groups[0].org} count={cart.count} />}
+      {canPay && cart.count > 0 && (
+        <RemoveAll org={new Set(cart.groups.map((g) => g.org)).size > 1 ? null : cart.groups[0].org} count={cart.count} />
+      )}
       {cart.groups.map((g) => (
         <Group key={`${g.org} ${g.programId}`} g={g} canPay={canPay} />
       ))}
+      {canPay && cart.groups.length > 1 && <PayAll cart={cart} />}
     </div>
   );
 }
 
 // Takes everything out of the cart (asks first, right here).
-function RemoveAll({ org, count }: { org: string; count: number }) {
+function RemoveAll({ org, count }: { org: string | null; count: number }) {
   const router = useRouter();
   const [sure, setSure] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -59,6 +63,54 @@ function RemoveAll({ org, count }: { org: string; count: number }) {
       >
         {busy ? "Removing…" : sure ? `Yes, remove ${count === 1 ? "it" : `all ${count}`}` : "Remove all"}
       </button>
+    </div>
+  );
+}
+
+// Pay for everything in the cart at once (Earl, Dec 27): every organization and event in one card payment, the card fee
+// once on the whole total. Each organization still gets its own invoice, marked PAID.
+function PayAll({ cart }: { cart: Cart }) {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  const [err, setErr] = useState<string | null>(null);
+  const [paying, setPaying] = useState<{ clientSecret: string; account: string } | null>(null);
+  const problems = cart.groups.some((g) => g.lines.some((l) => l.problem));
+  const cents = cart.groups.reduce((n, g) => n + g.cents, 0);
+  const total = cents + (cart.groups.some((g) => g.cardCents > 0) ? cardFee(cents) : 0);
+  if (paying) return <StripeInPage pay={paying} onCancel={() => setPaying(null)} amount={money(total)} />;
+  return (
+    <div className="space-y-2 rounded-xl bg-blue-50 px-3 py-3 dark:bg-blue-500/10">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm">
+          <strong>Everything in your cart</strong> ({cart.count} team{cart.count === 1 ? "" : "s"}, {cart.groups.length} groups): one card payment.
+        </p>
+        <button
+          type="button"
+          disabled={busy || problems}
+          onClick={() =>
+            start(async () => {
+              setErr(null);
+              const r = await payWholeCartNow(payInPage);
+              if (!r.ok) {
+                setErr(r.message);
+                router.refresh();
+                return;
+              }
+              if (r.payInPage) return setPaying(r.payInPage);
+              if (r.pay) {
+                window.location.href = r.pay;
+                return;
+              }
+              router.refresh();
+            })
+          }
+          className="rounded-full bg-thunder-blue px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+        >
+          {busy ? "One moment…" : `Pay for everything ${money(total)}`}
+        </button>
+      </div>
+      {problems && <p className="text-xs text-red-600 dark:text-red-400">Remove the items marked in red first.</p>}
+      {err && <p className="text-sm text-red-600 dark:text-red-400">{err}</p>}
     </div>
   );
 }
@@ -131,6 +183,7 @@ function Group({ g, canPay }: { g: CartGroup; canPay: boolean }) {
               {l.problem && <p className="text-xs font-medium text-red-600 dark:text-red-400">{l.problem} Remove it to pay for the rest.</p>}
             </div>
             <div className="shrink-0 text-right">
+              {!l.problem && l.fullCents > l.cents && <p className="text-xs text-zinc-400 tabular-nums line-through">{money(l.fullCents)}</p>}
               <p className="tabular-nums">{l.problem ? "—" : money(l.cents)}</p>
               <button
                 type="button"
@@ -154,6 +207,11 @@ function Group({ g, canPay }: { g: CartGroup; canPay: boolean }) {
         <StripeInPage pay={paying} onCancel={() => setPaying(null)} amount={money(total)} />
       ) : (
         <>
+          {g.discount && (
+            <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
+              <strong>{g.discount.label}</strong>: −{money(g.discount.savedCents)}
+            </p>
+          )}
           <p className="flex items-baseline justify-between text-sm">
             <span className="text-zinc-500">
               {g.lines.length} team{g.lines.length === 1 ? "" : "s"}

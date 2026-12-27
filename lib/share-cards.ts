@@ -1,6 +1,7 @@
 // Pictures an organization's visitors share (SPEC.md section 14): marketing and information made from what its public page
 // already shows, the same for every organization. No people: team names, counts, gyms, dates, published games and
 // standings. The words and numbers here; drawn by app/share.
+import { eventLink } from "./event-link";
 import { createHash } from "node:crypto";
 import type { GamesOfTheWeek, GotwGame } from "./games-of-week";
 import type { PublicLeague } from "./public-league";
@@ -296,7 +297,7 @@ export function shareCards(h: ShareInput): ShareCard[] {
           : []),
       ],
       foot: "Register a new team",
-      href: `/register-team/${h.org}?program=${open.id}`,
+      href: eventLink(h.org, open),
       text: `${h.name}: ${open.name} new team registration is open through ${shortDate(open.regCloses)}.`,
     });
     if (open.divisions.length)
@@ -308,7 +309,7 @@ export function shareCards(h: ShareInput): ShareCard[] {
         title: "Find your division",
         lines: open.divisions.map((d) => line(d)),
         foot: "Register a new team",
-        href: `/register-team/${h.org}?program=${open.id}`,
+        href: eventLink(h.org, open),
         text: `${h.name} ${open.name} divisions: ${open.divisions.join(", ")}.`,
       });
   }

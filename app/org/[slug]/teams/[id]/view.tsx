@@ -33,6 +33,10 @@ import TeamPage, { type TeamStaffRow } from "../../../../TeamPage";
 import { teamLogo } from "@/lib/team-logos";
 import { DateChips, ProgramButton, RegisterLeagueButton } from "../../../../leagues/LeagueButtons";
 import { easternDate } from "@/lib/time";
+import { discounted } from "@/lib/discount-rules";
+
+// A price in dollars, cents only when there are any ($120, $112.50).
+const money2 = (c: number) => (c % 100 ? `$${(c / 100).toFixed(2)}` : `$${c / 100}`);
 import { HeadCoachEmailButton, StaffEdit, WaitingCoachButton } from "../../../../CoachContactTools";
 import { listOrgRoster } from "@/lib/org-rosters";
 import { AddPlayerButton, ImportPlayersButton, PlayerBirthdate, PlayerInfo, RemovePlayerButton } from "../RosterTools";
@@ -202,7 +206,10 @@ async function TeamBody({
         </p>
         <p className="text-zinc-500">
           {day(p.startsOn)}–{day(p.endsOn)}
-          {p.feeCents !== null && ` · $${(p.feeCents / 100).toFixed(0)} fee`}
+          {p.feeCents !== null &&
+            (p.discount && p.feeCents > 0
+              ? ` · ${money2(discounted(p.feeCents, p.discount.percent))} fee (${p.discount.label})`
+              : ` · $${(p.feeCents / 100).toFixed(0)} fee`)}
         </p>
         {p.registered ? (
           <>
@@ -270,6 +277,7 @@ async function TeamBody({
         <div className="flex shrink-0 gap-2">
           {p.kind === "League" && (
             <RegisterLeagueButton
+              discount={p.discount}
               org={slug}
               teamId={t.id}
               programId={p.id}

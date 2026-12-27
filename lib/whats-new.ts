@@ -24,6 +24,82 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.18.1",
+    kind: "minor",
+    date: "2026-12-26",
+    title: "A registration link on each League event",
+    items: [
+      {
+        key: "one-card-form",
+        title: "Pay by card opens even with another payment open on the page",
+        purpose: "For anyone paying by card in the app: Stripe allows one card form on a page, so a second one used to show an empty box.",
+        how: ["Opening a card form closes any other one on the page; the older one says so. Tap its Cancel and start it again if you still want it."],
+        who: ["public", "coach", "staff", "parent", "director", "admin", "owner"],
+      },
+      {
+        key: "cart-everything",
+        title: "Thunder's teams, Tournaments and new teams can go in your cart",
+        purpose: "For Directors registering teams for Scenic City's events: put everything you're registering in one cart, then pay for it from there.",
+        how: [
+          "Pick teams → check the teams → Add to cart: for any organization's teams, Thunder's included, and for Tournaments like the Shootouts as well as League dates. A team already in your cart is left off the list (named above it), so it can't go in twice. On an event's page the team cards only Add to cart: you pay from Your cart.",
+          "Logged in on an event's link, Register a NEW Team → Add to cart: the new team waits in your cart (its name held for 7 days). Nothing is made until it's paid: paying makes the organization, its team and staff, and registers it. Removed, or not paid in 7 days: nothing to clean up.",
+          "Your cart shows at the top of the event's page. With more than one organization or event in it, Pay for everything pays it all in one card payment (the card fee once, on the total); each organization still gets its own PAID invoice. Nothing is registered until it's paid.",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "register-roles",
+        title: "Registering a new team asks your role on it",
+        purpose: "For anyone registering a new team with Scenic City: say whether you're its Org Director, Head Coach, Assistant Coach or Team Manager, and get the steps to send its Head Coach so they can log in.",
+        how: [
+          "Logged in on an event's link: Register (your organization) Teams opens straight to your teams with checkboxes, grouped by grade and gender; check the ones that will play, then Register. A team that isn't in the app yet: tap + Add new team at the bottom of that card, beside Cancel and Register, to add it there (for Thunder, into the Season the event falls in), and it joins the list, ready to check. Below it, Register a NEW Team opens the form, already from your login: no cell or PIN.",
+          "One team, with a login: after your PIN, Your teams groups your teams on cards: Staff Teams (the ones you coach or manage, open) and each organization you run's teams. It lists the teams you run (tap Register: the event's page opens with it checked in Pick teams) and those you coach elsewhere (registered by their organization). Tap + New team for a new one: its Team name (also your organization's name; rename both if you add a 2nd team), your role (Head Coach, Assistant Coach or Team Manager), its gender and grade (only the event's), and other staff by name and cell.",
+          "On the event's registration link, first pick How many teams are you registering? and type your cell (it replaces the coach's last-name search). One team asks Your role on this team (each choice says what it does). More than one makes you the Org Director, and each team asks for its Head Coach.",
+          "Not the Head Coach? Enter the Head Coach's name and cell. They add and verify their own email the first time they log in. An Assistant Coach or Team Manager is put on the team in that role. Whatever you pick, you're the new organization's Owner.",
+          "When it's done, the page shows each Head Coach's login steps: tap 💬 Text them or Copy steps.",
+          "Already have a login with a confirmed email (and didn't change it)? The button says Register team (or Register teams) instead of Email me a code: no code, registered right away.",
+        ],
+        who: ["public", "director", "admin", "owner"],
+        needs: ["court-teams"],
+      },
+      {
+        key: "event-registration-link",
+        title: "📣 Share, Copy link and Open on each Scenic City event",
+        purpose: "For Scenic City's Directors of Events: share one event's team registration link (a Shootout, Tournament or League) on social media, by text or by email. The link names the event by year and name (…/register-team/scenic-city?program=2027-SC-March-Shootout) and opens the form with it already picked, its name, dates and closing day at the top. Older links by number still work.",
+        how: ["Home → Programs → open the event: under Team registration link, tap 📣 Share, Copy link or Open form ↗. It shows when registration is open."],
+        who: ["director", "admin", "owner"],
+        needs: ["court-teams"],
+      },
+      {
+        key: "event-link-my-teams",
+        title: "The event's link offers your own teams",
+        purpose: "For Directors of Programs and Admins whose organization already has teams in the app: opening an event's registration link while logged in shows your teams whose season is on then, ready to register.",
+        how: [
+          "Open the link (logged in): Register (your organization)'s teams is at the top, with the event. Tap Pick teams: no team is checked yet, so check each one that will play (or a grade's box for all of it), then Register and pay. The new-team form is still below it.",
+          "Thunder: Register ALL Teams now lists only the teams whose Season is on for that event (a March Shootout: Spring teams, not Winter's).",
+          "A Spring team named like a Winter one (6B Lopez) shows in the League as 6B Thunder Lopez (Spring), so both can play.",
+          "Spring teams (Local, Regional or National) play League events as COMP, since Spring events are open to any level.",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "registration-discounts",
+        title: "🏷️ Discounts card: team-count tiers and Discount Groups",
+        purpose: "For the Owners and Directors of Programs of an organization that runs events (Scenic City): set discounts on team registrations, for every League and Tournament. Teams registering get them at checkout.",
+        how: [
+          "Home → Discounts → Team-count discounts: tap + and enter, say, 3 or more teams → 10% off. The highest tier a checkout reaches applies to every team in it.",
+          "Home → Discounts → Discount Groups: tap + to name a group and its percent off (Partner clubs, 20%), then open the group to add organizations. Each organization is in one group at most.",
+          "When both fit, the better one is used, never both. Who set each one shows under it.",
+          "At checkout (Pick teams, Register ALL, the cart, a team's Register, the public registration form): the confirmation or cart shows the discount line (2+ teams: 10% off) and the lower total; Stripe's page and receipt say it on each team's line, and the card fee is on the lower total.",
+          "A team's Register shows its price after its Discount Group (Fee: $120 (Partners: 20% off)).",
+          "The discount stays with each registration: its invoice (Pay later and requested invoices too) shows the lower price, and dates added later get the same percent.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-teams"],
+      },
+    ],
+  },
+  {
     version: "2.1.17.2",
     kind: "fix",
     date: "2026-12-26",

@@ -12,6 +12,8 @@ import { withTx, type Queryable } from "../sql";
 import type { StripeApi } from "./connect";
 import { cleanChoice, pickedLine, type Choice } from "../program-options";
 import { cardFee } from "./card-fee";
+import { discounted, pickDiscount, type Discount } from "../discount-rules";
+import { applyDiscount, discountRules, storedDiscount } from "../registration-discounts";
 
 type Deps = { pool: Pool; stripe: StripeApi | null; now: () => Date };
 const LEAGUE = "scenic-city";
@@ -54,37 +56,45 @@ export async function owed(q: PoolClient, programId: string, teamId: string, cho
   const kind = p.rows[0]?.kind;
   const before = (await leagueEntry(q, programId, teamId)).entry;
   const had = (await q.query("select 1 from scenic_registrations where program_id = $1 and team_id = $2", [programId, teamId])).rowCount;
+  // Already registered (adding dates): the discount it got then applies to what's added. A new one is priced in full
+  // here (`fresh`); its checkout's discount is applied by the caller (lib/registration-discounts).
+  const kept = had ? await storedDiscount(q, programId, teamId) : null;
   const placed = await saveChoice(q, programId, teamId, choice, byName, now);
   if ("error" in placed) return placed;
-  if (kind !== "League") return { cents: had ? 0 : (p.rows[0]?.fee_cents ?? 0) };
-  return { cents: Math.max(0, (placed.entry?.feeCents ?? 0) - (before?.feeCents ?? 0)) };
+  const fresh = !had;
+  if (kind !== "League") return { cents: had ? 0 : (p.rows[0]?.fee_cents ?? 0), fresh };
+  return { cents: discounted(Math.max(0, (placed.entry?.feeCents ?? 0) - (before?.feeCents ?? 0)), kept?.percent), fresh };
 }
 
-export type PayTeam = { teamId: string; orgTeamId: string | null; choice: unknown; cents: number };
+// `cents`: what it pays (after any discount); `fullCents` and `discountPercent`: its price before, and the percent off.
+// `teamId` null, with its `name`: a new team not made until it's paid (pending_signups).
+export type PayTeam = { teamId: string; orgTeamId: string | null; choice: unknown; cents: number; fullCents?: number; discountPercent?: number | null; name?: string };
 
 // Records a payment waiting on Stripe (its teams and what each costs); the Checkout is opened after (openCheckout), once
 // the caller's transaction is in. `teamOrg`: the teams' organization (for the way back).
 export async function insertPayment(
   q: Pick<Queryable, "query">,
   to: Payee,
-  p: { programId: string; teamOrg: string; teams: PayTeam[]; startedBy: string; now: Date },
+  p: { programId: string; teamOrg: string | null; teams: PayTeam[]; startedBy: string; now: Date; discount?: Discount | null },
 ): Promise<string> {
   const total = p.teams.reduce((s, t) => s + t.cents, 0);
   const one = p.teams.length === 1 ? p.teams[0] : null;
   const card = to.fee_payer === "team" ? cardFee(total) : 0;
   const r = await q.query<{ id: string }>(
     `insert into registration_payments (org, livemode, account_id, program_id, team_id, team_org, org_team_id, choice, fee_cents,
-                                        card_fee_cents, started_by, started_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id::text`,
-    [LEAGUE, to.live, to.account_id, p.programId, one?.teamId ?? null, p.teamOrg, one?.orgTeamId ?? null,
-     one && one.choice !== undefined ? JSON.stringify(one.choice) : null, total, card, p.startedBy, p.now],
+                                        card_fee_cents, started_by, started_at, discount_label)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id::text`,
+    [LEAGUE, to.live, to.account_id, p.programId, one?.teamId || null, p.teamOrg, one?.orgTeamId ?? null,
+     one && one.choice !== undefined ? JSON.stringify(one.choice) : null, total, card, p.startedBy, p.now,
+     p.discount && p.teams.some((t) => t.discountPercent) ? p.discount.label.slice(0, 80) : null],
   );
   const id = r.rows[0].id;
   for (const t of p.teams)
     await q.query(
-      `insert into registration_payment_teams (payment_id, team_id, org_team_id, choice, fee_cents, team_name)
-       values ($1, $2, $3, $4, $5, (select name from scenic_teams where id = $2))`,
-      [id, t.teamId, t.orgTeamId, t.choice === undefined ? null : JSON.stringify(t.choice), t.cents],
+      `insert into registration_payment_teams (payment_id, team_id, org_team_id, choice, fee_cents, team_name, discount_percent, full_cents)
+       values ($1, $2, $3, $4, $5, coalesce($8, (select name from scenic_teams where id = $2)), $6, $7)`,
+      [id, t.teamId || null, t.orgTeamId, t.choice === undefined ? null : JSON.stringify(t.choice), t.cents, t.discountPercent ?? null,
+       t.discountPercent ? (t.fullCents ?? null) : null, t.name ?? null],
     );
   return id;
 }
@@ -106,22 +116,28 @@ export async function openCheckoutInPage(deps: Deps, paymentId: string, base: st
 async function startCheckout(deps: Deps, paymentId: string, base: string, cancelPage: string, embedded: boolean) {
   const stripe = deps.stripe;
   if (!stripe) throw new Error("Stripe isn't set up");
+  // The payment, and any paid together with it (a whole cart: Earl, Dec 27), in one checkout.
   const pay = (
-    await deps.pool.query<{ account_id: string; card_fee_cents: number; program: string }>(
-      `select r.account_id, r.card_fee_cents, p.name as program from registration_payments r
-         join scenic_programs p on p.id = r.program_id where r.id = $1`,
+    await deps.pool.query<{ account_id: string; card_fee_cents: number }>(
+      `select (select account_id from registration_payments where id = $1) as account_id, coalesce(sum(card_fee_cents), 0)::int as card_fee_cents
+         from registration_payments where id = $1 or checkout_of = $1`,
       [paymentId],
     )
   ).rows[0];
-  const teams = await deps.pool.query<{ name: string; fee_cents: number; choice: unknown }>(
-    `select coalesce(x.team_name, 'Team') as name, x.fee_cents, x.choice from registration_payment_teams x
-      where x.payment_id = $1 and x.fee_cents > 0 order by lower(x.team_name), x.id`,
+  const teams = await deps.pool.query<{ name: string; fee_cents: number; choice: unknown; discount_percent: number | null; program: string; discount_label: string | null }>(
+    `select coalesce(x.team_name, 'Team') as name, x.fee_cents, x.choice, x.discount_percent, p.name as program, r.discount_label
+       from registration_payment_teams x join registration_payments r on r.id = x.payment_id join scenic_programs p on p.id = r.program_id
+      where (r.id = $1 or r.checkout_of = $1) and x.fee_cents > 0 order by p.starts_on nulls last, p.name, lower(x.team_name), x.id`,
     [paymentId],
   );
   const checkout = await stripe.createCheckout({
     account: pay.account_id,
     lines: [
-      ...teams.rows.map((t) => ({ name: lineName(`${pay.program}: ${t.name}`, t.choice), cents: t.fee_cents })),
+      // A discounted team says so on Stripe's page and receipt ("…, 3+ teams: 10% off").
+      ...teams.rows.map((t) => ({
+        name: discountNote(lineName(`${t.program}: ${t.name}`, t.choice), t.discount_percent ? (t.discount_label ?? `${t.discount_percent}% off`) : null),
+        cents: t.fee_cents,
+      })),
       ...(pay.card_fee_cents ? [{ name: "Card processing", cents: pay.card_fee_cents }] : []),
     ],
     successUrl: `${base}/stripe/paid?p=${paymentId}&session_id={CHECKOUT_SESSION_ID}`,
@@ -129,7 +145,7 @@ async function startCheckout(deps: Deps, paymentId: string, base: string, cancel
     ref: paymentId,
     embedded,
   });
-  await deps.pool.query("update registration_payments set session_id = $2 where id = $1", [paymentId, checkout.id]);
+  await deps.pool.query("update registration_payments set session_id = $2 where id = $1", [paymentId, checkout.id]); // the others reach it by checkout_of
   return { url: checkout.url, clientSecret: checkout.clientSecret, account: pay.account_id };
 }
 
@@ -190,6 +206,9 @@ export async function registerOrPay(
   });
   if ("error" in check) return { ok: false, message: check.error };
   if (!check.cents) return registerOrgTeam(deps, viewer, o, orgTeamId, programId, choice);
+  // A new registration on its own: its organization's Discount Group (a team-count tier needs more teams in one checkout).
+  const one = applyDiscount([{ cents: check.cents }], check.fresh ? pickDiscount(await discountRules(deps.pool, o), 1) : null);
+  check.cents = one.lines[0].cents;
   // Something to pay and no card payments: nothing is registered unpaid (without Pay later it waits in the cart).
   if (!to || !deps.stripe) return { ok: false, message: NO_CARDS };
   // Pay later organization, not yet asked: pay now by card, or later?
@@ -198,14 +217,17 @@ export async function registerOrPay(
   const id = await insertPayment(deps.pool, to, {
     programId,
     teamOrg: o,
-    teams: [{ teamId: team, orgTeamId, choice, cents: check.cents }],
+    teams: [{ teamId: team, orgTeamId, choice, cents: check.cents, fullCents: one.lines[0].fullCents, discountPercent: one.lines[0].discountPercent }],
     startedBy: by(viewer),
     now: deps.now(),
+    discount: one.discount,
   });
   if (inPage) return { ok: true, payInPage: await openCheckoutInPage(deps, id, base) };
   const page = `/org/${encodeURIComponent(o)}/teams/${orgTeamId}`;
   return { ok: true, pay: await openCheckout(deps, id, base, `${page}?paid=cancelled&tab=register`) };
 }
+
+const discountNote = (line: string, label: string | null) => (label ? `${line.slice(0, 240 - label.length - 3)} (${label})` : line);
 
 // A line on Stripe's page: the program, the team and what's booked ("Winter: Bolts, Dec 19 2nd Game").
 function lineName(of: string, choice: unknown): string {
@@ -216,13 +238,51 @@ function lineName(of: string, choice: unknown): string {
 
 export type ConfirmResult =
   // `paidNow`: it went through on this call (so its invoice is emailed once): the program and the teams' organization.
-  | { ok: true; registered: boolean; teamPage: string | null; message: string; booked?: Choice | null; paidNow?: { programId: string; org: string } }
+  | {
+      ok: true;
+      registered: boolean;
+      teamPage: string | null;
+      message: string;
+      booked?: Choice | null;
+      paidNow?: { programId: string; org: string };
+      paidAlso?: { programId: string; org: string }[]; // the others paid in the same checkout (a whole cart)
+    }
   | { ok: false; message: string; teamPage: string | null };
 
 // Back from Stripe (or Stripe's own notice): asks Stripe whether it's paid, and if so registers its teams as each picked
 // (once, however many times this runs; all of them or none). If registering can't go through now (say a division was
 // removed), the payment is kept as failed with why, for Scenic City's Owners to refund.
 export async function confirmPayment(deps: Deps, paymentId: unknown, sessionId: unknown): Promise<ConfirmResult> {
+  const first = await confirmOne(deps, paymentId, sessionId);
+  if (!isId(paymentId) || typeof sessionId !== "string") return first;
+  // Paid together with it (a whole cart, one checkout): each registers on its own; one that can't is kept as failed.
+  const others = (
+    await deps.pool.query<{ id: string }>(
+      "select r.id::text from registration_payments r join registration_payments l on l.id = r.checkout_of where l.id = $1 and l.session_id = $2 order by r.id",
+      [paymentId, sessionId],
+    )
+  ).rows;
+  if (!others.length) return first;
+  const all = [first, ...(await Promise.all(others.map((o) => confirmOne(deps, o.id, sessionId))))];
+  const failed = all.filter((r) => !r.ok).map((r) => r.message.replace(/^Paid, but not registered: /, ""));
+  const paid = all.flatMap((r) => (r.ok && r.paidNow ? [r.paidNow] : []));
+  if (!first.ok && failed.length === all.length) return first;
+  const done = all.every((r) => r.ok && r.registered);
+  return {
+    ok: true,
+    registered: all.some((r) => r.ok && r.registered),
+    teamPage: first.teamPage,
+    paidNow: paid[0],
+    paidAlso: paid.slice(1),
+    message: failed.length
+      ? `Paid. Some teams weren't registered: ${failed.join(" ")}`
+      : done
+        ? "Paid and registered everything in your cart."
+        : "The payment isn't finished, so the teams aren't registered yet.",
+  };
+}
+
+async function confirmOne(deps: Deps, paymentId: unknown, sessionId: unknown): Promise<ConfirmResult> {
   if (!isId(paymentId) || typeof sessionId !== "string") return { ok: false, message: "That payment wasn't found.", teamPage: null };
   const stripe = deps.stripe;
   return withTx(deps.pool, async (q) => {
@@ -237,23 +297,28 @@ export async function confirmPayment(deps: Deps, paymentId: unknown, sessionId: 
       started_by: string;
       error: string | null;
       kind: "register" | "invoice";
+      discount_label: string | null;
+      signup_id: string | null;
     }>(
-      `select account_id, program_id::text, team_id::text, team_org, org_team_id::text, choice, status, started_by, error, kind
-         from registration_payments where id = $1 and session_id = $2 for update`,
+      `select account_id, program_id::text, team_id::text, team_org, org_team_id::text, choice, status, started_by, error, kind, discount_label,
+              signup_id::text
+         from registration_payments
+        where id = $1 and (session_id = $2 or checkout_of = (select l.id from registration_payments l where l.session_id = $2)) for update`,
       [paymentId, sessionId],
     );
     const p = r.rows[0];
     if (!p) return { ok: false as const, message: "That payment wasn't found.", teamPage: null };
-    const listed = await q.query<{ team_id: string | null; org_team_id: string | null; choice: unknown; team_name: string | null; fee_cents: number }>(
-      "select team_id::text, org_team_id::text, choice, team_name, fee_cents from registration_payment_teams where payment_id = $1 order by id",
+    const discountLabel = p.discount_label;
+    const listed = await q.query<{ team_id: string | null; org_team_id: string | null; choice: unknown; team_name: string | null; fee_cents: number; discount_percent: number | null }>(
+      "select team_id::text, org_team_id::text, choice, team_name, fee_cents, discount_percent from registration_payment_teams where payment_id = $1 order by id",
       [paymentId],
     );
-    const teams = listed.rows.length ? listed.rows : p.team_id ? [{ team_id: p.team_id, org_team_id: p.org_team_id, choice: p.choice }] : [];
+    let teams = listed.rows.length ? listed.rows : p.team_id ? [{ team_id: p.team_id, org_team_id: p.org_team_id, choice: p.choice }] : [];
     const org = p.team_org ? encodeURIComponent(p.team_org) : null;
     // One team: its page; several: the organization's Teams.
     // A League team kept by Scenic City (Solo, a club, FastBreak; dates added on its League team page): its page.
     const league = p.team_org === LEAGUE;
-    const teamPage = !org
+    let teamPage = !org
       ? null
       : p.kind === "invoice"
         ? `/invoice/${org}/${p.program_id}` // back to the invoice it paid
@@ -292,6 +357,35 @@ export async function confirmPayment(deps: Deps, paymentId: unknown, sessionId: 
         ...(p.team_org ? { paidNow: { programId: p.program_id, org: p.team_org } } : {}),
       };
     }
+    // A new team that waited unmade (Earl, Dec 27): made now that it's paid, then registered below like any other.
+    if (p.signup_id && !teams.some((t) => t.team_id)) {
+      const { makePending } = await import("../team-signup");
+      const made = await makePending(q, p.signup_id, now);
+      if ("error" in made) {
+        await q.query("update registration_payments set status = 'failed', error = $2 where id = $1", [paymentId, made.error]);
+        return { ok: false as const, message: `Paid, but not registered: ${made.error} Scenic City will refund it.`, teamPage: null };
+      }
+      const rows = (await q.query<{ id: string }>("select id::text from registration_payment_teams where payment_id = $1 order by id", [paymentId])).rows;
+      for (const [i, row] of rows.entries()) {
+        const t = made.teams[i];
+        if (t) await q.query("update registration_payment_teams set team_id = $2, org_team_id = $3, team_name = $4 where id = $1", [row.id, t.copy, t.orgTeamId, t.name]);
+      }
+      await q.query("update registration_payments set team_org = $2, team_id = case when $3 then $4::bigint end, org_team_id = case when $3 then $5::bigint end where id = $1", [
+        paymentId,
+        made.slug,
+        made.teams.length === 1,
+        made.teams[0]?.copy ?? null,
+        made.teams[0]?.orgTeamId ?? null,
+      ]);
+      p.team_org = made.slug;
+      teams = (
+        await q.query<{ team_id: string | null; org_team_id: string | null; choice: unknown; team_name: string | null; fee_cents: number; discount_percent: number | null }>(
+          "select team_id::text, org_team_id::text, choice, team_name, fee_cents, discount_percent from registration_payment_teams where payment_id = $1 order by id",
+          [paymentId],
+        )
+      ).rows;
+      teamPage = teams.length === 1 && teams[0].org_team_id ? `/org/${encodeURIComponent(made.slug)}/teams/${teams[0].org_team_id}` : `/org/${encodeURIComponent(made.slug)}?open=teams`;
+    }
     await q.query("savepoint reg");
     let division: string | null = null;
     for (const t of teams) {
@@ -320,9 +414,12 @@ export async function confirmPayment(deps: Deps, paymentId: unknown, sessionId: 
           t.fee_cents,
         ]);
       if (!had)
+        // Paid in full; a discount it got stays with it (its invoice, and dates added later, use it).
         await q.query(
-          "update scenic_registrations set paid = true, paid_set_by = 'Card (Stripe)', paid_set_at = $3 where program_id = $1 and team_id = $2",
-          [p.program_id, t.team_id, now],
+          `update scenic_registrations set paid = true, paid_set_by = 'Card (Stripe)', paid_set_at = $3, discount_percent = $4,
+                  discount_label = case when $4::int is null then null else $5 end
+            where program_id = $1 and team_id = $2`,
+          [p.program_id, t.team_id, now, ("discount_percent" in t && t.discount_percent) || null, discountLabel ?? `${("discount_percent" in t && t.discount_percent) || 0}% off`],
         );
     }
     await q.query("update registration_payments set status = 'registered', registered_at = $2 where id = $1", [paymentId, now]);

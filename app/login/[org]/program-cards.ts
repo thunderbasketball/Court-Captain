@@ -52,6 +52,7 @@ export function programCards(f: Awaited<ReturnType<typeof publicFacts>>): {
           : `Ended ${shortDate(p.endsOn)}`,
     logo: p.logo,
     recLimited: p.recLimited,
+    startsOn: p.startsOn,
     register: f.teamSignup && p.registering,
     openable: true,
   }));
