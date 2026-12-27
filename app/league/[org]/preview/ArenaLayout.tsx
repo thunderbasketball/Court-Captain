@@ -6,6 +6,7 @@
 // COMP and REC standings), the visitor's teams first in both. Game Day is the default on a Game Day, Season otherwise.
 // Phones: a slim bar stays on top (the view switch and a chip per section, the one in view lit). PCs: the same as a menu
 // down the left side. Any team name opens its team page at the top of the content, in place.
+import type { PublicAbout } from "@/lib/public-about";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader as JobAidsPanel } from "../../../JobAidsDrop";
 import { SupportLoader } from "../../../support/SupportDrop";
@@ -147,6 +148,7 @@ export default function ArenaLayout({
   search = null,
   orgCard = null,
   orgPublic = null,
+  about = null,
   cameFrom = null,
   whoRoles = [],
   coachNext,
@@ -205,6 +207,7 @@ export default function ArenaLayout({
   orgCard?: ReactNode; // the open one's body, built on the server
   cameFrom?: { slug: string; name: string } | null; // came by 🏆 League view from this organization: ← Back to it
   orgPublic?: ReactNode; // the organization picked (not the League), seen as Public: its own public information on top
+  about?: PublicAbout | null; // the viewed organization's tagline, About, links and open registrations (Earl, Dec 27)
   who?: string | null; // the logged-in person's name, under the organization's name
   scheduler?: ReactNode; // 🛠 Scheduler / Game Scheduler: the app's Scheduler for this League (its Admins and Schedulers; built on the server)
   news?: ReactNode; // ✨ What's New under Log out: the releases for their roles (built on the server)
@@ -1293,6 +1296,23 @@ export default function ArenaLayout({
                 <h2 className="line-clamp-2 text-xl leading-tight font-black tracking-tight break-words uppercase italic sm:truncate sm:text-4xl sm:leading-none">
                   {orgName}
                 </h2>
+                {/* Its tagline and links (Organization settings → Public page; Earl, Dec 27). */}
+                {about?.tagline && <p className="mt-1 text-sm font-semibold text-white/80 sm:text-base">{about.tagline}</p>}
+                {about && about.links.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {about.links.map((l) => (
+                      <a
+                        key={l.kind}
+                        href={l.href}
+                        target={l.kind === "email" ? undefined : "_blank"}
+                        rel="noopener noreferrer nofollow"
+                        className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-white ring-1 ring-white/20 hover:bg-white/20 sm:text-xs"
+                      >
+                        {LINK_ICON[l.kind]} {l.label}
+                      </a>
+                    ))}
+                  </div>
+                )}
                 {/* Who's logged in, and See it as right beside the name (Earl, Dec 8). */}
                 {(who || (loggedIn && roles.length > 1)) && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -1661,6 +1681,10 @@ export default function ArenaLayout({
                 </span>
               </button>
             )}
+            {/* 👋 About us (Earl, Dec 27): for the public view, open for a visitor who follows no team, closed for followers. */}
+            {about && (about.about || about.register.length > 0) && !glanceOn && !team && !manage && (
+              <AboutCard about={about} name={orgName} startOpen={followed.length === 0} />
+            )}
             {/* 🏆 Live standings and ⭐ League leaders on top (Earl, Dec 20: like the public page), the person's teams
               first; one view for a phone, one for a PC (app/login/[org]/LeagueSpotlight.tsx). */}
             {/* Not in the Team View (At a Glance; Earl, Dec 21): there each team's standings and its division's leaders
@@ -1935,3 +1959,46 @@ const SERVER_CARDS = [
   "members",
   "scheduler",
 ] as const;
+
+const LINK_ICON: Record<string, string> = { website: "🌐", facebook: "📘", instagram: "📷", x: "𝕏", youtube: "▶️", email: "✉️" };
+
+// 👋 About us: the organization's own words (line breaks kept) and a button for each registration open now.
+function AboutCard({ about, name, startOpen }: { about: PublicAbout; name: string; startOpen: boolean }) {
+  const [open, setOpen] = useState<boolean | null>(null); // until tapped, open when they follow no team
+  const shown = open ?? startOpen;
+  return (
+    <section className="rounded-3xl bg-zinc-50 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-white">
+      <button type="button" aria-expanded={shown} onClick={() => setOpen(!shown)} className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left">
+        <span className="text-xl font-black tracking-tight">👋 About {name}</span>
+        <span aria-hidden className={`text-zinc-400 transition ${shown ? "rotate-90" : ""}`}>
+          ›
+        </span>
+      </button>
+      {shown && (
+        <div className="space-y-4 px-5 pb-5">
+          {about.about && <p className="text-sm leading-relaxed whitespace-pre-line text-zinc-700 dark:text-zinc-200">{about.about}</p>}
+          {about.register.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold tracking-widest text-zinc-500 uppercase">Registration open</p>
+              {about.register.map((r) => (
+                <a
+                  key={r.href}
+                  href={r.href}
+                  className="flex items-center justify-between gap-3 rounded-2xl bg-amber-400 px-4 py-3 text-black shadow hover:bg-amber-300"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-black">{r.label}</span>
+                    <span className="block text-xs font-semibold text-black/60">{r.detail}</span>
+                  </span>
+                  <span aria-hidden className="text-lg font-black">
+                    →
+                  </span>
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

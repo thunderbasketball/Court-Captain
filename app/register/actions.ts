@@ -8,6 +8,7 @@ import { switchSoloToOrg } from "@/lib/court-solo";
 import { setOrgGradeRules } from "@/lib/grade-rules";
 import { createOrganization, renameOrg, setOrgAbbr, setOrgColor, setOrgDefaultAlt, setOrgLogo, type Logo } from "@/lib/org-signup";
 import { deleteOrganization } from "@/lib/org-delete";
+import { savePublicProfile } from "@/lib/public-profile";
 
 const deps = { pool: db, now: () => new Date() };
 
@@ -169,6 +170,19 @@ export async function changeOrgGradeRules(org: string, rules: unknown, adopt: bo
     return await setOrgGradeRules(deps, user, String(org), { adopt: adopt === true, rules });
   } catch (e) {
     console.error("Grade requirements change failed:", e);
+    return { ok: false as const, message: "Something went wrong. Please try again." };
+  }
+}
+
+// Organization settings → Public page (Owners and Admins; checked in lib/public-profile).
+export async function changePublicProfile(org: string, input: { tagline: string; about: string; links: Record<string, string> }) {
+  const user = await currentUser();
+  if (!user) return { ok: false as const, message: "Please log in again." };
+  if (user.actingBy) return { ok: false as const, message: VIEW_ONLY };
+  try {
+    return await savePublicProfile(deps, user, String(org), input ?? {});
+  } catch (e) {
+    console.error("Public page save failed:", e);
     return { ok: false as const, message: "Something went wrong. Please try again." };
   }
 }

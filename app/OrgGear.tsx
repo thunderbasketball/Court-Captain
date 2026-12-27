@@ -15,6 +15,8 @@ import { orgGradeRules } from "@/lib/grade-rules";
 import { easternDate } from "@/lib/time";
 import { teamWarningSettings } from "@/lib/team-warnings";
 import SubCard from "./SubCard";
+import PublicProfileForm from "./PublicProfileForm";
+import { getPublicProfile } from "@/lib/public-profile";
 import { clubActiveDays } from "@/lib/court-club";
 import ClubSettingsForm from "./warnings/ClubSettingsForm";
 import { isPlatformAdmin } from "@/lib/platform";
@@ -49,12 +51,13 @@ export default async function OrgGear({ org, coachId, user }: { org: string; coa
   const players = has.has("court-players"); // CourtPlayers: Grade requirements, and uniforms where they're kept
   // The team warnings sit in CourtPlayers' card when it has it, else CourtClub's (every organization).
   const teamFeature = players || has.has("court-club") ? FEATURES.find((f) => f.key === (players ? "court-players" : "court-club")) : undefined;
-  const [grades, w, clubDays, chatOn, uni] = await Promise.all([
+  const [grades, w, clubDays, chatOn, uni, profile] = await Promise.all([
     players ? orgGradeRules(db, org, now) : null,
     teamFeature ? teamWarningSettings(db, org) : null,
     clubActiveDays(db, org),
     hasFeature(db, org, "chat"),
     hasFeature(db, org, "uniforms").then((on) => (on ? uniformSettings(db, org) : null)), // CourtUniforms (with CourtPlayers)
+    getPublicProfile(db, org),
   ]);
   const chatSetting = CHAT_EMAILS && chatOn ? await chatEmailSetting(db, org) : null;
   // Payments: Owners connect the organization's own Stripe account (a Director viewing as someone never does).
@@ -89,6 +92,19 @@ export default async function OrgGear({ org, coachId, user }: { org: string; coa
       name={o.name}
       short={o.short}
       canRename={owner}
+      publicPage={
+        <PublicProfileForm
+          org={org}
+          tagline={profile.tagline}
+          about={profile.about}
+          links={profile.links}
+          saved={
+            profile.updatedBy && profile.updatedAt
+              ? `${profile.updatedBy} · ${profile.updatedAt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: TZ })}`
+              : null
+          }
+        />
+      }
       payments={pay ? { label: paymentsLabel(pay), card: <PaymentsCard org={org} status={pay} payers={players && has.has("court-teams") ? "both" : players ? "families" : "teams"} /> } : undefined}
       deleteCard={deletable ? <OrgDelete org={org} name={o.name} teams={teamCount} /> : undefined}
       featureSettings={

@@ -30,7 +30,9 @@ export default function OrgSettings({
   featureSettings,
   deleteCard,
   payments,
+  publicPage,
 }: {
+  publicPage?: ReactNode; // Public page: tagline, About and links (Owners and Admins)
   payments?: { label: string; card: ReactNode }; // Owners: the organization's Stripe account
   deleteCard?: ReactNode; // Owners (not Thunder or Scenic City): Delete organization
   featureSettings?: ReactNode; // a card per feature with settings (CourtClub, Chat), when it has any
@@ -123,6 +125,7 @@ export default function OrgSettings({
             />
           </div>
           </SubCard>
+          {publicPage && <SubCard title="Public page">{publicPage}</SubCard>}
           <SubCard title="Features & Upgrades" count={`${featuresOn} on`}>
             {features}
           </SubCard>

@@ -24,6 +24,36 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.20.1",
+    kind: "minor",
+    date: "2026-12-27",
+    title: "Your public page's tagline, About and links",
+    items: [
+      {
+        key: "public-page-settings",
+        title: "Write your public page's tagline, About and links",
+        purpose: "For an organization's Owners and Admins: tell visitors who you are, with a one-line tagline, an About section and links to your website, social pages and email. They show on your public page.",
+        how: [
+          "Tap the gear (Organization settings) → Public page.",
+          "Type a Tagline (one line, 80 characters), About (up to 1,500 characters) and any links: Website, Facebook, Instagram, X, YouTube, Email. Leave any blank to leave it off.",
+          "Tap Save. Links must be real web addresses (Facebook links on facebook.com, and so on); the card says who saved it last and when.",
+        ],
+        who: ["admin", "owner"],
+      },
+      {
+        key: "public-about",
+        title: "Your public page says who you are, with what's open to register",
+        purpose: "For anyone visiting an organization's page: its tagline and links sit under its name at the top, and an About card tells who they are, with a button for each registration open now (tryouts and team events).",
+        how: [
+          "Open an organization's page without logging in (or See it as Public): the tagline and links are under its name.",
+          "👋 About (name) is the first card: open for a first visit, folded away if you follow a team (tap it to open).",
+          "Under Registration open, tap a button to go straight to that tryout or event's sign-up.",
+        ],
+        who: ["public", "coach", "staff", "parent", "official", "director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "2.1.19.1",
     kind: "minor",
     date: "2026-12-27",

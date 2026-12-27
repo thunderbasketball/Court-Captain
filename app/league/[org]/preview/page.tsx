@@ -1,4 +1,5 @@
 import { isTeamPart, type TeamOnly, type TeamPart } from "@/lib/team-parts";
+import { publicAbout } from "@/lib/public-about";
 import { Suspense, type ReactNode } from "react";
 import { OrgHeaderTools } from "../../../AppHeader";
 import AppPopups from "../../../AppPopups";
@@ -203,6 +204,7 @@ async function Preview({
           rules={await leagueRules(league.id, league.name)}
           viewing={pub.slug}
           orgPublic={pub.slug !== org ? <OrgPublicCard org={pub.slug} /> : null}
+          about={await publicAbout(db, pub.slug, new Date())}
           cameFrom={pub.slug === org ? cameFrom : null}
           orgName={pub.name}
           orgLogo={pub.logo}
@@ -515,6 +517,7 @@ async function Preview({
             orgPublic={
               !atLeague ? <OrgPublicCard org={view.viewing.slug} /> : null
             }
+            about={await publicAbout(db, view.viewing.slug, new Date())}
             cameFrom={atLeague ? cameFrom : null}
             orgCard={
               teamViewP ? (

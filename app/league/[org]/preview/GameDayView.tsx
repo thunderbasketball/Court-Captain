@@ -1,4 +1,5 @@
 import type { Standing } from "@/lib/preview-standing";
+import type { PublicAbout } from "@/lib/public-about";
 import type { SeasonTeam } from "@/lib/my-league-teams";
 import type { TeamParts } from "./team-tools";
 import type { AllTeams, OrgCardItem } from "./ArenaLayout";
@@ -69,6 +70,7 @@ export default function GameDayView({
   search = null,
   orgCard = null,
   orgPublic = null,
+  about = null,
   cameFrom = null,
   whoRoles = [],
   coachNext = {},
@@ -120,6 +122,7 @@ export default function GameDayView({
   orgCards?: OrgCardItem[]; // D: the organization picked (not the League): its Home's cards, as the menus' buttons
   orgCard?: React.ReactNode; // D: the open one's body (built on the server)
   cameFrom?: { slug: string; name: string } | null; // came by 🏆 League view from this organization's public view
+  about?: PublicAbout | null; // its tagline, About, links and open registrations (Organization settings → Public page)
   orgPublic?: React.ReactNode; // D: the organization picked (not the League), as Public: its own public information
   who?: string | null; // D: who's logged in, under the name
   news?: React.ReactNode; // D: ✨ What's New (from the server)
@@ -360,6 +363,7 @@ export default function GameDayView({
       search={search}
       orgCard={orgCard}
       orgPublic={orgPublic}
+      about={about}
       cameFrom={cameFrom}
       whoRoles={whoRoles}
       coachNext={coachNext}
