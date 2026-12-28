@@ -7,6 +7,7 @@ import SubCard from "../../SubCard";
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import StepGuide from "../../StepGuide";
+import YahooNote from "../../YahooNote";
 import { REC_ALL_SEASON, optionsFor, type Choice as RegChoice } from "@/lib/program-options";
 import type { MyTeam, NewCoach, OpenProgram, SignupMe, TeamStep } from "@/lib/team-signup";
 import { MY_ROLES, type MyRole } from "@/lib/team-roles";
@@ -547,6 +548,7 @@ export function TeamSignupForm({
         <p className="text-sm text-zinc-600 dark:text-zinc-300">
           We emailed a 6-digit code to <strong>{maskedEmail}</strong>. Enter it and choose a new 4-digit PIN. Not in your inbox? Check your Spam folder.
         </p>
+        <YahooNote email={maskedEmail} />
         <Field label="Code">
           <input
             className={inputCls}
@@ -607,6 +609,14 @@ export function TeamSignupForm({
           {teams.length === 1 ? "team" : `${teams.length} teams`} in {program?.name}. When the League takes card payments,
           you&apos;ll pay next with Stripe&apos;s secure card form, and {teams.length === 1 ? "the team is" : "the teams are"} registered once it&apos;s paid.
         </p>
+        <YahooNote
+          email={maskedEmail}
+          busy={busy}
+          onChange={() => {
+            setCode("");
+            setScreen("form");
+          }}
+        />
         <Field label="Code">
           <input
             className={inputCls}

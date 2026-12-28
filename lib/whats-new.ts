@@ -24,6 +24,26 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.23.1",
+    kind: "minor",
+    date: "2026-12-28",
+    title: "Help for Yahoo email codes",
+    items: [
+      {
+        key: "yahoo-code-note",
+        title: "A heads-up for Yahoo and AOL emails",
+        purpose:
+          "For anyone getting an email code at a Yahoo, AOL, AT&T (bellsouth.net, att.net) or Verizon address: Yahoo turns our email away when the inbox is full, so the code never arrives.",
+        how: [
+          "After you ask for a code, the code screen shows a yellow note for these addresses: check Spam, or tap Use a different email.",
+          "Use a different email goes back one step with your other answers kept; type another email (Gmail works well) and a new code goes there.",
+          "Forgot PIN uses the email on your account: if it's a full Yahoo inbox, ask your organization's Director to change it.",
+        ],
+        who: ["everyone", "public"],
+      },
+    ],
+  },
+  {
     version: "2.1.22.1",
     kind: "minor",
     date: "2026-12-27",

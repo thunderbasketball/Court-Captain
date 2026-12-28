@@ -5,6 +5,7 @@ import * as act from "./actions";
 import type { ClientStep } from "./actions";
 import { pillCls } from "../ui";
 import StepGuide from "../StepGuide";
+import YahooNote from "../YahooNote";
 
 type Screen = Exclude<ClientStep, { step: "error" } | { step: "loggedIn" }> | { step: "phone" } | { step: "verifyEmail" };
 
@@ -314,6 +315,7 @@ export default function LoginFlow({
           intro={`We sent a 6-digit code to ${screen.maskedEmail}. Enter it and choose your PIN. Not in your inbox? Check your Spam folder.`}
           onSubmit={() => go(() => act.completeSignup(cell, code, pin1, pin2))}
         >
+          <YahooNote email={screen.maskedEmail} busy={busy} onChange={() => { setCode(""); setEmail(""); setScreen({ step: "create" }); }} />
           {codeField}
           {newPinFields}
           <Submit busy={busy}>Create account</Submit>
@@ -351,6 +353,7 @@ export default function LoginFlow({
           intro={`We sent a code to ${screen.maskedEmail}. Enter it and choose your PIN. Not in your inbox? Check your Spam folder.`}
           onSubmit={() => go(() => act.completeStarter(cell, code, pin1, pin2))}
         >
+          <YahooNote email={screen.maskedEmail} busy={busy} onChange={() => { setCode(""); setEmail(""); setScreen({ step: "starterEmail" }); }} />
           {codeField}
           {newPinFields}
           <Submit busy={busy}>Set PIN</Submit>
@@ -404,6 +407,7 @@ export default function LoginFlow({
           intro={`We sent a code to ${screen.maskedEmail}. Not in your inbox? Check your Spam folder.`}
           onSubmit={() => go(() => act.completeVerify(cell, pin, code))}
         >
+          <YahooNote email={screen.maskedEmail} busy={busy} onChange={() => { setCode(""); setEmail(""); setScreen({ step: "verifyEmail" }); }} />
           {codeField}
           <Submit busy={busy}>Verify and log in</Submit>
           {resend(() => act.sendVerifyCode(cell, pin, email || null))}
@@ -418,6 +422,7 @@ export default function LoginFlow({
           intro={`We sent a code to ${screen.maskedEmail}. Enter it and choose a new PIN. Not in your inbox? Check your Spam folder.`}
           onSubmit={() => go(() => act.completeReset(cell, code, pin1, pin2))}
         >
+          <YahooNote email={screen.maskedEmail} />
           {codeField}
           {newPinFields}
           <Submit busy={busy}>Save PIN</Submit>
