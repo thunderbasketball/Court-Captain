@@ -14,7 +14,7 @@ import { familyPlayers, parentOf } from "@/lib/family-players";
 import LoginFlow from "../../login/LoginFlow";
 import FamilyTryouts from "./FamilyTryouts";
 import InterestMapImage from "./InterestMap";
-import { mapCounts } from "@/lib/tryout-map";
+import { MIN_MAP_TOWNS, mapCounts } from "@/lib/tryout-map";
 import { signupSources } from "@/lib/tryout-marketing";
 
 const SITE = process.env.APP_URL?.startsWith("https://")
@@ -126,7 +126,7 @@ async function Tryouts({
           </div>
         </div>
       </header>
-      <div className={`${card} p-5`}>
+      <div id="register" className={`${card} scroll-mt-4 p-5`}>
         {p.tryouts.length ? (
           <Family
             programId={p.programId}
@@ -145,7 +145,7 @@ async function Tryouts({
         <SourceChart programId={p.programId} />
       </Suspense>
       <Suspense fallback={null}>
-        <InterestMap programId={p.programId} />
+        <InterestMap programId={p.programId} open={p.tryouts.length > 0} />
       </Suspense>
       <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-white/60">
         Powered by{" "}
@@ -198,20 +198,40 @@ async function Family({
   );
 }
 
-// 📍 Where our tryout players are from (Earl, Dec 26): pins on home towns only (blue Boys, pink Girls); no names.
-async function InterestMap({ programId }: { programId: string }) {
+// 📍 Where our tryout players are from (Earl, Dec 26; Dec 27): one pin per home town and gender (blue Boys, pink Girls),
+// no counts and no names, framed wide around the towns. Shown once players come from MIN_MAP_TOWNS towns; before that,
+// an invitation to be one of the first. Either way, how many registered in the last 7 days (when any did). All real.
+async function InterestMap({ programId, open }: { programId: string; open: boolean }) {
   const c = await mapCounts(db, programId);
-  if (!c.towns) return null;
-  const players = c.boys + c.girls;
+  const week = c.week > 0 && (
+    <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+      🔥 {c.week} player{c.week === 1 ? "" : "s"} registered this week
+    </p>
+  );
+  if (c.towns < MIN_MAP_TOWNS) {
+    if (!open) return null;
+    return (
+      <div className={`${card} mt-4 space-y-2 p-4 text-center`}>
+        <h2 className="font-bold">📍 Be one of the first from your town</h2>
+        {week}
+        <p className="text-sm text-zinc-600 dark:text-zinc-300">Register above, and your town&apos;s pin goes on our tryout map.</p>
+        <a href="#register" className="inline-block rounded-full bg-thunder-blue px-4 py-2 text-sm font-bold text-white hover:bg-blue-700">
+          Register now ↑
+        </a>
+      </div>
+    );
+  }
   return (
     <div className={`${card} mt-4 space-y-2 p-4`}>
       <h2 className="font-bold">📍 Where our tryout players are from</h2>
       <p className="text-sm text-zinc-600 dark:text-zinc-300">
-        {players} player{players === 1 ? "" : "s"} from {c.towns} town{c.towns === 1 ? "" : "s"} so far:{" "}
-        <span className="font-semibold text-blue-700 dark:text-blue-400">● {c.boys} boys</span> ·{" "}
-        <span className="font-semibold text-pink-700 dark:text-pink-400">● {c.girls} girls</span>
+        Players from {c.towns} towns so far:{" "}
+        <span className="font-semibold text-blue-700 dark:text-blue-400">● Boys</span> ·{" "}
+        <span className="font-semibold text-pink-700 dark:text-pink-400">● Girls</span>
       </p>
-      <InterestMapImage src={`/tryouts/${programId}/map.png`} />
+      {week}
+      {/* The link changes with the sign-ups and the map's look, so a phone never shows an older saved picture. */}
+      <InterestMapImage src={`/tryouts/${programId}/map.png?v=sq${c.towns}-${c.boys}-${c.girls}`} />
       <p className="text-xs text-zinc-500">Each pin is a home town, not an address. No names are shown.</p>
     </div>
   );

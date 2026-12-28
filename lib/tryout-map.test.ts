@@ -49,7 +49,9 @@ describe("tryout interest map", () => {
     expect(asked.sort()).toEqual(["chattanooga, tn", "dalton, ga", "nowhere, tn"]); // only towns are sent
     await mapPins(db.pool, program, fakeGoogle);
     expect(asked).toHaveLength(3); // kept: not asked again, even the town Google didn't find
-    expect(await mapCounts(db.pool, program)).toEqual({ boys: 3, girls: 2, towns: 3 });
+    expect(await mapCounts(db.pool, program)).toEqual({ boys: 3, girls: 2, towns: 3, week: 5 }); // week: all 5 registered just now
+    // Registered more than 7 days ago: not in "this week".
+    expect((await mapCounts(db.pool, program, new Date(Date.now() + 8 * 86_400_000))).week).toBe(0);
   });
 
   it("leaves out withdrawn players", async () => {
@@ -58,11 +60,29 @@ describe("tryout interest map", () => {
     expect(pins.some((p) => p.gender === "Girls")).toBe(false);
   });
 
-  it("draws Boys blue and Girls pink with their counts", () => {
-    const url = staticMapUrl([{ lat: 35.04, lng: -85.31, gender: "Girls", count: 2 }, { lat: 35.04, lng: -85.31, gender: "Boys", count: 12 }], "k");
-    const markers = new URL(url).searchParams.getAll("markers");
-    expect(markers[0]).toBe("color:0xec4899|label:2|35.0400,-85.2900");
+  it("draws Boys blue and Girls pink, one pin per town, no counts, on a square the pins fill", () => {
+    const url = new URL(
+      staticMapUrl(
+        [
+          { lat: 35.04, lng: -85.31, gender: "Girls", count: 2 },
+          { lat: 35.04, lng: -85.31, gender: "Boys", count: 12 },
+          { lat: 34.77, lng: -84.97, gender: "Boys", count: 1 },
+        ],
+        "k",
+      ),
+    );
+    const markers = url.searchParams.getAll("markers");
+    expect(markers[0]).toBe("color:0xec4899|35.0400,-85.2900");
     expect(markers[1]).toBe("color:0x2563eb|35.0400,-85.3300");
+    // Square, at the closest zoom where the pins fit; the side set by them (north to south here).
+    const [w, h] = url.searchParams.get("size")!.split("x").map(Number);
+    expect(w).toBe(h);
+    expect(w).toBeGreaterThan(200);
+    expect(w).toBeLessThanOrEqual(640);
+    expect(url.searchParams.get("zoom")).toBe("11"); // Chattanooga to Dalton fits at 11
+    // One town: its area.
+    const one = new URL(staticMapUrl([{ lat: 35.04, lng: -85.31, gender: "Boys", count: 1 }], "k"));
+    expect([one.searchParams.get("zoom"), one.searchParams.get("size")]).toEqual(["10", "400x400"]);
     expect(townKey("Signal Mountain", "TN")).toBe("signal mountain, tn");
     expect(townKey("=cmd()", "TN")).toBeNull();
   });

@@ -24,6 +24,26 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.22.1",
+    kind: "minor",
+    date: "2026-12-27",
+    title: "A better tryout map",
+    items: [
+      {
+        key: "tryout-map-wide",
+        title: "A closer tryout map, and how many signed up this week",
+        purpose: "For families on a tryout registration page: a square map zoomed in on the towns players come from, and how many registered in the last 7 days.",
+        how: [
+          "Open a tryout registration page: 📍 Where our tryout players are from shows a pin on each home town (blue Boys, pink Girls), on a square map zoomed in to fit them.",
+          "🔥 (number) players registered this week counts the last 7 days.",
+          "Until players come from 5 towns, the card says Be one of the first from your town, with Register now.",
+        ],
+        who: ["public", "parent", "director", "admin", "owner"],
+        needs: ["court-players"],
+      },
+    ],
+  },
+  {
     version: "2.1.21.1",
     kind: "minor",
     date: "2026-12-27",
