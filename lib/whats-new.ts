@@ -24,6 +24,25 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.24.1",
+    kind: "minor",
+    date: "2026-12-29",
+    title: "What needs handling, on top",
+    items: [
+      {
+        key: "needs-attention",
+        title: "⚠ Needs your attention, at the top of the page",
+        purpose:
+          "For Owners, Admins and Directors: anything waiting on you (roster changes to approve, invoices past due, join requests, uniform requests and the like) now shows at the top of the page instead of only as a red button in the menu.",
+        how: [
+          "When something needs handling, a red ⚠ Needs your attention box shows at the top of the page, with a button for each card that's waiting.",
+          "Tap a button to open that card; once it's handled, its button goes away, and the box goes when nothing's left.",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "2.1.23.1",
     kind: "minor",
     date: "2026-12-28",

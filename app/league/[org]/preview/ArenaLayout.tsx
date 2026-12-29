@@ -1682,6 +1682,30 @@ export default function ArenaLayout({
                 </span>
               </button>
             )}
+            {/* ⚠ Needs your attention (Earl, Dec 29: what needs handling shows on top, not only in a menu): every card of
+              the organization's (or the League's) flagged red, each a button that opens it. At a Glance is already on
+              top, and the open card isn't repeated. Only while seen as Owner, Admin or Director. */}
+            {staff && !team && (() => {
+              const due = orgCards.filter((c) => c.alert && !c.hidden && c.key !== "home" && manage !== `org-${c.key}`);
+              return due.length > 0 ? (
+                <div className="rounded-2xl bg-red-50 p-3 shadow-lg ring-2 ring-red-500 dark:bg-red-950/60">
+                  <p className="mb-2 px-1 text-sm font-black text-red-700 dark:text-red-200">⚠ Needs your attention</p>
+                  <div className="flex flex-wrap gap-2">
+                    {due.map((c) => (
+                      <button
+                        key={c.key}
+                        type="button"
+                        onClick={() => openManage(`org-${c.key}`)}
+                        className="rounded-xl bg-red-600 px-3 py-2 text-left text-sm font-bold text-white shadow hover:bg-red-500"
+                      >
+                        {c.title}
+                        {c.count != null && c.count !== "" && <span className="ml-1 font-medium opacity-80">({c.count})</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null;
+            })()}
             {/* 👋 About us (Earl, Dec 27): for the public view, open for a visitor who follows no team, closed for followers. */}
             {about && (about.about || about.register.length > 0 || about.photos.length > 0) && !glanceOn && !team && !manage && (
               <AboutCard about={about} name={orgName} startOpen={followed.length === 0} />
