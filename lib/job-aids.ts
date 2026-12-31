@@ -815,7 +815,7 @@ export const JOB_AIDS: readonly JobAid[] = [
         title: "What red means",
         kind: "bullets",
         items: [
-          "Games to officiate flashes red, and so does its day, only while a game within the next 96 hours (4 days) has an open referee spot.",
+          "Games to officiate flashes red, and so does its day, only while a game within the next 6 days has an open referee spot.",
           "Open spots on later games show \"n open\" in amber on the gym, without flashing.",
         ],
       },

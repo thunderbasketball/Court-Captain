@@ -27,6 +27,7 @@ import {
 } from "./GenderView";
 import { isLive } from "./live";
 import { Standings, teamPoints, pickDays, ranked, tint } from "./parts";
+import type { SetupView } from "@/lib/org-setup";
 
 export default function GameDayView({
   org,
@@ -41,6 +42,7 @@ export default function GameDayView({
   register = false,
   officials = false,
   orgs = [],
+  allOrgs = null,
   roles = [],
   ownerGlance = null,
   visible = {},
@@ -58,6 +60,7 @@ export default function GameDayView({
   viewing = null,
   orgCards = [],
   orgCardsLater = null,
+  setup = null,
   teamTools = null,
   teamToolsLater = null,
   prebuilt = [],
@@ -98,6 +101,7 @@ export default function GameDayView({
   register?: boolean; // D's header: Register a team (registration open)
   officials?: boolean; // D's header: Become an official (taking applications)
   orgs?: SwitchOrg[]; // D's logo: the person's organizations, to switch
+  allOrgs?: SwitchOrg[] | null; // CourtCaptain staff: every organization, for View as org
   roles?: ViewRole[]; // D's header: See it as (logged in)
   visible?: Record<string, Who[]>; // D: 👁 Visible to, who sees each card by name (from the server)
   ownerGlance?: React.ReactNode; // D's At a Glance for an Owner or Admin (from the server)
@@ -119,6 +123,7 @@ export default function GameDayView({
   teamToolsLater?: Promise<{ key: string; parts: Record<string, TeamParts | null> } | null> | null; // their coached teams' parts, sent after the page
   prebuilt?: string[]; // those teams' ids
   orgCardsLater?: Promise<OrgCardItem[]> | null; // the League's own Home cards, after the page
+  setup?: SetupView | null; // 📋 Get set up (ArenaLayout)
   orgCards?: OrgCardItem[]; // D: the organization picked (not the League): its Home's cards, as the menus' buttons
   orgCard?: React.ReactNode; // D: the open one's body (built on the server)
   cameFrom?: { slug: string; name: string } | null; // came by 🏆 League view from this organization's public view
@@ -337,6 +342,7 @@ export default function GameDayView({
       register={register}
       officials={officials}
       orgs={orgs}
+      allOrgs={allOrgs}
       roles={roles}
       ownerGlance={ownerGlance}
       visible={visible}
@@ -353,6 +359,7 @@ export default function GameDayView({
       viewing={viewing}
       orgCards={orgCards}
       orgCardsLater={orgCardsLater}
+      setup={setup}
       teamTools={teamTools}
       teamToolsLater={teamToolsLater}
       prebuilt={prebuilt}

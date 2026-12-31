@@ -1,16 +1,17 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb, grant } from "./testing/db";
-import { answerGame, assignOfficial, assignmentsToAccept, myOfficiating, officialsBoard, officiatingSummary, removeOfficialFrom } from "./officiating-schedule";
+import { answerGame, askReplacement, assignOfficial, assignmentsToAccept, myOfficiating, officialsBoard, officiatingSummary, removeOfficialFrom } from "./officiating-schedule";
 import type { OfficialsBoard } from "./officiating-schedule";
 import { addConflict, conflictTeams, myConflicts, removeConflict } from "./official-conflicts";
 
-// Open spots on games starting within 96 hours (what flashes red), from the board.
+// Open spots on games starting within 6 days (what flashes red), from the board.
 const soonOf = (b: OfficialsBoard) =>
   b.days.flatMap((d) => d.gyms.flatMap((g) => g.games)).reduce((n, x) => n + (x.soon ? x.spots.filter((p) => !p.official).length : 0), 0);
 import { addScrimmage, updateScrimmage, upcomingScrimmages } from "./scrimmages";
 import { gymScoresheets } from "./scoresheets";
 import { playedGames, setWorked } from "./officials-worked";
 import { crewSizes, setCrewSize, setProgramCrewMinimum } from "./official-crew";
+import { lookingForOfficials } from "./officials-looking";
 
 const ORG = "sc-officials";
 
@@ -234,6 +235,15 @@ describe("scheduling officials on games", () => {
     const board = (await officialsBoard(deps(), otto, ORG))!;
     const spot = (id: string) => board.days[0].gyms.flatMap((g) => g.games).find((x) => x.id === id)!.spots[0];
     expect([spot(g1).answer, spot(g3).answer]).toEqual(["yes", "no"]);
+    // Confirmed: no cancelling (Earl, Dec 31). Ask to be replaced instead; only a confirmed game; the board shows it.
+    expect(await answerGame(deps(), rita, { gameId: g1, answer: "no" })).toMatchObject({ ok: false, message: expect.stringContaining("Ask to be replaced") });
+    expect(await answerGame(deps(), rita, { gameId: g1, answer: null })).toMatchObject({ ok: false });
+    expect(await askReplacement(deps(), rita, { gameId: g3, note: "" })).toMatchObject({ ok: false }); // not confirmed
+    expect(await askReplacement(deps(), sam, { gameId: g1, note: "" })).toMatchObject({ ok: false }); // not on it
+    expect(await askReplacement(deps(), rita, { gameId: g1, note: "  Family   trip " })).toEqual({ ok: true });
+    expect((await myOfficiating(deps(), "5550101"))[0]).toMatchObject({ answer: "yes", replaceAsked: true });
+    const asked = (await officialsBoard(deps(), otto, ORG))!.days[0].gyms.flatMap((g) => g.games).find((x) => x.id === g1)!.spots[0];
+    expect(asked.replace).toMatchObject({ note: "Family trip" });
     // Moved to the other spot of the same game: the answer stays. A different official in that spot: asks again.
     expect(await assignOfficial(deps(), otto, ORG, { gameId: g1, position: 2, officialId: "5550101", from: { gameId: g1, position: 1 } })).toEqual({ ok: true });
     expect((await myOfficiating(deps(), "5550101"))[0]).toMatchObject({ position: 2, answer: "yes" });
@@ -253,9 +263,11 @@ describe("scheduling officials on games", () => {
     await assignOfficial(deps(), otto, ORG, { gameId: g3, position: 2, officialId: "5550102" });
     const board = (await officialsBoard(deps(), otto, ORG))!;
     expect(await officiatingSummary(deps(), otto, ORG)).toEqual({ games: board.days.reduce((n, d) => n + d.games, 0), open: board.open, soon: soonOf(board) });
-    expect(await officiatingSummary(deps(), otto, ORG)).toEqual({ games: 3, open: 4, soon: 4 }); // Saturday's games: within 96 hours
-    // Six days out: the same open spots, but none within 96 hours, so nothing flashes red.
-    const early = { pool: db.pool, now: () => new Date("2026-11-08T15:00:00Z") };
+    expect(await officiatingSummary(deps(), otto, ORG)).toEqual({ games: 3, open: 4, soon: 4 }); // Saturday's games: within 6 days
+    // Just under 6 days out: red now (Earl, Dec 31: 6 days, was 96 hours).
+    expect((await officiatingSummary({ pool: db.pool, now: () => new Date("2026-11-08T16:00:00Z") }, otto, ORG))!.soon).toBeGreaterThan(0);
+    // A week out: the same open spots, but none within 6 days, so nothing flashes red.
+    const early = { pool: db.pool, now: () => new Date("2026-11-07T15:00:00Z") };
     expect(await officiatingSummary(early, otto, ORG)).toEqual({ games: 3, open: 4, soon: 0 });
     expect(soonOf((await officialsBoard(early, otto, ORG))!)).toBe(0);
     expect(await officiatingSummary(deps(), director, ORG)).toBeNull();
@@ -426,6 +438,24 @@ describe("scheduling officials on games", () => {
     expect(await removeConflict(deps(), otto, mine[0].id)).toMatchObject({ ok: false });
     expect(await removeConflict(deps(), rita, mine[0].id)).toEqual({ ok: true });
     expect(await assignOfficial(deps(), otto, ORG, { gameId: key, position: 2, officialId: "5550101" })).toEqual({ ok: true });
+  });
+
+  it("📣 Looking for officials: free officials for a Game Day, most games worked first; not Recruits, not ones on it or unavailable", async () => {
+    expect(await assignOfficial(deps(), otto, ORG, { gameId: g1, position: 1, officialId: "5550101" })).toEqual({ ok: true });
+    // Saturday itself: Rita's on a game, Rick's a Recruit, so only Sam.
+    expect((await lookingForOfficials(deps(), otto, ORG, "2026-11-14"))!.map((o) => [o.name, o.games, o.level])).toEqual([["Sam Ump", 0, null]]);
+    // The week after (Rita has worked one by then): Rita first, then Sam.
+    const later = { pool: db.pool, now: () => new Date("2026-11-16T15:00:00Z") };
+    expect((await lookingForOfficials(later, otto, ORG, "2026-11-21"))!.map((o) => [o.name, o.games, o.cell])).toEqual([
+      ["Rita Ref", 1, "4235550101"], // Certified
+      ["Sam Ump", 0, "4235550102"],
+    ]);
+    // Sam said he can't work the 21st: left off.
+    const day = (await db.pool.query<{ id: string }>("insert into game_days (day, created_by) values ('2026-11-21', 't') returning id::text")).rows[0].id;
+    await db.pool.query(`insert into official_availability (org, coach_id, game_day_id, all_day, hours, set_at) values ('${ORG}', '5550102', $1, false, '{}', now())`, [day]);
+    expect((await lookingForOfficials(later, otto, ORG, "2026-11-21"))!.map((o) => o.name)).toEqual(["Rita Ref"]);
+    // Only the group's Assigners.
+    expect(await lookingForOfficials(deps(), person("5550101"), ORG, "2026-11-14")).toBeNull();
   });
 
   it("after a game: its Assigners put down who actually officiated (last 14 days); ratings and the mark follow", async () => {

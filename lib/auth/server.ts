@@ -38,6 +38,8 @@ export async function setSessionCookie(token: string, expires: Date) {
   });
   // Each login starts in the new view (Earl, Dec 21): the Classic view is chosen again if wanted.
   (await cookies()).delete(CLASSIC_COOKIE);
+  // A new login shows the Assigner's 🦓 Your next Game Day again (Earl, Dec 31), whenever it was last seen.
+  (await cookies()).delete("assigner_day_seen");
   // Remember this device's coach (lib/device-coach): a public page can then ask them to log in to confirm their games.
   // A problem here never stops the login.
   try {

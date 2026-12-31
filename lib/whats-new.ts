@@ -24,6 +24,90 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.27.1",
+    kind: "minor",
+    date: "2026-12-31",
+    title: "Get set up: an organization's first steps",
+    items: [
+      {
+        key: "assigner-never-logged-in",
+        title: "🦓 Who hasn't logged in yet, with a text for each",
+        who: ["director", "admin", "owner"],
+        purpose: "For officials groups' Assigners: officials on your next Game Day who have never logged in can't confirm their games.",
+        how: [
+          "The 🦓 Your next Game Day pop-up lists them under 📱 Haven't logged in to the app yet.",
+          "Tap 💬 Text how to log in beside a name: a text opens with their Game Day, your group's login link and the steps (cell number, emailed code, PIN, then ✓ each game).",
+          "Viewing as an Assigner (👁 View as) now shows their pop-up every time, so you can see what they see.",
+        ],
+      },
+      {
+        key: "looking-for-officials",
+        title: "📣 Looking for officials: text the ones who are free",
+        who: ["director", "admin", "owner"],
+        purpose: "For officials groups' Assigners: fill open referee spots fast by texting the officials who aren't on that day yet.",
+        how: [
+          "Games to officiate → open a Game Day with open spots (or the Officials Scheduler View) → 📣 Looking for officials.",
+          "It lists the officials not on a game that day and not marked unavailable, the most games worked first. Pick Most games, Certified, Experienced or Student (up to 20 each).",
+          "Change the message if you like, then tap 💬 Text these: one group text opens on your phone or Mac, from your own number.",
+        ],
+      },
+      {
+        key: "officiate-red-6-days",
+        title: "Games to officiate turns red 6 days ahead",
+        who: ["director", "admin", "owner"],
+        purpose: "For officials groups' Assigners: more warning before a game day with an empty referee spot.",
+        how: [
+          "Games to officiate (and its ⚠ Needs your attention button) turns red only while a game in the next 6 days still has a referee spot with nobody on it. It was 4 days.",
+          "Open spots on later games still show \"n open\" in amber, without red.",
+        ],
+      },
+      {
+        key: "assigner-next-day",
+        title: "🦓 Your next Game Day, when you open the app",
+        purpose: "For officials groups' Assigners: a breakdown of the next Game Day each time you open the app.",
+        how: [
+          "Open the app: 🦓 Your next Game Day shows its games, spots filled and open, officials scheduled, confirmed and waiting, then each gym.",
+          "Officials who asked to be replaced are listed at the top: put someone else in their spot on Games to officiate (🔁 Replace marks the spot).",
+          "Tap OK. It shows again each time you log in, and 3 hours after you last saw it (every hour while spots are open, someone said no or asked to be replaced).",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-officials"],
+      },
+      {
+        key: "official-ask-replace",
+        title: "Confirmed games: Ask to be replaced",
+        purpose: "For officials: once you've confirmed a game, you can't cancel it; ask the Assigner to put someone else on.",
+        how: [
+          "Your games: a confirmed game shows ✓ Confirmed and Ask to be replaced (no ✗ any more).",
+          "Tap Ask to be replaced, add why if you like, then Ask to be replaced. You stay on the game until the Assigner puts someone else on.",
+        ],
+        who: ["official"],
+      },
+      {
+        key: "officials-day-crew",
+        title: "Who's confirmed, for each Game Day",
+        purpose: "For officials groups' Assigners: see at a glance who's scheduled and who's confirmed each day.",
+        how: [
+          "Games to officiate: each day shows \"12 scheduled · 9 ✓\" (and ✗ for any who said no).",
+          "Open the day, then Officials scheduled: each gym with its officials, ✓ confirmed, ✗ said no, or … waiting.",
+        ],
+        who: ["director", "admin", "owner"],
+        needs: ["court-officials"],
+      },
+      {
+        key: "get-set-up",
+        title: "📋 Get set up",
+        purpose: "For a club, school or organization's Owners, Admins and Directors: what's left to set up, on top until it's done.",
+        how: [
+          "At the top of the page: 📋 Get set up lists your logo, your teams, a Head Coach for each, registering a team for an event, and your gym (only if you host games or have practice slots).",
+          "Each line ticks itself once it's done in the app, and says where to do it.",
+          "The card goes away once every step is done. Tap Not now to put it away for a month (for everyone in your organization); it asks again after that while a step is left.",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+    ],
+  },
+  {
     version: "2.1.26.1",
     kind: "minor",
     date: "2026-12-31",

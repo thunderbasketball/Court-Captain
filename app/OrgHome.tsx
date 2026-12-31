@@ -917,7 +917,7 @@ export async function homeCardList(
             key: "games",
             title: "Games to officiate",
             count: toOfficiate.games,
-            alert: toOfficiate.soon > 0, // referee spots still open on games within 96 hours
+            alert: toOfficiate.soon > 0, // referee spots still open on games within 6 days
             body: <GamesToOfficiateCard org={org} user={user} />,
           },
         ]

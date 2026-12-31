@@ -23,7 +23,13 @@ export const SPOTS = [1, 2, 3] as const; // up to 3 officials a game (261: each 
 
 export type BoardOfficial = { id: string; first: string; last: string; level: OfficialLevel | null };
 export type Answer = "yes" | "no" | null; // the official's ✓ / ✗ (null: not answered yet)
-export type BoardSpot = { position: number; official: { id: string; name: string; level?: OfficialLevel | null } | null; assignedBy: string | null; answer: Answer };
+export type BoardSpot = {
+  position: number;
+  official: { id: string; name: string; level?: OfficialLevel | null } | null;
+  assignedBy: string | null;
+  answer: Answer;
+  replace?: { at: string; note: string | null } | null; // they confirmed, then asked the Assigner to put someone else on (Earl, Dec 31)
+};
 export type BoardGame = {
   id: string; // the game's key: 's12' (a scrimmage) or 'm34' (a League game)
   kind: "Scrimmage" | "Exhibition" | "League" | "Other league"; // all but League games are tagged on the board
@@ -42,7 +48,7 @@ export type BoardGame = {
   suspended?: GameSuspension[]; // a League game: who's suspended for it (lib/suspensions)
 };
 // Open referee spots only flash red (the card, its day, its gym) on games starting within this many hours (Earl, Dec 6).
-export const SOON_HOURS = 96;
+export const SOON_HOURS = 144; // 6 days (Earl, Dec 31; was 96)
 export type BoardGym = { key: string; place: string; address: string | null; orgName: string; games: BoardGame[]; open: number };
 export type BoardDay = { date: string; gyms: BoardGym[]; games: number; open: number };
 // Each official's games (this group's and any other's), for "already on a game then" and back to back at another gym.
@@ -85,7 +91,7 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
       starts_at: Date;
       minutes: number;
       refs: number; // referees it takes: 1 (Kindergarten and 1st Grade) or 2
-      spots: { position: number; id: string; name: string; by: string; answer: Answer; level: OfficialLevel | null }[];
+      spots: { position: number; id: string; name: string; by: string; answer: Answer; level: OfficialLevel | null; replaceAt: string | null; replaceNote: string | null }[];
     }>(
       `select g.key, g.kind, g.league, to_char(g.starts_at at time zone $3, 'YYYY-MM-DD') as day, g.gym, g.place, g.address,
               o.name as org_name, g.home, g.away, g.starts_at, g.minutes, g.spots as refs,
@@ -93,6 +99,7 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
               coalesce((select json_agg(json_build_object('position', x.position, 'id', x.coach_id,
                                                           'name', u.first_name || ' ' || u.last_name, 'by', x.assigned_by,
                                                           'answer', x.response,
+                                                          'replaceAt', x.replace_asked_at, 'replaceNote', x.replace_note,
                                                           'level', (select oo.level from org_officials oo where oo.org = g.officials_org and oo.coach_id = x.coach_id)))
                           from game_officials x join users u on u.coach_id = x.coach_id
                          where x.game_key = g.key and x.officials_org = g.officials_org), '[]') as spots
@@ -131,7 +138,13 @@ export async function officialsBoard(deps: Deps, viewer: SessionUser, officialsO
       gyms.get(r.gym) ?? gyms.set(r.gym, { key: r.gym, place, address: r.address, orgName: r.org_name, games: [], open: 0 }).get(r.gym)!;
     const spots = SPOTS.slice(0, r.refs).map((position) => {
       const x = r.spots.find((y) => y.position === position);
-      return { position, official: x ? { id: x.id, name: x.name, level: x.level } : null, assignedBy: x?.by ?? null, answer: x?.answer ?? null };
+      return {
+        position,
+        official: x ? { id: x.id, name: x.name, level: x.level } : null,
+        assignedBy: x?.by ?? null,
+        answer: x?.answer ?? null,
+        replace: x?.replaceAt ? { at: x.replaceAt, note: x.replaceNote } : null,
+      };
     });
     gym.games.push({
       id: r.key,
@@ -316,6 +329,7 @@ export type MyOfficiatingGame = {
   position: number;
   partner: string | null; // the other referee, if one is set
   answer: Answer;
+  replaceAsked: boolean; // they asked the Assigner to put someone else on (after confirming)
   started: boolean;
   suspended?: GameSuspension[]; // a League game: who's suspended for it (lib/suspensions)
 };
@@ -335,9 +349,10 @@ export async function myOfficiating(deps: Pick<Deps, "pool" | "now">, coachId: s
     position: number;
     partner: string | null;
     response: Answer;
+    replace_asked: boolean;
   }>(
     `select g.key, g.kind, g.league, coalesce(go.short_name, go.name) as grp, o.name as org_name, g.home, g.away,
-            g.starts_at, g.minutes, g.place, g.address, x.position, x.response,
+            g.starts_at, g.minutes, g.place, g.address, x.position, x.response, x.replace_asked_at is not null as replace_asked,
             (select u.first_name || ' ' || u.last_name from game_officials y join users u on u.coach_id = y.coach_id
               where y.game_key = g.key and y.officials_org = g.officials_org and y.coach_id <> x.coach_id limit 1) as partner
        from ${LIVE}
@@ -362,6 +377,7 @@ export async function myOfficiating(deps: Pick<Deps, "pool" | "now">, coachId: s
     position: g.position,
     partner: g.partner,
     answer: g.response,
+    replaceAsked: g.replace_asked,
     started: g.starts_at.getTime() <= deps.now().getTime(),
     ...(g.key.startsWith("m") && out_.has(g.key.slice(1)) ? { suspended: out_.get(g.key.slice(1)) } : {}),
   }));
@@ -375,18 +391,48 @@ export async function answerGame(deps: Deps, viewer: SessionUser, input: { gameI
   if (input.answer !== "yes" && input.answer !== "no" && input.answer !== null) return { ok: false, message: "Tap ✓ or ✗." };
   return withTx(deps.pool, async (q) => {
     const row = (
-      await q.query<{ starts_at: Date }>(
-        `select g.starts_at from ${LIVE} where x.game_key = $1 and x.coach_id = $2 for update of x`,
+      await q.query<{ starts_at: Date; response: Answer }>(
+        `select g.starts_at, x.response from ${LIVE} where x.game_key = $1 and x.coach_id = $2 for update of x`,
         [gameId, viewer.coachId],
       )
     ).rows[0];
     if (!row) return { ok: false as const, message: "You're not on that game any more." };
     if (row.starts_at.getTime() <= deps.now().getTime()) return { ok: false as const, message: "That game has started." };
+    // Confirmed: no cancelling (Earl, Dec 31); they ask the Assigner to put someone else on instead.
+    if (row.response === "yes" && input.answer !== "yes")
+      return { ok: false as const, message: "You've confirmed this game. Tap Ask to be replaced and the Assigner will put someone else on." };
     await q.query("update game_officials set response = $3, responded_at = $4 where game_key = $1 and coach_id = $2", [
       gameId,
       viewer.coachId,
       input.answer,
       input.answer === null ? null : deps.now(),
+    ]);
+    return { ok: true as const };
+  });
+}
+
+// Ask to be replaced (Earl, Dec 31): an official who confirmed a game asks the Assigner to put someone else on it, with an
+// optional reason. Only their own confirmed spot, before the game starts. The Assigner sees it on the board and in their
+// pop-up; putting someone else in the spot removes the request with it.
+export async function askReplacement(deps: Deps, viewer: SessionUser, input: { gameId: unknown; note: unknown }): Promise<Result> {
+  const gameId = String(input.gameId ?? "");
+  if (!GAME.test(gameId)) return { ok: false, message: "That game wasn't found." };
+  const note = typeof input.note === "string" ? input.note.trim().replace(/\s+/g, " ").slice(0, 200) : "";
+  return withTx(deps.pool, async (q) => {
+    const row = (
+      await q.query<{ starts_at: Date; response: Answer }>(
+        `select g.starts_at, x.response from ${LIVE} where x.game_key = $1 and x.coach_id = $2 for update of x`,
+        [gameId, viewer.coachId],
+      )
+    ).rows[0];
+    if (!row) return { ok: false as const, message: "You're not on that game any more." };
+    if (row.starts_at.getTime() <= deps.now().getTime()) return { ok: false as const, message: "That game has started." };
+    if (row.response !== "yes") return { ok: false as const, message: "Tap ✗ if you can't make a game you haven't confirmed." };
+    await q.query("update game_officials set replace_asked_at = $3, replace_note = $4 where game_key = $1 and coach_id = $2", [
+      gameId,
+      viewer.coachId,
+      deps.now(),
+      note || null,
     ]);
     return { ok: true as const };
   });

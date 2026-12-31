@@ -25,7 +25,9 @@ export async function unregisteredTeams(q: Pick<Queryable, "query">, org: string
     `select count(*)::int as total,
             count(*) filter (where not exists (
               select 1 from scenic_teams st join scenic_registrations r on r.team_id = st.id join scenic_programs p on p.id = r.program_id
-               where ${thunder ? "st.thunder_team_id" : "st.org_team_id"} = t.id and p.ends_on >= $1::date and r.removed_by is null))::int as unregistered
+               where ${thunder ? "st.thunder_team_id" : "st.org_team_id"} = t.id and p.ends_on >= $1::date and r.removed_by is null)
+              -- a team whose Season hasn't started yet isn't counted (Earl, Dec 31: Spring teams made early, Spring starts Mar 1)
+              and not exists (select 1 from player_programs s where s.id = ${thunder ? "t.program_id" : "t.season_id"} and s.starts_on > $1::date))::int as unregistered
        from ${thunder ? "teams t" : "org_teams t where t.org = $2"}`,
     thunder ? [easternDate(now)] : [easternDate(now), org],
   );

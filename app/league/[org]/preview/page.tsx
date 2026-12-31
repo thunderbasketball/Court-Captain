@@ -28,6 +28,7 @@ import MyOfficiatingCard from "@/app/officiating/MyOfficiatingCard";
 import MyAvailabilityCard from "@/app/officiating/MyAvailabilityCard";
 import { stopActing } from "../../../act-as/actions";
 import { listOrgs, orgInfo } from "@/lib/org-registry";
+import { isPlatformAdmin } from "@/lib/platform";
 import { featureGroup, groupByFeatures } from "@/lib/org-groups";
 import { currentContexts } from "@/lib/contexts-server";
 import { recruitingOn } from "@/lib/officials";
@@ -73,6 +74,7 @@ import {
 } from "@/lib/my-league-teams";
 import { hasFeature } from "@/lib/features";
 import { openPrograms } from "@/lib/team-signup";
+import { setupView } from "@/lib/org-setup";
 
 // Each League team's club name (its organization's, else its partner's), for preview D's Clubs.
 async function clubNames(programId: string): Promise<Record<string, string>> {
@@ -229,10 +231,14 @@ async function Preview({
   ]);
   // Their Thunder teams in a Season count too (Earl, Dec 24: a Spring-only coach lands on Thunder, as its Coach).
   const ofTeams = [...new Set([...Object.values(homeOf), ...(seasonTeams.length ? ["thunder"] : [])])].sort();
-  const [orgs, officials] = await Promise.all([
+  const [orgs, officials, platformStaff] = await Promise.all([
     myOrgs(user, ofTeams),
     officiatingOf(user.coachId),
+    user.actingBy ? false : isPlatformAdmin(db, user.coachId),
   ]);
+  // CourtCaptain staff (Earl, Dec 31): View as org lists every organization, each opened as its Owner (staff hold Owner
+  // everywhere; checked again where it's opened).
+  const allOrgs = platformStaff ? await viewAsOrgs() : null;
   const view = await viewRoles(
     user.coachId,
     org,
@@ -240,7 +246,7 @@ async function Preview({
     now,
     !!user.actingBy,
     typeof sp.as === "string" ? sp.as : null,
-    orgs,
+    allOrgs ? [...orgs, ...allOrgs.filter((a) => !orgs.some((o) => o.slug === a.slug))] : orgs,
     leagueRoles,
     ofTeams,
     officials,
@@ -364,6 +370,14 @@ async function Preview({
           })
       : null;
   const extras = extrasP ? await extrasP : null;
+  // 📋 Get set up (Earl, Dec 31): the viewed organization's first steps; its staff only (checked in lib/org-setup).
+  const setup =
+    user && view.viewing.slug !== "scenic-city" && isOrgSlug(view.viewing.slug)
+      ? await setupView(db, user, view.viewing.slug).catch((e) => {
+          console.error("Get set up failed:", e);
+          return null;
+        })
+      : null;
   const side = {
     hostDays: atLeague ? hostDays : null,
     reports,
@@ -392,7 +406,7 @@ async function Preview({
       {user.actingBy && (
         <form
           action={stopActing}
-          className="sticky top-2 z-50 mb-4 flex h-10 items-center justify-between gap-3 rounded-2xl bg-thunder-orange px-4 text-sm font-medium text-white shadow-lg"
+          className="sticky top-2 z-50 mb-4 flex min-h-11 items-center justify-between gap-3 rounded-2xl bg-thunder-orange px-4 py-2 text-sm font-medium text-white shadow-lg"
         >
           <input
             type="hidden"
@@ -400,7 +414,12 @@ async function Preview({
             value={`/league/${org}/preview${current ? `?l=${current.id}` : ""}`}
           />
           <span className="min-w-0 truncate">
-            👁 Viewing as {user.firstName} {user.lastName} · view only
+            {/* Who is looking, and who they see it as (Earl, Dec 31). */}
+            👁 <strong>{user.actingBy.name}</strong> viewing as{" "}
+            <strong>
+              {user.firstName} {user.lastName}
+            </strong>{" "}
+            · view only
           </span>
           <button
             type="submit"
@@ -436,11 +455,13 @@ async function Preview({
             register={!!extras?.[2]}
             officials={!!extras?.[3]}
             orgs={orgs}
+            allOrgs={allOrgs}
             roles={view.roles}
             standing={view.standing}
             viewing={view.viewing.slug}
             orgCards={orgHome?.list ?? []}
             orgCardsLater={orgCardsLater}
+            setup={setup}
             teamTools={extras?.[4] ?? null}
             // Their own coached teams' parts, built with the page and sent after it (Earl, Dec 21: speed; no reload of the
             // whole page to ask for them).
@@ -1367,4 +1388,26 @@ async function OfficialsPanel({
       </CollapseCard>
     </div>
   );
+}
+
+// View as org (CourtCaptain staff only; Earl, Dec 31): every organization with its Owners (not CourtCaptain staff, who
+// hold Owner everywhere), each a 👁 to View as them.
+async function viewAsOrgs() {
+  const [orgs, owners] = await Promise.all([
+    listOrgs(db),
+    db.query<{ org: string; id: string; name: string }>(
+      `select r.org, u.coach_id as id, trim(u.first_name || ' ' || u.last_name) as name
+         from org_roles r join users u on u.coach_id = r.coach_id
+        where r.role = 'Owner' and not exists (select 1 from platform_admins p where p.coach_id = r.coach_id)
+        order by lower(u.last_name), lower(u.first_name)`,
+    ),
+  ]);
+  return orgs.map((o) => ({
+    slug: o.slug,
+    name: o.name,
+    logo: o.logo,
+    color: o.color,
+    group: "",
+    owners: owners.rows.filter((w) => w.org === o.slug).map(({ id, name }) => ({ id, name })),
+  }));
 }

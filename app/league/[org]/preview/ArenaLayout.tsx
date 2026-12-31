@@ -50,6 +50,10 @@ import { byGrade, score, tint } from "./parts";
 import OrgLogo from "../../../OrgLogo";
 import LeagueSpotlight from "../../../login/[org]/LeagueSpotlight";
 import { logout } from "../../../login/actions";
+import { actAs } from "../../../act-as/actions";
+import { Eye } from "../../../ViewAsButton";
+import SetupCard from "../../../SetupCard";
+import type { SetupView } from "@/lib/org-setup";
 
 // The organization picked's Home cards (not the League; Earl, Dec 9), as the menus' buttons: its title, count and alert.
 export type OrgCardItem = {
@@ -82,6 +86,7 @@ export type SwitchOrg = {
   logo: string | null;
   color?: string | null;
   group: string;
+  owners?: { id: string; name: string }[]; // View as org (CourtCaptain staff): its Owners, each to View as
 }; // group: its features ("CourtOrg + CourtSync")
 
 type Key =
@@ -119,6 +124,7 @@ export default function ArenaLayout({
   register,
   officials,
   orgs,
+  allOrgs = null,
   roles,
   results,
   resultsTitle,
@@ -139,6 +145,7 @@ export default function ArenaLayout({
   viewing = null,
   orgCards: orgCardsNow = [],
   orgCardsLater = null,
+  setup = null,
   teamTools = null,
   teamToolsLater = null,
   prebuilt = [],
@@ -177,6 +184,7 @@ export default function ArenaLayout({
   register: boolean; // team registration open: Register a team, top right of the header
   officials: boolean; // taking applications to officiate: Become an official, under it
   orgs: SwitchOrg[]; // the person's organizations: more than one, the logo opens a list to switch
+  allOrgs?: SwitchOrg[] | null; // CourtCaptain staff (Earl, Dec 31): every organization, under View as org
   roles: ViewRole[]; // logged in: See it as (their roles here, plus Public), on the Next Game Day row
   results: PublicGame[];
   resultsTitle: string;
@@ -205,6 +213,7 @@ export default function ArenaLayout({
   } | null> | null; // their coached teams', sent after the page
   prebuilt?: string[]; // those teams' ids (never asked for in the address)
   orgCardsLater?: Promise<OrgCardItem[]> | null; // the League's own Home cards, sent after the page (Earl, Dec 21: they took seconds)
+  setup?: SetupView | null; // 📋 Get set up: the viewed organization's first steps (its staff only; Earl, Dec 31)
   orgCard?: ReactNode; // the open one's body, built on the server
   cameFrom?: { slug: string; name: string } | null; // came by 🏆 League view from this organization: ← Back to it
   orgPublic?: ReactNode; // the organization picked (not the League), seen as Public: its own public information on top
@@ -379,6 +388,7 @@ export default function ArenaLayout({
   }, []);
   // Opens a Manage card (or the Scheduler) on the right in place of the view; again closes it.
   const [rolesOpen, setRolesOpen] = useState(false);
+  const [viewAsOpen, setViewAsOpen] = useState(false); // CourtCaptain's View as org list, opened in place
   const openManage = (k: NonNullable<typeof manage>) => {
     setMenu(false);
     setTeam(null);
@@ -1448,6 +1458,66 @@ export default function ArenaLayout({
                                 Viewing
                               </span>
                             )}
+                            {/* CourtCaptain staff (Earl, Dec 31): View as org, every organization as its Owner, listed in place. */}
+                            {!g.slug && allOrgs && allOrgs.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setViewAsOpen((v) => !v)}
+                                aria-expanded={viewAsOpen}
+                                className="rounded-full bg-amber-400 px-2 py-0.5 font-bold text-black hover:bg-amber-300"
+                              >
+                                👁 View as org {viewAsOpen ? "▴" : "▾"}
+                              </button>
+                            )}
+                            {!g.slug && allOrgs && viewAsOpen && (
+                              <div className="mt-1 max-h-72 w-full space-y-0.5 overflow-y-auto rounded-xl bg-black/20 p-1">
+                                {[...allOrgs]
+                                  .sort((a, b) => a.name.localeCompare(b.name))
+                                  .map((x) => (
+                                    <div key={x.slug} className="rounded-lg">
+                                    <div className="flex items-center gap-1">
+                                    <a
+                                      href={asHref(x.slug)}
+                                      onClick={(e) => {
+                                        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                                        e.preventDefault();
+                                        // One Owner: View as them (Earl, Dec 31); several: pick one under it; none: as yourself.
+                                        if ((x.owners?.length ?? 0) > 1) return;
+                                        if (x.owners?.length === 1) {
+                                          void actAs(x.owners[0].id, asHref(x.slug));
+                                          return;
+                                        }
+                                        setRolesOpen(false);
+                                        setViewAsOpen(false);
+                                        pickRole("owner");
+                                        switchOrg(x.slug, true);
+                                      }}
+                                      className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 font-semibold text-white hover:bg-white/15"
+                                    >
+                                      <OrgLogo
+                                        src={x.logo}
+                                        name={x.name}
+                                        color={x.color ?? undefined}
+                                        className="size-5 shrink-0 rounded-full bg-white text-[9px]"
+                                      />
+                                      <span className="truncate">{x.name}</span>
+                                    </a>
+                                    {x.owners?.length === 1 && <ViewAsOwner id={x.owners[0].id} name={x.owners[0].name} next={asHref(x.slug)} />}
+                                    </div>
+                                    {(x.owners?.length ?? 0) > 1 && (
+                                      <div className="mb-1 ml-9 space-y-0.5">
+                                        {x.owners!.map((w) => (
+                                          <div key={w.id} className="flex items-center gap-1 text-white/80">
+                                            <span className="truncate">{w.name}</span>
+                                            <ViewAsOwner id={w.id} name={w.name} next={asHref(x.slug)} />
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                    </div>
+                                  ))}
+                              </div>
+                            )}
                           </div>
                         );
                       })
@@ -1683,11 +1753,14 @@ export default function ArenaLayout({
                 </span>
               </button>
             )}
+            {/* 📋 Get set up (Earl, Dec 31): a new organization's first steps, on top until they're done. */}
+            {staff && !team && setup && <SetupCard setup={setup} />}
             {/* ⚠ Needs your attention (Earl, Dec 29: what needs handling shows on top, not only in a menu): every card of
               the organization's (or the League's) flagged red, each a button that opens it. At a Glance is already on
               top, and the open card isn't repeated. Only while seen as Owner, Admin or Director. */}
             {staff && !team && (() => {
-              const due = orgCards.filter((c) => c.alert && !c.hidden && c.key !== "home" && manage !== `org-${c.key}`);
+              // Every flagged card stays a button, the open one marked (Earl, Dec 31: one button for each section that needs you).
+              const due = orgCards.filter((c) => c.alert && !c.hidden && c.key !== "home");
               return due.length > 0 ? (
                 <div className="rounded-2xl bg-red-50 p-3 shadow-lg ring-2 ring-red-500 dark:bg-red-950/60">
                   <p className="mb-2 px-1 text-sm font-black text-red-700 dark:text-red-200">⚠ Needs your attention</p>
@@ -1697,7 +1770,10 @@ export default function ArenaLayout({
                         key={c.key}
                         type="button"
                         onClick={() => openManage(`org-${c.key}`)}
-                        className="rounded-xl bg-red-600 px-3 py-2 text-left text-sm font-bold text-white shadow hover:bg-red-500"
+                        aria-current={manage === `org-${c.key}` ? "true" : undefined}
+                        className={`rounded-xl px-3 py-2 text-left text-sm font-bold shadow ${
+                          manage === `org-${c.key}` ? "bg-white text-red-700 ring-2 ring-red-600" : "bg-red-600 text-white hover:bg-red-500"
+                        }`}
                       >
                         {c.title}
                         {c.count != null && c.count !== "" && <span className="ml-1 font-medium opacity-80">({c.count})</span>}
@@ -1709,7 +1785,7 @@ export default function ArenaLayout({
             })()}
             {/* 📝 For your teams (Earl, Dec 31): good news waiting (events open to register), yellow like What's New, not red. */}
             {staff && !team && (() => {
-              const good = orgCards.filter((c) => c.highlight && !c.alert && !c.hidden && manage !== `org-${c.key}`);
+              const good = orgCards.filter((c) => c.highlight && !c.alert && !c.hidden);
               return good.length > 0 ? (
                 <div className="rounded-2xl bg-amber-50 p-3 shadow-lg ring-2 ring-amber-400 dark:bg-amber-950/50">
                   <p className="mb-2 px-1 text-sm font-black text-amber-900 dark:text-amber-100">📣 Open for your teams</p>
@@ -1719,7 +1795,10 @@ export default function ArenaLayout({
                         key={c.key}
                         type="button"
                         onClick={() => openManage(`org-${c.key}`)}
-                        className="rounded-xl bg-amber-400 px-3 py-2 text-left text-sm font-bold text-black shadow hover:bg-amber-300"
+                        aria-current={manage === `org-${c.key}` ? "true" : undefined}
+                        className={`rounded-xl px-3 py-2 text-left text-sm font-bold text-black shadow ${
+                          manage === `org-${c.key}` ? "bg-white ring-2 ring-amber-500" : "bg-amber-400 hover:bg-amber-300"
+                        }`}
                       >
                         {c.title}
                         {c.count != null && c.count !== "" && <span className="ml-1 font-medium opacity-70">({c.count})</span>}
@@ -2063,5 +2142,33 @@ function AboutCard({ about, name, startOpen }: { about: PublicAbout; name: strin
         </div>
       )}
     </section>
+  );
+}
+
+// 👁 View as this Owner (CourtCaptain staff's View as org; Earl, Dec 31): the app as them, view only, starting on that
+// organization in the new view (actAs checks who may, and the page).
+function ViewAsOwner({ id, name, next }: { id: string; name: string; next: string }) {
+  const [busy, start] = useTransition();
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <span className="inline-flex items-center gap-1">
+      <button
+        type="button"
+        disabled={busy}
+        aria-label={`View as ${name} (view only)`}
+        title={`View as ${name} (view only)`}
+        onClick={() =>
+          start(async () => {
+            setErr(null);
+            const r = await actAs(id, next);
+            if (r && !r.ok) setErr(r.message);
+          })
+        }
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-white ring-1 ring-white/30 hover:bg-white/20 disabled:opacity-50"
+      >
+        <Eye />
+      </button>
+      {err && <span className="text-[10px] text-red-200">{err}</span>}
+    </span>
   );
 }

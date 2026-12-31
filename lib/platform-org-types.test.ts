@@ -18,6 +18,8 @@ describe("org types and features", () => {
   it("what each type starts with", () => {
     expect(startsWith("Officials")).toEqual(["alerts", "court-officials", "court-sync"]);
     expect(startsWith("School")).toEqual(["court-club", "court-facilities", "alerts"]);
+    // A League's starter pack: its events and the Scheduler (Earl, Dec 31).
+    expect(startsWith("League")).toEqual(["court-club", "court-facilities", "alerts", "court-teams", "court-sync"]);
   });
 
   it("staff only; each org under its type with its features; each feature with who has it", async () => {

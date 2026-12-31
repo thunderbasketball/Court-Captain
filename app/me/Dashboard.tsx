@@ -113,6 +113,7 @@ export default async function Dashboard({ user, coachId }: { user: SessionUser; 
                 directions: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(g.address ?? g.place)}`,
                 position: g.position,
                 partner: g.partner,
+                replaceAsked: g.replaceAsked,
                 answer: g.answer,
                 started: g.started,
                 suspended: g.suspended,

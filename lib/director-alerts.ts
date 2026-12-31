@@ -20,11 +20,14 @@ async function readDirectorAlerts(q: Pick<Queryable, "query">, now: Date): Promi
                or t.coach_first is not null
                or exists (select 1 from team_staff s join users u on u.coach_id = s.coach_id
                            where s.team_id = t.id and s.role = 'HeadCoach' and coalesce(trim(u.email), '') = '')
-               or not exists (select 1 from team_players p where p.team_id = t.id)) as missing,
+               -- no players yet: not a problem before its Season starts (Earl, Dec 31: Spring teams made early)
+               or (not exists (select 1 from team_players p where p.team_id = t.id)
+                   and not exists (select 1 from player_programs s where s.id = t.program_id and s.starts_on > $1::date))) as missing,
               coalesce((select json_agg(json_build_object('grade', p.grade, 'birthdate', to_char(g.birthdate, 'YYYY-MM-DD')))
                         from team_players p left join registrations g on g.registrant_id = p.registrant_id
                         where p.team_id = t.id), '[]') as players
        from teams t`,
+      [easternDate(now)],
     ),
     q.query<{ n: boolean }>(
       `select exists (select 1 from team_players p

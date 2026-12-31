@@ -25,6 +25,8 @@ import RateOfficialsPopup from "./RateOfficialsPopup";
 import IncidentReviewPopup from "./IncidentReviewPopup";
 import AcceptAssignmentsPopup from "./AcceptAssignmentsPopup";
 import EmailImpactPopup from "./EmailImpactPopup";
+import AssignerDayPopup from "./AssignerDayPopup";
+import { assignerNextDays } from "@/lib/assigner-day";
 import CoachCheckinSlot from "./checkin/CoachCheckinSlot";
 
 // Everything that pops up for a logged-in person (Earl, Dec 21: the same on the old pages, under AppHeader, and the new
@@ -37,9 +39,14 @@ export default function AppPopups({ user }: { user: SessionUser }) {
       <Suspense fallback={null}>
         <CoachCheckinSlot user={user} />
       </Suspense>
-      {!user.actingBy && (
+      {!user.actingBy ? (
         <Suspense fallback={null}>
           <Popups user={user} />
+        </Suspense>
+      ) : (
+        // View as (Earl, Dec 31): the Assigner's Game Day shows too, so you see what they see. Read only.
+        <Suspense fallback={null}>
+          <AssignerPreview user={user} />
         </Suspense>
       )}
     </>
@@ -54,7 +61,7 @@ async function Popups({ user }: { user: SessionUser }) {
       console.error(`${what} pop-up failed:`, e);
       return none;
     });
-  const [popups, week, rules, toRate, toAnswer, toAccept, impact, waivers] =
+  const [popups, week, rules, toRate, toAnswer, toAccept, impact, waivers, assignerDays] =
     await Promise.all([
       // Announcements: only read when something is unread.
       safe(
@@ -110,6 +117,8 @@ async function Popups({ user }: { user: SessionUser }) {
         waiversDue(db, user.coachId).then(async (d) => (d ? { due: d, org: (await orgInfo(db, d.players[0].org))?.name ?? "" } : null)),
         null,
       ),
+      // 🦓 An officials group's Assigner: their next Game Day at each login, then every 3 hours (a cookie; Earl, Dec 31).
+      (await cookies()).has("assigner_day_seen") ? [] : safe("Assigner's day", assignerNextDays(deps, user), []),
     ]);
   const needName = nameToFinish(user);
   // One at a time. The week's games come first (Earl, Dec 5): a coach within 96 hours of a game sees nothing else until
@@ -125,6 +134,8 @@ async function Popups({ user }: { user: SessionUser }) {
     <AcceptAssignmentsPopup items={toAccept} />
   ) : toRate ? (
     <RateOfficialsPopup games={toRate} />
+  ) : assignerDays.length > 0 ? (
+    <AssignerDayPopup days={assignerDays} />
   ) : needName ? (
     <NameNeededPopup
       first={user.firstName}
@@ -150,4 +161,12 @@ async function Popups({ user }: { user: SessionUser }) {
       {pick}
     </>
   );
+}
+
+async function AssignerPreview({ user }: { user: SessionUser }) {
+  const days = await assignerNextDays({ pool: db, now: () => new Date() }, user).catch((e) => {
+    console.error("Assigner's day pop-up failed:", e);
+    return [];
+  });
+  return days.length > 0 ? <AssignerDayPopup days={days} preview /> : null;
 }

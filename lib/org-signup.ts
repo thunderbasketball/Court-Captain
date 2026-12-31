@@ -29,7 +29,11 @@ export const KIND_LABEL: Record<(typeof ORG_KINDS)[number], string> = {
   Officials: "Officials Group",
   Organization: "Organization",
 };
-export const KIND_PRESET: Partial<Record<(typeof ORG_KINDS)[number], FeatureKey[]>> = { Officials: ["court-officials", "court-sync"] };
+// A League starts with its events and the Scheduler (Earl, Dec 31: starter packs, a clean start for each type).
+export const KIND_PRESET: Partial<Record<(typeof ORG_KINDS)[number], FeatureKey[]>> = {
+  League: ["court-teams", "court-sync"],
+  Officials: ["court-officials", "court-sync"],
+};
 export const ORG_COLORS = [
   "#1d4ed8",
   "#0f766e",

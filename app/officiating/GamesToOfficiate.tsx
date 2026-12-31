@@ -1,5 +1,6 @@
 "use client";
 
+import { dayCrew, gymCrews } from "@/lib/officiating-crew";
 import Suspensions from "../Suspensions";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -10,6 +11,7 @@ import type { GroupAvailability } from "@/lib/official-availability";
 import { TZ, easternDate } from "@/lib/time";
 import { useTouchDrag } from "../touch-drag";
 import { assignOfficialAction, removeOfficialFromAction } from "./actions";
+import LookingForOfficials from "./LookingForOfficials";
 
 const dayLabel = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
@@ -358,6 +360,15 @@ export function GamesToOfficiate({
                                         ✓
                                       </span>
                                     )}
+                                    {/* Confirmed, then asked to be replaced (Earl, Dec 31): put someone else in this spot. */}
+                                    {s.replace && !x.started && (
+                                      <span
+                                        title={`Asked to be replaced${s.replace.note ? `: ${s.replace.note}` : ""}`}
+                                        className="shrink-0 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-black uppercase"
+                                      >
+                                        🔁 Replace
+                                      </span>
+                                    )}
                                     {s.answer === null && !x.started && (
                                       <span title="Hasn't accepted yet" aria-label="Hasn't accepted yet" className="shrink-0 text-xs text-zinc-400">
                                         ⏳
@@ -490,6 +501,7 @@ export function GamesToOfficiate({
         </aside>
         <main className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
           {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
+          {d && d.open > 0 && <LookingForOfficials key={d.date} org={org} day={d.date} dayName={dayLabel(d.date)} open={d.open} />}
           {legend}
           <p className="text-xs text-zinc-500">
             Drag an official from the left into a spot (or tap one, then a spot). Drag one back to the left, or tap ✕, to take them off.
@@ -543,7 +555,7 @@ export function GamesToOfficiate({
       {legend}
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
       {board.days.map((d) => (
-        <Day key={d.date} d={d}>
+        <Day key={d.date} d={d} org={org}>
           {d.gyms.map((g) => (
             <details key={g.key} className="group/gym overflow-hidden rounded-xl bg-white ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
@@ -676,12 +688,15 @@ function SidePool({
   );
 }
 
-// Open spots on games starting within 96 hours (lib SOON_HOURS): the only ones that flash red.
+// Open spots on games starting within 6 days (lib SOON_HOURS): the only ones that flash red.
 const soonOpen = (games: BoardGame[]) => games.reduce((n, x) => n + (x.soon ? x.spots.filter((s) => !s.official).length : 0), 0);
 
-// A day's card: its games and open spots (flashing red only while a game within 96 hours has one), the gyms inside.
-function Day({ d, children }: { d: BoardDay; children: React.ReactNode }) {
+// A day's card: its games and open spots (flashing red only while a game within 6 days has one), the gyms inside.
+function Day({ d, org, children }: { d: BoardDay; org: string; children: React.ReactNode }) {
   const urgent = soonOpen(d.gyms.flatMap((g) => g.games)) > 0;
+  const crew = dayCrew(d);
+  const yes = crew.filter((c) => c.status === "yes").length;
+  const no = crew.filter((c) => c.status === "no").length;
   return (
     <details className="group overflow-hidden rounded-2xl bg-zinc-50 ring-1 ring-zinc-950/10 dark:bg-white/5 dark:ring-white/10">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
@@ -689,10 +704,51 @@ function Day({ d, children }: { d: BoardDay; children: React.ReactNode }) {
         <span className="flex items-center gap-2 text-xs text-zinc-500">
           <CantBadge n={cantCount(d.gyms.flatMap((g) => g.games))} />
           {plural(d.games, "game")} · {d.open ? `${d.open} open` : "all set"}
+          {crew.length > 0 && (
+            <span className="font-semibold text-zinc-700 dark:text-zinc-200">
+              · {crew.length} scheduled · <span className="text-green-700 dark:text-green-400">{yes} ✓</span>
+              {no > 0 && <span className="text-red-600 dark:text-red-400"> · {no} ✗</span>}
+            </span>
+          )}
           {chevron}
         </span>
       </summary>
-      <div className="space-y-2 px-3 pb-3">{children}</div>
+      <div className="space-y-2 px-3 pb-3">
+        {d.open > 0 && <LookingForOfficials org={org} day={d.date} dayName={dayLabel(d.date)} open={d.open} />}
+        {crew.length > 0 && (
+          <details className="group/c rounded-xl bg-white ring-1 ring-zinc-950/10 dark:bg-white/5 dark:ring-white/10">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <span>
+                Officials scheduled ({crew.length}) · <span className="text-green-700 dark:text-green-400">{yes} confirmed</span>
+                {no > 0 && <span className="text-red-600 dark:text-red-400"> · {no} said no</span>}
+                {crew.length - yes - no > 0 && <span className="font-normal text-zinc-500"> · {crew.length - yes - no} waiting</span>}
+              </span>
+              {chevron}
+            </summary>
+            <div className="space-y-2 px-3 pb-3 text-sm">
+              {gymCrews(d).map((g) => (
+                <div key={g.key}>
+                  <p className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">{g.place}</p>
+                  <ul className="grid gap-x-4 sm:grid-cols-2">
+                    {g.crew.map((c) => (
+                      <li key={c.id} className="flex items-center gap-2">
+                        <span aria-hidden className={c.status === "yes" ? "text-green-600" : c.status === "no" ? "text-red-600" : "text-zinc-400"}>
+                          {c.status === "yes" ? "✓" : c.status === "no" ? "✗" : "…"}
+                        </span>
+                        <span className="min-w-0 truncate">{c.name}</span>
+                        <span className="ml-auto shrink-0 text-xs text-zinc-500">
+                          {c.status === "yes" ? "confirmed" : c.status === "no" ? "said no" : "waiting"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+        {children}
+      </div>
     </details>
   );
 }

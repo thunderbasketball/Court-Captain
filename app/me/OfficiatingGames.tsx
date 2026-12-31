@@ -4,7 +4,7 @@ import Suspensions from "../Suspensions";
 import type { GameSuspension } from "@/lib/suspensions";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { answerGameAction } from "../officiating/actions";
+import { answerGameAction, askReplacementAction } from "../officiating/actions";
 
 type Answer = "yes" | "no" | null;
 export type MyGame = {
@@ -22,18 +22,37 @@ export type MyGame = {
   position: number;
   partner: string | null;
   answer: Answer;
+  replaceAsked?: boolean; // confirmed, then asked the Assigner to put someone else on
   started: boolean;
   suspended?: GameSuspension[]; // who's suspended for it
 };
 
 // Games to officiate on the dashboard: a card per date, each game one line (time, place, ✓ and ✗) that opens for the
 // rest (teams, address and Directions, referee spot, partner, group). ✓ = good for it, ✗ = can't make it; tapping the
-// same one again clears it. Saves at once.
+// same one again clears it. Saves at once. Once confirmed (✓) it can't be cancelled (Earl, Dec 31): Ask to be replaced
+// tells the Assigner, who puts someone else on.
 export default function OfficiatingGames({ games, canAnswer, expanded = false }: { games: MyGame[]; canAnswer: boolean; expanded?: boolean }) {
   const router = useRouter();
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
   const answerOf = (g: MyGame) => (g.id in answers ? answers[g.id] : g.answer);
+  const [asking, setAsking] = useState<string | null>(null); // the game whose Ask to be replaced is open
+  const [note, setNote] = useState("");
+  const [asked, setAsked] = useState<Record<string, boolean>>({});
+  const ask = (g: MyGame) => {
+    setError(null);
+    askReplacementAction(g.id, note)
+      .then((r) => {
+        if (!r.ok) setError({ id: g.id, text: r.message });
+        else {
+          setAsked((x) => ({ ...x, [g.id]: true }));
+          setAsking(null);
+          setNote("");
+          router.refresh();
+        }
+      })
+      .catch(() => setError({ id: g.id, text: "Couldn't save. Check your connection and try again." }));
+  };
 
   const answer = (g: MyGame, a: "yes" | "no") => {
     const before = answerOf(g);
@@ -102,6 +121,24 @@ export default function OfficiatingGames({ games, canAnswer, expanded = false }:
                       </details>
                       {g.started ? (
                         <span className="shrink-0 text-xs text-zinc-400">Started</span>
+                      ) : g.answer === "yes" ? (
+                        // Confirmed: no ✗ any more (Earl, Dec 31), only Ask to be replaced.
+                        <span className="flex shrink-0 flex-col items-end gap-1 self-start">
+                          <span className="rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">✓ Confirmed</span>
+                          {g.replaceAsked || asked[g.id] ? (
+                            <span className="text-xs font-medium text-amber-700 dark:text-amber-400">Asked to be replaced</span>
+                          ) : (
+                            canAnswer && (
+                              <button
+                                type="button"
+                                onClick={() => setAsking(asking === g.id ? null : g.id)}
+                                className="text-xs font-medium text-zinc-600 underline dark:text-zinc-300"
+                              >
+                                Ask to be replaced
+                              </button>
+                            )
+                          )}
+                        </span>
                       ) : (
                         <span className="flex shrink-0 gap-2 self-start">
                           <button
@@ -137,6 +174,26 @@ export default function OfficiatingGames({ games, canAnswer, expanded = false }:
                         </span>
                       )}
                     </div>
+                    {asking === g.id && (
+                      <div className="mt-2 space-y-2 rounded-xl bg-amber-50 p-3 text-sm ring-1 ring-amber-300 dark:bg-amber-950/40 dark:ring-amber-500/40">
+                        <p>You&apos;ve confirmed this game, so the Assigner will put someone else on it. You stay on it until they do.</p>
+                        <input
+                          value={note}
+                          onChange={(e) => setNote(e.target.value)}
+                          maxLength={200}
+                          placeholder="Why (optional)"
+                          className="w-full rounded-lg bg-white px-3 py-2 text-sm ring-1 ring-zinc-950/15 dark:bg-zinc-900 dark:ring-white/15"
+                        />
+                        <span className="flex justify-end gap-2">
+                          <button type="button" onClick={() => setAsking(null)} className="rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-zinc-950/15 dark:ring-white/20">
+                            Cancel
+                          </button>
+                          <button type="button" onClick={() => ask(g)} className="rounded-full bg-amber-500 px-3 py-1.5 text-xs font-bold text-black">
+                            Ask to be replaced
+                          </button>
+                        </span>
+                      </div>
+                    )}
                     {error?.id === g.id && <p className="mt-1 text-xs text-red-600">{error.text}</p>}
                   </li>
                 );
