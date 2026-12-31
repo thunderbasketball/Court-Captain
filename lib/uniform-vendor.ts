@@ -41,7 +41,7 @@ export type VendorView = {
   setAt: Date | null;
   ready: VendorRow[]; // complete and not sent yet
   held: (VendorRow & { missing: string })[]; // not sent yet: missing a number or size, or a number another player on the team has
-  sent: VendorRow[]; // already sent to the vendor (still ordering), listed on the card (Earl, Dec 31)
+  sent: (VendorRow & { orderNo: string; sentAt: Date })[]; // already sent (still ordering), with the first order it went on: the card groups them by order (Earl, Dec 31)
   spares: PendingSpare[]; // waiting for the next order
   programs: { key: string; name: string; ready: number; held: number }[]; // each Program with players, earliest first: an order is for one
   last: { orderNo: string; sentAt: Date; sentBy: string; counts: string; everyone: boolean; to: string } | null;
@@ -50,20 +50,20 @@ export type VendorView = {
 const may = (viewer: SessionUser) => hasArea(viewer, "uniforms");
 
 // Every rostered player who ordered a uniform, GIRLS then BOYS, youngest team first, then by jersey number.
-async function orderRows(q: Pick<Pool, "query">): Promise<(VendorRow & { sent: boolean; dup: boolean })[]> {
+async function orderRows(q: Pick<Pool, "query">): Promise<(VendorRow & { sent: boolean; dup: boolean; orderNo: string | null; sentAt: Date | null })[]> {
   const shared = new Map((await orgDuplicates(q, ORG)).map((t) => [t.id, t.numbers])); // a number two players share: not ordered until it's fixed
-  const r = await q.query<Omit<VendorRow, "name"> & { lastName: string; sent: boolean }>(
+  const r = await q.query<Omit<VendorRow, "name"> & { lastName: string; sent: boolean; orderNo: string | null; sentAt: Date | null }>(
     `select t.id::text as "teamId", t.name as team, t.gender, p.registrant_id as "registrantId", p.last_name as "lastName",
-            u.number, u.size, (s.x is not null) as sent, pp.name as program, t.program_id::text as "programId"
+            u.number, u.size, (s.x is not null) as sent, s.order_no as "orderNo", s.sent_at as "sentAt", pp.name as program, t.program_id::text as "programId"
        from team_players p
        join teams t on t.id = p.team_id
        left join player_programs pp on pp.id = t.program_id
        left join registrations g on g.registrant_id = p.registrant_id
        left join team_uniforms u on u.team_id = p.team_id and u.registrant_id = p.registrant_id
-       left join lateral (select 1 as x from uniform_vendor_sent s join uniform_vendor_sends o on o.id = s.send_id
+       left join lateral (select 1 as x, o.order_no, o.sent_at from uniform_vendor_sent s join uniform_vendor_sends o on o.id = s.send_id
                           where ${SENT_HERE} and o.cancelled_at is null
                             and s.number = u.number and s.size = u.size
-                            and (u.reorder_at is null or o.sent_at > u.reorder_at) limit 1) s on true
+                            and (u.reorder_at is null or o.sent_at > u.reorder_at) order by o.sent_at, o.id limit 1) s on true
       where coalesce(g.uniform_needed, false) or u.needs_uniform_at is not null
       order by coalesce(pp.starts_on, pp.reg_opens) nulls first, pp.id nulls first, (t.gender = 'Girls') desc, t.grade_sort, lower(t.name),
                case when u.number ~ '^[0-9]+$' then u.number::int end nulls last, u.number, lower(p.last_name)`,
@@ -103,7 +103,7 @@ export async function vendorView(deps: Pick<Deps, "pool">, viewer: SessionUser):
       const m = missingOf(r);
       return m ? [{ ...strip(r), missing: m }] : [];
     }),
-    sent: rows.filter((r) => r.sent).map(strip),
+    sent: rows.flatMap((r) => (r.sent && r.orderNo && r.sentAt ? [{ ...strip(r), orderNo: r.orderNo, sentAt: r.sentAt }] : [])),
     spares,
     programs: [...new Map(rows.map((r) => [keyOf(r), r.program ?? "No season"])).entries()].map(([key, name]) => ({
       key,
@@ -117,9 +117,9 @@ export async function vendorView(deps: Pick<Deps, "pool">, viewer: SessionUser):
 // A Program's key: its id, or "none" for teams in no Program.
 const keyOf = (r: Pick<VendorRow, "programId">) => r.programId ?? "none";
 const isProgramKey = (v: unknown): v is string => typeof v === "string" && /^(\d{1,18}|none)$/.test(v);
-const strip = (r: VendorRow & { sent: boolean; dup: boolean }): VendorRow => {
-  const { sent, dup, ...rest } = r;
-  void [sent, dup];
+const strip = (r: VendorRow & { sent: boolean; dup: boolean; orderNo?: string | null; sentAt?: Date | null }): VendorRow => {
+  const { sent, dup, orderNo, sentAt, ...rest } = r;
+  void [sent, dup, orderNo, sentAt];
   return rest;
 };
 

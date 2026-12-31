@@ -24,6 +24,22 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.26.1",
+    kind: "minor",
+    date: "2026-12-31",
+    title: "Already sent uniforms by order",
+    items: [
+      {
+        key: "sent-by-order",
+        title: "Already sent is grouped by order",
+        purpose: "For Directors of Programs ordering uniforms: see which vendor order each player went on.",
+        how: ["Home → Uniforms → Uniform vendor → Already sent: one card per order (newest first, with its date); open one to see its players."],
+        who: ["director", "admin", "owner"],
+        areas: ["uniforms"],
+      },
+    ],
+  },
+  {
     version: "2.1.25.1",
     kind: "minor",
     date: "2026-12-31",

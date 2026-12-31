@@ -215,13 +215,29 @@ export async function UniformsContent({
                   note="Ready: they have a number and a size and haven't gone to the vendor yet. The next Email the vendor sends these."
                   empty="Nobody new to send."
                 />
-                <VendorList
-                  title="Already sent"
-                  rows={vendor.sent}
-                  byProgram={byProgram}
-                  note="Already on an order sent to the vendor, with this number and size. If one changes, the player moves back to New to send."
-                  empty="Nobody sent yet."
-                />
+                <SubCard title="Already sent" count={vendor.sent.length}>
+                  <div className="space-y-2 text-xs">
+                    <p className="text-zinc-500">
+                      Already on an order sent to the vendor, with this number and size, by order (newest first). If one changes, the player moves back to New to send.
+                    </p>
+                    {vendor.sent.length === 0 && <p className="text-zinc-500">Nobody sent yet.</p>}
+                    {[...new Map(vendor.sent.map((r) => [r.orderNo, r.sentAt])).entries()]
+                      .sort((a, b) => b[1].getTime() - a[1].getTime() || b[0].localeCompare(a[0]))
+                      .map(([orderNo, sentAt]) => {
+                        const rows = vendor.sent.filter((r) => r.orderNo === orderNo);
+                        return (
+                          <VendorList
+                            key={orderNo}
+                            title={`Order #${orderNo} · ${sentAt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: TZ })}`}
+                            rows={rows}
+                            byProgram={byProgram}
+                            note=""
+                            empty=""
+                          />
+                        );
+                      })}
+                  </div>
+                </SubCard>
                 {vendor.held.length > 0 && (
                   <VendorList
                     title="Held back"
@@ -412,7 +428,7 @@ function VendorList({
   return (
     <SubCard title={title} count={rows.length} warn={warn && rows.length > 0}>
       <div className="space-y-1 text-xs">
-        <p className="text-zinc-500">{note}</p>
+        {note && <p className="text-zinc-500">{note}</p>}
         {rows.length === 0 ? (
           <p className="text-zinc-500">{empty}</p>
         ) : (

@@ -192,6 +192,11 @@ describe("uniform vendor", () => {
     ]);
     expect(past[1].players[0]).toMatchObject({ team: "3G Campbell", name: "MATTHEWS", number: "5", size: "YS" });
     expect((await vendorView(deps(), earl))?.last).toMatchObject({ orderNo: "20261121", counts: "5 players", sentBy: "Earl X" });
+    // Already sent: each player under the first order they went on, not the Send everyone repeat (Earl, Dec 31).
+    const byOrder = (await vendorView(deps(), earl))!.sent.map((r) => [r.name, r.orderNo]).sort();
+    expect(byOrder).toContainEqual(["MATTHEWS", "20261120-2"]);
+    expect(byOrder.filter((x) => x[1] === "20261120")).toHaveLength(4);
+    expect(byOrder.filter((x) => x[1] === "20261121")).toHaveLength(0);
   });
 
   it("the preview is the email Send sends, with the sender copied; nothing is sent or recorded", async () => {
