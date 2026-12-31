@@ -11,7 +11,7 @@ import {
   withdrawOrgTeam,
 } from "./org-leagues";
 import { createOrganization } from "./org-signup";
-import { addOrgTeamCoach, createOrgTeam, deleteOrgTeam } from "./org-teams";
+import { addOrgTeamCoach, copyTeamsToSeason, createOrgTeam, deleteOrgTeam, seasonCopyList } from "./org-teams";
 import { addDivision, getProgram, savePriceGroup, saveProgram, saveProgramDates, setPaid, setTeamOff, tagOrgs } from "./scenic-programs";
 import { undoRegisterAll } from "./register-batches";
 import { deleteOrganization } from "./org-delete";
@@ -354,6 +354,112 @@ describe("an organization's teams in Scenic City programs", () => {
       ok: false,
       message: "Registration isn't open for this program.",
     });
+  });
+
+  it("offers a team only the events in its Season (Winter teams not for a Spring Shootout); no Season fits any", async () => {
+    const season = async (name: string, starts: string | null, ends: string | null) =>
+      (
+        await db.pool.query<{ id: string }>(
+          "insert into player_programs (org, kind, name, reg_opens, starts_on, ends_on, created_by) values ('thunder', 'Season', $1, '2026-09-01', $2, $3, 'x') returning id::text",
+          [name, starts, ends],
+        )
+      ).rows[0].id;
+    const winter = await season("Winter 26/27", null, null);
+    const spring = await season("Spring 2027", "2027-03-01", "2027-07-25");
+    const program = async (kind: string, name: string, startsOn: string, endsOn: string) =>
+      (
+        (await saveProgram(deps(), dee, null, { kind, name, startsOn, endsOn, regOpens: "2026-11-01", regCloses: "2027-03-01", fee: "$100" })) as {
+          id: string;
+        }
+      ).id;
+    const league = await program("League", "Winter League 2027", "2027-01-09", "2027-02-27");
+    const shootout = await program("Tournament", "March Shootout", "2027-03-13", "2027-03-14");
+    for (const pid of [league, shootout]) await addDivision(deps(), dee, pid, { gender: "Boys", from: 3, to: 4, levels: ["REC", "COMP"] });
+    const team = async (last: string, cell: string) =>
+      ((await createOrgTeam(deps(), jo, org, { gender: "Boys", grades: ["4"], level: "REC", headCoach: { first: "Cy", last, cell } })) as { id: string }).id;
+    const bolts = await team("Bolts", "4235550003");
+    const comets = await team("Comets", "4235550004");
+    await db.pool.query("update org_teams set season_id = $1 where org = $2", [winter, org]);
+
+    const listed = async () => (await orgPrograms(deps(), jo, org))!.programs.map((p) => [p.name, p.season, p.unregistered]);
+    expect(await listed()).toEqual([
+      ["Winter League 2027", "Winter 26/27", 2],
+      ["March Shootout", "Spring 2027", 0], // only Winter teams: nothing to register
+    ]);
+    expect(await registerAllOrgTeams(deps(), jo, org, shootout, true)).toMatchObject({ ok: true, registered: [] });
+    expect(await registerOrgTeam(deps(), jo, org, bolts, shootout, ALL)).toMatchObject({ ok: false, message: expect.stringContaining("Season") });
+    expect((await teamPrograms(deps(), jo, org, bolts))!.programs.map((p) => p.name)).toEqual(["Winter League 2027"]);
+
+    // A Spring team gets the Shootout (and not the Winter League); a team with no Season fits both.
+    await db.pool.query("update org_teams set season_id = $1 where id = $2", [spring, comets]);
+    expect(await listed()).toEqual([
+      ["Winter League 2027", "Winter 26/27", 1],
+      ["March Shootout", "Spring 2027", 1],
+    ]);
+    await db.pool.query("update org_teams set season_id = null where id = $1", [bolts]);
+    expect(await listed()).toEqual([
+      ["Winter League 2027", "Winter 26/27", 1],
+      ["March Shootout", "Spring 2027", 2],
+    ]);
+    expect(await registerOrgTeam(deps(), jo, org, comets, shootout, ALL)).toMatchObject({ ok: true });
+  });
+
+  it("Create teams: copies picked teams into a Season (name, staff, logo; once), new teams get a Season, League copy says (Spring)", async () => {
+    const season = async (name: string, starts: string | null, ends: string | null) =>
+      (
+        await db.pool.query<{ id: string }>(
+          "insert into player_programs (org, kind, name, reg_opens, starts_on, ends_on, created_by) values ('thunder', 'Season', $1, '2026-09-01', $2, $3, 'x') returning id::text",
+          [name, starts, ends],
+        )
+      ).rows[0].id;
+    const winter = await season("Winter 26/27", null, null);
+    const spring = await season("Spring 2027", "2027-03-01", "2027-07-25");
+    const shootout = (
+      (await saveProgram(deps(), dee, null, {
+        kind: "Tournament",
+        name: "March Shootout",
+        startsOn: "2027-03-13",
+        endsOn: "2027-03-14",
+        regOpens: "2026-11-01",
+        regCloses: "2027-03-01",
+        fee: "$100",
+      })) as { id: string }
+    ).id;
+    await addDivision(deps(), dee, shootout, { gender: "Boys", from: 3, to: 4, levels: ["REC", "COMP"] });
+    const bolts = (
+      (await createOrgTeam(deps(), jo, org, { gender: "Boys", grades: ["4"], level: "REC", headCoach: { first: "Cy", last: "Bolts", cell: "4235550003" } })) as {
+        id: string;
+        name: string;
+      }
+    );
+    // No Season picked: today's (Nov 2: Winter).
+    expect((await db.pool.query("select season_id::text as s from org_teams where id = $1", [bolts.id])).rows[0].s).toBe(winter);
+    await db.pool.query("insert into team_logos (team_key, logo, logo_type, updated_by, updated_at) values ($1, '\\x89', 'image/png', 'x', now())", [`o:${bolts.id}`]);
+
+    expect(await copyTeamsToSeason(deps(), { ...jo, coachId: "5550003" }, org, spring, [bolts.id])).toMatchObject({ ok: false });
+    expect(await copyTeamsToSeason(deps(), jo, org, spring, [bolts.id])).toEqual({ ok: true, copied: [bolts.name], skipped: [] });
+    expect(await copyTeamsToSeason(deps(), jo, org, spring, [bolts.id])).toMatchObject({ ok: true, copied: [], skipped: [expect.stringContaining("already in Spring 2027")] });
+    expect(await seasonCopyList(deps(), jo, org, spring)).toMatchObject([{ id: bolts.id, season: "Winter 26/27", copied: true }]);
+    const copy = (
+      await db.pool.query<{ id: string; name: string; season: string; head: string; logo: boolean }>(
+        `select t.id::text, t.name, t.season_id::text as season,
+                (select coach_id from org_team_coaches where team_id = t.id and role = 'HeadCoach') as head,
+                exists (select 1 from team_logos where team_key = 'o:' || t.id) as logo
+           from org_teams t where copied_from = $1`,
+        [bolts.id],
+      )
+    ).rows[0];
+    expect(copy).toMatchObject({ name: bolts.name, season: spring, logo: true });
+    expect(copy.head).toBeTruthy();
+
+    // The Spring copy gets the Shootout; in the League it says (Spring), next to Winter's of the same name.
+    expect((await orgPrograms(deps(), jo, org))!.programs).toMatchObject([{ name: "March Shootout", season: "Spring 2027", seasonId: spring, unregistered: 1 }]);
+    expect(await registerOrgTeam(deps(), jo, org, copy.id, shootout, ALL)).toMatchObject({ ok: true });
+    expect((await db.pool.query("select name from scenic_teams where org_team_id = $1", [copy.id])).rows[0].name).toMatch(/\(Spring\)$/);
+
+    // A new team picked into Spring: named on its own within Spring (Winter's 4B Bolts doesn't number it).
+    const more = (await createOrgTeam(deps(), jo, org, { gender: "Boys", grades: ["3"], level: "REC", headCoach: "none", season: spring })) as { id: string };
+    expect((await db.pool.query("select season_id::text as s from org_teams where id = $1", [more.id])).rows[0].s).toBe(spring);
   });
 
   it("registers Single Days, adds a 2nd Game later; each date's GG, the brackets and the fee follow", async () => {

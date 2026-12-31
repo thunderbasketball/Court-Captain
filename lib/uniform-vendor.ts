@@ -41,7 +41,7 @@ export type VendorView = {
   setAt: Date | null;
   ready: VendorRow[]; // complete and not sent yet
   held: (VendorRow & { missing: string })[]; // not sent yet: missing a number or size, or a number another player on the team has
-  sentPlayers: number; // already sent (still ordering)
+  sent: VendorRow[]; // already sent to the vendor (still ordering), listed on the card (Earl, Dec 31)
   spares: PendingSpare[]; // waiting for the next order
   programs: { key: string; name: string; ready: number; held: number }[]; // each Program with players, earliest first: an order is for one
   last: { orderNo: string; sentAt: Date; sentBy: string; counts: string; everyone: boolean; to: string } | null;
@@ -103,7 +103,7 @@ export async function vendorView(deps: Pick<Deps, "pool">, viewer: SessionUser):
       const m = missingOf(r);
       return m ? [{ ...strip(r), missing: m }] : [];
     }),
-    sentPlayers: rows.length - unsent.length,
+    sent: rows.filter((r) => r.sent).map(strip),
     spares,
     programs: [...new Map(rows.map((r) => [keyOf(r), r.program ?? "No season"])).entries()].map(([key, name]) => ({
       key,

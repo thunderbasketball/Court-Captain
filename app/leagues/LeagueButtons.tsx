@@ -45,7 +45,7 @@ export function RegisterAllButton({
   return (
     <div className={compact && !msg && !done ? "shrink-0" : "w-full space-y-2 sm:w-auto"}>
       <PopUp
-        label={pick ? "Pick teams" : compact ? "Register ALL" : `Register ALL unregistered (${count})`}
+        label={compact ? "Register teams" : pick ? "Pick teams" : `Register ALL unregistered (${count})`}
         title={pick ? `Register teams in ${program}` : `Register ALL in ${program}`}
         className={`${btn} bg-thunder-blue text-white`}
       >

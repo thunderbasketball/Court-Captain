@@ -26,12 +26,9 @@ import {
   setProgramRulesUrl,
   loadProgramRulesText,
   saveProgramRulesText,
-  saveRefAssignor,
   loadOfficialPay,
   saveOfficialPay,
-  loadReftownPlaces,
   loadCrewMinimums,
-  saveReftownNames,
   setTeamOff,
   withdrawTeam,
 } from "../actions";
@@ -40,10 +37,8 @@ import { fieldLabel, inputCls, pillCls } from "../../../ui";
 import { GearIcon } from "../../../OrgSettings";
 import { CardPanel, PanelIcon, closeCardPanel } from "../../../CardIcons";
 import SubCard from "../../../SubCard";
-import RefTownPlaces from "../../../RefTownPlaces";
 import CrewSizes from "../../../officiating/CrewSizes";
 import type { CrewRow } from "@/lib/official-crew-shared";
-import type { RefPlace } from "@/lib/reftown";
 import { PAID_LEVELS, type PayRates } from "@/lib/official-pay-levels";
 import { REG_OPTIONS, optionsFor, type ProgramOption } from "@/lib/program-options";
 import RegisterChoices from "./RegisterChoices";
@@ -536,32 +531,6 @@ export function ProgramRulesEditor({ id, rules }: { id: string; rules: { name: s
 }
 
 // Delete the program, asked right there (no pop-up).
-// A League's referee assignor: the name on every game in the RefTown export (the officials group's Home → Games to officiate → ⬇ RefTown, where it's set).
-export function RefAssignorEditor({ id, name }: { id: string; name: string | null }) {
-  const router = useRouter();
-  const [text, setText] = useState(name ?? "");
-  const [busy, start] = useTransition();
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const save = () =>
-    start(async () => {
-      const r = await saveRefAssignor(id, text);
-      if (!r.ok) return setNote({ ok: false, text: r.message });
-      setNote({ ok: true, text: text.trim() ? "Saved: it goes on every game in the RefTown export." : "Assignor cleared." });
-      router.refresh();
-    });
-  return (
-    <div className="space-y-1.5">
-      <label className="block">
-        <span className={fieldLabel}>Referee assignor</span>
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={80} placeholder="e.g. Scott Gilbert" className={inputCls} />
-      </label>
-      <button type="button" disabled={busy || text.trim() === (name ?? "")} onClick={save} className={`${navyBtn} w-full`}>
-        {busy ? "Saving…" : "Save"}
-      </button>
-      {note && <Alert tone={note.ok ? "green" : "red"}>{note.text}</Alert>}
-    </div>
-  );
-}
 
 // Officials' pay: the League's rate per game for each Level (the hosting site pays; it sees what it owes on each Game
 // Day's Officials card). Loads when opened; a blank rate clears it.
@@ -645,27 +614,6 @@ function OfficialPayEditor({ id }: { id: string }) {
   );
 }
 
-// RefTown names: what RefTown calls each court the League plays on (Location, SubLocation), used in the RefTown export
-// in place of the app's names. Every court its games are placed on is listed; blank both to use the app's names.
-// Shown inside its card (📍 RefTown gyms; Earl, Dec 9: cards that expand, not buttons): it loads as it's shown.
-export function RefTownNamesEditor({ id }: { id: string }) {
-  const [places, setPlaces] = useState<RefPlace[] | null>(null); // null: loading
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let on = true;
-    loadReftownPlaces(id).then((r) => {
-      if (!on) return;
-      if (r.ok) setPlaces(r.places);
-      else setError(r.message);
-    });
-    return () => {
-      on = false;
-    };
-  }, [id]);
-  if (error) return <Alert tone="red">{error}</Alert>;
-  if (!places) return <p className="text-sm text-zinc-500">Loading…</p>;
-  return <RefTownPlaces places={places} onSave={(list) => saveReftownNames(id, list)} />;
-}
 
 export function DeleteProgram({ id, name, teams }: { id: string; name: string; teams: number }) {
   const router = useRouter();
@@ -1502,7 +1450,6 @@ export function ProgramSettings({
       )}
       {program.kind === "League" && (
         <SubCard title="Officials">
-          {note("The RefTown assignor and gyms are on the officials group's Home → Games to officiate → ⬇ RefTown.")}
           <div className="space-y-2">
             <SubCard title="🦓 Officials per game">
               <CrewMinimumEditor id={program.id} />

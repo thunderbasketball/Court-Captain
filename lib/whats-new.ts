@@ -24,6 +24,67 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.25.1",
+    kind: "minor",
+    date: "2026-12-31",
+    title: "Register Teams follows each team's Season",
+    items: [
+      {
+        key: "register-teams-seasons",
+        title: "Register Teams by Season, with Create teams",
+        purpose:
+          "For Directors and Admins of every organization: Winter teams are no longer offered Spring's Shootouts. Every organization's teams now have a Season (the same Seasons as Thunder's: Winter 26/27 and Spring 2027); today's teams are Winter 26/27's.",
+        how: [
+          "📝 Register Teams is its own card now (it was Register ALL Teams, inside Teams). While events are open for your teams it's yellow, and a yellow 📣 Open for your teams box at the top of the page opens it; inside, a note lists what's open.",
+          "It has a card for each Season. Each event on it has Register teams: tap it and check the teams you want. An event all your teams are already in isn't listed.",
+          "A Season you have no teams in yet says so (Spring 2027: no Spring teams yet). Open it: a note says to create your Spring teams first, and its events are listed greyed.",
+          "Tap + Create teams on a Season's card: check your current teams to copy into it (each keeps its name, gender, grade, level, staff and logo; players stay), or tap + A new team to make one right in that Season.",
+          "On your Teams list each team shows its Season, so Winter's and Spring's 4B Smith are told apart. In the League, the Spring one says (Spring).",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "view-as-new-view",
+        title: "View as opens the new view",
+        purpose: "For Owners and Admins checking what someone sees: 👁 View as now opens the new view for that person, as their own login does (it opened the old view).",
+        how: ["Tap 👁 next to a person: the app opens as they'd see it, view only. Stop viewing brings you back."],
+        who: ["admin", "owner"],
+      },
+      {
+        key: "scorer-only-league-games",
+        title: "No Scorer warning without League games",
+        purpose: "For Owners and Admins of an organization whose gyms host only other leagues' games: At a Glance no longer asks for a Scorer. It asks only once League games scheduled in CourtCaptain are placed at your gyms.",
+        how: ["Nothing to do: the warning shows when League games are at your gyms (within the last 2 weeks or coming) and nobody is named Scorer."],
+        who: ["admin", "owner"],
+      },
+      {
+        key: "vendor-lists",
+        title: "See who's new, sent and held back on the uniform order",
+        purpose: "For Directors of Programs ordering uniforms: the vendor order's counts open to show the players in each.",
+        how: [
+          "Home → Uniforms → Uniform vendor: tap New to send to see who goes on the next order (team, name, number, size).",
+          "Tap Already sent to see who's on orders sent to the vendor.",
+          "Held back lists players not sent until fixed (no number or size, or a duplicate number); fix them on the team's Uniforms card.",
+        ],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "reftown-removed",
+        title: "RefTown export removed",
+        purpose: "For officials groups and the League: Scenic City no longer uses RefTown, so ⬇ RefTown (on Games to officiate), its settings (referee assignor, 📍 RefTown gyms), its Job Aid and Support article are gone.",
+        how: ["Nothing to do: assign officials in the app, on Games to officiate."],
+        who: ["director", "admin", "owner"],
+      },
+      {
+        key: "features-bring-needs",
+        title: "Creating an organization: a feature brings what it needs",
+        purpose: "For CourtCaptain staff making an organization: checking a feature that needs another now turns that one on too (CourtGames brings CourtSync), as the feature switch already did.",
+        how: ["Create organization → check CourtGames: CourtSync comes on with it, so its Other league games and Facilities work."],
+        who: ["owner"],
+      },
+    ],
+  },
+  {
     version: "2.1.24.1",
     kind: "minor",
     date: "2026-12-29",

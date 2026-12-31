@@ -58,6 +58,7 @@ export type OrgCardItem = {
   count: ReactNode;
   alert: boolean;
   hidden?: boolean; // opened from a link, not a menu button (a Spring team's page, Dec 25)
+  highlight?: boolean; // something good waiting (📝 Register Teams with events open; Dec 31): yellow, like What's New
 };
 
 // Every League team of a person's, as Coach and as Parent, with the organization it belongs to (team id → slug).
@@ -957,7 +958,7 @@ export default function ArenaLayout({
           type="button"
           aria-pressed={manage === `org-${c.key}`}
           onClick={() => openManage(`org-${c.key}`)}
-          className={`flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold ring-1 ${c.alert ? "ring-red-400/60" : "ring-white/15"} ${manage === `org-${c.key}` ? "bg-white text-black" : "text-white hover:bg-white/10"}`}
+          className={`flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold ring-1 ${c.alert ? "ring-red-400/60" : "ring-white/15"} ${manage === `org-${c.key}` ? "bg-white text-black" : c.highlight ? "bg-amber-400 text-black hover:bg-amber-300" : "text-white hover:bg-white/10"}`}
         >
           <span
             className={
@@ -1700,6 +1701,28 @@ export default function ArenaLayout({
                       >
                         {c.title}
                         {c.count != null && c.count !== "" && <span className="ml-1 font-medium opacity-80">({c.count})</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null;
+            })()}
+            {/* 📝 For your teams (Earl, Dec 31): good news waiting (events open to register), yellow like What's New, not red. */}
+            {staff && !team && (() => {
+              const good = orgCards.filter((c) => c.highlight && !c.alert && !c.hidden && manage !== `org-${c.key}`);
+              return good.length > 0 ? (
+                <div className="rounded-2xl bg-amber-50 p-3 shadow-lg ring-2 ring-amber-400 dark:bg-amber-950/50">
+                  <p className="mb-2 px-1 text-sm font-black text-amber-900 dark:text-amber-100">📣 Open for your teams</p>
+                  <div className="flex flex-wrap gap-2">
+                    {good.map((c) => (
+                      <button
+                        key={c.key}
+                        type="button"
+                        onClick={() => openManage(`org-${c.key}`)}
+                        className="rounded-xl bg-amber-400 px-3 py-2 text-left text-sm font-bold text-black shadow hover:bg-amber-300"
+                      >
+                        {c.title}
+                        {c.count != null && c.count !== "" && <span className="ml-1 font-medium opacity-70">({c.count})</span>}
                       </button>
                     ))}
                   </div>

@@ -468,34 +468,6 @@ const SHOTS: Record<ShotKey, { label: string; body: React.ReactNode }> = {
       </div>
     ),
   },
-  "reftown-preview": {
-    label: "⬇ RefTown: a preview first. Questions are flagged; ✕ takes a row out of the file.",
-    body: (
-      <div className="rounded-2xl bg-white p-3 text-[11px] ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/10">
-        <p className="text-sm font-semibold">RefTown export · Sat, Dec 5</p>
-        <div className="mt-1 grid grid-cols-[1.2rem_3.5rem_1fr_2.5rem] gap-x-1 gap-y-0.5">
-          {(
-            [
-              ["9:00 AM", "Riverside Rec · Main", "2", ""],
-              ["9:55 AM", "Northside Gym · Main", "1", "1st Grade: 1-person"],
-              ["10:50 AM", "Riverside Rec · Main", "2", "TBD opponent"],
-            ] as const
-          ).map(([t, g, crew, q]) => (
-            <div key={t} className={`contents ${q.startsWith("TBD") ? "text-amber-800" : ""}`}>
-              <span className="text-red-600">✕</span>
-              <span>{t}</span>
-              <span>
-                {g}
-                {q && <span className="block text-[10px] text-amber-700">⚠ {q}</span>}
-              </span>
-              <span>{crew}-person</span>
-            </div>
-          ))}
-        </div>
-        <span className="mt-2 block rounded-full bg-scenic-navy py-1 text-center text-xs font-semibold text-white">⬇ Download .xlsx</span>
-      </div>
-    ),
-  },
   "metrics-drill": {
     label: "Tap the tile, then an organization, then a team: who did it (✓ with when) and who hasn't.",
     body: (

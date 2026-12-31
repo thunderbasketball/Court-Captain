@@ -12,7 +12,6 @@ import * as clubs from "@/lib/scenic-club-teams";
 import * as swap from "@/lib/matchup-swap";
 import { requestsOff, teamRequests, type AskedOff } from "@/lib/schedule-requests";
 import * as matchups from "@/lib/scenic-matchups";
-import { reftownPlaces, saveReftownPlaces, setRefAssignor } from "@/lib/reftown";
 import { leagueCrewMinimums, setProgramCrewMinimum } from "@/lib/official-crew";
 import { officialPay, setOfficialPay } from "@/lib/official-pay";
 import { saveWeeklyEmail, sendWeeklyTest, weeklyEmailLog, weeklyEmails } from "@/lib/weekly-emails";
@@ -170,15 +169,6 @@ export async function sendWeeklyTestAction(id: string, kind: string) {
     (u) => sendWeeklyTest({ ...deps, sendMail, live: isLiveSite(), appUrl: process.env.APP_URL || "http://localhost:3000" }, u, id, kind),
     "programs",
   );
-}
-export async function saveRefAssignor(id: string, name: string) {
-  return guarded((u) => setRefAssignor(deps, u, id, name), "programs");
-}
-export async function loadReftownPlaces(id: string) {
-  return guarded((u) => reftownPlaces(db, u, id), "programs");
-}
-export async function saveReftownNames(id: string, list: { key: string; location: string; subLocation: string; excluded: boolean }[]) {
-  return guarded((u) => saveReftownPlaces(deps, u, id, list), "programs");
 }
 export async function setProgramRules(id: string, form: FormData) {
   return guarded(async (u) => {

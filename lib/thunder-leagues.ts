@@ -2,6 +2,7 @@
 // register its teams (all unregistered ones at once, as ALL Season). Each team gets a copy in Scenic City under Thunder's
 // partner record, named like every organization's team: grade and gender, its Alternate name (else Thunder's short
 // name), its Head Coach's last name ("4G Thunder Epps"); read-only there and kept in step with the team.
+import { SEASON_AT, TEAM_FITS } from "./season-fit";
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
 import { hasFeature } from "./features";
@@ -59,16 +60,7 @@ async function thunderCopy(q: PoolClient, teamId: string, partnerId: string, byN
   return r.rows[0].id;
 }
 
-// Whether a Thunder team's Season is on at a League event's start (Earl, Dec 26: a March Shootout is for Spring teams,
-// not Winter's). A Season runs from its start (none: always before) to its end (none: the day before the next Season
-// with a start; none: open-ended). A team without a Season fits any event.
-export const TEAM_FITS = (t: string, eventStart: string) => `(${t}.program_id is null or exists (
-  select 1 from player_programs s where s.id = ${t}.program_id
-     and coalesce(s.starts_on, '-infinity'::date) <= ${eventStart}
-     and ${eventStart} <= coalesce(s.ends_on,
-           (select min(n.starts_on) - 1 from player_programs n
-             where n.org = s.org and n.kind = 'Season' and n.starts_on > coalesce(s.starts_on, '-infinity'::date)),
-           'infinity'::date)))`;
+export { TEAM_FITS } from "./season-fit";
 
 // The Register tab: Scenic City's programs whose registration hasn't closed, with how many of Thunder's teams are in.
 export async function thunderPrograms(
@@ -80,7 +72,8 @@ export async function thunderPrograms(
   const r = await deps.pool.query<Omit<OrgProgram, "status" | "lastBatch">>(
     `select p.id::text, p.kind, p.name, p.starts_on::text as "startsOn", p.ends_on::text as "endsOn",
             p.reg_opens::text as "regOpens", p.reg_closes::text as "regCloses", p.fee_cents as "feeCents",
-            count(r.team_id)::int as registered, (count(t.id) - count(r.team_id))::int as unregistered
+            count(r.team_id)::int as registered, (count(t.id) - count(r.team_id))::int as unregistered,
+            ${SEASON_AT("p.starts_on")} as season, season_at(p.starts_on)::text as "seasonId"
      from scenic_programs p
      left join teams t on ${TEAM_FITS("t", "p.starts_on")}
      left join scenic_teams st on st.thunder_team_id = t.id

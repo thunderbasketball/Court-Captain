@@ -206,8 +206,14 @@ export async function assignerCount(q: Pick<Queryable, "query">, org: OrgSlug): 
 // (its gear) counts as none. None: Home's To Do warns its Owners and Admins.
 export async function scorerCount(q: Pick<Queryable, "query">, org: OrgSlug): Promise<number | null> {
   if (!(await orgFeatures(q, org)).has("hosting-available")) return null;
-  const gyms = await q.query("select 1 from gyms where org = $1 and active limit 1", [org]);
-  return gyms.rowCount ? namedCount(q, org, "scores") : null;
+  // Only when League games (scheduled in CourtCaptain) are placed at its gyms, recently or coming (Earl, Dec 31: a host with
+  // only other leagues' games, like Chickamauga Recreation's, enters no scores).
+  const games = await q.query(
+    `select 1 from scenic_matchups m join gyms g on m.court_key like 'o%' and g.id::text = split_part(substr(m.court_key, 2), '-', 1)
+      where g.org = $1 and g.active and m.day >= current_date - 14 limit 1`,
+    [org],
+  );
+  return games.rowCount ? namedCount(q, org, "scores") : null;
 }
 
 // CourtEvents needs at least one Scheduler, named the same way. Null without CourtEvents.

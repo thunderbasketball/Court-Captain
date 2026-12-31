@@ -89,6 +89,7 @@ export type OrgTeam = {
   coaches: OrgTeamCoach[]; // Head Coach first, then by name
   waitingCoach: { first: string; last: string } | null; // named without a cell yet: COACH CELL MUST BE ENTERED
   center: string | null; // its Center (CourtCenters), or none
+  season: string | null; // its Season's name (Dec 31: a Winter and a Spring team may share a name)
 };
 
 // `onlyFor`: just the teams this person is on the staff of, and (`centers`) those Centers' teams. Null: every team.
@@ -107,8 +108,9 @@ async function teams(q: Pick<Queryable, "query">, org: string, onlyFor: string |
     coaches: OrgTeamCoach[];
     waiting: OrgTeam["waitingCoach"];
     center: string | null;
+    season: string | null;
   }>(
-    `select t.id::text, t.center_id::text as center, t.name, t.gender, t.grade_low, t.grade, t.level, t.created_by, t.updated_by, t.alt_name,
+    `select t.id::text, t.center_id::text as center, (select s.name from player_programs s where s.id = t.season_id) as season, t.name, t.gender, t.grade_low, t.grade, t.level, t.created_by, t.updated_by, t.alt_name,
             case when t.coach_first is null then null else json_build_object('first', t.coach_first, 'last', t.coach_last) end as waiting,
             (select count(*)::int from org_team_players p where p.team_id = t.id) as players,
             coalesce((select json_agg(json_build_object('id', c.coach_id, 'name', u.first_name || ' ' || u.last_name, 'cell', u.cell,
@@ -136,6 +138,7 @@ async function teams(q: Pick<Queryable, "query">, org: string, onlyFor: string |
     coaches: t.coaches,
     waitingCoach: t.waiting,
     center: t.center,
+    season: t.season,
   }));
 }
 
@@ -238,7 +241,7 @@ async function mustChangeStaff(q: Pick<Queryable, "query">, viewer: SessionUser,
 // Adding a team: gender, grades (one, or two in a row, as "K" … "12"), level, its Head Coach ("none", "user:<id>" of an
 // active user, or a new person { first, last, cell }) and an optional Alternate name. The name is made from them.
 // `center`: the Center it goes into (a Center's own + on the Centers card).
-export type OrgTeamInput = { gender: unknown; grades: unknown; level: unknown; headCoach?: unknown; altName?: unknown; center?: unknown };
+export type OrgTeamInput = { gender: unknown; grades: unknown; level: unknown; headCoach?: unknown; altName?: unknown; center?: unknown; season?: unknown };
 
 // An optional Alternate name ("Bolts"): letters, numbers and simple punctuation, never a formula. Blank: none.
 function cleanAlt(v: unknown): string | null {
@@ -279,6 +282,7 @@ async function ruleName(
   exceptId: string | null,
   current: string | null = null,
   alt: string | null = null, // its Alternate name, in place of the organization's
+  season?: string | null, // its Season (Dec 31: names are one per Season); left out: the team's own, else today's
 ): Promise<string> {
   // A CourtSolo account's one team is named for the account ("Magic"), not by the rule.
   const solo = await q.query<{ name: string }>("select name from organizations where slug = $1 and kind = $2", [org, SOLO_KIND]);
@@ -288,10 +292,14 @@ async function ruleName(
   if (current && (current.toLowerCase() === base.toLowerCase() || baseName(current).toLowerCase() === base.toLowerCase()))
     return current;
   const teams = (
-    await q.query<NamedTeam>("select id::text, name from org_teams where org = $1 and ($2::bigint is null or id <> $2)", [
-      org,
-      exceptId,
-    ])
+    await q.query<NamedTeam>(
+      `select id::text, name from org_teams
+        where org = $1 and ($2::bigint is null or id <> $2)
+          and season_id is not distinct from coalesce($3::bigint,
+                (select x.season_id from org_teams x where x.id = $2::bigint),
+                season_at((now() at time zone 'America/New_York')::date))`,
+      [org, exceptId, season ?? null],
+    )
   ).rows;
   const { name, renames } = placeName(teams, base);
   for (const r of renames) await setOrgTeamName(q, org, r.id, r.name);
@@ -373,7 +381,7 @@ export async function renameOrgTeam(q: PoolClient, org: string, teamId: string) 
 export async function addSignupTeam(
   q: Pick<Queryable, "query">,
   org: string,
-  t: { gender: Gender; low: number; grade: number; level: string; alt: string | null; ownName?: string | null }, // ownName: one team, named as its organization
+  t: { gender: Gender; low: number; grade: number; level: string; alt: string | null; ownName?: string | null; season?: string | null }, // ownName: one team, named as its organization; season: the event's
   staff: { coachId: string; lastName: string; role: "HeadCoach" | "AsstCoach" | "Manager" | "TeamParent" }[],
   byName: string,
   now: Date,
@@ -381,11 +389,11 @@ export async function addSignupTeam(
   await lockTeams(q, org);
   const head = staff.find((s) => s.role === "HeadCoach");
   const grades = [...new Set([t.low, t.grade])].map(gradeStr);
-  const name = t.ownName ?? (await ruleName(q, org, t.gender, grades, head?.lastName ?? null, null, null, t.alt));
+  const name = t.ownName ?? (await ruleName(q, org, t.gender, grades, head?.lastName ?? null, null, null, t.alt, t.season));
   const r = await q.query<{ id: string }>(
-    `insert into org_teams (org, name, gender, grade_low, grade, level, created_by, created_at, alt_name, own_name)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id::text`,
-    [org, name, t.gender, t.low, t.grade, t.level, byName, now, t.ownName ? null : t.alt, !!t.ownName],
+    `insert into org_teams (org, name, gender, grade_low, grade, level, created_by, created_at, alt_name, own_name, season_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id::text`,
+    [org, name, t.gender, t.low, t.grade, t.level, byName, now, t.ownName ? null : t.alt, !!t.ownName, t.season ?? null],
   );
   const id = r.rows[0].id;
   for (const s of staff) {
@@ -430,17 +438,21 @@ export async function createOrgTeam(
     const preK = preKProblem(gender, grades, level);
     if (preK) throw new TeamError(preK);
     const alt = cleanAlt(input.altName);
+    // Its Season (Create teams on a Season's card); none: today's (the table's default).
+    const season = input.season == null || input.season === "" ? null : typeof input.season === "string" && /^\d{1,18}$/.test(input.season) ? input.season : "bad";
+    if (season === "bad" || (season && !(await deps.pool.query("select 1 from player_programs where id = $1 and org = 'thunder' and kind = 'Season'", [season])).rowCount))
+      throw new TeamError("That Season is gone. Reload the page.");
     return withTx(deps.pool, async (q) => {
       await lockTeams(q, o);
       await oneSoloTeam(q, o);
       if (level === "REC" && !(await recAllowed(q, o, deps.now()))) throw new TeamError(REC_CLOSED);
       const head = await resolveHead(q, input.headCoach, deps.now());
-      const name = await ruleName(q, o, gender, grades, head?.lastName ?? null, null, null, alt);
+      const name = await ruleName(q, o, gender, grades, head?.lastName ?? null, null, null, alt, season);
       const nums = grades.map(gradeNum).sort((a, b) => a - b);
       const t = await q.query<{ id: string }>(
-        `insert into org_teams (org, name, gender, grade_low, grade, level, created_by, created_at, alt_name, center_id, center_by, center_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, case when $10::bigint is null then null else $7 end, case when $10::bigint is null then null else $8::timestamptz end) returning id::text`,
-        [o, name, gender, nums[0], nums.at(-1), level, by(viewer), deps.now(), alt, center],
+        `insert into org_teams (org, name, gender, grade_low, grade, level, created_by, created_at, alt_name, center_id, center_by, center_at, season_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, case when $10::bigint is null then null else $7 end, case when $10::bigint is null then null else $8::timestamptz end, $11) returning id::text`,
+        [o, name, gender, nums[0], nums.at(-1), level, by(viewer), deps.now(), alt, center, season],
       );
       if (head) {
         await q.query(
@@ -941,6 +953,97 @@ export async function undoTeamImport(
           deps.now(),
         ]);
       return { removed, kept };
+    });
+  });
+}
+
+// ---- Create teams for a Season (Earl, Dec 31): copy current teams into it, as Thunder's Advance a team ----
+
+export type SeasonCopyTeam = { id: string; name: string; season: string | null; gender: string; grade: number; copied: boolean };
+
+// The organization's teams in other Seasons, to copy into `season` (city-wide Admins and Directors of Programs):
+// youngest grade first; `copied`: already copied into it.
+export async function seasonCopyList(deps: Deps, viewer: SessionUser, org: unknown, season: unknown): Promise<SeasonCopyTeam[] | null> {
+  const o = await teamsManagerOf(deps.pool, viewer, org);
+  if (!o || typeof season !== "string" || !/^\d{1,18}$/.test(season) || (await teamScope(deps.pool, viewer, o)) !== "all") return null;
+  const r = await deps.pool.query<SeasonCopyTeam>(
+    `select t.id::text, t.name, s.name as season, t.gender, t.grade,
+            exists (select 1 from org_teams c where c.copied_from = t.id and c.season_id = $2 and c.archived_at is null) as copied
+       from org_teams t left join player_programs s on s.id = t.season_id
+      where t.org = $1 and t.archived_at is null and t.season_id is distinct from $2
+      order by t.grade, t.gender, lower(t.name)`,
+    [o, season],
+  );
+  return r.rows;
+}
+
+// Copies the picked teams into the Season: the same name (another Season's), gender, grades, level, Alternate name,
+// Center, staff and logo; not its players. A team already copied there is skipped, and so is REC when REC isn't open.
+export async function copyTeamsToSeason(
+  deps: Deps,
+  viewer: SessionUser,
+  org: unknown,
+  season: unknown,
+  ids: unknown,
+): Promise<Result<{ copied: string[]; skipped: string[] }>> {
+  return run(async () => {
+    const o = await mustManage(deps.pool, viewer, org);
+    if ((await teamScope(deps.pool, viewer, o)) !== "all") throw new TeamError("Only an Admin or Director of Programs can create a Season's teams.");
+    if (typeof season !== "string" || !/^\d{1,18}$/.test(season)) throw new TeamError("That Season is gone. Reload the page.");
+    const picked = Array.isArray(ids) ? [...new Set(ids.filter((x): x is string => typeof x === "string" && /^\d{1,18}$/.test(x)))] : [];
+    if (!picked.length) throw new TeamError("Check the teams to copy.");
+    return withTx(deps.pool, async (q) => {
+      const sn = await q.query<{ name: string }>("select name from player_programs where id = $1 and org = 'thunder' and kind = 'Season'", [season]);
+      if (!sn.rows[0]) throw new TeamError("That Season is gone. Reload the page.");
+      await lockTeams(q, o);
+      const rec = await recAllowed(q, o, deps.now());
+      const teams = await q.query<{ id: string; name: string; gender: Gender; low: number; grade: number; level: string; alt: string | null; head: string | null; copied: boolean }>(
+        `select t.id::text, t.name, t.gender, t.grade_low as low, t.grade, t.level, t.alt_name as alt,
+                (select u.last_name from org_team_coaches c join users u on u.coach_id = c.coach_id where c.team_id = t.id and c.role = 'HeadCoach') as head,
+                exists (select 1 from org_teams c where c.copied_from = t.id and c.season_id = $3 and c.archived_at is null) as copied
+           from org_teams t
+          where t.org = $1 and t.id = any($2::bigint[]) and t.archived_at is null and t.season_id is distinct from $3
+          order by t.grade, t.gender, lower(t.name)`,
+        [o, picked, season],
+      );
+      const copied: string[] = [];
+      const skipped: string[] = [];
+      for (const t of teams.rows) {
+        if (t.copied) {
+          skipped.push(`${t.name}: already in ${sn.rows[0].name}`);
+          continue;
+        }
+        if (t.level === "REC" && !rec) {
+          skipped.push(`${t.name}: ${REC_CLOSED}`);
+          continue;
+        }
+        // Its own name, unless that Season already has a team by it: then named by the rule (numbered).
+        const taken = await q.query("select 1 from org_teams where org = $1 and season_id = $2 and lower(name) = lower($3)", [o, season, t.name]);
+        const grades = [...new Set([t.low, t.grade])].map(gradeStr);
+        const name = taken.rowCount ? await ruleName(q, o, t.gender, grades, t.head, null, null, t.alt, season) : t.name;
+        const n = await q.query<{ id: string }>(
+          `insert into org_teams (org, name, gender, grade_low, grade, level, created_by, created_at, alt_name, own_name,
+                                  coach_first, coach_last, center_id, center_by, center_at, season_id, copied_from)
+           select org, $2, gender, grade_low, grade, level, $3, $4, alt_name, own_name, coach_first, coach_last,
+                  center_id, case when center_id is null then null else $3 end, case when center_id is null then null else $4::timestamptz end, $5, id
+             from org_teams where id = $1 returning id::text`,
+          [t.id, name, by(viewer), deps.now(), season],
+        );
+        const id = n.rows[0].id;
+        await q.query(
+          `insert into org_team_coaches (team_id, coach_id, role, added_by, added_at)
+           select $1, coach_id, role, $3, $4 from org_team_coaches where team_id = $2 on conflict do nothing`,
+          [id, t.id, by(viewer), deps.now()],
+        );
+        await q.query(
+          `insert into team_logos (team_key, logo, logo_type, updated_by, updated_at)
+           select 'o:' || $1, logo, logo_type, updated_by, updated_at from team_logos where team_key = 'o:' || $2
+           on conflict (team_key) do nothing`,
+          [id, t.id],
+        );
+        copied.push(name);
+      }
+      return { copied, skipped };
     });
   });
 }

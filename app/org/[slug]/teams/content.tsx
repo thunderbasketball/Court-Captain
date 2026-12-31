@@ -113,7 +113,7 @@ export async function loadOrgTeams(user: SessionUser, slug: string, sp: Record<s
       gender={t.gender}
       level={t.level}
       registrations={regs[t.id]}
-      sub={t.grade === "Pre-K" ? "Pre-K (ages 3–4)" : t.grade.includes("/") ? `${t.grade} grade` : ""}
+      sub={[t.grade === "Pre-K" ? "Pre-K (ages 3–4)" : t.grade.includes("/") ? `${t.grade} grade` : "", t.season ?? ""].filter(Boolean).join(" · ")}
       hasCoach={t.coaches.some((c) => c.role === "HeadCoach")}
       waitingCoach={t.waitingCoach && `${t.waitingCoach.first} ${t.waitingCoach.last}`}
       needsEmail={t.coaches.some((c) => c.role === "HeadCoach" && !c.email)}

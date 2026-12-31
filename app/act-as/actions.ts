@@ -29,7 +29,9 @@ export async function actAs(coachId: string, next?: unknown) {
   const start = theirs.find((c) => c.org === org) ?? (mine === "platform" ? theirs[0] : undefined);
   if (start) jar.set(CONTEXT_COOKIE, start.key, { ...cookieOpts, maxAge: 60 * 60 * 24 * 365 });
   else jar.delete(CONTEXT_COOKIE);
-  redirect(leaguePath(next) ?? start?.href ?? "/");
+  // Home picks the view as it does at login (Earl, Dec 31: View as opened the old view): the new view for that role,
+  // unless they're in the Classic view; Home sends anyone the new view has nothing for to their role's page.
+  redirect(leaguePath(next) ?? "/");
 }
 
 // Back to yourself, in the role and organization you started from (its Home; the CourtCaptain page for its staff).

@@ -135,7 +135,7 @@ async function RegisterTeam({
             check the ones that will play, then Register.
           </p>
           {chosen && <p className="text-sm font-medium">Tap Pick teams: the team you picked is checked. Then Register.</p>}
-          <RegisterPrograms org={m.org} progs={m.progs} pick preselect={chosen} />
+          <RegisterPrograms org={m.org} progs={m.progs} preselect={chosen} />
         </div>
       ))}
       {/* The NEW teams part, set apart from your teams above (Earl, Dec 27). */}

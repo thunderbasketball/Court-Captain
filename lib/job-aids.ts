@@ -23,7 +23,6 @@ export type ShotKey =
   | "pay-editor"
   | "grid-conflicts"
   | "no-home-gym"
-  | "reftown-preview"
   | "metrics-drill"
   | "officials-search"
   | "tbd-name";
@@ -533,34 +532,6 @@ export const JOB_AIDS: readonly JobAid[] = [
           "Drag one into a slot at any gym. Once placed, it leaves every list.",
         ],
         shots: { 0: "no-home-gym" },
-      },
-    ],
-  },
-  {
-    key: "league-reftown",
-    title: "Sending games to RefTown",
-    who: "officials",
-    need: ["officials"],
-    intro: "Export a Game Day's games as a RefTown file (.xlsx) for the referee assignor, after checking a preview.",
-    sections: [
-      {
-        title: "Export a Game Day",
-        kind: "steps",
-        items: [
-          "Your officials group\u2019s Home → Games to officiate → ⬇ RefTown → ⬇ RefTown beside the day.",
-          "Check the preview: questions are flagged (a TBD opponent, a gym with no RefTown name, a 1-person game).",
-          "Tap ✕ on any row to leave it out of the file (↺ puts it back).",
-          "Download the .xlsx and upload it to RefTown.",
-        ],
-        shots: { 1: "reftown-preview" },
-      },
-      {
-        title: "Set up once",
-        kind: "bullets",
-        items: [
-          "Games to officiate → ⬇ RefTown → RefTown settings: the referee assignor (on every game).",
-          "📍 RefTown gyms: what RefTown calls each court, and uncheck a court to leave it out of RefTown.",
-        ],
       },
     ],
   },

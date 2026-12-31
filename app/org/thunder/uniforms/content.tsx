@@ -207,30 +207,32 @@ export async function UniformsContent({
                 </span>
               )}
               </div>
-              <p className="text-zinc-600 dark:text-zinc-300">
-                {vendor.ready.length} new to send
-                {vendor.ready.length > 0 && byProgram(vendor.ready, (r) => r.teamId).length > 1 && (
-                  <span className="text-zinc-500"> ({byProgram(vendor.ready, (r) => r.teamId).map((g) => `${g.name} ${g.items.length}`).join(", ")})</span>
-                )}{" "}
-                · {vendor.sentPlayers} already sent
-                {vendor.held.length > 0 && <span className="text-amber-700 dark:text-amber-400"> · {vendor.held.length} held back</span>}
-              </p>
-              {vendor.held.length > 0 && (
-                <div className="space-y-1">
-                  {byProgram(vendor.held, (h) => h.teamId).map((g) => (
-                    <div key={g.name}>
-                      <ProgramLabel name={g.name} />
-                      <ul className="space-y-0.5 text-xs text-amber-700 dark:text-amber-400">
-                        {g.items.map((h) => (
-                          <li key={`${h.teamId}-${h.registrantId}`}>
-                            {h.team} · {h.name}: {h.missing}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <div className="space-y-2">
+                <VendorList
+                  title="New to send"
+                  rows={vendor.ready}
+                  byProgram={byProgram}
+                  note="Ready: they have a number and a size and haven't gone to the vendor yet. The next Email the vendor sends these."
+                  empty="Nobody new to send."
+                />
+                <VendorList
+                  title="Already sent"
+                  rows={vendor.sent}
+                  byProgram={byProgram}
+                  note="Already on an order sent to the vendor, with this number and size. If one changes, the player moves back to New to send."
+                  empty="Nobody sent yet."
+                />
+                {vendor.held.length > 0 && (
+                  <VendorList
+                    title="Held back"
+                    warn
+                    rows={vendor.held}
+                    byProgram={byProgram}
+                    note="Not sent until it's fixed: each is missing a number or a size, or has a number another player on the team has. Fix it on the team's Uniforms card and they move to New to send."
+                    empty=""
+                  />
+                )}
+              </div>
               {vendor.last && (
                 <p className="text-xs text-zinc-500">
                   Last order #{vendor.last.orderNo}: {vendor.last.counts}
@@ -388,6 +390,48 @@ function OrderRows({ players }: { players: VendorRow[] }) {
         );
       })}
     </div>
+  );
+}
+
+// One of the vendor counts as a card that opens to its players, by Program then team (Earl, Dec 31).
+function VendorList({
+  title,
+  rows,
+  note,
+  empty,
+  warn = false,
+  byProgram,
+}: {
+  title: string;
+  rows: (VendorRow & { missing?: string })[];
+  note: string;
+  empty: string;
+  warn?: boolean;
+  byProgram: <T>(list: T[], team: (x: T) => string) => { name: string; items: T[] }[];
+}) {
+  return (
+    <SubCard title={title} count={rows.length} warn={warn && rows.length > 0}>
+      <div className="space-y-1 text-xs">
+        <p className="text-zinc-500">{note}</p>
+        {rows.length === 0 ? (
+          <p className="text-zinc-500">{empty}</p>
+        ) : (
+          byProgram(rows, (r) => r.teamId).map((g) => (
+            <div key={g.name}>
+              <ProgramLabel name={g.name} />
+              <ul className="space-y-0.5">
+                {g.items.map((r) => (
+                  <li key={`${r.teamId}-${r.registrantId}`} className={r.missing ? "text-amber-700 dark:text-amber-400" : ""}>
+                    {r.team} · {r.name}
+                    {r.missing ? `: ${r.missing}` : ` · #${r.number ?? "?"} · ${r.size ?? "?"}`}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        )}
+      </div>
+    </SubCard>
   );
 }
 

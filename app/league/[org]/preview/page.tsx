@@ -830,6 +830,7 @@ async function orgHomeCards(
         title: c.title,
         count: c.count ?? null,
         alert: !!c.alert,
+        ...("tint" in c && c.tint === "yellow" ? { highlight: true } : {}),
         ...("hidden" in c && c.hidden ? { hidden: true } : {}),
       })),
     glance: cards.find((c) => c.key === "home")?.body ?? null,

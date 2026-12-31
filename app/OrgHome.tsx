@@ -35,7 +35,10 @@ import { centerAddTeam } from "@/lib/center-names";
 import { WarningsView } from "./warnings/TeamWarningsCard";
 import { orgTeamWarnings, warningsFor } from "@/lib/team-warnings";
 import { AddTeamPanel } from "./AddTeam";
-import { addTeamToCenter } from "./org/[slug]/teams/actions";
+import { addTeamInSeason, addTeamToCenter } from "./org/[slug]/teams/actions";
+import CreateSeasonTeams from "./CreateSeasonTeams";
+import { listOrgCoaches, teamScope } from "@/lib/org-teams";
+import { recAllowed } from "@/lib/rec-orgs";
 import { centersDirectedBy, centersView } from "@/lib/centers";
 import CourtSyncCard, { anyCourtSync, courtSyncAlert, type CourtSyncParts } from "./hosting/CourtSyncCard";
 import { GymToolIcons, GymToolPanels } from "./GymTools";
@@ -239,11 +242,10 @@ export async function homeCardList(
   // glance (the preview with no card open: its At a Glance is on screen, Earl, Dec 21): its numbers are needed then.
   glance = false,
 ): Promise<{ cards: MemberCard[]; open: string | null }> {
-  // Register ALL is in Teams now: an old link to it (?open=register) opens Teams, with it open.
+  // An old link to Register ALL (?open=register) opens 📝 Register Teams (its own card since Dec 31).
   const asked = typeof sp.open === "string" ? sp.open.split(",") : null;
-  const asksRegister = !!asked?.includes("register");
   // Nothing asked for: a referee's own games are open (the first thing they come for).
-  const openCard = asked?.map((k) => (k === "register" ? "teams" : k)).join(",") ?? (roles.some((r) => r.startsWith("Official:")) ? "my-officiating" : null);
+  const openCard = asked?.map((k) => (k === "register" ? "register-teams" : k)).join(",") ?? (roles.some((r) => r.startsWith("Official:")) ? "my-officiating" : null);
   const inner = Promise.resolve(innerParams(sp));
   const here = Promise.resolve({ slug: org });
   const now = new Date();
@@ -441,15 +443,48 @@ export async function homeCardList(
   // Each part's contents, by where its data is kept (see the imports).
   const invoicesDue = invoices.some((i) => !i.dueOn || i.dueOn < easternDate(now));
   const toRegister = regProgs?.programs.filter((p) => p.status === "open" && p.unregistered > 0).length ?? 0; // events with teams to register
-  const registerAll = toRegister > 0 && (
-    <SubCard title="Register ALL Teams" count={toRegister} warn open={asksRegister}>
-      <RegisterPrograms org={org} progs={regProgs!} />
-    </SubCard>
+  // Shown while an event is open with teams to register, or a coming Season has events they have no teams for yet.
+  // + Create teams on each Season's card (Dec 31): another organization's city-wide Admins and Directors of Programs;
+  // Thunder makes its Seasons' teams on its Teams card (+ and ⤴ Advance a team).
+  const seasonTools =
+    regProgs && org !== "thunder" && org !== "scenic-city" && (await teamScope(db, user, org as never)) === "all"
+      ? await Promise.all([
+          listOrgCoaches({ pool: db, now: () => now }, user, org),
+          recAllowed(db, org, now),
+          db.query<{ short: string }>("select coalesce(short_name, name) as short from organizations where slug = $1", [org]),
+        ])
+      : null;
+  const createSeason =
+    seasonTools &&
+    ((seasonId: string, season: string) => (
+      <CreateSeasonTeams
+        org={org}
+        season={seasonId}
+        seasonName={season}
+        add={
+          <AddTeamPanel
+            orgName={seasonTools[2].rows[0]?.short}
+            me={{ value: `user:${user.coachId}`, firstName: user.firstName, lastName: user.lastName }}
+            people={(seasonTools[0] ?? []).map((c) => {
+              const [firstName, ...rest] = c.name.split(" ");
+              return { value: `user:${c.id}`, firstName, lastName: rest.join(" "), detail: "Coach" };
+            })}
+            create={addTeamInSeason.bind(null, org, seasonId)}
+            preK
+            noRec={!seasonTools[1]}
+          />
+        }
+      />
+    ));
+  const registerAll = (toRegister > 0 || !!regProgs?.programs.some((p) => p.registered + p.unregistered === 0)) && (
+    <RegisterPrograms org={org} progs={regProgs!} createSeason={createSeason ?? undefined} />
   );
+  // 📝 Register Teams needs them (Earl, Dec 31: clear how to register as soon as they log in): an open event with teams
+  // to register, or an open one in a Season they have no teams in yet (create them first).
+  const registerDue =
+    toRegister > 0 || !!regProgs?.programs.some((p) => p.status === "open" && p.registered + p.unregistered === 0);
   const teamsBody = (
     <div className="space-y-4">
-      {/* Register ALL Teams, at the top: only while an event is open and some of its teams aren't in it yet. */}
-      {!teamsInCenters && registerAll}
       {clubTeams &&
         !teamsInCenters &&
         (org === "thunder" ? <TeamSeasons searchParams={inner} /> : <OrgTeamsContent params={here} searchParams={inner} embedded />)}
@@ -626,6 +661,24 @@ export async function homeCardList(
         ]
       : []),
     // Its own teams (Thunder's or the organization's): the count, and how many aren't registered in any current event.
+    // 📝 Register Teams: its own card (Dec 31), above Teams; red (and on top, in Needs your attention) while it needs them.
+    ...(registerAll && !teamsInCenters
+      ? [
+          {
+            key: "register-teams",
+            title: "📝 Register Teams",
+            count: toRegister ? `${toRegister} event${toRegister === 1 ? "" : "s"} open` : registerDue ? "create teams first" : undefined,
+            // Yellow like What's New, not red (Earl, Dec 31: registering isn't a problem), with a note on what's open.
+            tint: registerDue ? ("yellow" as const) : undefined,
+            body: (
+              <div className="space-y-3 p-3">
+                {registerDue && <RegisterNote progs={regProgs!.programs} />}
+                {registerAll}
+              </div>
+            ),
+          },
+        ]
+      : []),
     ...((clubTeams && !teamsInCenters) || leagueTeams
       ? [
           {
@@ -1331,4 +1384,24 @@ export async function reportParts(user: SessionUser, org: OrgSlug, now: Date): P
       : []),
   ];
   return reports;
+}
+
+// 📝 Register Teams' note (Earl, Dec 31): the events open for their teams now, and the Seasons they need teams for first.
+function RegisterNote({ progs }: { progs: { name: string; status: string; registered: number; unregistered: number; season: string | null }[] }) {
+  const open = progs.filter((p) => p.status === "open" && p.unregistered > 0).map((p) => p.name);
+  const need = [...new Set(progs.filter((p) => p.status === "open" && p.registered + p.unregistered === 0).map((p) => p.season ?? "another Season"))];
+  return (
+    <div className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-100 dark:ring-amber-800">
+      {open.length > 0 && (
+        <p>
+          <strong>Open for your teams now:</strong> {open.join(", ")}. Tap Register teams on one and check your teams.
+        </p>
+      )}
+      {need.map((s) => (
+        <p key={s} className={open.length ? "mt-1" : ""}>
+          <strong>{s}</strong> events are open too: open its card and tap + Create teams to make your {s} teams first.
+        </p>
+      ))}
+    </div>
+  );
 }

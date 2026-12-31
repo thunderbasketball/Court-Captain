@@ -180,6 +180,7 @@ export async function myTeamsFor(deps: Pick<Deps, "pool">, coachId: string, prog
               exists (select 1 from org_team_coaches c where c.team_id = t.id and c.coach_id = $1) as staff
          from org_teams t join organizations o on o.slug = t.org
         where t.archived_at is null and t.org not in ('thunder', 'scenic-city')
+          and ${TEAM_FITS("t", "(select starts_on from scenic_programs where id = $2)", "season_id")}
           and (exists (select 1 from org_roles x where x.coach_id = $1 and x.org = t.org)
                or exists (select 1 from org_team_coaches c where c.team_id = t.id and c.coach_id = $1))`,
       [coachId, programId],
@@ -656,7 +657,9 @@ async function makeAll(q: PoolClient, p: Payload, coachId: string, now: Date) {
     // An Assistant Coach or Team Manager registering: on its staff in that role (an Org Director runs it from the organization).
     if (t.head !== "me" && (t.myRole === "AsstCoach" || t.myRole === "Manager")) staff.push({ coachId, lastName: p.last, role: t.myRole });
     for (const x of t.staff) staff.push({ ...(await person(x)), role: x.role as never });
-    const team = await addSignupTeam(q, slug, { ...t, ownName: p.single ? p.org.name : null }, staff, who, now);
+    // In the event's Season (Dec 31), so it's offered that event.
+    const season = (await q.query<{ s: string | null }>("select season_at(starts_on)::text as s from scenic_programs where id = $1", [p.programId])).rows[0]?.s ?? null;
+    const team = await addSignupTeam(q, slug, { ...t, ownName: p.single ? p.org.name : null, season }, staff, who, now);
     if (t.head !== "me") coaches.push({ team: team.name, name: `${t.head.first} ${t.head.last}`, cell: t.head.cell });
     const copy = await copyOf(q, team.id, partner, who, now);
     const name = (await q.query<{ name: string }>("select name from scenic_teams where id = $1", [copy])).rows[0]?.name ?? team.name;

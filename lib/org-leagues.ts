@@ -29,6 +29,7 @@ import {
   type RegStatus,
 } from "./scenic-programs";
 import { gradeLabel, gradeRange } from "./scenic-teams";
+import { SEASON_AT, TEAM_FITS } from "./season-fit";
 import { withTx, type Queryable } from "./sql";
 import { easternDate } from "./time";
 import { isScheduled, SCHEDULED_REFUSAL } from "./team-guards";
@@ -67,10 +68,17 @@ export async function partnerFor(q: Pick<Queryable, "query">, org: OrgSlug, byNa
 }
 
 // The team's copy in Scenic City (its name, as in its organization), made or brought up to date (its Head Coach, or none yet: added later, copied then).
+// Two Seasons' teams with the same name (Winter's and Spring's "4B Hixson Smith"; Dec 31, as Thunder's): the newer one's
+// League copy also says its Season's first word, "4B Hixson Smith (Spring)", since League names are one per club.
+const SEASON_SUFFIX = (t: string) =>
+  `coalesce((select ' (' || split_part(sp.name, ' ', 1) || ')' from player_programs sp
+     where sp.id = ${t}.season_id and exists (select 1 from org_teams o where o.org = ${t}.org and o.id < ${t}.id
+       and o.season_id is distinct from ${t}.season_id and lower(o.name) = lower(${t}.name))), '')`;
+
 export async function copyOf(q: Pick<Queryable, "query">, orgTeamId: string, partnerId: string, byName: string, now: Date) {
   const r = await q.query<{ id: string }>(
     `insert into scenic_teams (name, gender, grade_low, grade, level, partner_id, coach_id, created_by, created_at, updated_by, updated_at, org_team_id)
-     select ${leagueNameSql("org", "t.name")}, t.gender, t.grade_low, t.grade, t.level, $2, c.coach_id, $3, $4, $3, $4, t.id
+     select ${leagueNameSql("org", "t.name")} || ${SEASON_SUFFIX("t")}, t.gender, t.grade_low, t.grade, t.level, $2, c.coach_id, $3, $4, $3, $4, t.id
      from org_teams t join organizations org on org.slug = t.org left join org_team_coaches c on c.team_id = t.id and c.role = 'HeadCoach' where t.id = $1
      on conflict (org_team_id) do update set name = excluded.name, gender = excluded.gender, grade_low = excluded.grade_low,
        grade = excluded.grade, level = excluded.level, partner_id = excluded.partner_id, coach_id = excluded.coach_id
@@ -93,7 +101,9 @@ export type OrgProgram = {
   feeCents: number | null;
   status: RegStatus;
   registered: number; // of this organization's teams
-  unregistered: number; // its teams not in it yet
+  unregistered: number; // its teams not in it yet (in the event's Season)
+  season: string | null; // the Season the event's start falls in (Earl, Dec 31: events grouped by Season)
+  seasonId: string | null; // its id (Create teams for that Season)
   lastBatch: LastBatch | null; // its latest Register all into the program (Undo)
 };
 
@@ -108,9 +118,10 @@ export async function orgPrograms(
   const r = await deps.pool.query<Omit<OrgProgram, "status" | "lastBatch">>(
     `select p.id::text, p.kind, p.name, p.starts_on::text as "startsOn", p.ends_on::text as "endsOn",
             p.reg_opens::text as "regOpens", p.reg_closes::text as "regCloses", p.fee_cents as "feeCents",
-            count(r.team_id)::int as registered, (count(t.id) - count(r.team_id))::int as unregistered
+            count(r.team_id)::int as registered, (count(t.id) - count(r.team_id))::int as unregistered,
+            ${SEASON_AT("p.starts_on")} as season, season_at(p.starts_on)::text as "seasonId"
      from scenic_programs p
-     left join org_teams t on t.org = $1 and t.archived_at is null
+     left join org_teams t on t.org = $1 and t.archived_at is null and ${TEAM_FITS("t", "p.starts_on", "season_id")}
      left join scenic_teams st on st.org_team_id = t.id
      left join scenic_registrations r on r.program_id = p.id and r.team_id = st.id
      where p.reg_closes >= $2::date
@@ -244,7 +255,8 @@ export async function teamPrograms(
      left join scenic_pools o on o.id = r.pool_id
      left join scenic_grade_groups g on g.id = o.group_id
      left join scenic_divisions d on d.id = g.division_id
-     where t.id = $1 and t.org = $2 and (r.team_id is not null or p.reg_closes >= $3::date)
+     where t.id = $1 and t.org = $2
+       and (r.team_id is not null or (p.reg_closes >= $3::date and ${TEAM_FITS("t", "p.starts_on", "season_id")}))
      order by p.starts_on, lower(p.name)`,
     [orgTeamId, org, easternDate(deps.now())],
   );
@@ -320,6 +332,12 @@ export async function registerOrgTeam(
       o,
     ]);
     if (!t.rowCount) return { ok: false as const, message: "That team no longer exists (or is archived)." };
+    const fitsSeason = await q.query(
+      `select 1 from org_teams t where t.id = $1 and ${TEAM_FITS("t", "(select starts_on from scenic_programs where id = $2)", "season_id")}`,
+      [orgTeamId, programId],
+    );
+    if (!fitsSeason.rowCount && !(await alreadyIn(q, orgTeamId, programId)))
+      return { ok: false as const, message: "This team's Season isn't the one this event falls in. Register its team for that Season." };
     const copy = await copyOf(q, orgTeamId, await partnerFor(q, o, by(viewer)), by(viewer), deps.now());
     const fresh = !(await q.query("select 1 from scenic_registrations where program_id = $1 and team_id = $2", [programId, copy])).rowCount;
     const placed = await saveChoice(q, programId, copy, choice, by(viewer), deps.now());
@@ -354,7 +372,9 @@ export async function registerAllOrgTeams(
       if (status !== "open") return { ok: false as const, message: "Registration isn't open for this program." };
       const teams = await q.query<{ id: string; name: string }>(
         `select t.id::text, t.name from org_teams t
-         where t.org = $1 and t.archived_at is null and not exists (select 1 from scenic_teams st join scenic_registrations r on r.team_id = st.id
+         where t.org = $1 and t.archived_at is null
+           and ${TEAM_FITS("t", "(select starts_on from scenic_programs where id = $2)", "season_id")}
+           and not exists (select 1 from scenic_teams st join scenic_registrations r on r.team_id = st.id
                                           where st.org_team_id = t.id and r.program_id = $2)
          order by t.gender, t.grade, lower(t.name) for update`,
         [o, programId],

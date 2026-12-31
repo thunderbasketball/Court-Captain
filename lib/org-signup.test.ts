@@ -118,6 +118,14 @@ describe("registering an organization", () => {
     expect(await hasDirectors(db.pool, "scenic-city-officials")).toBe(true); // Directors of Officials assign
   });
 
+  it("a feature that needs another brings it: CourtGames turns CourtSync on", async () => {
+    await asStaff();
+    expect(
+      await createOrganization(deps(), jo, { name: "Chickamauga Recreation", short: "Chickamauga", kind: "Organization", color: "#13294b", features: ["court-games"] }, null),
+    ).toMatchObject({ ok: true, on: ["court-games", "court-sync"] });
+    expect([...(await orgFeatureKeys(db.pool, "chickamauga-recreation"))]).toEqual(expect.arrayContaining(["court-games", "court-sync"]));
+  });
+
   it("checks the name, picks, and logo on the server; names are unique; slugs don't clash", async () => {
     await asStaff();
     expect(await createOrganization(deps(), jo, { ...input, name: "=HYPERLINK()" }, null)).toMatchObject({ ok: false });

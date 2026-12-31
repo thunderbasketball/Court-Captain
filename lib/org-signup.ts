@@ -4,7 +4,7 @@
 // organization today are turned on; the others are recorded as requested).
 import type { Pool, PoolClient } from "pg";
 import type { SessionUser } from "./auth/service";
-import { FEATURES, READY_FOR_ANY_ORG, featuresChanged, type FeatureKey } from "./features";
+import { FEATURES, READY_FOR_ANY_ORG, REQUIRES, featuresChanged, type FeatureKey } from "./features";
 import { isPlatformAdmin } from "./platform";
 import { slugFor } from "./org-slug";
 import { renameAllOrgTeams } from "./org-teams";
@@ -79,9 +79,11 @@ export async function createOrganization(
   const kind = (staff ? ORG_KINDS : PUBLIC_KINDS).find((k) => k === input.kind);
   if (!kind) return { ok: false, message: staff ? "Choose School, Club, League, Officials Group or Organization." : "Choose School, Club or Organization." };
   const color = ORG_COLORS.find((c) => c === input.color) ?? ORG_COLORS[0];
-  const picked = !staff ? PUBLIC_FEATURES : Array.isArray(input.features)
+  const chosen = !staff ? PUBLIC_FEATURES : Array.isArray(input.features)
     ? [...new Set(input.features)].filter((f): f is FeatureKey => FEATURES.some((x) => x.key === f) && f !== "alerts")
     : [];
+  // A feature that needs another comes with it (Earl, Dec 31: CourtGames turns CourtSync on), as on CourtCaptain's switch.
+  const picked = [...new Set(chosen.flatMap((f) => (REQUIRES[f] ? [f, REQUIRES[f]!] : [f])))];
   if (!picked.length) return { ok: false, message: "Choose at least one thing you need." };
   if (logo) {
     if (logo.bytes.length > MAX_LOGO) return { ok: false, message: "The logo must be 512 KB or smaller." };

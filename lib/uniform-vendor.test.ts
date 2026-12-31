@@ -236,7 +236,7 @@ describe("uniform vendor", () => {
       subject: "CANCELLED: Thunder Basketball uniform order #20261120",
     });
     const v = (await vendorView(deps(), earl))!;
-    expect([v.ready.length, v.sentPlayers, v.last]).toEqual([4, 0, null]);
+    expect([v.ready.length, v.sent.length, v.last]).toEqual([4, 0, null]);
     expect((await pastOrders(deps(), earl))![0]).toMatchObject({ orderNo: "20261120", cancelled: { by: "Earl X" }, canCancel: false });
     expect(await cancelOrder(deps(), earl, "20261120", false)).toMatchObject({ ok: false }); // already cancelled
 
@@ -307,7 +307,7 @@ describe("uniform vendor", () => {
     expect(await ready()).toEqual([]);
     expect(await mine(other, "g1")).toMatchObject({ number: "2", size: "YS", orderNo: "20261120", locked: true });
     expect(await mine(here, "g1")).toBeUndefined();
-    expect((await vendorView(deps(), earl))!.sentPlayers).toBe(4);
+    expect((await vendorView(deps(), earl))!.sent.length).toBe(4);
 
     // Taken off, then put on another team later (and from the roster board's Not on a team).
     expect(await removePlayer(deps(), earl, here, "g2")).toEqual({ ok: true });

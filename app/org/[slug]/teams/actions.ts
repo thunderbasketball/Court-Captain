@@ -97,3 +97,16 @@ export async function saveWaitingCoach(org: string, teamId: string, input: { fir
 export async function saveHeadCoachEmail(org: string, teamId: string, email: string) {
   return guarded((u) => teams.setOrgHeadCoachEmail(deps(), u, org, teamId, String(email)));
 }
+
+// Create teams on a Season's card (Register Teams; Dec 31): the teams to copy, copying them, a new team in that Season.
+export async function seasonTeams(org: string, season: string) {
+  const user = await currentUser();
+  if (!user) return null;
+  return teams.seasonCopyList(deps(), user, org, season);
+}
+export async function copyToSeason(org: string, season: string, ids: string[]) {
+  return guarded((u) => teams.copyTeamsToSeason(deps(), u, org, season, ids));
+}
+export async function addTeamInSeason(org: string, season: string, input: teams.OrgTeamInput) {
+  return guarded((u) => teams.createOrgTeam(deps(), u, org, { ...input, season }));
+}
