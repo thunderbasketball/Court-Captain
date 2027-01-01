@@ -5,7 +5,7 @@ import { loadRows } from "./testing/winter-registrations/import";
 import { parseCsv } from "./csv";
 import { applyFeeEntry, feeHistory } from "./registration-fees";
 
-describe("Winter fees, kept in the app (TeamSnap retired): Apply payment, Apply discount", () => {
+describe("Winter fees, kept in the app (TeamSnap retired): Apply payment, Apply discount, Add fee", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>;
   beforeAll(async () => {
     db = await createTestDb();
@@ -51,15 +51,24 @@ describe("Winter fees, kept in the app (TeamSnap retired): Apply payment, Apply 
     expect(await pay(owner, "payment", "100")).toEqual({ ok: true, owes: "0.00" });
     expect(await pay(owner, "payment", "1")).toMatchObject({ ok: false, message: "They don't owe anything." });
 
+    // Add fee: even when nothing is owed, adds to the total (so it's owed), and must say what it's for.
+    expect(await pay(owner, "fee", "25")).toMatchObject({ ok: false, message: expect.stringContaining("what the fee is for") });
+    expect(await pay(person("5551002"), "fee", "25", "Late fee")).toMatchObject({ ok: false });
+    expect(await pay(owner, "fee", "25", "Late fee")).toEqual({ ok: true, owes: "25.00" });
+    expect(await fees()).toMatchObject({ t: 325.5, p: 300.5, o: 25 });
+    expect(await pay(owner, "payment", "25")).toEqual({ ok: true, owes: "0.00" });
+
     const h = (await feeHistory(db.pool, ["1"])).get("1")!;
     expect(h.map((x) => [x.kind, Number(x.amount), x.note, x.by])).toEqual([
+      ["payment", 25, null, "Earl Epps"],
+      ["fee", 25, "Late fee", "Earl Epps"],
       ["payment", 100, null, "Earl Epps"],
       ["discount", 49.5, "Sibling discount", "Earl Epps"],
       ["payment", 100.5, "Cash at practice", "Earl Epps"],
     ]);
 
     // Waived fees can't take a payment.
-    await db.pool.query("update registrations set fees_waived_by = 'X', fees_waived_at = now(), amount_paid = 0, amount_remaining = 300.5 where registrant_id = '1'");
+    await db.pool.query("update registrations set fees_waived_by = 'X', fees_waived_at = now(), amount_paid = 0, amount_remaining = 325.5 where registrant_id = '1'");
     expect(await pay(owner, "payment", "10")).toMatchObject({ ok: false, message: expect.stringContaining("waived") });
   });
 });

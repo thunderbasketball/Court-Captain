@@ -180,11 +180,18 @@ function Rows({ rows, showWhen = false }: { rows: PlayerRegistration[]; showWhen
               )}
               <dt className="text-zinc-500">Fees</dt>
               <dd>
-                {p.feesWaivedBy
-                  ? `Waived by ${p.feesWaivedBy}`
-                  : p.totalFees === null
-                    ? "None"
-                    : `${dollars(p.totalFees)} · paid ${dollars(p.amountPaid ?? "0")} · owes ${dollars(p.amountRemaining ?? "0")}`}
+                {p.feesWaivedBy ? (
+                  `Waived by ${p.feesWaivedBy}`
+                ) : p.totalFees === null ? (
+                  "None"
+                ) : (
+                  // Total, paid and owed side by side (Earl, Jan 1: "a little clearer"), owed in bold.
+                  <span className="grid max-w-sm grid-cols-3 gap-2 text-center">
+                    <FeeBox label="Total" value={dollars(p.totalFees) ?? "$0"} />
+                    <FeeBox label="Paid" value={dollars(p.amountPaid ?? "0") ?? "$0"} />
+                    <FeeBox label="Owes" value={dollars(p.amountRemaining ?? "0") ?? "$0"} strong={Number(p.amountRemaining ?? 0) > 0} />
+                  </span>
+                )}
                 {!p.feesWaivedBy && !p.past && <FeeEditor id={p.registrantId} owes={p.amountRemaining} history={p.feeHistory ?? []} />}
                 {p.checkout && <span className="block text-zinc-500">{p.checkout}</span>}
               </dd>
@@ -198,5 +205,14 @@ function Rows({ rows, showWhen = false }: { rows: PlayerRegistration[]; showWhen
         </li>
       ))}
     </ul>
+  );
+}
+
+function FeeBox({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <span className="block rounded-lg bg-zinc-50 px-2 py-1.5 ring-1 ring-zinc-950/5 dark:bg-white/5 dark:ring-white/10">
+      <span className="block text-[11px] text-zinc-500">{label}</span>
+      <span className={`block tabular-nums ${strong ? "font-bold text-red-700 dark:text-red-300" : "font-semibold"}`}>{value}</span>
+    </span>
   );
 }

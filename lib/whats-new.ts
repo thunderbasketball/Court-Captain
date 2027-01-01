@@ -24,6 +24,34 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.30.1",
+    kind: "minor",
+    date: "2027-01-01",
+    title: "Add a fee to a Winter player",
+    items: [
+      {
+        key: "winter-add-fee",
+        title: "Add fee on a Winter player's fees",
+        who: ["owner"],
+        purpose: "For Thunder's Owners: add a charge a family owes, like a late or tournament fee, next to Apply payment and Apply discount.",
+        how: [
+          "Home → Registrations → tap the player → Fees → Add fee. Type the amount and what it's for, then tap Save.",
+          "It adds to their total, so it shows as owed, and it's listed under Fees with who added it and when.",
+        ],
+      },
+      {
+        key: "winter-fees-clearer",
+        title: "Fees are easier to read",
+        who: ["owner"],
+        purpose: "For Thunder's Owners: see at a glance what a Winter player owes and everything that changed it.",
+        how: [
+          "Fees shows Total, Paid and Owes side by side (Owes in bold red when something is owed).",
+          "What happened lists each fee (+, orange), payment (−, green) and discount (−, blue), newest first, with what they owed after it, the note, who and when.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.1.29.1",
     kind: "minor",
     date: "2027-01-01",

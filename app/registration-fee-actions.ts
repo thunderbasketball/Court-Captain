@@ -5,8 +5,8 @@ import { currentUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import { applyFeeEntry } from "@/lib/registration-fees";
 
-// A payment or discount on a Winter player's fees (lib/registration-fees checks Owners and the amount).
-export async function applyFeeEntryAction(registrantId: string, kind: "payment" | "discount", amount: string, note: string) {
+// A payment, discount or fee on a Winter player's fees (lib/registration-fees checks Owners and the amount).
+export async function applyFeeEntryAction(registrantId: string, kind: "payment" | "discount" | "fee", amount: string, note: string) {
   const user = await currentUser();
   if (!user) return { ok: false as const, message: "Please log in again." };
   try {

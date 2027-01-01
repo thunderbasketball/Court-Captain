@@ -15,7 +15,7 @@ const when = (iso: string) =>
 
 export default function FeeEditor({ id, owes, history }: { id: string; owes: string | null; history: FeeEntry[] }) {
   const router = useRouter();
-  const [kind, setKind] = useState<"payment" | "discount" | null>(null);
+  const [kind, setKind] = useState<"payment" | "discount" | "fee" | null>(null);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,14 +34,15 @@ export default function FeeEditor({ id, owes, history }: { id: string; owes: str
     router.refresh();
   }
   const input = "mt-0.5 w-full rounded-lg bg-white px-2 py-1.5 text-sm ring-1 ring-zinc-950/10 dark:bg-zinc-900 dark:ring-white/15";
-  const pick = (k: "payment" | "discount") => {
+  const pick = (k: "payment" | "discount" | "fee") => {
     setKind(kind === k ? null : k);
     setError(null);
   };
   return (
     <div className="mt-1 space-y-2">
-      {owed > 0 && (
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
+        {owed > 0 && (
+          <>
           <button
             type="button"
             onClick={() => pick("payment")}
@@ -62,21 +63,33 @@ export default function FeeEditor({ id, owes, history }: { id: string; owes: str
           >
             Apply discount
           </button>
-        </div>
-      )}
+          </>
+        )}
+        {/* Add fee (Earl, Jan 1): adds to what they owe, e.g. a late or tournament fee; even when they owe nothing. */}
+        <button
+          type="button"
+          onClick={() => pick("fee")}
+          aria-pressed={kind === "fee"}
+          className={`min-h-9 rounded-lg px-3 text-sm font-semibold ring-1 ${
+            kind === "fee" ? "bg-amber-500 text-white ring-amber-500" : "text-amber-700 ring-amber-500/50 dark:text-amber-300"
+          }`}
+        >
+          Add fee
+        </button>
+      </div>
       {kind && (
         <div className="space-y-2 rounded-xl bg-zinc-50 p-3 ring-1 ring-zinc-950/10 dark:bg-white/5 dark:ring-white/10">
           <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-300">
-            {kind === "payment" ? "Payment received" : "Discount"} ($, up to {money(owes)})
+            {kind === "payment" ? `Payment received ($, up to ${money(owes)})` : kind === "discount" ? `Discount ($, up to ${money(owes)})` : "Fee to add ($)"}
             <input inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} className={input} />
           </label>
           <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-300">
-            Note (optional)
+            {kind === "fee" ? "What it's for" : "Note (optional)"}
             <input
               value={note}
               maxLength={200}
               onChange={(e) => setNote(e.target.value)}
-              placeholder={kind === "payment" ? "e.g. Cash at practice, or Paid in TeamSnap" : "e.g. Sibling discount"}
+              placeholder={kind === "payment" ? "e.g. Cash at practice, or Paid in TeamSnap" : kind === "fee" ? "e.g. Late fee, or Tournament fee" : "e.g. Sibling discount"}
               className={input}
             />
           </label>
@@ -84,7 +97,7 @@ export default function FeeEditor({ id, owes, history }: { id: string; owes: str
           <div className="flex gap-2">
             <button
               type="button"
-              disabled={busy || !amount.trim()}
+              disabled={busy || !amount.trim() || (kind === "fee" && !note.trim())}
               onClick={save}
               className="min-h-10 rounded-lg bg-thunder-blue px-4 text-sm font-semibold text-white disabled:opacity-50"
             >
@@ -102,15 +115,38 @@ export default function FeeEditor({ id, owes, history }: { id: string; owes: str
         </div>
       )}
       {history.length > 0 && (
-        <ul className="space-y-0.5 text-xs text-zinc-500">
-          {history.map((h, i) => (
-            <li key={i}>
-              {h.kind === "payment" ? "Payment" : h.kind === "discount" ? "Discount" : "Fees changed"}
-              {h.amount && ` ${money(h.amount)}`} · {h.by} · {when(h.at)}
-              {h.note && ` · ${h.note}`}
-            </li>
-          ))}
-        </ul>
+        // What happened, newest first (Earl, Jan 1: "a little clearer"): what it was and the amount (a fee adds, a
+        // payment or discount takes off), what they owed after, then the note, who and when.
+        <div className="max-w-sm">
+          <p className="mb-1 text-xs font-semibold text-zinc-600 dark:text-zinc-300">What happened</p>
+          <ul className="divide-y divide-zinc-100 rounded-xl ring-1 ring-zinc-950/10 dark:divide-white/5 dark:ring-white/10">
+            {history.map((h, i) => {
+              const look =
+                h.kind === "payment"
+                  ? { name: "Payment", sign: "−", cls: "text-green-700 dark:text-green-400" }
+                  : h.kind === "discount"
+                    ? { name: "Discount", sign: "−", cls: "text-thunder-blue dark:text-blue-400" }
+                    : h.kind === "fee"
+                      ? { name: "Fee added", sign: "+", cls: "text-amber-700 dark:text-amber-300" }
+                      : { name: "Fees changed", sign: "", cls: "text-zinc-700 dark:text-zinc-200" };
+              return (
+                <li key={i} className="px-3 py-2">
+                  <div className="flex items-baseline justify-between gap-2 text-sm">
+                    <span className={`font-semibold ${look.cls}`}>
+                      {look.name}
+                      {h.amount && ` ${look.sign}${money(h.amount)}`}
+                    </span>
+                    {h.owesAfter != null && <span className="text-xs text-zinc-500 tabular-nums">owes {money(h.owesAfter)}</span>}
+                  </div>
+                  {h.note && <p className="text-sm text-zinc-700 dark:text-zinc-200">{h.note}</p>}
+                  <p className="text-xs text-zinc-500">
+                    {h.by} · {when(h.at)}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </div>
   );
