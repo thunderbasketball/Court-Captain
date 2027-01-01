@@ -123,7 +123,7 @@ export async function setUniformLock(teamId: string, registrantId: string, unloc
   return guarded((u) => uniforms.setUniformLock(deps, u, String(teamId), String(registrantId), unlock === true), "uniforms");
 }
 
-// Directors of Programs (Home): the player's uniform is on the TeamSnap order now.
+// Directors of Programs (Home): the player's uniform is on the uniform order now.
 export async function markUniformAdded(teamId: string, registrantId: string) {
   return guarded((u) => uniforms.markUniformAdded(deps, u, String(teamId), String(registrantId)), "uniforms");
 }

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb, grant } from "./testing/db";
-import { HEADER, row } from "./teamsnap/fixtures";
-import { importRegistrations } from "./teamsnap/import";
-import { parseRegistrations } from "./teamsnap/parse";
+import { HEADER, row } from "./testing/winter-registrations/fixtures";
+import { importRegistrations } from "./testing/winter-registrations/import";
+import { parseRegistrations } from "./testing/winter-registrations/parse";
 import { importTeams, parseTeamsTab } from "./teams-import";
 
 const H = ["Grade", "GRAD", "Gender", "TeamID", "Level", "CoachID", "AsstID", "ManagerID", "ParentID", "Practice Locations"];

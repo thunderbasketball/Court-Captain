@@ -17,7 +17,7 @@ const field =
 
 // Uniforms tab: a number for every rostered player, and a size for those who need a uniform. A player whose family didn't
 // order one gets a "Needs a uniform" box: ticking it brings the size, and lists them on Home for the Director of Programs
-// to add to the TeamSnap order. Each change saves at once. A player who has their uniform (sent to the vendor, or a number
+// to add to the uniform order. Each change saves at once. A player who has their uniform (sent to the vendor, or a number
 // with no new uniform ordered) is shown locked until a team coach, Admin, Director of Programs or Owner unlocks it.
 export default function UniformsBoard({
   teamId,
@@ -176,7 +176,7 @@ export default function UniformsBoard({
                   )}
                 </span>
                 {(() => {
-                  // Ordered at registration, or added to the TeamSnap order after their coach asked: ordered.
+                  // Ordered at registration, or added to the uniform order after their coach asked: ordered.
                   const waiting = !r.registered && !!r.neededBy && !r.addedBy;
                   const [tone, text] = r.awaiting
                     ? ["bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300", "Parent ordered · waiting for payment"]
@@ -269,7 +269,7 @@ export default function UniformsBoard({
                       )}
                       {!r.lastOrderNo && r.neededBy && !r.registered && (
                         <span className="text-xs text-zinc-400">
-                          {r.addedBy ? `On the TeamSnap order (${r.addedBy})` : `By ${r.neededBy}`}
+                          {r.addedBy ? `On the uniform order (${r.addedBy})` : `By ${r.neededBy}`}
                         </span>
                       )}
                     </span>

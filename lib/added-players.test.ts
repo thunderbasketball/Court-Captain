@@ -2,8 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
 import { addPlayer, removeAddedPlayer, type AddedPlayerInput } from "./added-players";
 import { parseCsv } from "./csv";
-import { HEADER, row } from "./teamsnap/fixtures";
-import { syncRegistrations } from "./teamsnap/sync";
+import { HEADER, row } from "./testing/winter-registrations/fixtures";
+import { loadRows } from "./testing/winter-registrations/import";
 import { createTestDb } from "./testing/db";
 
 const director = (areas: SessionUser["thunderAreas"]): SessionUser => ({
@@ -101,14 +101,9 @@ describe("players added in the app", () => {
     if (!added.ok) throw new Error(added.message);
     const id = added.id;
     const sync = (n: number) =>
-      syncRegistrations({
-        pool: db.pool,
-        now: () => NOW,
-        readRows: async () =>
-          parseCsv([HEADER, ...Array.from({ length: n }, (_, i) => row({ rid: String(i + 1), first: `S${n}` }))].join("\n")),
-      });
-    expect(await sync(2)).toMatchObject({ status: "updated", imported: 2 });
-    expect(await sync(3)).toMatchObject({ status: "updated", imported: 3 });
+      loadRows(db.pool, parseCsv([HEADER, ...Array.from({ length: n }, (_, i) => row({ rid: String(i + 1), first: `S${n}` }))].join("\n")), NOW);
+    expect(await sync(2)).toMatchObject({ imported: 2 });
+    expect(await sync(3)).toMatchObject({ imported: 3 });
     const all = async () =>
       (await db.pool.query("select registrant_id from registrations order by registrant_id")).rows.map((r) => r.registrant_id);
     expect(await all()).toEqual(["1", "2", "3", id]);

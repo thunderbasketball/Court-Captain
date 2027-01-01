@@ -135,7 +135,7 @@ function PlayerCard({
             {p.gender} · {p.grade ? gradeName(p.grade) : "grade?"}
             {p.school && ` · ${p.school}`}
           </p>
-          {p.fromTeamSnap && !ready && (
+          {p.fromWinter && !ready && (
             <p className="mt-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
               From Winter: check their details to register.
             </p>

@@ -58,7 +58,7 @@ describe("Family accounts: players and tryout registration", () => {
     expect(r).toMatchObject({ ok: true });
     const id = (r as { id: string }).id;
     expect(await familyPlayers(db.pool, "thunder", "4235550101", program)).toEqual([
-      expect.objectContaining({ id, first: "Max", grade: "4", state: "TN", role: "Mother", fromTeamSnap: false, tryout: null }),
+      expect.objectContaining({ id, first: "Max", grade: "4", state: "TN", role: "Mother", fromWinter: false, tryout: null }),
     ]);
     expect(await familyPlayers(db.pool, "thunder", "4235550909", program)).toEqual([]);
     // Another parent can't edit them, nor add the same child again.
@@ -76,13 +76,13 @@ describe("Family accounts: players and tryout registration", () => {
        values ('r1', 'r1', 'Max', 'Ward', 'Boys', '4', 4, '2017-03-04', 'Winter', '{}', now(), 'x', '4235550101', '4235550202', '9 Oak Rd', 'Hixson', 'TN', '37343')`,
     );
     const list = await familyPlayers(db.pool, "thunder", "4235550101", program);
-    expect(list).toEqual([expect.objectContaining({ id: "reg-r1", fromTeamSnap: true, street: "9 Oak Rd", school: null, otherParents: ["4235550202"] })]);
+    expect(list).toEqual([expect.objectContaining({ id: "reg-r1", fromWinter: true, street: "9 Oak Rd", school: null, otherParents: ["4235550202"] })]);
     // Someone else's registration can't be taken.
     expect(await savePlayer(deps(), lee, "thunder", { ...kid, id: "reg-r1" })).toEqual({ ok: false, message: "That player isn't on your account." });
     const r = await savePlayer(deps(), pat, "thunder", { ...kid, id: "reg-r1" });
     expect(r).toMatchObject({ ok: true });
     expect(await familyPlayers(db.pool, "thunder", "4235550101", program)).toEqual([
-      expect.objectContaining({ id: (r as { id: string }).id, fromTeamSnap: true, school: "East Ridge Elementary", otherParents: ["4235550202"] }),
+      expect.objectContaining({ id: (r as { id: string }).id, fromWinter: true, school: "East Ridge Elementary", otherParents: ["4235550202"] }),
     ]);
     // The 2nd parent sees them too.
     expect(await familyPlayers(db.pool, "thunder", "4235550202", program)).toHaveLength(1);

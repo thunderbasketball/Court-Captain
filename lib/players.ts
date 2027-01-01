@@ -1,7 +1,6 @@
 import "server-only";
 import { db } from "./db";
 import type { SessionUser } from "./auth/service";
-import { getSyncStatus, type SyncStatus } from "./teamsnap/sync";
 import { hasArea } from "./org-admin";
 
 export type PlayerListItem = {
@@ -17,7 +16,7 @@ export type PlayerListItem = {
   coachRequest: string | null;
   coachingInterest: string | null;
   team: string | null; // the team they're rostered on
-  addedBy: string | null; // added in the app (not from TeamSnap) by
+  addedBy: string | null; // added in the app (not from a Winter registration) by
   feesWaivedBy: string | null;
 };
 
@@ -54,7 +53,6 @@ export async function listPlayersByGrade(
   girls: number;
   importedAt: Date | null;
   importedBy: string | null;
-  sync: SyncStatus | null;
 }> {
   if (!hasArea(viewer, "players", "teams")) throw new Error("Director only");
   const r = await db.query<
@@ -112,6 +110,5 @@ export async function listPlayersByGrade(
     girls: r.rows.filter((p) => p.gender === "Girls").length,
     importedAt: imported.rows[0]?.at ?? null,
     importedBy: imported.rows[0]?.by ?? null,
-    sync: await getSyncStatus(db),
   };
 }

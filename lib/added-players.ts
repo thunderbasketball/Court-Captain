@@ -1,5 +1,5 @@
 // Players added in the app (SPEC.md section 14): a side registration next to TeamSnap's, for a player who didn't register
-// there (a scholarship, a late add). They're stored with TeamSnap's registrations, so they show everywhere those do
+// there (a scholarship, a late add). They're stored with Winter 26/27 registrations, so they show everywhere those do
 // (Players, Families, rosters, uniforms, Home metrics), marked "Added in app"; the sheet sync never removes them.
 // Owners, Admins and Directors of Programs add them, and may waive their fees.
 import type { Pool } from "pg";

@@ -7,6 +7,7 @@ import type { Pool } from "pg";
 import type { SessionUser } from "./auth/service";
 import { entryLine, optionName } from "./program-options";
 import { isOrgOwner } from "./org-admin";
+import { feeHistory, type FeeEntry } from "./registration-fees";
 import { isOrgSlug } from "./orgs";
 import { getProgram, listPrograms } from "./scenic-programs";
 import { easternDate } from "./time";
@@ -185,8 +186,12 @@ export type PlayerRegistration = {
   amountRemaining: string | null;
   checkout: string | null; // how they paid in TeamSnap (Paid in full, Payment plan…)
   feesWaivedBy: string | null;
-  addedBy: string | null; // added in the app (not from TeamSnap)
+  feesChangedBy: string | null; // fees last changed in the app (Jan 1, 2027: TeamSnap retired)
+  feesChangedAt: string | null;
+  addedBy: string | null; // added in the app (not from a Winter registration)
   registeredAt: string | null; // ISO
+  feeHistory?: FeeEntry[]; // payments and discounts applied in the app, newest first
+  past?: boolean; // a past Season's registration (past_registrations, brought in from its files): read only
 };
 
 // Every player registered with the organization (its player programs; Thunder's TeamSnap registrations and players
@@ -207,7 +212,7 @@ export async function playerRegistrations(
             r.parent2_cell as "parent2Cell", r.parent2_email as "parent2Email",
             nullif(trim(r.coach_request), '') as "coachRequest", nullif(trim(r.uniform_size), '') as "uniformSize",
             r.total_fees::text as "totalFees", r.amount_paid::text as "amountPaid", r.amount_remaining::text as "amountRemaining",
-            nullif(trim(r.checkout_type), '') as checkout, r.fees_waived_by as "feesWaivedBy", r.added_by as "addedBy",
+            nullif(trim(r.checkout_type), '') as checkout, r.fees_waived_by as "feesWaivedBy", r.fees_changed_by as "feesChangedBy", r.fees_changed_at::text as "feesChangedAt", r.added_by as "addedBy",
             to_char(coalesce(r.registered_at, r.added_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "registeredAt"
        from registrations r
        left join player_programs pp on pp.id = r.program_id
@@ -217,9 +222,43 @@ export async function playerRegistrations(
       order by coalesce(r.registered_at, r.added_at) desc nulls last, lower(r.last_name), lower(r.first_name)`,
     [org],
   );
-  const programs = [...new Map(r.rows.map((p) => [p.programId ?? `name:${p.program}`, p.program])).entries()].map(([id, name]) => ({
+  const history = await feeHistory(deps.pool, r.rows.map((x) => x.registrantId));
+  for (const x of r.rows) x.feeHistory = history.get(x.registrantId) ?? [];
+  const past = await pastSeasonRows(deps.pool, org);
+  const rows = [...r.rows, ...past];
+  const programs = [...new Map(rows.map((p) => [p.programId ?? `name:${p.program}`, p.program])).entries()].map(([id, name]) => ({
     id,
     name,
   }));
-  return { programs, rows: r.rows };
+  return { programs, rows };
+}
+
+// Past Seasons (Jan 1, 2027: Spring 2026, Fall 2026 brought in from their exported files), after the current ones,
+// newest Season first; each its own card (programId "past:<Season>"). Read only: no fee changes, not on rosters.
+const TERM: Record<string, number> = { winter: 0, spring: 1, summer: 2, fall: 3 };
+const seasonOrder = (s: string) => {
+  const m = s.toLowerCase().match(/(winter|spring|summer|fall)\s+(\d{4})/);
+  return m ? Number(m[2]) * 10 + TERM[m[1]] : 0;
+};
+async function pastSeasonRows(q: Pick<Pool, "query">, org: string): Promise<PlayerRegistration[]> {
+  const has = await q.query<{ t: string | null }>("select to_regclass('past_registrations')::text as t");
+  if (!has.rows[0]?.t) return []; // before migration 313
+  const r = await q.query<PlayerRegistration>(
+    `select p.registrant_id as "registrantId", 'past:' || p.season as "programId", p.season as program,
+            p.first_name as "firstName", p.last_name as "lastName", coalesce(p.gender, '') as gender,
+            coalesce(substring(p.team from '^(\\d+)[BG]'), '') as grade, coalesce(substring(p.team from '^(\\d+)[BG]')::int, 99) as "gradeSort",
+            to_char(p.birthdate, 'YYYY-MM-DD') as birthdate, p.team,
+            nullif(trim(coalesce(p.parent1_first, '') || ' ' || coalesce(p.parent1_last, '')), '') as parent,
+            p.parent1_cell as "parentCell", p.parent1_email as "parentEmail",
+            nullif(trim(coalesce(p.parent2_first, '') || ' ' || coalesce(p.parent2_last, '')), '') as parent2,
+            p.parent2_cell as "parent2Cell", p.parent2_email as "parent2Email",
+            null as "coachRequest", null as "uniformSize",
+            p.total_fees::text as "totalFees", p.amount_paid::text as "amountPaid", p.amount_remaining::text as "amountRemaining",
+            p.level as checkout, null as "feesWaivedBy", null as "feesChangedBy", null as "feesChangedAt", null as "addedBy",
+            null as "registeredAt", true as past
+       from past_registrations p where p.org = $1
+      order by lower(p.last_name), lower(p.first_name)`,
+    [org],
+  );
+  return r.rows.sort((a, b) => seasonOrder(b.program) - seasonOrder(a.program));
 }

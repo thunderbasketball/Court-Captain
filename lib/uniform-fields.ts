@@ -9,7 +9,7 @@ export type UniformRow = {
   ordered: boolean; // needs a uniform: ordered at registration, or a coach said so
   registered: boolean; // the family ordered one at registration (TeamSnap)
   neededBy: string | null; // the coach who said they need one (when they didn't order at registration)
-  addedBy: string | null; // the Director who added it to the TeamSnap order
+  addedBy: string | null; // the Director who added it to the uniform order
   late: boolean; // ✱ added after registration: their coach ticked Needs a uniform, or the Uniform Fee was added to a NO
   askedSize: string | null; // what the parent asked for at registration
   askedNumber: string | null;

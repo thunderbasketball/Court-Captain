@@ -3,8 +3,8 @@ import { parentEmailIssue, type SessionUser } from "./auth/service";
 import { parseCsv } from "./csv";
 import { parentSlots, saveParent, undoParent } from "./player-parents";
 import { createTestDb } from "./testing/db";
-import { HEADER, row } from "./teamsnap/fixtures";
-import { syncRegistrations } from "./teamsnap/sync";
+import { HEADER, row } from "./testing/winter-registrations/fixtures";
+import { loadRows } from "./testing/winter-registrations/import";
 
 const director = { coachId: "9913694", firstName: "Earl", lastName: "Epps", isDirector: true } as SessionUser; // every area
 const staff = (coachId: string, firstName: string) => ({ coachId, firstName, lastName: "X", isDirector: false }) as SessionUser;
@@ -23,7 +23,7 @@ describe("a player's parents, added or fixed in the app", () => {
     const deps = { pool: db.pool, now: () => t };
     const sync = async (changed: string) => {
       t = new Date(t.getTime() + 600_000);
-      await syncRegistrations({ ...deps, readRows: async () => parseCsv([HEADER, row({ rid: "1" }), row({ rid: "2", first: changed })].join("\n")) });
+      await loadRows(db.pool, parseCsv([HEADER, row({ rid: "1" }), row({ rid: "2", first: changed })].join("\n")), t);
     };
     await sync("Ann");
     await db.pool.query(

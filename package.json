@@ -1,6 +1,6 @@
 {
   "name": "thunder-app",
-  "version": "2.1.27",
+  "version": "2.1.28",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -11,8 +11,8 @@
     "test:watch": "vitest",
     "db:migrate": "node --env-file=.env.local scripts/migrate.ts",
     "user": "node --env-file=.env.local scripts/user.ts",
-    "import:teamsnap": "tsx --env-file=.env.local scripts/import-teamsnap.ts",
     "import:teams": "tsx --env-file=.env.local scripts/import-teams.ts",
+    "import:past-season": "tsx --env-file=.env.local scripts/import-past-season.ts",
     "snapshot:orgs": "tsx --env-file=.env.local scripts/org-snapshot.mts",
     "import:practice": "tsx --env-file=.env.local scripts/import-practice.ts",
     "import:evaluations": "tsx --env-file=.env.local scripts/import-evaluations.ts",

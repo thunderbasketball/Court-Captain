@@ -1,6 +1,6 @@
 // Uniforms (team page → Uniforms tab). For each rostered player the team's staff set a number, unique on the team,
 // and a size for players who need a uniform: their family ordered one at registration, or the team's staff ticked
-// "Needs a uniform". Those ticked show on Home for the Director of Programs to add to the TeamSnap order (Added, or
+// "Needs a uniform". Those ticked show on Home for the Director of Programs to add to the uniform order (Added, or
 // the sheet showing the order, takes them off). The parent's requested size and number show as a hint only. Anything
 // missing makes the Uniforms tab flash red.
 import type { Pool } from "pg";
@@ -234,7 +234,7 @@ export async function listUniformOrders(deps: Deps, viewer: SessionUser): Promis
 }
 
 // The team's staff (or a Director of Programs): tick "Needs a uniform" for a player whose family didn't order one at
-// registration, or untick it. Once it's on the TeamSnap order only a Director of Programs can untick it.
+// registration, or untick it. Once it's on the uniform order only a Director of Programs can untick it.
 export async function setNeedsUniform(
   deps: Deps,
   viewer: SessionUser,
@@ -274,7 +274,7 @@ export async function setNeedsUniform(
     if (on !== true && p.rows[0].added && !hasArea(viewer, "uniforms"))
       return {
         ok: false as const,
-        message: `It's already on the TeamSnap order (added by ${p.rows[0].added}). Ask the Director of Programs.`,
+        message: `It's already on the uniform order (added by ${p.rows[0].added}). Ask the Director of Programs.`,
       };
     const by = `${viewer.firstName} ${viewer.lastName}`;
     const at = deps.now();
@@ -311,7 +311,7 @@ export type UniformRequest = {
   neededAt: Date;
 };
 
-// Directors of Programs (Home): players their coaches said need a uniform that aren't on the TeamSnap order yet, by team
+// Directors of Programs (Home): players their coaches said need a uniform that aren't on the uniform order yet, by team
 // (Teams page order), then last name. Off the list once marked Added, or once the sheet shows them ordering one.
 export async function uniformRequests(deps: Deps, viewer: SessionUser): Promise<UniformRequest[] | null> {
   if (!hasArea(viewer, "uniforms")) return null;
@@ -328,7 +328,7 @@ export async function uniformRequests(deps: Deps, viewer: SessionUser): Promise<
   return r.rows;
 }
 
-// Directors of Programs: this player's uniform is on the TeamSnap order now (they need a size first). Who did it is kept.
+// Directors of Programs: this player's uniform is on the uniform order now (they need a size first). Who did it is kept.
 export async function markUniformAdded(deps: Deps, viewer: SessionUser, teamId: unknown, registrantId: unknown): Promise<Result> {
   if (!hasArea(viewer, "uniforms")) return { ok: false, message: "Only the Director of Programs can do this." };
   if (!isId(teamId) || !isRegistrant(registrantId)) return { ok: false, message: "That player isn't on this team." };
@@ -382,7 +382,7 @@ export async function newDesignByTeam(
 
 // Puts a uniform on the next vendor order (CourtUniforms step 4: once it's paid, recorded as cash, check or waived, or free
 // with no Uniform fee): Needs a uniform, or a new one once they've been on an order, with the size while it can still change
-// (not locked, not added to the TeamSnap order). `q` holds the team's uniform lock (in a transaction).
+// (not locked, not added to the uniform order). `q` holds the team's uniform lock (in a transaction).
 export async function applyOrder(q: Pick<Pool, "query">, teamId: string, registrantId: string, size: string | null, by: string, at: Date) {
   const on = await lockState(q, teamId, registrantId);
   if (!on) return false;

@@ -1,8 +1,10 @@
+// Test helpers only (Jan 1, 2027): reads a TeamSnap-style export into registrations, to set up Winter 26/27 players in
+// tests. The app no longer reads TeamSnap (Earl: "anything that connects to TeamSnap ... needs to go away").
 import type { Pool } from "pg";
-import { withTx, type Queryable } from "../sql";
+import { withTx, type Queryable } from "../../sql";
 import type { ParseResult } from "./parse";
-import { applyBirthdateFixes } from "../birthdate-fix";
-import { applyParentFixes } from "../player-parents";
+import { applyBirthdateFixes } from "../../birthdate-fix";
+import { applyParentFixes } from "../../player-parents";
 
 // Replaces TeamSnap's registrations in one transaction (players added in the app stay); players no longer registered
 // come off their teams. Refuses if the file had errors,
@@ -51,4 +53,11 @@ export async function replaceRegistrations(
   // A hand import overrides the sheet until the sheet changes again.
   await q.query("update sync_status set source_hash = null where name = 'registrations'");
   return { imported: r.rowCount ?? 0 };
+}
+
+// Tests (Jan 1, 2027: the TeamSnap sync is gone; Winter 26/27's registrations stay as the app's record): load sheet-like
+// rows as Winter's registrations, as the old sheet sync did.
+export async function loadRows(pool: Pool, rows: string[][], now = new Date()) {
+  const { parseRegistrations, schoolYearOf } = await import("./parse");
+  return importRegistrations(pool, parseRegistrations(rows, { schoolYear: schoolYearOf(now) }), "test", now);
 }

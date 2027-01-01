@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { SessionUser } from "./auth/service";
 import { createTestDb, grant } from "./testing/db";
-import { HEADER, row } from "./teamsnap/fixtures";
-import { importRegistrations } from "./teamsnap/import";
-import { parseRegistrations } from "./teamsnap/parse";
+import { HEADER, row } from "./testing/winter-registrations/fixtures";
+import { importRegistrations } from "./testing/winter-registrations/import";
+import { parseRegistrations } from "./testing/winter-registrations/parse";
 import { createTeam, deleteTeam, personOptions, listTeams, teamName } from "./teams";
 import { currentSeason, teamSeasons } from "./team-seasons";
 import { advanceTeam, updateTeam } from "./teams";

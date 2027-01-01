@@ -8,7 +8,7 @@ import { Toast } from "../../client-ui";
 import { card } from "../../ui";
 import { markUniformAdded } from "./teams/actions";
 
-// Home, Directors of Programs: players whose coaches say they need a uniform, to add to the TeamSnap order. Added takes
+// Home, Directors of Programs: players whose coaches say they need a uniform, to add to the uniform order. Added takes
 // one off the list (their team's Uniforms tab then shows "Ordered a uniform"). The server checks again.
 export default function UniformRequests({ list }: { list: UniformRequest[] }) {
   const router = useRouter();
@@ -20,7 +20,7 @@ export default function UniformRequests({ list }: { list: UniformRequest[] }) {
   return (
     <section className={`${card} mb-5 p-4`}>
       <h2 className="text-sm font-semibold">
-        Add to the TeamSnap uniform order <span className="font-normal text-zinc-500">({rows.length})</span>
+        Add to the uniform order <span className="font-normal text-zinc-500">({rows.length})</span>
       </h2>
       <p className="text-xs text-zinc-500">Their coaches say they need a uniform; their family didn&apos;t order one.</p>
       <ul className="mt-2 divide-y divide-zinc-100 dark:divide-white/5">

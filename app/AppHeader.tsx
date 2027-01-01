@@ -32,7 +32,6 @@ import RememberBrand from "./RememberBrand";
 import { myPracticesToday } from "@/lib/practice-attendance";
 import { localParts, zonedTime } from "@/lib/time";
 import { recordVisit } from "@/lib/site-visits";
-import { syncIfStale } from "@/lib/teamsnap/scheduler";
 import { stopActing } from "./act-as/actions";
 import OrgSwitcher from "./OrgSwitcher";
 import { OrgSearchButton } from "./OrgSearch";
@@ -194,8 +193,6 @@ export default async function AppHeader({
         group: featureGroup(featuresOf.get(o.slug) ?? []),
       })),
   ];
-  // Backup for the sheet timer: after this page is sent, refresh registrations if the last check is stale.
-  after(syncIfStale);
   // One page view for this organization (Home metrics), after the page is sent.
   if (!platform && !neutral)
     after(() =>

@@ -17,7 +17,7 @@ import { parentSlots } from "@/lib/player-parents";
 import { guardianLogins } from "@/lib/guardian-logins";
 import GuardianLogin from "../../../../GuardianLogin";
 import PlayerParents from "../../players/PlayerParents";
-import { Chip, EmailLink, GroupCard, Notice, PageTitle, PersonRow, PhoneLink, genderTint } from "../../../../ui";
+import { Chip, EmailLink, GroupCard, PageTitle, PersonRow, PhoneLink, genderTint } from "../../../../ui";
 import { PlayerTeamButton } from "../../../../ViewAsButton";
 
 import type { SessionUser } from "@/lib/auth/service";
@@ -33,11 +33,11 @@ const when = (d: Date) =>
 export default async function PlayersPart({ user }: { user: SessionUser }) {
   if (!(await hasFeature(db, "thunder", "player-registration"))) return null;
   if (!hasArea(user, "players", "teams")) return null;
-  const { groups, total, boys, girls, importedAt, importedBy, sync } = await listPlayersByGrade(user);
+  const { groups, total, boys, girls, importedAt, importedBy } = await listPlayersByGrade(user);
   const evaluations = await hasFeature(db, "thunder", "team-building"); // with Team Management only
   const who = await seesWho(db, user, "thunder"); // Owners and Admins see who did it
   const canAdd = hasArea(user, "players"); // Owners, Admins and Directors of Programs add players (fees can be waived)
-  const fixes = await birthdateFixes(db); // birthdays fixed in the app (kept through sheet syncs)
+  const fixes = await birthdateFixes(db); // birthdays fixed in the app (kept on the registration)
   // Each player's two parents, to add or fix (kept through sheet syncs, like birthdays).
   const everyone = groups.flatMap((g) => [...g.unrostered, ...g.teams.flatMap((t) => t.players)]);
   const [parents, logins] = await Promise.all([
@@ -150,20 +150,14 @@ export default async function PlayersPart({ user }: { user: SessionUser }) {
             subtitle={
               importedAt && (
                 <>
-                  From TeamSnap (and added in the app), updated {when(importedAt)}
+                  Winter 26/27 registrations (and players added in the app), last brought in {when(importedAt)}
                   {who && ` by ${importedBy}`}
-                  {sync?.checkedAt && sync.ok && <> · sheet checked {when(sync.checkedAt)}</>}
                 </>
               )
             }
           />
           {canAdd && <AddPlayerButton />}
         </div>
-        {sync && !sync.ok && (
-          <Notice tone="red">
-            Couldn&apos;t update from the Google Sheet{sync.checkedAt && <> ({when(sync.checkedAt)})</>}: {sync.message}
-          </Notice>
-        )}
         {!total && <p className="text-zinc-500">No registrations yet.</p>}
         {/* A card for Boys (n) and one for Girls (n), tinted, each with its grade cards. */}
         <div className="space-y-3">

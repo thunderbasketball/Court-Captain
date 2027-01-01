@@ -6,10 +6,11 @@ import { formatCell } from "@/lib/phone";
 import { TZ } from "@/lib/time";
 import { Chip, EmailLink, PhoneLink, pillCls } from "./ui";
 import SubCard from "./SubCard";
+import FeeEditor from "./FeeEditor";
 
 // The Registrations card's players (a CourtPlayers organization; rows from lib/registrations-list): a program (when
 // there's more than one) and a view: Newest, By grade, By team (Not on a team first), or Fees owed. Each player one line;
-// tap for their details. Fees come from TeamSnap (paid there), so they're shown, not changed, here.
+// tap for their details. Winter 26/27's fees came in with their registrations (TeamSnap, retired Jan 1, 2027).
 const VIEWS = [
   { key: "newest", label: "Newest" },
   { key: "grade", label: "By grade" },
@@ -75,7 +76,7 @@ export default function PlayerRegistrationsView({ programs, rows }: { programs: 
       </div>
       <p className="text-sm text-zinc-500">
         {mine.length} player{mine.length === 1 ? "" : "s"} registered
-        {view === "owed" ? ` · ${owedCount} owe ${dollars(owedTotal.toFixed(2))} (paid in TeamSnap)` : ""}
+        {view === "owed" ? ` · ${owedCount} owe ${dollars(owedTotal.toFixed(2))}`: ""}
         {small > 0 && (
           <span className="text-amber-700 dark:text-amber-400">
             {" "}
@@ -184,12 +185,13 @@ function Rows({ rows, showWhen = false }: { rows: PlayerRegistration[]; showWhen
                   : p.totalFees === null
                     ? "None"
                     : `${dollars(p.totalFees)} · paid ${dollars(p.amountPaid ?? "0")} · owes ${dollars(p.amountRemaining ?? "0")}`}
+                {!p.feesWaivedBy && !p.past && <FeeEditor id={p.registrantId} owes={p.amountRemaining} history={p.feeHistory ?? []} />}
                 {p.checkout && <span className="block text-zinc-500">{p.checkout}</span>}
               </dd>
               <dt className="text-zinc-500">Registered</dt>
               <dd>
                 {p.registeredAt ? when(p.registeredAt) : "—"}
-                {p.addedBy ? ` · added in the app by ${p.addedBy}` : " · TeamSnap"}
+                {p.past ? ` · ${p.program} (brought in from its files)` : p.addedBy ? ` · added in the app by ${p.addedBy}` : " · Winter registration"}
               </dd>
             </dl>
           </details>

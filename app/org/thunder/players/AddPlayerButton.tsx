@@ -12,7 +12,7 @@ import { addPlayerAction, removeAddedPlayerAction } from "./actions";
 const GRADES = ["K", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
 const gradeName = (g: string) => (g === "K" ? "Kindergarten" : `${g}${["", "st", "nd", "rd"][Number(g)] ?? "th"}`);
 
-// Owners, Admins and Directors of Programs: + Add player, a side registration next to TeamSnap's (fees can be waived).
+// Owners, Admins and Directors of Programs: + Add player, a registration made in the app (fees can be waived).
 // The server checks everything again.
 export function AddPlayerButton() {
   const router = useRouter();
@@ -22,7 +22,7 @@ export function AddPlayerButton() {
       <PopUp
         label="+ Add player"
         title="Add a player"
-        note="For a player who didn't register in TeamSnap. They're listed with everyone else, marked Added in app; the sheet never removes them."
+        note="For a player who isn't in the registrations yet. They're listed with everyone else, marked Added in app."
       >
         {(close) => (
           <AddPlayerForm

@@ -24,6 +24,46 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.28.1",
+    kind: "minor",
+    date: "2027-01-01",
+    title: "TeamSnap is gone",
+    items: [
+      {
+        key: "teamsnap-retired",
+        title: "The app no longer reads TeamSnap",
+        who: ["director", "admin", "owner"],
+        purpose: "For Owners and Directors: Thunder doesn't use TeamSnap anymore, so the app stopped reading its sheet.",
+        how: [
+          "Winter 26/27's players stay exactly as they are: rosters, fees, parents and uniforms.",
+          "Members → Players no longer says \"From TeamSnap\" or shows a sheet check. Add a Winter player with + Add player.",
+          "A fixed birthday now says what it was, with Undo.",
+        ],
+      },
+      {
+        key: "past-seasons",
+        title: "Last Spring's registrations, as their own Season",
+        who: ["owner"],
+        purpose: "For Thunder's Owners: see who played in Spring 2026 (and Fall 2026 once it's in), kept apart from Winter.",
+        how: [
+          "Registrations → the Spring 2026 button, after the current Seasons.",
+          "Each player shows their level, the team they were on, parents and fees. Past Seasons are history: they aren't in current players, rosters, fees owed or family logins.",
+        ],
+      },
+      {
+        key: "winter-fees-edit",
+        title: "Apply a payment or discount to a Winter player",
+        who: ["owner"],
+        purpose: "For Thunder's Owners: keep Winter 26/27's fees right now that TeamSnap doesn't update them.",
+        how: [
+          "Registrations → tap a player who owes → Fees → Apply payment or Apply discount.",
+          "Type the amount (up to what they owe) and a note if you like (\"Cash at practice\", \"Sibling discount\"), then tap Save. What they owe goes down.",
+          "Each payment and discount is listed under Fees with who applied it and when.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.1.27.1",
     kind: "minor",
     date: "2026-12-31",

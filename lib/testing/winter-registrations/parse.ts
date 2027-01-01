@@ -1,6 +1,6 @@
 // Turns a TeamSnap registration export into players, plus a list of problems.
 // Pure (no database), so it can be tested and run as a dry run before anything is replaced.
-import { parseCsv } from "../csv";
+import { parseCsv } from "../../csv";
 
 export type Player = {
   registrant_id: string;

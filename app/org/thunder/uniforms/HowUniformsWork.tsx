@@ -4,7 +4,7 @@ import SubCard from "../../../SubCard";
 const STEPS: { who: string; what: string }[] = [
   {
     who: "Parent registers",
-    what: "Winter (TeamSnap): gave the size and the number they'd like, shown to the coach as “Parent asked”.",
+    what: "Winter (registration): gave the size and the number they'd like, shown to the coach as “Parent asked”.",
   },
   {
     who: "Coach verifies",

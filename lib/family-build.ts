@@ -20,7 +20,7 @@ export type RegRow = {
   totalFees: number | null;
   amountPaid: number | null;
   amountRemaining: number | null;
-  addedBy: string | null; // added in the app (not from TeamSnap)
+  addedBy: string | null; // added in the app (not from a Winter registration)
   feesWaivedBy: string | null;
 };
 

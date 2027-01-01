@@ -1,5 +1,5 @@
 // Family accounts (Earl, Dec 21: Spring registration). A logged-in parent sees their players: the ones they (or another
-// parent on them) added, and their TeamSnap players (registrations with their cell), which become family players the first
+// parent on them) added, and their Winter 26/27 players (registrations with their cell), which become family players the first
 // time they're saved or registered. They add players, edit them, and register them for a Season's tryouts (waivers,
 // signatures, the 2nd parent's cell), all checked here. Everything is by the parent's own login: never someone else's player.
 import type { Pool } from "pg";
@@ -13,8 +13,8 @@ import { tryoutStanding } from "./tryout-withdraw";
 import { PARENT_ROLES, WAIVERS } from "./waivers";
 
 export type FamilyPlayer = {
-  id: string; // a family player's id, or "reg-<registration id>" for a TeamSnap player not saved here yet
-  fromTeamSnap: boolean;
+  id: string; // a family player's id, or "reg-<registration id>" for a Winter 26/27 player not saved here yet
+  fromWinter: boolean;
   first: string;
   last: string;
   birthdate: string; // YYYY-MM-DD
@@ -146,7 +146,7 @@ export async function familyPlayers(q: Pick<Queryable, "query">, org: string, ce
     .filter((r) => !saved.has(`${r.first_name.toLowerCase()}|${r.last_name.toLowerCase()}|${r.birthdate}`))
     .map((r) => ({
       id: `reg-${r.registration_id}`,
-      fromTeamSnap: true,
+      fromWinter: true,
       first: r.first_name,
       last: r.last_name,
       birthdate: r.birthdate,
@@ -196,7 +196,7 @@ export async function familyPlayers(q: Pick<Queryable, "query">, org: string, ce
   return [
     ...mine.rows.map((p) => ({
       id: p.id,
-      fromTeamSnap: !!p.registration_id,
+      fromWinter: !!p.registration_id,
       first: p.first_name,
       last: p.last_name,
       birthdate: p.birthdate,
@@ -233,7 +233,7 @@ export type PlayerInput = {
   role: unknown; // this parent's relationship
 };
 
-// Add or edit a player (theirs only); a TeamSnap player becomes a family player here. Returns its id.
+// Add or edit a player (theirs only); a Winter 26/27 player becomes a family player here. Returns its id.
 export async function savePlayer(deps: Deps, viewer: SessionUser, org: string, input: PlayerInput): Promise<{ ok: true; id: string } | { ok: false; message: string }> {
   if (viewer.actingBy) return { ok: false, message: VIEW_ONLY };
   const parent = await parentOf(deps.pool, viewer);

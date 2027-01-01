@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { parseCsv } from "../csv";
+import { parseCsv } from "../../csv";
 import { parseBirthdate, parseProgram, parseRegistrations, schoolYearOf } from "./parse";
 import { importRegistrations } from "./import";
-import { createTestDb } from "../testing/db";
+import { createTestDb } from "../db";
 import { HEADER, row } from "./fixtures";
 
 const parse = (...rows: string[]) => parseRegistrations([HEADER, ...rows].join("\n"), { schoolYear: 2026 });

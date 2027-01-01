@@ -39,9 +39,9 @@ export default function BirthdateFix({
     <div className="space-y-1.5 text-xs">
       {fix && (
         <p className="text-amber-700 dark:text-amber-400">
-          Birthday fixed in the app by {fix.setBy}. TeamSnap says {fix.sheetBirthdate ? show(fix.sheetBirthdate) : "none"}.{" "}
+          Birthday fixed in the app by {fix.setBy}. It was {fix.sheetBirthdate ? show(fix.sheetBirthdate) : "blank"}.{" "}
           <button type="button" disabled={busy} onClick={() => save(null)} className="font-medium underline">
-            Use TeamSnap&apos;s
+            Undo
           </button>
         </p>
       )}

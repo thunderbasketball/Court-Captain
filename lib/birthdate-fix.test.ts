@@ -3,8 +3,8 @@ import type { SessionUser } from "./auth/service";
 import { parseCsv } from "./csv";
 import { birthdateFixes, fixBirthdate } from "./birthdate-fix";
 import { createTestDb } from "./testing/db";
-import { HEADER, row } from "./teamsnap/fixtures";
-import { syncRegistrations } from "./teamsnap/sync";
+import { HEADER, row } from "./testing/winter-registrations/fixtures";
+import { loadRows } from "./testing/winter-registrations/import";
 
 const director = { coachId: "9913694", firstName: "Earl", lastName: "Epps", isDirector: true } as SessionUser; // every area
 const teamsOnly = { ...director, thunderAreas: ["teams"] } as SessionUser;
@@ -19,7 +19,7 @@ describe("fixing a birthday in the app", () => {
   beforeEach(async () => db.reset());
   let t = new Date("2026-11-11T17:00:00Z");
   const deps = () => ({ pool: db.pool, now: () => t });
-  const sync = (rows: string[][]) => syncRegistrations({ ...deps(), readRows: async () => rows });
+  const sync = (rows: string[][]) => loadRows(db.pool, rows, t);
   const born = async () =>
     (await db.pool.query("select to_char(birthdate, 'YYYY-MM-DD') as d from registrations where registrant_id = '1'")).rows[0].d;
 
