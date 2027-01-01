@@ -45,7 +45,9 @@ export default function UniformAnswer({
   const [busy, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [size, setSize] = useState(u.answerSize ?? u.lastOrder?.size ?? "");
-  const [editing, setEditing] = useState(!u.answer);
+  // Open to answer unless they've answered, or already have the current uniform (Earl, Jan 1: then no question).
+  const hasCurrent = !!u.lastOrder && !u.newDesign && !u.coachAsked;
+  const [editing, setEditing] = useState(!u.answer && !hasCurrent);
   const [number, setNumber] = useState(u.answerNumber ?? current ?? u.lastOrder?.number ?? "");
   const [alt, setAlt] = useState(u.answerAlt ?? "");
   const [form, setForm] = useState<{ clientSecret: string; account: string } | null>(null);
@@ -134,7 +136,16 @@ export default function UniformAnswer({
             Change
           </button>
         </div>
-      ) : !editing && u.asked ? null : !editing && u.answer ? (
+      ) : !editing && u.asked ? null : !editing && !u.answer && hasCurrent ? (
+        // Already has the current uniform (Earl, Jan 1: "She already ordered a uniform"): no question, just a way to
+        // order another.
+        <p className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium text-green-700 dark:text-green-400">✓ Has the current uniform</span>
+          <button type="button" onClick={() => setEditing(true)} className="text-xs font-semibold text-blue-600 dark:text-blue-400">
+            Order another uniform
+          </button>
+        </p>
+      ) : !editing && u.answer ? (
         <p className="flex flex-wrap items-center justify-between gap-2">
           <span>
             Needs a uniform? <span className="font-semibold">{u.answer === "yes" ? `Yes, ${asked}` : "No"}</span>

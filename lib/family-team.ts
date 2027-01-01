@@ -22,7 +22,16 @@ export type FamilyTeam = {
   gender: string;
   level: string;
   season: string | null; // its Season's name (Earl, Dec 24: Winter and Spring side by side)
-  kids: { player: string; firstName: string; name: string; grade: string; number: string | null; size: string | null; uniform: KidUniform }[]; // theirs on it
+  kids: {
+    player: string;
+    firstName: string;
+    name: string;
+    grade: string;
+    number: string | null;
+    size: string | null;
+    uniform: KidUniform;
+    fees: { paid: string; owes: string } | null; // Winter 26/27's registration fees (Earl, Jan 1: a quiet line, paid in TeamSnap)
+  }[]; // theirs on it
   staff: { role: string; name: string; cell: string }[];
   roster: { name: string; number: string | null }[]; // "Ava L."
   games: ScheduledGame[]; // published
@@ -90,6 +99,8 @@ export async function familyTeams(deps: D, coachId: string): Promise<{ verified:
     answer_alt: string | null;
     answered_by: string | null;
     answered_at: Date | null;
+    fees_paid: string | null;
+    fees_owes: string | null;
   }>(
     `select t.id::text as team, t.name, t.gender, coalesce(t.season_level, t.level) as level, pp.name as season, p.registrant_id as player,
             g.first_name as first, g.last_name as last, g.grade, un.number, un.size,
@@ -101,7 +112,11 @@ export async function familyTeams(deps: D, coachId: string): Promise<{ verified:
             un.parent_answer as answer, un.parent_size as answer_size, ${AWAITING("un", "eo")} as awaiting,
             case when un.ask_parent_at is not null and (un.parent_at is null or un.parent_at < un.ask_parent_at) and not coalesce(${ON_ITS_WAY("un", "eo")}, false)
                  then un.ask_parent_by end as coach_asked,
-            un.parent_number as answer_number, un.parent_alt as answer_alt, un.parent_by as answered_by, un.parent_at as answered_at
+            un.parent_number as answer_number, un.parent_alt as answer_alt, un.parent_by as answered_by, un.parent_at as answered_at,
+            case when rg.total_fees is not null and rg.fees_waived_by is null and g.program_id = t.program_id
+                 then coalesce(rg.amount_paid, 0)::text end as fees_paid,
+            case when rg.total_fees is not null and rg.fees_waived_by is null and g.program_id = t.program_id
+                 then greatest(coalesce(rg.total_fees, 0) - coalesce(rg.amount_paid, 0), 0)::text end as fees_owes
        from users u join season_players g on u.cell in (g.parent1_cell, g.parent2_cell)
        join team_players p on p.registrant_id = g.registrant_id join teams t on t.id = p.team_id
        left join player_programs pp on pp.id = t.program_id
@@ -126,6 +141,8 @@ export async function familyTeams(deps: D, coachId: string): Promise<{ verified:
           grade: k.grade,
           number: k.number,
           size: k.size,
+          // This team's Season's registration fees (Winter 26/27, kept in the app), unless waived.
+          fees: k.fees_paid != null && k.fees_owes != null ? { paid: k.fees_paid, owes: k.fees_owes } : null,
           uniform: {
             lastOrder: k.ever_on ? { on: k.ever_on, number: k.ever_number, size: k.ever_size } : null,
             newDesign: k.new_design,

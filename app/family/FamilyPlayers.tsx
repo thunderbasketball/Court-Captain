@@ -111,6 +111,7 @@ export default async function FamilyPlayers({
                       </span>
                     )}
                   </p>
+                  {kid.fees && <FeesLine fees={kid.fees} />}
                   {uni && (
                     <UniformAnswer
                       teamId={t.id}
@@ -280,5 +281,28 @@ export function PlayerCard({
       </div>
       {children}
     </section>
+  );
+}
+
+// Registration fees, quietly (Earl, Jan 1: "it needs to be subtle"): what's paid and owed for this Season's registration,
+// and while something is owed, how to pay it in TeamSnap (where Winter was registered) and to reach out with questions.
+function FeesLine({ fees }: { fees: { paid: string; owes: string } }) {
+  const usd = (v: string) => `$${Number(v).toFixed(2)}`;
+  const owes = Number(fees.owes) > 0.004;
+  return (
+    <div className="text-xs text-zinc-500">
+      <p>
+        Registration fees: paid {usd(fees.paid)} · {owes ? `owes ${usd(fees.owes)}` : "nothing owed"}
+      </p>
+      {owes && (
+        <p>
+          To pay, log in to TeamSnap at{" "}
+          <a href="https://go.teamsnap.com/login/signin" target="_blank" rel="noopener noreferrer" className="underline">
+            go.teamsnap.com
+          </a>{" "}
+          with the email you registered with, open Thunder Basketball, then Payments. Questions? Reach out to your coach or Thunder.
+        </p>
+      )}
+    </div>
   );
 }

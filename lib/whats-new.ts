@@ -24,6 +24,31 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.31.1",
+    kind: "minor",
+    date: "2027-01-01",
+    title: "Families see their fees; no uniform question when they have one",
+    items: [
+      {
+        key: "family-fees-line",
+        title: "Registration fees on your player's card",
+        who: ["parent"],
+        purpose: "For families: see what's paid and owed for your player's Winter registration.",
+        how: [
+          "My family → your player's team: a small line under the jersey number says what's paid and owed.",
+          "If something is owed, it says how to pay in TeamSnap (go.teamsnap.com, with the email you registered with, then Thunder Basketball → Payments). Questions? Reach out to your coach or Thunder.",
+        ],
+      },
+      {
+        key: "family-has-uniform",
+        title: "No uniform question when your player already has one",
+        who: ["parent"],
+        purpose: "For families: a player who already has the current uniform isn't asked whether they need one.",
+        how: ["Their card shows ✓ Has the current uniform, with Order another uniform if you want one."],
+      },
+    ],
+  },
+  {
     version: "2.1.30.1",
     kind: "minor",
     date: "2027-01-01",
