@@ -133,10 +133,22 @@ export type PastOrder = {
   cancelled: { by: string; at: Date } | null;
   canCancel: boolean; // the newest order not cancelled
   spares: Spare[]; // the spares that went with it
-  players: VendorRow[]; // as sent: GIRLS then BOYS, by team, then jersey number
+  players: (VendorRow & { player: string })[]; // as sent: GIRLS then BOYS, by team, then jersey number; player = first and last name
   program: string; // the Program it was for (an older order: its players' teams' Program)
   programOrder: number; // earliest Program first
+  broughtIn: boolean; // a past Season's order brought in from its files (never sent from the app)
 };
+
+// A child who never registered keeps the name from the order files in their id: "unregistered:5b-lopez:luke-lakin" is Luke Lakin.
+export function keptName(registrantId: string): string | null {
+  const m = /^unregistered:[^:]*:(.+)$/.exec(registrantId);
+  if (!m) return null;
+  return m[1]
+    .split("-")
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
 
 // Past orders, newest first, each with its players as they were sent (Directors of Programs).
 export async function pastOrders(deps: Pick<Deps, "pool">, viewer: SessionUser): Promise<PastOrder[] | null> {
@@ -154,9 +166,11 @@ export async function pastOrders(deps: Pick<Deps, "pool">, viewer: SessionUser):
       cancelled_at: Date | null;
       program: string;
       program_start: string | null;
+      past: boolean;
     }>(
       `select o.id::text, o.order_no, o.sent_at, o.sent_by, o.sent_to, o.cc, o.everyone, o.cancelled_by, o.cancelled_at,
-              coalesce(pp.name, 'No season') as program, coalesce(pp.starts_on, pp.reg_opens) as program_start
+              coalesce(pp.name, o.past_season, 'No season') as program, coalesce(pp.starts_on, pp.reg_opens) as program_start,
+              o.past_season is not null as past
          from uniform_vendor_sends o
          left join lateral (
            select p.name, p.starts_on, p.reg_opens from player_programs p
@@ -166,9 +180,11 @@ export async function pastOrders(deps: Pick<Deps, "pool">, viewer: SessionUser):
         where o.org = $1 order by o.sent_at desc, o.id desc`,
       [ORG],
     ),
-    deps.pool.query<VendorRow & { sendId: string }>(
+    deps.pool.query<VendorRow & { sendId: string; player: string | null }>(
       `select s.send_id::text as "sendId", s.team_id::text as "teamId", s.team, s.gender, s.registrant_id as "registrantId",
-              s.name, s.number, s.size
+              s.name, s.number, s.size,
+              coalesce((select trim(x.first_name || ' ' || x.last_name) from season_players x where x.registrant_id = s.registrant_id limit 1),
+                       (select trim(z.first_name || ' ' || z.last_name) from past_registrations z where z.registrant_id = s.registrant_id)) as player
          from uniform_vendor_sent s join uniform_vendor_sends o on o.id = s.send_id
          left join teams t on t.id = s.team_id
         where o.org = $1
@@ -182,7 +198,7 @@ export async function pastOrders(deps: Pick<Deps, "pool">, viewer: SessionUser):
       [ORG],
     ),
   ]);
-  const newest = sends.rows.find((o) => !o.cancelled_at)?.id;
+  const newest = sends.rows.find((o) => !o.cancelled_at && !o.past)?.id;
   const starts = [...new Set(sends.rows.map((o) => o.program_start ?? ""))].sort();
   return sends.rows.map((o) => ({
     orderNo: o.order_no,
@@ -196,9 +212,19 @@ export async function pastOrders(deps: Pick<Deps, "pool">, viewer: SessionUser):
     spares: sortSpares(spares.rows.filter((s) => s.sendId === o.id).map(({ item, number, size, qty }) => ({ item, number, size, qty }))),
     players: players.rows
       .filter((p) => p.sendId === o.id)
-      .map((p) => ({ teamId: p.teamId, team: p.team, gender: p.gender, registrantId: p.registrantId, name: p.name, number: p.number, size: p.size })),
+      .map((p) => ({
+        teamId: p.teamId,
+        team: p.team,
+        gender: p.gender,
+        registrantId: p.registrantId,
+        name: p.name,
+        number: p.number,
+        size: p.size,
+        player: p.player ?? keptName(p.registrantId) ?? p.name,
+      })),
     program: o.program,
     programOrder: starts.indexOf(o.program_start ?? ""),
+    broughtIn: o.past,
   }));
 }
 

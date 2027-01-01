@@ -125,6 +125,9 @@ export default function ArenaLayout({
   officials,
   orgs,
   allOrgs = null,
+  coachTree = null,
+  officialTrees = null,
+  thunderTrees = null,
   roles,
   results,
   resultsTitle,
@@ -185,6 +188,9 @@ export default function ArenaLayout({
   officials: boolean; // taking applications to officiate: Become an official, under it
   orgs: SwitchOrg[]; // the person's organizations: more than one, the logo opens a list to switch
   allOrgs?: SwitchOrg[] | null; // CourtCaptain staff (Earl, Dec 31): every organization, under View as org
+  coachTree?: ViewAsSeason[] | null; // CourtCaptain staff (Earl, Jan 1): the League's coaches by Season, grade, then team, under View as coach
+  officialTrees?: Record<string, ViewAsGroup[]> | null; // CourtCaptain staff (Earl, Jan 1): each officials group's officials by level
+  thunderTrees?: { coach: ViewAsSeason[]; parent: ViewAsSeason[] } | null; // CourtCaptain staff (Earl, Jan 1): Thunder's coaches and parents by grade, then team
   roles: ViewRole[]; // logged in: See it as (their roles here, plus Public), on the Next Game Day row
   results: PublicGame[];
   resultsTitle: string;
@@ -389,6 +395,9 @@ export default function ArenaLayout({
   // Opens a Manage card (or the Scheduler) on the right in place of the view; again closes it.
   const [rolesOpen, setRolesOpen] = useState(false);
   const [viewAsOpen, setViewAsOpen] = useState(false); // CourtCaptain's View as org list, opened in place
+  const [coachesOpen, setCoachesOpen] = useState(false); // CourtCaptain's View as coach list (the League's row), opened in place
+  const [officialsOpen, setOfficialsOpen] = useState<string | null>(null); // the officials group whose View as official list is open
+  const [thunderOpen, setThunderOpen] = useState<"coach" | "parent" | null>(null); // Thunder's View as coach or parent list
   const openManage = (k: NonNullable<typeof manage>) => {
     setMenu(false);
     setTeam(null);
@@ -1458,6 +1467,58 @@ export default function ArenaLayout({
                                 Viewing
                               </span>
                             )}
+                            {/* CourtCaptain staff (Earl, Jan 1): View as coach on the League's own row: its grades, each grade's
+                              teams, each team's coaches, each with 👁. */}
+                            {g.slug === org && coachTree && coachTree.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setCoachesOpen((v) => !v)}
+                                aria-expanded={coachesOpen}
+                                className="rounded-full bg-amber-400 px-2 py-0.5 font-bold text-black hover:bg-amber-300"
+                              >
+                                👁 View as coach {coachesOpen ? "▴" : "▾"}
+                              </button>
+                            )}
+                            {g.slug === org && coachTree && coachesOpen && (
+                              <ViewAsTree seasons={coachTree} next={asHref(org)} none="No coach with a login" />
+                            )}
+                            {/* CourtCaptain staff (Earl, Jan 1): View as coach and View as parent on Thunder's row. */}
+                            {g.slug === "thunder" && thunderTrees && (
+                              <>
+                                {(["coach", "parent"] as const).map((k) => (
+                                  <button
+                                    key={k}
+                                    type="button"
+                                    onClick={() => setThunderOpen((v) => (v === k ? null : k))}
+                                    aria-expanded={thunderOpen === k}
+                                    className="rounded-full bg-amber-400 px-2 py-0.5 font-bold text-black hover:bg-amber-300"
+                                  >
+                                    👁 View as {k} {thunderOpen === k ? "▴" : "▾"}
+                                  </button>
+                                ))}
+                                {thunderOpen && (
+                                  <ViewAsTree
+                                    seasons={thunderTrees[thunderOpen]}
+                                    next={asHref("thunder")}
+                                    none={thunderOpen === "coach" ? "No coach with a login" : "No parent with a login"}
+                                  />
+                                )}
+                              </>
+                            )}
+                            {/* CourtCaptain staff (Earl, Jan 1): View as official on an officials group's row, by level. */}
+                            {g.slug && officialTrees?.[g.slug]?.length ? (
+                              <button
+                                type="button"
+                                onClick={() => setOfficialsOpen((v) => (v === g.slug ? null : g.slug))}
+                                aria-expanded={officialsOpen === g.slug}
+                                className="rounded-full bg-amber-400 px-2 py-0.5 font-bold text-black hover:bg-amber-300"
+                              >
+                                👁 View as official {officialsOpen === g.slug ? "▴" : "▾"}
+                              </button>
+                            ) : null}
+                            {g.slug && officialsOpen === g.slug && officialTrees?.[g.slug] && (
+                              <ViewAsTree seasons={[{ label: "", groups: officialTrees[g.slug] }]} next={asHref(g.slug)} none="No officials" />
+                            )}
                             {/* CourtCaptain staff (Earl, Dec 31): View as org, every organization as its Owner, listed in place. */}
                             {!g.slug && allOrgs && allOrgs.length > 0 && (
                               <button
@@ -2147,6 +2208,69 @@ function AboutCard({ about, name, startOpen }: { about: PublicAbout; name: strin
 
 // 👁 View as this Owner (CourtCaptain staff's View as org; Earl, Dec 31): the app as them, view only, starting on that
 // organization in the new view (actAs checks who may, and the page).
+// View as coach (and later official or parent): grades (closed), each opens its teams, each team its people with 👁.
+export type ViewAsGroup = { label: string; teams: { id: string; name: string; people: { id: string; name: string; role: string }[] }[] };
+
+export type ViewAsSeason = { label: string; groups: ViewAsGroup[] }; // label "": no Season level (officials)
+
+// Seasons first (Earl, Jan 1: Winter, then Spring, each opening on its own), then grades, then teams with their people.
+function ViewAsTree({ seasons, next, none }: { seasons: ViewAsSeason[]; next: string; none: string }) {
+  return (
+    <div className="mt-1 max-h-96 w-full space-y-0.5 overflow-y-auto rounded-xl bg-black/20 p-1">
+      {seasons.map((s) =>
+        s.label ? (
+          <details key={s.label} className="rounded-lg" open={seasons.length === 1}>
+            <summary className="cursor-pointer rounded-lg bg-white/10 px-2 py-1.5 font-bold text-white hover:bg-white/20">
+              {s.label} <span className="font-normal text-white/60">· {s.groups.reduce((n, g) => n + g.teams.length, 0)} teams</span>
+            </summary>
+            <div className="mt-0.5 ml-2 space-y-0.5">
+              <Grades groups={s.groups} next={next} none={none} />
+            </div>
+          </details>
+        ) : (
+          <Grades key="all" groups={s.groups} next={next} none={none} />
+        ),
+      )}
+    </div>
+  );
+}
+
+function Grades({ groups, next, none }: { groups: ViewAsGroup[]; next: string; none: string }) {
+  return (
+    <>
+      {groups.map((g) => (
+        <details key={g.label} className="rounded-lg">
+          <summary className="cursor-pointer rounded-lg px-2 py-1.5 font-semibold text-white hover:bg-white/15">
+            {g.label}{" "}
+            <span className="font-normal text-white/60">
+              · {g.teams.length === 1 && !g.teams[0].name ? g.teams[0].people.length : g.teams.length}
+            </span>
+          </summary>
+          <div className="mb-1 ml-3 space-y-1">
+            {g.teams.map((t) => (
+              <div key={t.id} className="rounded-lg bg-white/5 px-2 py-1">
+                {t.name && <p className="truncate font-semibold text-white/90">{t.name}</p>}
+                {t.people.length ? (
+                  t.people.map((w) => (
+                    <div key={w.id} className="flex items-center gap-1 pl-2 text-white/80">
+                      <span className="min-w-0 flex-1 truncate">
+                        {w.name} {w.role && <span className="text-white/50">· {w.role}</span>}
+                      </span>
+                      <ViewAsOwner id={w.id} name={w.name} next={next} />
+                    </div>
+                  ))
+                ) : (
+                  <p className="pl-2 text-white/50 italic">{none}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </details>
+      ))}
+    </>
+  );
+}
+
 function ViewAsOwner({ id, name, next }: { id: string; name: string; next: string }) {
   const [busy, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);

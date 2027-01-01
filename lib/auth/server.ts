@@ -40,6 +40,7 @@ export async function setSessionCookie(token: string, expires: Date) {
   (await cookies()).delete(CLASSIC_COOKIE);
   // A new login shows the Assigner's 🦓 Your next Game Day again (Earl, Dec 31), whenever it was last seen.
   (await cookies()).delete("assigner_day_seen");
+  (await cookies()).delete("scheduler_ratings_seen"); // and the Scheduler's ratings (Saturday to Tuesday)
   // Remember this device's coach (lib/device-coach): a public page can then ask them to log in to confirm their games.
   // A problem here never stops the login.
   try {

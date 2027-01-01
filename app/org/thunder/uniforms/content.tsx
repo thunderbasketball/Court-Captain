@@ -13,7 +13,7 @@ import SubCard from "../../../SubCard";
 import HowUniformsWork from "./HowUniformsWork";
 import { TZ } from "@/lib/time";
 import { CancelOrder, SendToVendor, VendorSettings } from "./VendorPanel";
-import { UniformSearch, type UniformHit } from "./UniformSearch";
+import { PastOrderSearch, UniformSearch, type UniformHit } from "./UniformSearch";
 import OrderSpares, { WaitingSpares } from "./OrderSpares";
 import OrderForPlayer from "./OrderForPlayer";
 import { dupLabel, orgDuplicates } from "@/lib/duplicate-numbers";
@@ -59,6 +59,20 @@ export async function UniformsContent({
     newDesignByTeam(db), // haven't ordered since the New uniform design date (CourtUniforms)
     teamPrograms(db), // each team's Program: every list is grouped by Program (Earl, Dec 24)
   ]);
+  // Every past order's lines, for the 🔍 search and the box at the top of Past orders.
+  const pastHits = (past ?? []).flatMap((o) =>
+    o.players.map(
+      (p): UniformHit => ({
+        key: `o-${o.orderNo}-${p.teamId}-${p.registrantId}`,
+        name: p.name,
+        player: p.player,
+        team: p.team,
+        number: p.number,
+        size: p.size,
+        where: `${o.program} · Order #${o.orderNo}${o.cancelled ? " (cancelled)" : ""}`,
+      }),
+    ),
+  );
   // A list in sections by its teams' Program (Season), earliest first.
   const byProgram = <T,>(list: T[], team: (x: T) => string) => {
     const m = new Map<string, { name: string; order: number; items: T[] }>();
@@ -174,24 +188,14 @@ export async function UniformsContent({
                   (r): UniformHit => ({
                     key: `c-${r.teamId}-${r.registrantId}`,
                     name: jerseyName(r.lastName),
+                    player: `${r.firstName} ${r.lastName}`.trim(),
                     team: r.team,
                     number: r.number,
                     size: r.size,
                     where: `Current · ${orderLabel(r)}`,
                   }),
                 ),
-                ...(past ?? []).flatMap((o) =>
-                  o.players.map(
-                    (p): UniformHit => ({
-                      key: `o-${o.orderNo}-${p.teamId}-${p.registrantId}`,
-                      name: p.name,
-                      team: p.team,
-                      number: p.number,
-                      size: p.size,
-                      where: `Order #${o.orderNo}${o.cancelled ? " (cancelled)" : ""}`,
-                    }),
-                  ),
-                ),
+                ...pastHits,
               ]}
             />
             <section className="mb-4 space-y-2 rounded-xl p-3 text-sm ring-1 ring-zinc-950/10 dark:ring-white/10">
@@ -269,8 +273,9 @@ export async function UniformsContent({
             {past && past.length > 0 && (
               <div className="mb-4">
                 <SubCard title="Past orders" count={past.length}>
+                  <PastOrderSearch hits={pastHits} />
                   <div className="space-y-3">
-                    {[...new Set([...past].sort((a, b) => a.programOrder - b.programOrder).map((o) => o.program))].map((name) => (
+                    {[...new Set([...past].sort((a, b) => b.programOrder - a.programOrder).map((o) => o.program))].map((name) => (
                     <div key={name} className="space-y-2">
                     <ProgramLabel name={name} />
                     {past.filter((o) => o.program === name).map((o) => (
@@ -279,12 +284,19 @@ export async function UniformsContent({
                         title={`#${o.orderNo}`}
                         count={`${orderCounts(o.players.length, spareCount(o.spares))}${o.cancelled ? " · Cancelled" : ""}`}
                       >
+                        {o.broughtIn ? (
+                          <p className="mb-2 text-xs text-zinc-500">
+                            Ordered {o.sentAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: TZ })}, before the app sent orders.
+                            Brought in from the order files by {o.sentBy}. These players have the new style.
+                          </p>
+                        ) : (
                         <p className="mb-2 text-xs text-zinc-500">
                           Sent by {o.sentBy} on{" "}
                           {o.sentAt.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: TZ })} to {o.to}
                           {o.cc.length ? `, Cc ${o.cc.join(", ")}` : ""}
                           {o.everyone ? " · everyone" : ""}
                         </p>
+                        )}
                         {o.cancelled && (
                           <p className="mb-2 text-xs font-medium text-red-600 dark:text-red-400">
                             Cancelled by {o.cancelled.by} on{" "}

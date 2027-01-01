@@ -5,7 +5,7 @@ import { addPlayers, movePlayer, removePlayer } from "./rosters";
 import { createTestDb } from "./testing/db";
 import { listUniforms, saveUniform, setNeedsUniform } from "./uniforms";
 import { findPlayers, orderPlayerUniform, takePlayerOffOrder } from "./uniform-player-order";
-import { cancelOrder, orderCsv, pastOrders, previewVendorOrder, saveVendor, sendToVendor, vendorView } from "./uniform-vendor";
+import { cancelOrder, keptName, orderCsv, pastOrders, previewVendorOrder, saveVendor, sendToVendor, vendorView } from "./uniform-vendor";
 
 const person = (coachId: string, firstName: string, isDirector = false, areas?: SessionUser["thunderAreas"]): SessionUser => ({
   coachId,
@@ -191,6 +191,9 @@ describe("uniform vendor", () => {
       ["20261120", 4, false],
     ]);
     expect(past[1].players[0]).toMatchObject({ team: "3G Campbell", name: "MATTHEWS", number: "5", size: "YS" });
+    expect(past[1].players[0].player).toMatch(/^\S+ Matthews$/i); // first and last name, for the search
+    expect(keptName("unregistered:5b-lopez:luke-lakin")).toBe("Luke Lakin");
+    expect(keptName("spring-2026-9")).toBeNull();
     expect((await vendorView(deps(), earl))?.last).toMatchObject({ orderNo: "20261121", counts: "5 players", sentBy: "Earl X" });
     // Already sent: each player under the first order they went on, not the Send everyone repeat (Earl, Dec 31).
     const byOrder = (await vendorView(deps(), earl))!.sent.map((r) => [r.name, r.orderNo]).sort();

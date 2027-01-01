@@ -64,6 +64,9 @@ import { staffStanding, type Standing } from "@/lib/preview-standing";
 import { forViewer, orgCardVisibility, previewVisibility, rolesHeld, type Who } from "@/lib/visible-users";
 import { programRules, type LeagueRules } from "@/lib/league-rules";
 import { pickDays, teamCards } from "./parts";
+import type { ViewAsGroup, ViewAsSeason } from "./ArenaLayout";
+import { COACHES_SQL } from "@/lib/coach-checkin";
+import { gradeRange } from "@/lib/scenic-teams";
 import type { StripTeam } from "./MyTeamsStrip";
 import { RoleMineProvider, type ViewRole } from "./mine";
 import {
@@ -239,6 +242,12 @@ async function Preview({
   // CourtCaptain staff (Earl, Dec 31): View as org lists every organization, each opened as its Owner (staff hold Owner
   // everywhere; checked again where it's opened).
   const allOrgs = platformStaff ? await viewAsOrgs() : null;
+  // CourtCaptain staff (Earl, Jan 1): View as coach on the League's row, every coach by grade, then team.
+  const coachTree = platformStaff && league ? await viewAsCoaches(org) : null;
+  // View as official (Earl, Jan 1): on each officials group's row, its officials by level.
+  const officialTrees = platformStaff ? await viewAsOfficials() : null;
+  // View as coach and View as parent on Thunder's row (Earl, Jan 1): its teams by grade, each team's staff or parents.
+  const thunderTrees = platformStaff ? await viewAsThunder() : null;
   const view = await viewRoles(
     user.coachId,
     org,
@@ -456,6 +465,9 @@ async function Preview({
             officials={!!extras?.[3]}
             orgs={orgs}
             allOrgs={allOrgs}
+            coachTree={coachTree}
+            officialTrees={officialTrees}
+            thunderTrees={thunderTrees}
             roles={view.roles}
             standing={view.standing}
             viewing={view.viewing.slug}
@@ -1392,6 +1404,120 @@ async function OfficialsPanel({
 
 // View as org (CourtCaptain staff only; Earl, Dec 31): every organization with its Owners (not CourtCaptain staff, who
 // hold Owner everywhere), each a 👁 to View as them.
+// View as coach (CourtCaptain staff): the teams registered in this League's organization's events not over yet (League
+// and Tournaments), by Season (Winter, then Spring: the Season each event starts in), then gender and grade, then team,
+// each with its coaches who have an active login (Head Coach first). setActingAs checks again who may be viewed.
+async function viewAsCoaches(org: string): Promise<ViewAsSeason[]> {
+  const [teams, coaches] = await Promise.all([
+    db.query<{ id: string; name: string; gender: string; low: number | null; high: number | null; season: string; start: string }>(
+      `select distinct on (s.id, st.id) st.id::text, st.name, st.gender, st.grade_low as low, st.grade as high,
+              s.name as season, coalesce(s.starts_on, '1900-01-01')::text as start
+         from scenic_registrations r
+         join scenic_programs p on p.id = r.program_id
+         join scenic_teams st on st.id = r.team_id
+         join player_programs s on s.id = season_at(p.starts_on)
+        where r.removed_at is null and (p.org = $1 or ($1 = 'scenic-city' and p.org is null))
+          and (p.ends_on is null or p.ends_on >= (now() at time zone 'America/New_York')::date)`,
+      [org],
+    ),
+    db.query<{ team: string; id: string; name: string; role: string }>(
+      `with k as (${COACHES_SQL})
+       select k.team::text as team, u.coach_id as id, trim(u.first_name || ' ' || u.last_name) as name, k.role
+         from k join users u on u.coach_id = k.coach and u.active
+        order by (k.role = 'HeadCoach') desc, lower(u.last_name), lower(u.first_name)`,
+    ),
+  ]);
+  const rows = [...teams.rows].sort(
+    (a, b) =>
+      a.start.localeCompare(b.start) ||
+      Number(b.gender === "Girls") - Number(a.gender === "Girls") ||
+      (a.high ?? 99) - (b.high ?? 99) ||
+      (a.low ?? 99) - (b.low ?? 99) ||
+      a.name.localeCompare(b.name),
+  );
+  const once = <T extends { id: string }>(xs: T[]) => xs.filter((x, i) => xs.findIndex((y) => y.id === x.id) === i);
+  return bySeason(
+    rows.map((t) => ({ ...t, season: t.season })),
+    (team) => once(coaches.rows.filter((x) => x.team === team)).map((x) => ({ id: x.id, name: x.name, role: x.role === "HeadCoach" ? "Head Coach" : "Assistant" })),
+  );
+}
+
+// Teams (in order) into Seasons, then "Girls 4th" style grades, then teams with their people.
+function bySeason(
+  teams: { id: string; name: string; gender: string; low: number | null; high: number | null; season: string }[],
+  people: (team: string) => ViewAsGroup["teams"][number]["people"],
+): ViewAsSeason[] {
+  const out: ViewAsSeason[] = [];
+  for (const t of teams) {
+    let s = out.find((x) => x.label === t.season);
+    if (!s) out.push((s = { label: t.season, groups: [] }));
+    const label = `${t.gender} ${t.low == null || t.high == null ? "" : gradeRange(t.low, t.high)}`.trim();
+    let g = s.groups.find((x) => x.label === label);
+    if (!g) s.groups.push((g = { label, teams: [] }));
+    g.teams.push({ id: t.id, name: t.name, people: people(t.id) });
+  }
+  return out;
+}
+
+// View as official (CourtCaptain staff): each officials group's active officials, by level (Certified first), then name.
+const OFFICIAL_LEVELS = ["Certified", "Experienced", "Student", "Recruit"];
+async function viewAsOfficials(): Promise<Record<string, ViewAsGroup[]>> {
+  const r = await db.query<{ org: string; level: string | null; id: string; name: string }>(
+    `select o.org, o.level, u.coach_id as id, trim(u.first_name || ' ' || u.last_name) as name
+       from org_officials o join users u on u.coach_id = o.coach_id and u.active
+      where o.inactive_at is null
+      order by lower(u.last_name), lower(u.first_name)`,
+  );
+  const out: Record<string, ViewAsGroup[]> = {};
+  for (const x of r.rows) {
+    const level = x.level ?? "No level";
+    const groups = (out[x.org] ??= []);
+    let g = groups.find((y) => y.label === level);
+    if (!g) groups.push((g = { label: level, teams: [{ id: level, name: "", people: [] }] }));
+    g.teams[0].people.push({ id: x.id, name: x.name, role: "" });
+  }
+  const rank = (l: string) => (OFFICIAL_LEVELS.includes(l) ? OFFICIAL_LEVELS.indexOf(l) : 99);
+  for (const k of Object.keys(out)) out[k].sort((a, b) => rank(a.label) - rank(b.label));
+  return out;
+}
+
+// View as coach / parent on Thunder (CourtCaptain staff): its teams in Seasons not over yet, by Season, gender and grade, each
+// with its Head Coach, Assistants and Manager (coach), or each player's parents with a login (parent: their cell is on
+// the registration). setActingAs checks again who may be viewed.
+async function viewAsThunder(): Promise<{ coach: ViewAsSeason[]; parent: ViewAsSeason[] }> {
+  const [teams, staff, parents] = await Promise.all([
+    db.query<{ id: string; name: string; gender: string; low: number; high: number; season: string }>(
+      `select t.id::text, t.name, t.gender, (select min(x) from unnest(t.grades) x) as low, (select max(x) from unnest(t.grades) x) as high,
+              p.name as season
+         from teams t join player_programs p on p.id = t.program_id
+        where p.org = 'thunder' and (p.ends_on is null or p.ends_on >= current_date)
+        order by p.starts_on nulls first, (t.gender = 'Girls') desc, t.grade_sort, lower(t.name)`,
+    ),
+    db.query<{ team: string; id: string; name: string; role: string }>(
+      `select s.team_id::text as team, u.coach_id as id, trim(u.first_name || ' ' || u.last_name) as name, s.role
+         from team_staff s join users u on u.coach_id = s.coach_id and u.active
+        where s.role in ('HeadCoach', 'AsstCoach', 'Manager')
+        order by s.role = 'HeadCoach' desc, s.role = 'AsstCoach' desc, lower(u.last_name), lower(u.first_name)`,
+    ),
+    db.query<{ team: string; id: string; name: string; player: string }>(
+      `select distinct p.team_id::text as team, u.coach_id as id, trim(u.first_name || ' ' || u.last_name) as name,
+              trim(p.first_name || ' ' || p.last_name) as player, lower(p.last_name) as pl, lower(p.first_name) as pf, lower(u.last_name) as ul
+         from team_players p
+         join teams t on t.id = p.team_id
+         join season_players g on g.registrant_id = p.registrant_id and g.program_id = t.program_id
+         join users u on u.active and u.cell is not null and u.cell in (g.parent1_cell, g.parent2_cell)
+        order by pl, pf, ul`,
+    ),
+  ]);
+  const ROLE: Record<string, string> = { HeadCoach: "Head Coach", AsstCoach: "Assistant", Manager: "Manager" };
+  const tree = (people: (team: string) => ViewAsGroup["teams"][number]["people"]) => bySeason(teams.rows, people);
+  const once = <T extends { id: string }>(xs: T[]) => xs.filter((x, i) => xs.findIndex((y) => y.id === x.id) === i);
+  return {
+    coach: tree((team) => once(staff.rows.filter((x) => x.team === team)).map((x) => ({ id: x.id, name: x.name, role: ROLE[x.role] ?? x.role }))),
+    parent: tree((team) => once(parents.rows.filter((x) => x.team === team)).map((x) => ({ id: x.id, name: x.name, role: `${x.player}'s parent` }))),
+  };
+}
+
 async function viewAsOrgs() {
   const [orgs, owners] = await Promise.all([
     listOrgs(db),

@@ -13,7 +13,7 @@ import { MineDetails, MineOrder } from "./mine";
 import MyTeamsStrip, { type StripTeam } from "./MyTeamsStrip";
 import Watch from "./Watch";
 import LeagueTeams from "./LeagueTeams";
-import type { SwitchOrg } from "./ArenaLayout";
+import type { SwitchOrg, ViewAsGroup, ViewAsSeason } from "./ArenaLayout";
 import type { ViewRole } from "./mine";
 import type { LeagueRules } from "@/lib/league-rules";
 import TeamLink from "./TeamLink";
@@ -43,6 +43,9 @@ export default function GameDayView({
   officials = false,
   orgs = [],
   allOrgs = null,
+  coachTree = null,
+  officialTrees = null,
+  thunderTrees = null,
   roles = [],
   ownerGlance = null,
   visible = {},
@@ -102,6 +105,9 @@ export default function GameDayView({
   officials?: boolean; // D's header: Become an official (taking applications)
   orgs?: SwitchOrg[]; // D's logo: the person's organizations, to switch
   allOrgs?: SwitchOrg[] | null; // CourtCaptain staff: every organization, for View as org
+  coachTree?: ViewAsSeason[] | null; // CourtCaptain staff: the League's coaches by Season, for View as coach
+  officialTrees?: Record<string, ViewAsGroup[]> | null; // CourtCaptain staff: each officials group's officials, for View as official
+  thunderTrees?: { coach: ViewAsSeason[]; parent: ViewAsSeason[] } | null; // CourtCaptain staff: Thunder's coaches and parents
   roles?: ViewRole[]; // D's header: See it as (logged in)
   visible?: Record<string, Who[]>; // D: 👁 Visible to, who sees each card by name (from the server)
   ownerGlance?: React.ReactNode; // D's At a Glance for an Owner or Admin (from the server)
@@ -343,6 +349,9 @@ export default function GameDayView({
       officials={officials}
       orgs={orgs}
       allOrgs={allOrgs}
+      coachTree={coachTree}
+      officialTrees={officialTrees}
+      thunderTrees={thunderTrees}
       roles={roles}
       ownerGlance={ownerGlance}
       visible={visible}

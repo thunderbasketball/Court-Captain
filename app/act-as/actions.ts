@@ -17,12 +17,25 @@ const cookieOpts = { httpOnly: true, sameSite: "lax" as const, secure: process.e
 // (their first role there), else in their first role. `next`: a League page to start on instead (the League page
 // preview's Staff card: back on that page as the person sees it); only /league/… paths, never another site.
 export async function actAs(coachId: string, next?: unknown) {
+  const before = await currentUser();
   const r = await setActingAs(String(coachId));
   if (!r.ok) return r;
   const jar = await cookies();
   const mine = jar.get(CONTEXT_COOKIE)?.value;
-  if (mine) jar.set(RETURN_COOKIE, mine, { ...cookieOpts, maxAge: 60 * 60 * 24 });
-  const org = mine?.startsWith("org:") ? mine.slice(4) : mine?.startsWith("scenic:") ? "scenic-city" : "thunder";
+  // Already viewing as someone (View as again from their view): Stop still brings the Admin back to where they began.
+  if (mine && !before?.actingBy) jar.set(RETURN_COOKIE, mine, { ...cookieOpts, maxAge: 60 * 60 * 24 });
+  // The organization picked (Earl, Jan 1: View as Scenic City's Owner from Thunder opened Thunder): the one the League
+  // page is for (?as=), else the one the Admin is in.
+  const to = leaguePath(next);
+  const picked = to ? new URLSearchParams(to.split("?")[1] ?? "").get("as") : null;
+  const org =
+    picked && isOrgSlug(picked)
+      ? picked
+      : mine?.startsWith("org:")
+        ? mine.slice(4)
+        : mine?.startsWith("scenic:")
+          ? "scenic-city"
+          : "thunder";
   const them = await currentUser(); // now the person being viewed
   // CourtCaptain staff (support) start in the person's first role, whatever organization it's in.
   const theirs = them ? await userContexts(db, them) : [];

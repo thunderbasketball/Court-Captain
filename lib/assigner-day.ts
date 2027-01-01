@@ -4,6 +4,7 @@
 // officials on it (confirmed, said no, waiting), gym by gym. Read from the same board as Games to officiate.
 import type { SessionUser } from "./auth/service";
 import { schedulesOfficials } from "./officials";
+import { orgHasOwnArea } from "./org-admin";
 import { officialsBoard } from "./officiating-schedule";
 import { dayCrew, gymCrews } from "./officiating-crew";
 import { TZ, easternDate } from "./time";
@@ -32,6 +33,16 @@ function counts(games: { spots: { official: unknown }[] }[], crew: { status: str
   return { games: games.length, spots, filled, open: spots - filled, scheduled: crew.length, yes, no, waiting: crew.length - yes - no };
 }
 
+// Only Wednesday, Thursday and Friday, for a Game Day that weekend (Earl, Jan 1): Wed up to 4 days ahead, Thu 3, Fri 2
+// (through Sunday). Dates are Eastern "YYYY-MM-DD".
+export function popupDay(today: string, gameDay: string): boolean {
+  const day = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+  const wd = new Date(day(today)).getUTCDay(); // 0 Sunday … 6 Saturday
+  if (wd < 3 || wd > 5) return false;
+  const ahead = Math.round((day(gameDay) - day(today)) / 86_400_000);
+  return ahead >= 0 && ahead <= 7 - wd;
+}
+
 export async function assignerNextDays(deps: Deps, viewer: SessionUser): Promise<AssignerDay[]> {
   const orgs = await deps.pool.query<{ org: string; name: string }>(
     `select distinct r.org, o.name from org_roles r join organizations o on o.slug = r.org where r.coach_id = $1 order by o.name`,
@@ -41,10 +52,13 @@ export async function assignerNextDays(deps: Deps, viewer: SessionUser): Promise
   const out: AssignerDay[] = [];
   for (const o of orgs.rows) {
     if (!(await schedulesOfficials(deps.pool, viewer, o.org))) continue;
+    // Only a Scheduler themselves (Earl, Jan 1: not an Owner or CourtCaptain staff, who can see everything; they see it
+    // when they View as the Scheduler).
+    if (!(await orgHasOwnArea(deps.pool, viewer.coachId, o.org, "assign"))) continue;
     const board = await officialsBoard(deps, viewer, o.org);
     const coming = (board?.days ?? []).filter((d) => d.date >= today).sort((a, b) => a.date.localeCompare(b.date));
     const day = coming[0];
-    if (!day) continue;
+    if (!day || !popupDay(today, day.date)) continue;
     const replace: ReplaceAsk[] = coming.flatMap((d) =>
       d.gyms.flatMap((g) =>
         g.games

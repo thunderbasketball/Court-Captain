@@ -24,6 +24,68 @@ const everyoneIn = ["coach", "staff", "parent", "official", ...managers] as cons
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.1.29.1",
+    kind: "minor",
+    date: "2027-01-01",
+    title: "Last Spring's uniforms count",
+    items: [
+      {
+        key: "view-as-coach",
+        title: "View as coach, by grade and team",
+        who: ["admin"],
+        purpose: "For CourtCaptain staff: see the League as any of its coaches in a few taps, to help them or check what they see.",
+        how: [
+          "On the League page, open your name. On the League's row, tap 👁 View as coach, pick a grade, then the team, then 👁 by the Head Coach or an assistant. Stop brings you back.",
+          "On Thunder's row: 👁 View as coach (Head Coach, Assistants, Manager) and 👁 View as parent (each player's parents), by grade, then team.",
+        ],
+      },
+      {
+        key: "view-as-official",
+        title: "View as official, by level",
+        who: ["admin"],
+        purpose: "For CourtCaptain staff: see the app as any official in a couple of taps.",
+        how: ["Open your name. On an officials group's row (like Scenic City Officials), tap 👁 View as official, pick a level (Certified, Experienced, Student, Recruit), then 👁 by an official. Stop brings you back."],
+      },
+      {
+        key: "scheduler-popup-days",
+        title: "The Scheduler's Game Day pop-up: Wednesday to Friday",
+        who: ["director"],
+        purpose: "For officials' Schedulers: the pop-up about the coming Game Day shows only Wednesday, Thursday and Friday before that weekend's games.",
+        how: ["Log in on a Wednesday, Thursday or Friday before a Game Day: the pop-up shows the day's open spots and who hasn't logged in. It shows only for the Scheduler (and for staff viewing as them)."],
+      },
+      {
+        key: "scheduler-ratings",
+        title: "Schedulers see how the officiating was rated",
+        who: ["director"],
+        purpose: "For officials' Schedulers: judge who needs work and who needs help from the Head Coaches' ratings.",
+        how: [
+          "Saturday to Tuesday, a pop-up shows the last Game Day: its average, games and ratings, then each official who worked it with their average that day and this Season, lowest first.",
+          "Flags: Needs help (Season under 3), Watch (half a point or more below their Season that day), Doing well (4 or better), Too few games (under 3 rated). Who rated is never shown.",
+        ],
+      },
+      {
+        key: "view-as-picked-org",
+        title: "View as opens the organization you picked",
+        who: ["admin"],
+        purpose: "For CourtCaptain Admins: View as another organization's Owner opens that organization the first time, not the one you were in.",
+        how: ["Open your name → View as, then tap 👁 by an organization's Owner (for example Scenic City's). Stop still brings you back to where you started."],
+      },
+      {
+        key: "spring-2026-uniforms",
+        title: "Players who got a uniform last Spring have the new style",
+        who: ["coach", "director", "admin", "owner"],
+        purpose: "For coaches and Directors: players who got a uniform in Spring 2026 no longer show \"New design: needs to order\".",
+        how: [
+          "Last Spring's 5 uniform orders (Mar 10 to May 12, 2026) are in the app, each tied to the player it was for.",
+          "A player counts when their name and birthdate match last Spring's registration. Their Last ordered shows that order, number and size.",
+          "Uniforms → Past orders → Spring 2026 lists the 5 orders and who was on each. Past orders now show the newest Season first.",
+          "Past orders has its own search box at the top; 🔍 on the Uniforms card searches current and past orders. Both find as you type: a first or last name, team, #number, size or order.",
+          "Results are grouped by player, then by each team they were on, with every order, number and size.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.1.28.1",
     kind: "minor",
     date: "2027-01-01",

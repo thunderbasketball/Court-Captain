@@ -301,6 +301,25 @@ describe("uniforms", () => {
     const counts = (await newDesignByTeam(db.pool))!;
     expect(counts.designDate).toBe("2026-11-01");
     expect(counts.teams.find((t) => t.id === springTeam)).toMatchObject({ name: "4G Spring", players: 2 });
+    // Dee got a uniform in a past Season's order brought in from its files (same name and birthdate): it counts.
+    await db.pool.query(
+      `insert into past_registrations (registrant_id, season, first_name, last_name, gender, birthdate, imported_by)
+       values ('spring-2026-9', 'Spring 2026', 'DEE', 'ray', 'Girls', '2016-06-01', 'x')`,
+    );
+    const pastSend = await db.pool.query<{ id: string }>(
+      `insert into uniform_vendor_sends (org, order_no, sent_to, players, everyone, sent_by, sent_at, past_season)
+       values ('thunder', '20261105', 'order files', 1, false, 'Earl X (import)', '2026-11-05T17:00:00Z', 'Spring 2026') returning id::text`,
+    );
+    await db.pool.query(
+      "insert into uniform_vendor_sent (send_id, team_id, registrant_id, team, gender, name, number, size) values ($1, -1, 'spring-2026-9', '4G Old', 'Girls', 'RAY', '3', 'YL')",
+      [pastSend.rows[0].id],
+    );
+    expect((await rows()).map((r) => [r.firstName, r.everOrderNo, r.everNumber, r.newDesign])).toEqual([
+      ["Dee", "20261105", "3", false],
+      ["Ava", "20261020", "9", true],
+    ]);
+    expect((await newDesignByTeam(db.pool))!.teams.find((t) => t.id === springTeam)).toMatchObject({ players: 1 });
+    await db.pool.query("delete from uniform_vendor_sends where id = $1", [pastSend.rows[0].id]);
     // Needs a uniform ticked for Dee: on its way, not counted.
     expect(await setNeedsUniform(deps(), director, springTeam, dee, true)).toMatchObject({ ok: true });
     expect((await newDesignByTeam(db.pool))!.teams.find((t) => t.id === springTeam)).toMatchObject({ players: 1 });

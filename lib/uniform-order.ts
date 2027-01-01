@@ -15,6 +15,10 @@ export const SAME_PLAYER = (expr: string) => `select ${expr} union
   select y.registrant_id from season_players x join season_players y
     on lower(trim(y.first_name)) = lower(trim(x.first_name)) and lower(trim(y.last_name)) = lower(trim(x.last_name))
    and y.birthdate = x.birthdate
+  where x.registrant_id = ${expr} and x.birthdate is not null union
+  select z.registrant_id from season_players x join past_registrations z
+    on lower(trim(z.first_name)) = lower(trim(x.first_name)) and lower(trim(z.last_name)) = lower(trim(x.last_name))
+   and z.birthdate = x.birthdate
   where x.registrant_id = ${expr} and x.birthdate is not null`;
 
 // The newest vendor order (not cancelled) this child went in, for any team in any Season, with the number and size sent.

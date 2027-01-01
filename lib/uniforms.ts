@@ -210,6 +210,7 @@ export type UniformOrder = {
   teamId: string;
   team: string;
   registrantId: string;
+  firstName: string;
   lastName: string;
   number: string | null;
   size: string | null;
@@ -220,7 +221,7 @@ export type UniformOrder = {
 export async function listUniformOrders(deps: Deps, viewer: SessionUser): Promise<UniformOrder[]> {
   if (!hasArea(viewer, "uniforms")) throw new Error("Director only");
   const r = await deps.pool.query<UniformOrder>(
-    `select t.id::text as "teamId", t.name as team, p.registrant_id as "registrantId", p.last_name as "lastName", u.number, u.size,
+    `select t.id::text as "teamId", t.name as team, p.registrant_id as "registrantId", p.first_name as "firstName", p.last_name as "lastName", u.number, u.size,
             (u.needs_uniform_at is not null
              or (coalesce(g.uniform_needed, false) and upper(trim(coalesce(g.raw->>'Uniform Needed?', ''))) = 'NO')) as late
      from team_players p
